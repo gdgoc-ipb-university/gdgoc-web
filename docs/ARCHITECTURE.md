@@ -43,7 +43,7 @@ flowchart LR
 
 ## Browser
 
-Server-rendered pages arrive from Vercel; the landing is prerendered and needs no backend. Signed-in pages (the dashboard, onboarding) and the Bogor Run leaderboard talk to Convex directly over its client, with a Convex token obtained from the auth session. The header reads the session from the same-origin `/api/auth/get-session`.
+Server-rendered pages arrive from Vercel; the landing is prerendered and needs no backend. Signed-in pages (the dashboard, onboarding) and the Bogor Run leaderboard talk to Convex directly over its client, with a Convex token obtained from the auth session. They read the session when they load and when another tab signs out, not every time the tab comes back into view, because each read is a Convex function call (#269). The header reads the session from the same-origin `/api/auth/get-session`.
 
 ## Next.js on Vercel
 
@@ -67,7 +67,7 @@ One login covers both hosts. With `AUTH_COOKIE_DOMAIN` set, Better Auth writes i
 
 Better Auth rate-limits each auth path per client IP (3 sign-ins per 10 s, 60 other requests per minute, except the session reads below). Requests reach Convex through a second proxy hop, which appends to `x-forwarded-for` and replaces `cf-connecting-ip`, so neither names the visitor there. The auth route therefore sets `x-gdgoc-client-ip` from the request it received (`cf-connecting-ip`, then `x-real-ip`, then the first `x-forwarded-for` entry; `src/lib/client-ip.ts`), always replacing a value the client sent, and `convex/auth.ts` reads that header first. Without a header it can trust, Better Auth puts every visitor in one shared bucket (#294).
 
-Auth requests are most of the deployment's Convex function calls, which the free plan caps at one million a month (#269). Each request is one HTTP action, plus one call for every database step Better Auth takes in its component. Every open member page asks for its session and a Convex token, and Convex fetches the keys to check each token. These read-only endpoints (`SESSION_READS` in `convex/auth.ts`) skip the database rate limit, which would add three calls to each. Sign-in, the OAuth callbacks and Discord linking keep it.
+Auth requests are most of the deployment's Convex function calls, which the free plan caps at one million a month (#269). Each request is one HTTP action, plus one call for every database step Better Auth takes in its component. Every open member page asks for its session and a Convex token, and Convex fetches the keys to check each token. These read-only endpoints (`SESSION_READS` in `convex/auth.ts`) skip the database rate limit, which would add three calls to each. Sign-in, the OAuth callbacks and Discord linking keep it. With `JWKS` set on the deployment, the token signing key comes from that variable: minting a token reads no table, and Convex checks tokens against the public key in `convex/auth.config.ts` instead of fetching `/api/auth/convex/jwks` for each new one. `auth:getLatestJwks` returns the key already in use, so setting it leaves issued tokens valid. The session and its user also ride in a signed cookie for five minutes (`sessionCache`), so session and token checks read no tables in that time; a session revoked elsewhere keeps working until the cookie is five minutes old. Convex tokens last an hour (`TOKEN_SECONDS`) instead of 15 minutes: every open tab renews its token before it expires, hidden or not, and Convex then reruns every query that tab watches.
 
 ### Sign-in alerts
 
@@ -87,7 +87,7 @@ Successful requests run nothing extra. Without `INCIDENT_WEBHOOK_URL`, neither s
 
 ## Bogor Run replay
 
-The game runs in the browser on the fixed-tick engine in `src/lib/bogor-run/`. Before a signed-in run, `bogorRun.issueRun` returns a server-signed seed token; when the run ends, the client sends `bogorRun.submitRun` its recorded inputs and score. The mutation replays the inputs on the same engine with that seed and saves the score only if the replay matches. The tokens are signed with a key derived from `BETTER_AUTH_SECRET`; without it the game plays unranked. Tickets come from a Convex client that never carries the player's token, because that token expires after 15 minutes and Convex refuses calls that send it expired (#226); saves and the board use the signed-in client, whose token is renewed before each save and board load.
+The game runs in the browser on the fixed-tick engine in `src/lib/bogor-run/`. Before a signed-in run, `bogorRun.issueRun` returns a server-signed seed token; when the run ends, the client sends `bogorRun.submitRun` its recorded inputs and score. The mutation replays the inputs on the same engine with that seed and saves the score only if the replay matches. The tokens are signed with a key derived from `BETTER_AUTH_SECRET`; without it the game plays unranked. Tickets come from a Convex client that never carries the player's token, because that token expires after an hour and Convex refuses calls that send it expired (#226); saves and the board use the signed-in client, whose token is renewed before each save and board load.
 
 A paused run is kept in the tab's `sessionStorage` (seed, token, input log and tick) and rebuilt with `resumeRun` after a reload, so it can still end and be saved on its own ticket. The local REKOR counts only runs that ended, the same runs the leaderboard can receive (#223).
 

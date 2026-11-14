@@ -3,7 +3,7 @@ import { convex } from "@convex-dev/better-auth/plugins";
 import { betterAuth, type BetterAuthOptions } from "better-auth/minimal";
 import { components, internal } from "./_generated/api";
 import type { DataModel } from "./_generated/dataModel";
-import { query } from "./_generated/server";
+import { internalAction, query } from "./_generated/server";
 import authConfig from "./auth.config";
 import { discordAuthOptions } from "./discordAuth";
 import { recordLink, removeLink } from "./discordLinks";
@@ -99,6 +99,20 @@ export const rateLimit = {
 } satisfies BetterAuthOptions["rateLimit"];
 
 /**
+ * The session and its user ride in a signed cookie for five minutes (#269), so the session and token checks an open
+ * member page makes read no tables in that time. The cost: a session revoked elsewhere keeps working here until then.
+ */
+export const sessionCache = { cookieCache: { enabled: true, maxAge: 5 * 60 } } satisfies BetterAuthOptions["session"];
+
+/**
+ * How long a Convex token lasts (#269). Every open member tab fetches a new one before the old one expires, hidden or
+ * not, and Convex then runs every query the tab watches again for the new token. An hour, against Better Auth's default
+ * of 15 minutes, makes that a quarter as often. Signing out clears the token, but a copy taken earlier stays valid
+ * until it expires.
+ */
+export const TOKEN_SECONDS = 60 * 60;
+
+/**
  * Google is the only sign-in. Discord, once its four settings are on the deployment, can only be linked to a signed-in
  * account (discordAuth.ts), and its callback stays on SITE_URL like Google's.
  */
@@ -122,10 +136,19 @@ export const createAuth = (ctx: GenericCtx<DataModel>) => {
     },
     account: { encryptOAuthTokens: true, accountLinking: discord.accountLinking },
     hooks: { before: discord.before },
+    session: sessionCache,
     rateLimit,
-    plugins: [convex({ authConfig })],
+    plugins: [convex({ authConfig, jwks: process.env.JWKS, jwt: { expirationSeconds: TOKEN_SECONDS } })],
   });
 };
+
+/**
+ * The token signing key in use, as JSON for the deployment's JWKS variable (#269). With JWKS set, minting a Convex token
+ * reads no table, and Convex checks tokens against the key in auth.config.ts instead of fetching /convex/jwks for each
+ * new token. This returns the key already in the table, never a new one, so tokens issued before the switch stay valid:
+ * `npx convex run auth:getLatestJwks | npx convex env set JWKS`.
+ */
+export const getLatestJwks = internalAction({ args: {}, handler: async (ctx) => await createAuth(ctx).api.getLatestJwks() });
 
 export const configuration = query({
   args: {},

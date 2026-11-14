@@ -8,6 +8,7 @@ import authConfig from "./auth.config";
 import { discordAuthOptions } from "./discordAuth";
 import { recordLink, removeLink } from "./discordLinks";
 import { discordSettings } from "../src/lib/discord";
+import { CLIENT_IP_HEADER } from "../src/lib/client-ip";
 
 const authFunctions: AuthFunctions = internal.auth;
 
@@ -70,11 +71,24 @@ export function hostOptions(env: HostEnv) {
 }
 
 /**
+ * Where Better Auth finds the visitor's IP, which keys its rate limiter (#294). The auth route sets CLIENT_IP_HEADER from
+ * the request it received; `x-forwarded-for` stays as the fallback. Without a header Better Auth trusts, every request
+ * shares one `no-trusted-ip` bucket, and a handful of sign-ins anywhere locks everyone out.
+ */
+export const ipAddressOptions = { ipAddressHeaders: [CLIENT_IP_HEADER, "x-forwarded-for"] };
+
+/** hostOptions with ipAddressOptions added under the same `advanced`, so the shared cookie domain is kept. */
+export function networkOptions(env: HostEnv) {
+  const { advanced, ...hosts } = hostOptions(env);
+  return { ...hosts, advanced: { ...advanced, ipAddress: ipAddressOptions } };
+}
+
+/**
  * The endpoints every open member page calls: its session, its Convex token, and the keys Convex fetches to check that
  * token. They only read, so they skip the rate limit (#269). Counting each one cost three more Convex calls (read the
- * counter, read it again, write it), which was most of the deployment's monthly function calls. The limit also could not
- * tell members apart: their requests reach Convex through the site's /api/auth route, so they all shared the web
- * server's 60 a minute and got 429s at busy times.
+ * counter, read it again, write it), which was most of the deployment's monthly function calls. Convex also fetches the
+ * keys from its own public URL to check every member's token, so those fetches all come from one IP and share one bucket;
+ * once it filled, Convex rejected fresh tokens and members stayed signed out after Google sign-in.
  */
 export const SESSION_READS = ["/get-session", "/convex/token", "/convex/jwks", "/convex/.well-known/openid-configuration"] as const;
 
@@ -94,7 +108,7 @@ export const createAuth = (ctx: GenericCtx<DataModel>) => {
     appName: "GDGoC IPB",
     baseURL: process.env.SITE_URL,
     secret: process.env.BETTER_AUTH_SECRET,
-    ...hostOptions({ SITE_URL: process.env.SITE_URL, LEAGUE_URL: process.env.LEAGUE_URL, AUTH_COOKIE_DOMAIN: process.env.AUTH_COOKIE_DOMAIN }),
+    ...networkOptions({ SITE_URL: process.env.SITE_URL, LEAGUE_URL: process.env.LEAGUE_URL, AUTH_COOKIE_DOMAIN: process.env.AUTH_COOKIE_DOMAIN }),
     database: authComponent.adapter(ctx),
     socialProviders: {
       ...process.env.GOOGLE_CLIENT_ID && process.env.GOOGLE_CLIENT_SECRET ? {

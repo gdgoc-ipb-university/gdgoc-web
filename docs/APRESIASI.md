@@ -2,25 +2,25 @@
 
 ## Environments
 
-The Convex project is `lisafronaldio123/gdgoc-ipb-web`.
+The Convex Cloud project `lisafronaldio123/gdgoc-ipb-web` holds the development deployments. Production runs on a self-hosted backend ([ADR 0010](decisions/0010-convex-production-self-hosted.md)).
 
 | Environment | Deployment | Frontend |
 | --- | --- | --- |
 | Development | One personal dev deployment per member | `http://127.0.0.1:3104` |
-| Production | `adamant-lobster-969` | `https://www.gdgocipb.com` |
+| Production | Self-hosted at `https://convex.gdgocipb.com`, since 13 November 2026; before that, Convex Cloud's `adamant-lobster-969` | `https://www.gdgocipb.com` |
 
 Each team member gets their own dev deployment. Run `pnpm exec convex dev`, choose the existing `gdgoc-ipb-web` project, and Convex writes `CONVEX_DEPLOYMENT`, `NEXT_PUBLIC_CONVEX_URL`, and `NEXT_PUBLIC_CONVEX_SITE_URL` to `.env.local`. Never put production backend URLs into the development environment. Convex generates the typed API in `convex/_generated`.
 
-Vercel does not store the Convex URLs. The build command `pnpm exec convex deploy --cmd 'pnpm build'` uses the `CONVEX_DEPLOY_KEY` production secret to deploy the backend, then injects the production URLs into `next build`. Vercel production also stores `NEXT_PUBLIC_SITE_URL=https://www.gdgocipb.com`, matching the production Convex `SITE_URL`.
+Vercel does not store the Convex URLs. The build command `pnpm exec convex deploy --cmd 'pnpm build'` uses `CONVEX_SELF_HOSTED_URL` and the `CONVEX_SELF_HOSTED_ADMIN_KEY` production secret to deploy the backend, then injects the URLs the backend reports into `next build`. Vercel production also stores `NEXT_PUBLIC_SITE_URL=https://www.gdgocipb.com`, matching the production Convex `SITE_URL`.
 
 Each Convex deployment has its own `BETTER_AUTH_SECRET` and `SITE_URL`. `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` are stored in Convex only. Supply secret values through CLI stdin or the Convex dashboard; never commit them, include them in command arguments, or use `NEXT_PUBLIC_` for secrets. For example:
 
 ```sh
-openssl rand -base64 32 | pnpm exec convex env --prod set BETTER_AUTH_SECRET
-pnpm exec convex env --prod set GOOGLE_CLIENT_SECRET # prompts for the value
+openssl rand -base64 32 | pnpm exec convex env --deployment dev set BETTER_AUTH_SECRET
+pnpm exec convex env --deployment dev set GOOGLE_CLIENT_SECRET # prompts for the value
 ```
 
-Use `--deployment dev` instead of `--prod` for your development deployment. Convex environment changes apply immediately without a redeploy.
+Those set your development deployment. For production, run the same commands without `--deployment dev`, with the self-hosted variables loaded as the README's [Convex production](../README.md#convex-production) section shows. Never use `--prod`: it names the Convex Cloud deployment that production left on 13 November 2026. Never change production's `BETTER_AUTH_SECRET` either: it signs every session and Bogor Run token and encrypts the stored OAuth tokens, so a new value signs everyone out and makes linked Discord tokens unreadable. Convex environment changes apply immediately without a redeploy.
 
 ## Google authentication
 

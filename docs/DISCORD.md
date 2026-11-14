@@ -22,13 +22,13 @@ The maintainer does this once; none of it is code.
 6. **Convex settings.** Set the four values on each deployment that should offer Discord. Secrets are typed at the prompt, never on the command line:
 
    ```sh
-   pnpm exec convex env --prod set DISCORD_CLIENT_ID <application ID>
-   pnpm exec convex env --prod set DISCORD_CLIENT_SECRET # prompts for the value
-   pnpm exec convex env --prod set DISCORD_BOT_TOKEN # prompts for the value
-   pnpm exec convex env --prod set DISCORD_GUILD_ID <server ID>
+   pnpm exec convex env set DISCORD_CLIENT_ID <application ID>
+   pnpm exec convex env set DISCORD_CLIENT_SECRET # prompts for the value
+   pnpm exec convex env set DISCORD_BOT_TOKEN # prompts for the value
+   pnpm exec convex env set DISCORD_GUILD_ID <server ID>
    ```
 
-   Repeat with `--deployment dev` for the development deployment, which backs staging. One application serves every deployment. To keep staging testers out of the chapter server, point the development deployment's `DISCORD_GUILD_ID` at a test server with the same bot in it.
+   Run them for production with the self-hosted variables loaded, as the README's [Convex production](../README.md#convex-production) section shows, never with `--prod`, which names the retired Convex Cloud deployment. Repeat with `--deployment dev` for the development deployment, which backs staging. One application serves every deployment. To keep staging testers out of the chapter server, point the development deployment's `DISCORD_GUILD_ID` at a test server with the same bot in it.
 
 Until all four values are set, Profil and onboarding say Discord isn't set up yet, Better Auth has no Discord provider, and nothing else changes. Convex applies environment changes at once, without a redeploy.
 

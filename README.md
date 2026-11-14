@@ -20,7 +20,7 @@ Versions are the ones in `package.json`.
 | Lint | ESLint with `eslint-config-next` | 9.39.5 |
 | Language and runtime | TypeScript on Node.js | ^5, 24.x |
 | Package manager | pnpm | 11.22.0 |
-| Hosting | Vercel, deploying the `release` branch | |
+| Hosting | Vercel for the frontend, deploying the `release` branch; Convex production self-hosted (see Deployment) | |
 
 `docs/ARCHITECTURE.md` shows how these connect.
 
@@ -74,7 +74,7 @@ Before you change anything, read `docs/CONTRIBUTING.md`: how work starts on an i
 | `BOT_READ_KEY` | Convex deployment, and the bot's host | Bearer key of the chapter bot's read-only API (`docs/BOT_API.md`) | Optional; until set, every `/bot/v1/` route answers 503 |
 | `INCIDENT_WEBHOOK_URL` | Convex deployment, and Vercel (server-only, never `NEXT_PUBLIC_`) | Discord webhook of the Core Team's private `#incident-report` channel; sign-in failures post there (`docs/ARCHITECTURE.md`) | Optional; until set, nothing is posted |
 
-Production also needs `CONVEX_DEPLOY_KEY` on Vercel (see Deployment).
+On Vercel, production also needs `CONVEX_SELF_HOSTED_URL` and `CONVEX_SELF_HOSTED_ADMIN_KEY` (see Deployment).
 
 ## Apresiasi
 
@@ -242,15 +242,28 @@ Google Search shows only part of the site's JSON-LD. It uses the `BreadcrumbList
 
 Live site: [www.gdgocipb.com](https://www.gdgocipb.com/). `gdgocipb.com` and `gdgoc-ipb-web.vercel.app` permanently redirect (308) to it, preserving the path, so sign-in always runs on the one origin Better Auth trusts.
 
-The source repository is `gdgoc-ipb-university/gdgoc-web`. The `gdgoc-ipb-web` Vercel project in `aldio-lisafrons-projects` is connected to it through Vercel's Git integration, with `release` as its production branch: every push to `release` deploys production. `main` is the integration branch. Pull requests merge there, and the staging VM at [gdgoc-ipb.yorhagarden.xyz](https://gdgoc-ipb.yorhagarden.xyz) follows it as the preview of the next release; a merge to `main` does not go live on its own ([ADR 0006](docs/decisions/0006-production-deploys-from-release.md)). Vercel runs this build command:
+The source repository is `gdgoc-ipb-university/gdgoc-web`. The `gdgoc-ipb-web` Vercel project in `aldio-lisafrons-projects` is connected to it through Vercel's Git integration, with `release` as its production branch: every push to `release` deploys production. `main` is the integration branch. Pull requests merge there, and the staging VM at [gdgoc-ipb.yorhagarden.xyz](https://gdgoc-ipb.yorhagarden.xyz) follows it as the preview of the next release; a merge to `main` does not go live on its own ([ADR 0006](docs/decisions/0006-production-deploys-from-release.md)).
+
+Production's backend is a self-hosted Convex backend on Evergarden, the maintainer's VM, since 13 November 2026 (#278). Its client API is `https://convex.gdgocipb.com`, and its HTTP actions, which serve Better Auth and the bot API, are on `https://convex-site.gdgocipb.com`. It runs Convex's open-source backend image, pinned by digest, under Docker Compose, with its data in SQLite on the VM's disk. Its ports listen only on the VM's loopback, and a Cloudflare tunnel publishes the two hosts. Until that date production was the Convex Cloud deployment `adamant-lobster-969`. Staging still runs on a Convex Cloud development deployment.
+
+Vercel runs this build command:
 
 ```sh
 pnpm exec convex deploy --cmd 'pnpm build'
 ```
 
-It deploys the Convex backend first, then runs `next build` with `NEXT_PUBLIC_CONVEX_URL` and `NEXT_PUBLIC_CONVEX_SITE_URL` set to the production deployment, so the backend always ships before the frontend that depends on it. Vercel stores `CONVEX_DEPLOY_KEY` (a production deploy key, Production environment only, secret) and `NEXT_PUBLIC_SITE_URL=https://www.gdgocipb.com`. Auth secrets live only in Convex.
+It deploys the Convex functions to the self-hosted backend first. Then it runs `next build` with `NEXT_PUBLIC_CONVEX_URL` and `NEXT_PUBLIC_CONVEX_SITE_URL` set to the two origins the backend reports, so the backend always ships before the frontend that depends on it. If the backend can't be reached, the build fails before `next build` and production keeps the deployment it has.
 
-Only production builds run. The project's Ignored Build Step skips every branch but `release`, including `main`, because the deploy key is production-only and Google OAuth is not registered for preview URLs.
+Vercel stores these variables, all for the Production environment only:
+
+- `CONVEX_SELF_HOSTED_URL`: the backend's public API URL, where `convex deploy` pushes.
+- `CONVEX_SELF_HOSTED_ADMIN_KEY` (sensitive): the backend's admin key, in place of a Convex Cloud deploy key.
+- `NEXT_PUBLIC_SITE_URL=https://www.gdgocipb.com` and `NEXT_PUBLIC_LEAGUE_URL`.
+- `INCIDENT_WEBHOOK_URL` (sensitive).
+
+Vercel stores no Convex URL of its own, and auth secrets live only in Convex.
+
+Only production builds run. The project's Ignored Build Step skips every branch but `release`, including `main`, because the admin key is production-only and Google OAuth is not registered for preview URLs.
 
 Node.js is pinned to 24.x, matching local validation and a [supported Vercel runtime](https://vercel.com/docs/functions/runtimes/node-js/node-js-versions). `.vercel/` is ignored by Git, and `.vercelignore` excludes design sources and internal documentation from CLI uploads. To link a new checkout for CLI commands (environment variables, logs, inspection):
 
@@ -259,6 +272,22 @@ pnpm dlx --allow-build=esbuild vercel@59.23.2 link --yes --scope aldio-lisafrons
 ```
 
 See `docs/APRESIASI.md` for the backend environments and release checks.
+
+### Convex production
+
+- **CLI.** `convex env`, `convex run` and `convex deploy` reach production when `CONVEX_SELF_HOSTED_URL` and `CONVEX_SELF_HOSTED_ADMIN_KEY` are set and `CONVEX_DEPLOYMENT` and `CONVEX_DEPLOY_KEY` are empty. A checkout's `.env.local` sets `CONVEX_DEPLOYMENT`, and the CLI refuses it alongside the self-hosted pair. No `--prod` flag is needed, because the pair already names the backend. Load the admin key from a file only you can read, never from the command line, for example:
+
+  ```sh
+  (set -a; . ./prod.env; set +a; CONVEX_DEPLOYMENT= CONVEX_DEPLOY_KEY= pnpm exec convex env set GOOGLE_CLIENT_SECRET) # prompts for the value
+  ```
+
+  Environment variables apply at once, without a deploy. Never run `convex env list` to see which ones are set: it prints every value, and multi-line values such as `JWKS` slip past filters like `cut -d= -f1`. Check a variable by its effect instead.
+- **Backups.** The VM exports production with its file storage every 6 hours until 30 November 2026, then nightly at 02:30 WIB. Each export's zip is checked, the newest 14 stay on the VM, and each one is copied to Cloudflare R2.
+- **Upgrades.** The backend image changes only on purpose, with a backup taken first (#278 lists the steps). Upgrade production's backend before a `convex` npm upgrade on `main`: staging runs Convex Cloud's latest backend, so it can't catch what an older self-hosted backend rejects.
+
+### Rolling back
+
+Roll the frontend back with Vercel's Instant Rollback, or promote an earlier production deployment. On the Hobby plan, Instant Rollback reaches only the previous production deployment, so promote anything older. Never **Redeploy** an old deployment: it runs `convex deploy` again and pushes that commit's older functions over production's. Deployments built before the move on 13 November 2026 point at the retired Convex Cloud backend; never promote them.
 
 ### Releasing
 

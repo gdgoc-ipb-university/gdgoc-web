@@ -67,6 +67,22 @@ One login covers both hosts. With `AUTH_COOKIE_DOMAIN` set, Better Auth writes i
 
 Better Auth rate-limits each auth path per client IP (3 sign-ins per 10 s, 60 other requests per minute). Requests reach Convex through a second proxy hop, which appends to `x-forwarded-for` and replaces `cf-connecting-ip`, so neither names the visitor there. The auth route therefore sets `x-gdgoc-client-ip` from the request it received (`cf-connecting-ip`, then `x-real-ip`, then the first `x-forwarded-for` entry; `src/lib/client-ip.ts`), always replacing a value the client sent, and `convex/auth.ts` reads that header first. Without a header it can trust, Better Auth puts every visitor in one shared bucket (#294).
 
+### Sign-in alerts
+
+When sign-in breaks on the server, a message goes to the Core Team's private `#incident-report` Discord channel through the webhook in `INCIDENT_WEBHOOK_URL` (#303). Both sides check for failures:
+
+- **Convex:** `convex/http.ts` registers the auth routes with `withAuthAlerts(createAuth)` (`convex/incidents.ts`). It alerts on any auth response that is a 5xx or 429, the JWKS fetch Convex makes to itself included, on an error thrown by the handler, and on an OAuth callback that sends the member to the error page for a server-side reason (`SERVER_CALLBACK_ERRORS` in `src/lib/incident-alert.ts`). Browser-side reasons such as `state_mismatch` or a cancelled consent don't alert.
+- **The site:** the `/api/auth` route (`src/lib/auth-alert.ts`) alerts when it can't reach Convex, or gets a 5xx or 429 that Convex didn't mark with `x-gdgoc-alerted`: a tunnel, proxy or runtime failure.
+
+A message gives the time in WIB, the host, the method and path without the query string, the status, and a short error with emails, tokens, long ids and the last two parts of IPs removed.
+
+Each path and status posts at most once every 10 minutes, and the next post counts the failures held back in between:
+
+- **Convex:** the `incidentAlerts` table keeps each key's last post and counts the failures held back. A warm isolate asks it at most once a minute per key and counts the rest in memory. Otherwise a failing request costs one small mutation.
+- **The site:** the throttle lives in memory per server instance, since Convex may be what's down. During an outage, each warm Vercel instance can post once per window.
+
+Successful requests run nothing extra. Without `INCIDENT_WEBHOOK_URL`, neither side alerts.
+
 ## Bogor Run replay
 
 The game runs in the browser on the fixed-tick engine in `src/lib/bogor-run/`. Before a signed-in run, `bogorRun.issueRun` returns a server-signed seed token; when the run ends, the client sends `bogorRun.submitRun` its recorded inputs and score. The mutation replays the inputs on the same engine with that seed and saves the score only if the replay matches. The tokens are signed with a key derived from `BETTER_AUTH_SECRET`; without it the game plays unranked. Tickets come from a Convex client that never carries the player's token, because that token expires after 15 minutes and Convex refuses calls that send it expired (#226); saves and the board use the signed-in client, whose token is renewed before each save and board load.

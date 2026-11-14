@@ -1,0 +1,39 @@
+import {
+  ALERTED_HEADER, alertKey, alertMessage, createThrottle, hostOf, isFailureStatus, pathOf, postAlert, responseError,
+  thrownError, type Failure,
+} from "./incident-alert";
+
+/** Per server instance. Convex may be what's down, so the site's throttle can't live there (#303). */
+const instanceThrottle = createThrottle();
+
+type Deps = { webhookUrl?: string; now?: () => number; post?: (url: string, content: string) => Promise<number>; throttle?: ReturnType<typeof createThrottle> };
+
+/**
+ * Runs the auth route's call to Convex and posts to the incident channel when it can't reach Convex, or gets a 5xx or 429
+ * that Convex didn't already alert on (no ALERTED_HEADER): a tunnel, proxy or runtime failure. The response, or the
+ * error, is passed on unchanged. Only the request's method and URL are read (#297).
+ */
+export async function withAuthAlert(request: Request, call: () => Promise<Response>, deps: Deps = {}) {
+  const webhookUrl = (deps.webhookUrl ?? process.env.INCIDENT_WEBHOOK_URL)?.trim();
+  if (!webhookUrl) return call();
+  const path = pathOf(request.url);
+  const report = async (failure: Failure) => {
+    const at = (deps.now ?? Date.now)();
+    const { post: due, suppressed } = (deps.throttle ?? instanceThrottle).take(alertKey(path, failure.status), at);
+    if (!due) return;
+    const content = alertMessage({ source: "the site", host: hostOf(request.url), failure, at, suppressed });
+    const status = await (deps.post ?? postAlert)(webhookUrl, content);
+    console.log(`Incident alert for ${path} ${failure.status}: webhook answered ${status}`);
+  };
+  let response: Response;
+  try {
+    response = await call();
+  } catch (error) {
+    await report({ method: request.method, path, status: 502, error: `couldn't reach Convex: ${thrownError(error)}` });
+    throw error;
+  }
+  if (isFailureStatus(response.status) && !response.headers.has(ALERTED_HEADER)) {
+    await report({ method: request.method, path, status: response.status, error: await responseError(response) });
+  }
+  return response;
+}

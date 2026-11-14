@@ -27,6 +27,7 @@ import type * as discordLinks from "../discordLinks.js";
 import type * as flags from "../flags.js";
 import type * as gatherings from "../gatherings.js";
 import type * as http from "../http.js";
+import type * as incidents from "../incidents.js";
 import type * as league from "../league.js";
 import type * as members from "../members.js";
 import type * as photos from "../photos.js";
@@ -58,6 +59,7 @@ declare const fullApi: ApiFromModules<{
   flags: typeof flags;
   gatherings: typeof gatherings;
   http: typeof http;
+  incidents: typeof incidents;
   league: typeof league;
   members: typeof members;
   photos: typeof photos;

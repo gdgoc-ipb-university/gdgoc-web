@@ -60,6 +60,7 @@ Before you change anything, read `docs/CONTRIBUTING.md`: how work starts on an i
 | `NEXT_PUBLIC_LEAGUE_URL` | `.env.local`; Vercel | Tech League's own origin. Its host is served from `src/app/league` and `/program/tech-league` redirects there; unset, the league is previewed at `/league` | Optional |
 | `DEV_ALLOWED_ORIGINS` | `.env.local` | Comma-separated hostnames (for example a Cloudflare tunnel) allowed to reach `next dev` | Optional |
 | `BETTER_AUTH_SECRET` | Convex deployment | Signs sessions and Bogor Run tokens; unique per deployment | Yes for sign-in; without it the game plays unranked |
+| `JWKS` | Convex deployment, from `pnpm exec convex run auth:getLatestJwks \| pnpm exec convex env set JWKS`. For the self-hosted production deployment, run both with `CONVEX_SELF_HOSTED_URL` and `CONVEX_SELF_HOSTED_ADMIN_KEY` set and `CONVEX_DEPLOYMENT` and `CONVEX_DEPLOY_KEY` empty | The key that signs Convex tokens, so Convex checks tokens without fetching it and minting reads no table; applies without a deploy (#269) | Optional; saves Convex function calls. Unset, the key is read from the database |
 | `SITE_URL` | Convex deployment | The origin Better Auth runs on; Google returns there | Yes for sign-in |
 | `LEAGUE_URL` | Convex deployment | Tech League's origin, trusted as an origin and as a sign-in `callbackURL` | With `NEXT_PUBLIC_LEAGUE_URL` |
 | `AUTH_COOKIE_DOMAIN` | Convex deployment | Parent domain of both hosts (`gdgocipb.com`); auth cookies go there so one session covers both | With `NEXT_PUBLIC_LEAGUE_URL` |
@@ -71,6 +72,7 @@ Before you change anything, read `docs/CONTRIBUTING.md`: how work starts on an i
 | `DISCORD_BOT_TOKEN` | Convex deployment | The application's bot, which adds linked members to the server | With the other Discord values |
 | `DISCORD_GUILD_ID` | Convex deployment | The chapter server's ID | With the other Discord values |
 | `BOT_READ_KEY` | Convex deployment, and the bot's host | Bearer key of the chapter bot's read-only API (`docs/BOT_API.md`) | Optional; until set, every `/bot/v1/` route answers 503 |
+| `INCIDENT_WEBHOOK_URL` | Convex deployment, and Vercel (server-only, never `NEXT_PUBLIC_`) | Discord webhook of the Core Team's private `#incident-report` channel; sign-in failures post there (`docs/ARCHITECTURE.md`) | Optional; until set, nothing is posted |
 
 Production also needs `CONVEX_DEPLOY_KEY` on Vercel (see Deployment).
 

@@ -1,13 +1,14 @@
 import { createClient, type AuthFunctions, type GenericCtx } from "@convex-dev/better-auth";
 import { convex } from "@convex-dev/better-auth/plugins";
-import { betterAuth } from "better-auth/minimal";
+import { betterAuth, type BetterAuthOptions } from "better-auth/minimal";
 import { components, internal } from "./_generated/api";
 import type { DataModel } from "./_generated/dataModel";
-import { query } from "./_generated/server";
+import { internalAction, query } from "./_generated/server";
 import authConfig from "./auth.config";
 import { discordAuthOptions } from "./discordAuth";
 import { recordLink, removeLink } from "./discordLinks";
 import { discordSettings } from "../src/lib/discord";
+import { CLIENT_IP_HEADER } from "../src/lib/client-ip";
 
 const authFunctions: AuthFunctions = internal.auth;
 
@@ -70,6 +71,48 @@ export function hostOptions(env: HostEnv) {
 }
 
 /**
+ * Where Better Auth finds the visitor's IP, which keys its rate limiter (#294). The auth route sets CLIENT_IP_HEADER from
+ * the request it received; `x-forwarded-for` stays as the fallback. Without a header Better Auth trusts, every request
+ * shares one `no-trusted-ip` bucket, and a handful of sign-ins anywhere locks everyone out.
+ */
+export const ipAddressOptions = { ipAddressHeaders: [CLIENT_IP_HEADER, "x-forwarded-for"] };
+
+/** hostOptions with ipAddressOptions added under the same `advanced`, so the shared cookie domain is kept. */
+export function networkOptions(env: HostEnv) {
+  const { advanced, ...hosts } = hostOptions(env);
+  return { ...hosts, advanced: { ...advanced, ipAddress: ipAddressOptions } };
+}
+
+/**
+ * The endpoints every open member page calls: its session, its Convex token, and the keys Convex fetches to check that
+ * token. They only read, so they skip the rate limit (#269). Counting each one cost three more Convex calls (read the
+ * counter, read it again, write it), which was most of the deployment's monthly function calls. Convex also fetches the
+ * keys from its own public URL to check every member's token, so those fetches all come from one IP and share one bucket;
+ * once it filled, Convex rejected fresh tokens and members stayed signed out after Google sign-in.
+ */
+export const SESSION_READS = ["/get-session", "/convex/token", "/convex/jwks", "/convex/.well-known/openid-configuration"] as const;
+
+/** Sign-in, the OAuth callbacks and linking Discord keep the database rate limit. */
+export const rateLimit = {
+  enabled: true, storage: "database", window: 60, max: 60,
+  customRules: Object.fromEntries(SESSION_READS.map((path) => [path, false])),
+} satisfies BetterAuthOptions["rateLimit"];
+
+/**
+ * The session and its user ride in a signed cookie for five minutes (#269), so the session and token checks an open
+ * member page makes read no tables in that time. The cost: a session revoked elsewhere keeps working here until then.
+ */
+export const sessionCache = { cookieCache: { enabled: true, maxAge: 5 * 60 } } satisfies BetterAuthOptions["session"];
+
+/**
+ * How long a Convex token lasts (#269). Every open member tab fetches a new one before the old one expires, hidden or
+ * not, and Convex then runs every query the tab watches again for the new token. An hour, against Better Auth's default
+ * of 15 minutes, makes that a quarter as often. Signing out clears the token, but a copy taken earlier stays valid
+ * until it expires.
+ */
+export const TOKEN_SECONDS = 60 * 60;
+
+/**
  * Google is the only sign-in. Discord, once its four settings are on the deployment, can only be linked to a signed-in
  * account (discordAuth.ts), and its callback stays on SITE_URL like Google's.
  */
@@ -79,7 +122,7 @@ export const createAuth = (ctx: GenericCtx<DataModel>) => {
     appName: "GDGoC IPB",
     baseURL: process.env.SITE_URL,
     secret: process.env.BETTER_AUTH_SECRET,
-    ...hostOptions({ SITE_URL: process.env.SITE_URL, LEAGUE_URL: process.env.LEAGUE_URL, AUTH_COOKIE_DOMAIN: process.env.AUTH_COOKIE_DOMAIN }),
+    ...networkOptions({ SITE_URL: process.env.SITE_URL, LEAGUE_URL: process.env.LEAGUE_URL, AUTH_COOKIE_DOMAIN: process.env.AUTH_COOKIE_DOMAIN }),
     database: authComponent.adapter(ctx),
     socialProviders: {
       ...process.env.GOOGLE_CLIENT_ID && process.env.GOOGLE_CLIENT_SECRET ? {
@@ -93,10 +136,19 @@ export const createAuth = (ctx: GenericCtx<DataModel>) => {
     },
     account: { encryptOAuthTokens: true, accountLinking: discord.accountLinking },
     hooks: { before: discord.before },
-    rateLimit: { enabled: true, storage: "database", window: 60, max: 60 },
-    plugins: [convex({ authConfig })],
+    session: sessionCache,
+    rateLimit,
+    plugins: [convex({ authConfig, jwks: process.env.JWKS, jwt: { expirationSeconds: TOKEN_SECONDS } })],
   });
 };
+
+/**
+ * The token signing key in use, as JSON for the deployment's JWKS variable (#269). With JWKS set, minting a Convex token
+ * reads no table, and Convex checks tokens against the key in auth.config.ts instead of fetching /convex/jwks for each
+ * new token. This returns the key already in the table, never a new one, so tokens issued before the switch stay valid:
+ * `npx convex run auth:getLatestJwks | npx convex env set JWKS`.
+ */
+export const getLatestJwks = internalAction({ args: {}, handler: async (ctx) => await createAuth(ctx).api.getLatestJwks() });
 
 export const configuration = query({
   args: {},

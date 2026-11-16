@@ -86,3 +86,4 @@ Never force-push this branch, and never open a pull request from it.
 | `issue-323/forgiving-timing` | #323 Bogor Run resume count: the 3-2-1 over the scene at 390 × 844, 844 × 390 and 1440 × 900 (emulated phone) | #334 (stacked on #331) |
 | `issue-313/loading-screen` | #313 the loading screen: frame strips of the intro and the block dissolve at 1440 and 390 with motion on, and the still screen with motion off (`next start`, `?webgl=off` with the fallback image held back) | #333 |
 | `issue-324/keyboard` | #324 Bogor Run keyboard: the first-run key hint and the larger controls line at 1440 × 900, before and after, and the hint at 1280 × 640 | #335 (stacked on #334) |
+| `issue-314/title-motion` | #314 hero and chapter titles: frame strips of the hero stamping in and chapter 02 scrolling in at 1440 and 390 with motion on, and the still versions with motion off (`next start`) | #336 |

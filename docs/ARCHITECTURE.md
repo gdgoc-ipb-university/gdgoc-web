@@ -1,6 +1,6 @@
 # Architecture
 
-One Next.js app on Vercel, one Convex backend, and Google sign-in through Better Auth. The app answers two hosts: the chapter site and Tech League's own (#179). The diagram shows production and the staging preview; the paragraphs below take one node each.
+One Next.js app on Vercel, one Convex backend, self-hosted for production, and Google sign-in through Better Auth. The app answers two hosts: the chapter site and Tech League's own (#179). The diagram shows production and the staging preview; the paragraphs below take one node each.
 
 ```mermaid
 flowchart LR
@@ -13,18 +13,19 @@ flowchart LR
     next["Next.js App Router<br/>pages, src/app/league by host,<br/>and /api/auth/[...all]"]
   end
 
-  subgraph convex["Convex: production deployment"]
-    fns["Functions in convex/<br/>queries, mutations, crons"]
-    auth["Better Auth component<br/>HTTP routes on .convex.site"]
-    botapi["Bot API<br/>GET /bot/v1/* on .convex.site"]
-    db[("Database and file storage")]
+  subgraph convex["Convex production: self-hosted on Evergarden, behind a Cloudflare tunnel"]
+    fns["Functions in convex/<br/>queries, mutations, crons<br/>on convex.gdgocipb.com"]
+    auth["Better Auth component<br/>HTTP routes on convex-site.gdgocipb.com"]
+    botapi["Bot API<br/>GET /bot/v1/* on convex-site.gdgocipb.com"]
+    db[("SQLite database and file storage")]
   end
+  r2[("Cloudflare R2<br/>exports")]
 
   subgraph staging["Staging VM, following main"]
     dev["next dev on 127.0.0.1:3104"]
   end
   tunnel["Cloudflare tunnel<br/>gdgoc-ipb.yorhagarden.xyz<br/>and its league host"]
-  convexdev["Convex: development deployment"]
+  convexdev["Convex Cloud: development deployment"]
 
   browser -- "pages, /api/auth" --> next
   next -- "forwards auth requests" --> auth
@@ -37,6 +38,7 @@ flowchart LR
   bot -- "read-only, BOT_READ_KEY" --> botapi
   botapi --> db
   auth --> db
+  db -. "export every 6 h, then nightly" .-> r2
   browser -. "preview" .-> tunnel --> dev
   dev -.-> convexdev
 ```
@@ -47,7 +49,7 @@ Server-rendered pages arrive from Vercel; the landing is prerendered and needs n
 
 ## Next.js on Vercel
 
-Pages, layouts and the 3D scene live in `src/app/` and `src/components/`. Vercel deploys production from the `release` branch, which takes only release pull requests from `main` ([ADR 0006](decisions/0006-production-deploys-from-release.md)); pushes to `main` do not build. The build runs `pnpm exec convex deploy --cmd 'pnpm build'`, so the backend ships before the frontend that depends on it. The only HTTP route in the Next.js app is the Better Auth route handler at `src/app/api/auth/[...all]/route.ts`, which forwards to the Convex site URL. The one other HTTP API is the bot's, on Convex (see [Bot API](#bot-api)).
+Pages, layouts and the 3D scene live in `src/app/` and `src/components/`. Vercel deploys production from the `release` branch, which takes only release pull requests from `main` ([ADR 0006](decisions/0006-production-deploys-from-release.md)); pushes to `main` do not build. The build runs `pnpm exec convex deploy --cmd 'pnpm build'`, so the backend ships before the frontend that depends on it; with `CONVEX_SELF_HOSTED_URL` and `CONVEX_SELF_HOSTED_ADMIN_KEY` on Vercel, it deploys to the self-hosted backend (see [Convex production](#convex-production)). The only HTTP route in the Next.js app is the Better Auth route handler at `src/app/api/auth/[...all]/route.ts`, which forwards to the Convex site URL. The one other HTTP API is the bot's, on Convex (see [Bot API](#bot-api)).
 
 Both hosts reach the same deployment ([ADR 0008](decisions/0008-league-subdomain-one-app-shared-login.md)). When `NEXT_PUBLIC_LEAGUE_URL` is set, a `beforeFiles` rewrite in `next.config.ts` serves the league host's pages from `src/app/league/`, matched on the `Host` header; `/api`, `/_next` and static files are shared. `src/proxy.ts` runs first: on the league host it redirects `/dashboard`, `/onboarding` and `/k/*` to the main host, and on either host it redirects `/league/*` and `/program/tech-league` (301) to the league host. Unset, neither does anything and `/league` is a `noindex` preview on the main host.
 
@@ -55,19 +57,28 @@ Both hosts reach the same deployment ([ADR 0008](decisions/0008-league-subdomain
 
 The queries, mutations and crons in `convex/` are the application API: the frontend calls them by name through the generated `api` object, and each checks access itself (`convex/access.ts`). Actions call outside services: Discord's REST API, only through `convex/discordApi.ts`, to add a linked member to the chapter server. `convex/schema.ts` defines every table, and file uploads use Convex storage. Tests run them against `convex-test` with no deployment.
 
+## Convex production
+
+Since 13 November 2026, production's Convex backend runs self-hosted on Evergarden, the maintainer's VM, instead of on Convex Cloud ([ADR 0010](decisions/0010-convex-production-self-hosted.md)). Convex's open-source backend and dashboard images, pinned by digest, run under Docker Compose with memory limits, and the data lives in SQLite on the VM's disk. Their ports listen only on the VM's loopback, and a Cloudflare tunnel publishes two hosts:
+
+- **`https://convex.gdgocipb.com`**, the client API. Browsers use it for queries, mutations and the WebSocket, and the Vercel build deploys the functions there.
+- **`https://convex-site.gdgocipb.com`**, the HTTP actions, where Better Auth and the bot API answer.
+
+The backend reports these two origins, and the Vercel build compiles them into the frontend as `NEXT_PUBLIC_CONVEX_URL` and `NEXT_PUBLIC_CONVEX_SITE_URL`. The VM exports the database with its file storage every 6 hours until 30 November 2026, then nightly, and copies each export to Cloudflare R2. Two parts of the plan are still to come: the backend's own Linux user with rootless Docker and reserved CPU, IO and memory (#279), and monitors in Uptime Kuma on another host (#281). Staging stays on a Convex Cloud development deployment.
+
 ## Better Auth with Google OAuth
 
-`convex/auth.ts` configures Better Auth as a Convex component, and `convex/http.ts` registers its routes on the deployment's `.convex.site` URL. Google is the only sign-in method. A signed-in member can link a Discord account, which never signs anyone in; its callback also stays on `SITE_URL`, and the four `DISCORD_*` values live on the Convex deployment ([ADR 0009](decisions/0009-discord-linked-never-sign-in.md), [Discord](DISCORD.md)). The secrets (`BETTER_AUTH_SECRET`, `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`) and the trusted origins (`SITE_URL`, and `LEAGUE_URL` for Tech League) are set on each Convex deployment, never on Vercel. `gdgocipb.com` redirects to `www.gdgocipb.com` so Google's callback always runs on that origin.
+`convex/auth.ts` configures Better Auth as a Convex component, and `convex/http.ts` registers its routes on the deployment's site URL: `https://convex-site.gdgocipb.com` in production, and a `.convex.site` URL on a Convex Cloud development deployment. Google is the only sign-in method. A signed-in member can link a Discord account, which never signs anyone in; its callback also stays on `SITE_URL`, and the four `DISCORD_*` values live on the Convex deployment ([ADR 0009](decisions/0009-discord-linked-never-sign-in.md), [Discord](DISCORD.md)). The secrets (`BETTER_AUTH_SECRET`, `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`) and the trusted origins (`SITE_URL`, and `LEAGUE_URL` for Tech League) are set on each Convex deployment, never on Vercel. `gdgocipb.com` redirects to `www.gdgocipb.com` so Google's callback always runs on that origin.
 
 ## Bot API
 
-The chapter's Discord bot runs from its own repository and host and reads the site through a read-only HTTP API: Convex HTTP actions under `/bot/v1/` on the deployment's `.convex.site` URL, registered in `convex/http.ts` and served by `convex/botApi.ts`. It sends `BOT_READ_KEY`, set on each Convex deployment and on the bot's host, as a bearer token; without that value every route answers 503. Responses are mapped field by field from an allowlist and never carry members' data. Paths, fields and limits are in [Bot API](BOT_API.md).
+The chapter's Discord bot runs from its own repository and host and reads the site through a read-only HTTP API: Convex HTTP actions under `/bot/v1/` on the deployment's site URL, registered in `convex/http.ts` and served by `convex/botApi.ts`. It sends `BOT_READ_KEY`, set on each Convex deployment and on the bot's host, as a bearer token; without that value every route answers 503. Responses are mapped field by field from an allowlist and never carry members' data. Paths, fields and limits are in [Bot API](BOT_API.md).
 
 One login covers both hosts. With `AUTH_COOKIE_DOMAIN` set, Better Auth writes its cookies, the OAuth state cookie included, on that parent domain, so a session started on either host is sent to both and signing out of one clears both. Sign-in started on the league asks Google to return to `SITE_URL` as usual, with an absolute league `callbackURL` that Better Auth accepts because `LEAGUE_URL` is trusted, and the callback then redirects there. The auth route also expires the host-only twin of each cookie it sets on the parent domain, left from before the change. Testing this locally needs two hosts under one parent domain, such as `www.lvh.me` and `league.lvh.me`; `localhost` subdomains cannot share a cookie.
 
-Better Auth rate-limits each auth path per client IP (3 sign-ins per 10 s, 60 other requests per minute, except the session reads below). Requests reach Convex through a second proxy hop, which appends to `x-forwarded-for` and replaces `cf-connecting-ip`, so neither names the visitor there. The auth route therefore sets `x-gdgoc-client-ip` from the request it received (`cf-connecting-ip`, then `x-real-ip`, then the first `x-forwarded-for` entry; `src/lib/client-ip.ts`), always replacing a value the client sent, and `convex/auth.ts` reads that header first. Without a header it can trust, Better Auth puts every visitor in one shared bucket (#294).
+Better Auth rate-limits each auth path per client IP at 60 requests per minute, except the session reads below and the two requests of a Google sign-in. Starting the sign-in (`/sign-in/social`) and Google's return (`/callback/google`), `SIGN_IN_PATHS` in `convex/auth.ts`, are not counted (#320): members in one room share one IP address, so Better Auth's built-in 3 per 10 s on `/sign-in*` refused the fourth to press "Masuk", and requests counted together write one `rateLimit` row, where concurrent writes conflicted and answered 500. Google is the only sign-in, so neither path takes a password to guess. Linking and unlinking Discord, Discord's callback and sign-out stay limited. Requests reach Convex through a second proxy hop, which appends to `x-forwarded-for` and replaces `cf-connecting-ip`, so neither names the visitor there. The auth route therefore sets `x-gdgoc-client-ip` from the request it received (`cf-connecting-ip`, then `x-real-ip`, then the first `x-forwarded-for` entry; `src/lib/client-ip.ts`), always replacing a value the client sent, and `convex/auth.ts` reads that header first. Without a header it can trust, Better Auth puts every visitor in one shared bucket (#294).
 
-Auth requests are most of the deployment's Convex function calls, which the free plan caps at one million a month (#269). Each request is one HTTP action, plus one call for every database step Better Auth takes in its component. Every open member page asks for its session and a Convex token, and Convex fetches the keys to check each token. These read-only endpoints (`SESSION_READS` in `convex/auth.ts`) skip the database rate limit, which would add three calls to each. Sign-in, the OAuth callbacks and Discord linking keep it. With `JWKS` set on the deployment, the token signing key comes from that variable: minting a token reads no table, and Convex checks tokens against the public key in `convex/auth.config.ts` instead of fetching `/api/auth/convex/jwks` for each new one. `auth:getLatestJwks` returns the key already in use, so setting it leaves issued tokens valid. The session and its user also ride in a signed cookie for five minutes (`sessionCache`), so session and token checks read no tables in that time; a session revoked elsewhere keeps working until the cookie is five minutes old. Convex tokens last an hour (`TOKEN_SECONDS`) instead of 15 minutes: every open tab renews its token before it expires, hidden or not, and Convex then reruns every query that tab watches.
+Auth requests are most of the deployment's Convex function calls (#269). Convex Cloud's free plan capped production at one million calls a month, one reason it moved to a self-hosted backend, where each call costs the VM's CPU and memory instead. Each request is one HTTP action, plus one call for every database step Better Auth takes in its component. Every open member page asks for its session and a Convex token, and Convex fetches the keys to check each token. These read-only endpoints (`SESSION_READS` in `convex/auth.ts`) skip the database rate limit, which would add three calls to each. Discord linking and its callback keep it. With `JWKS` set on the deployment, the token signing key comes from that variable: minting a token reads no table, and Convex checks tokens against the public key in `convex/auth.config.ts` instead of fetching `/api/auth/convex/jwks` for each new one. `auth:getLatestJwks` returns the key already in use, so setting it leaves issued tokens valid. The session and its user also ride in a signed cookie for five minutes (`sessionCache`), so session and token checks read no tables in that time; a session revoked elsewhere keeps working until the cookie is five minutes old. Convex tokens last an hour (`TOKEN_SECONDS`) instead of 15 minutes: every open tab renews its token before it expires, hidden or not, and Convex then reruns every query that tab watches.
 
 ### Sign-in alerts
 

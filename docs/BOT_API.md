@@ -6,15 +6,16 @@ The routes are Convex HTTP actions in `convex/botApi.ts`, registered in `convex/
 
 ## Access
 
-- **Base URL.** The deployment's `.convex.site` URL, such as `https://adamant-lobster-969.convex.site` for production, plus `/bot/v1/`. The development deployment, which backs staging, serves the same routes at its own `.convex.site` URL.
+- **Base URL.** The deployment's site URL plus `/bot/v1/`: `https://convex-site.gdgocipb.com/bot/v1/` for production, the self-hosted backend ([ADR 0010](decisions/0010-convex-production-self-hosted.md)). The development deployment, which backs staging, serves the same routes at its own `.convex.site` URL.
 - **Method.** `GET` only. Responses are JSON (`application/json; charset=utf-8`).
 - **Key.** Send `Authorization: Bearer <BOT_READ_KEY>`. The server hashes both keys and compares the digests in constant time.
 - **Setup.** Generate a key without spaces, for example with `openssl rand -hex 32`. Set it on each deployment the bot reads, typed at the prompt rather than on the command line, and put the same value in the bot host's environment:
 
   ```sh
   pnpm exec convex env --deployment dev set BOT_READ_KEY # prompts for the value
-  pnpm exec convex env --prod set BOT_READ_KEY # prompts for the value
   ```
+
+  For production, run `pnpm exec convex env set BOT_READ_KEY` with the self-hosted variables loaded, as the README's [Convex production](../README.md#convex-production) section shows. Never use `--prod`, which names the retired Convex Cloud deployment.
 
 - **Rotation.** Set a new value in Convex and on the bot's host. Convex applies it at once, without a redeploy; the old key stops working immediately.
 

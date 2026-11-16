@@ -80,9 +80,9 @@ Never force-push this branch, and never open a pull request from it.
 | `issue-310/animatic` | #310 landing motion: the approved animatic (video and contact sheets) | epic |
 | `issue-311/slab-titles` | #311 VCR OSD Mono slab titles: the hero, chapters 01 and 03 and the join section at 1440 and 390, with motion on and off (`next start`) | #319 |
 | `issue-310/bogor-run-audit` | #310 Bogor Run play audit: the game as it is on `main` at 390 × 844, 360 × 640, 844 × 390, 1280 × 640 and 1440 × 900 (emulated phones, made-up board rows) | epic, step 8 |
-| `issue-321/short-screens` | #321 Bogor Run on short screens: the score top right at 844 × 390 and 1280 × 640, running and at game over, before and after; the back link hidden mid-run (emulated phone, made-up board rows) | pending |
+| `issue-321/short-screens` | #321 Bogor Run on short screens: the score top right at 844 × 390 and 1280 × 640, running and at game over, before and after; the back link hidden mid-run (emulated phone, made-up board rows) | #327 |
 | `issue-312/motion-switch` | #312 the motion switch: the header at 1440 and 1100, the phone menu, the league header, chapter 02 with motion on and off at 1440 and 390, and the hero with the system asking for reduced motion but the choice on (`next start`) | #328 |
-| `issue-322/tap-anywhere` | #322 Bogor Run touch controls: jump anywhere and the Menunduk pad at 390 × 844 and 844 × 390, the wider "Main lagi" on a phone, and the unchanged desktop view, before and after (emulated phone, made-up board rows) | pending |
-| `issue-323/forgiving-timing` | #323 Bogor Run resume count: the 3-2-1 over the scene at 390 × 844, 844 × 390 and 1440 × 900 (emulated phone) | pending |
+| `issue-322/tap-anywhere` | #322 Bogor Run touch controls: jump anywhere and the Menunduk pad at 390 × 844 and 844 × 390, the wider "Main lagi" on a phone, and the unchanged desktop view, before and after (emulated phone, made-up board rows) | #331 (stacked on #327) |
+| `issue-323/forgiving-timing` | #323 Bogor Run resume count: the 3-2-1 over the scene at 390 × 844, 844 × 390 and 1440 × 900 (emulated phone) | #334 (stacked on #331) |
 | `issue-313/loading-screen` | #313 the loading screen: frame strips of the intro and the block dissolve at 1440 and 390 with motion on, and the still screen with motion off (`next start`, `?webgl=off` with the fallback image held back) | #333 |
-| `issue-324/keyboard` | #324 Bogor Run keyboard: the first-run key hint and the larger controls line at 1440 × 900, before and after, and the hint at 1280 × 640 | pending |
+| `issue-324/keyboard` | #324 Bogor Run keyboard: the first-run key hint and the larger controls line at 1440 × 900, before and after, and the hint at 1280 × 640 | #335 (stacked on #334) |

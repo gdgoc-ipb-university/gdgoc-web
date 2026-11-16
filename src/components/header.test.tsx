@@ -8,7 +8,6 @@ import { Header } from "./header";
 const route = vi.hoisted(() => ({ pathname: "/" }));
 vi.mock("next/navigation", () => ({ usePathname: () => route.pathname }));
 vi.mock("./brand-logo", () => ({ BrandLogo: () => <span>GDGoC IPB</span> }));
-vi.mock("./scroll-progress", () => ({ ScrollProgress: () => null }));
 
 let session: unknown = null;
 const nav = () => screen.getByRole("navigation", { name: "Navigasi utama" });

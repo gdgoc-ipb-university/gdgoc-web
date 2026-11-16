@@ -114,7 +114,7 @@ export function BogorRun({ invitation, children }: { invitation?: ReactNode; chi
   const onCard = useRef(0); // the save the game-over card reports; 0 once a new run starts
   const boardAt = useRef<Record<Period, number>>({ week: 0, all: 0 });
   const pressed = useRef({ active: false, at: -Infinity }); // a press the tap area already acted on, so its click is skipped
-  const duckPointers = useRef(new Set<number>()); // every finger on the duck zone; the dino stands when the last one lifts
+  const duckPointers = useRef(new Set<number>()); // every finger on the duck pad; the dino stands when the last one lifts
   const stopTickets = useRef<() => void>(undefined);
   const lastWidth = useRef(0);
   const hintShown = useRef(false);
@@ -469,42 +469,56 @@ export function BogorRun({ invitation, children }: { invitation?: ReactNode; chi
             type="button"
             tabIndex={-1}
             className={styles.tapArea}
-            aria-label="Arena Bogor Run: ketuk bagian atas untuk lompat, tahan bagian bawah untuk menunduk"
+            aria-label="Arena Bogor Run: ketuk di mana saja untuk lompat"
             aria-describedby="bogor-run-controls"
             onPointerDown={(event) => {
-              // While running, react on press for timing; otherwise wait for the click so a scroll swipe never restarts.
+              // While running, a press anywhere jumps, on the press for timing; otherwise wait for the click so a scroll
+              // swipe never restarts.
               if (phase !== "running" || (event.pointerType === "mouse" && event.button !== 0)) return;
               pressed.current = { active: true, at: event.timeStamp };
-              const area = event.currentTarget.getBoundingClientRect();
-              if (event.clientY > area.top + area.height / 2) {
-                duckPointers.current.add(event.pointerId);
-                controller.current?.duck(true);
-                // Keeps pointerup coming here even if the finger slides off, so the crouch always ends.
-                try { event.currentTarget.setPointerCapture(event.pointerId); } catch { /* the pointer is already gone */ }
-              } else takeAction();
+              takeAction();
             }}
             onPointerUp={(event) => {
               if (pressed.current.active) pressed.current = { active: false, at: event.timeStamp };
-              releaseDuck(event.pointerId);
               controller.current?.unlock();
             }}
-            onPointerCancel={(event) => releaseDuck(event.pointerId)}
-            onLostPointerCapture={(event) => releaseDuck(event.pointerId)}
-            onMouseDown={(event) => event.preventDefault()} // keeps focus (and a held crouch) on the game button
+            onMouseDown={(event) => event.preventDefault()} // keeps focus on the game button
             onContextMenu={(event) => event.preventDefault()}
             onClick={(event) => {
               if (event.timeStamp - pressed.current.at > 500) takeAction();
               focusGame();
             }}
           />
-          {hint && phase === "running" && <div className={styles.zones} aria-hidden="true">
-            <span><b><PixelIcon name="arrow-up" size={12} /> Ketuk di sini untuk lompat</b></span><span><b><PixelIcon name="arrow-down" size={12} /> Tahan di sini untuk menunduk</b></span>
+          {hint && phase === "running" && <div className={styles.hint} aria-hidden="true">
+            <p><span><PixelIcon name="arrow-up" size={12} /> Ketuk di mana saja untuk lompat</span><span><PixelIcon name="arrow-down" size={12} /> Tahan tombol Menunduk untuk menunduk</span></p>
           </div>}
           {(phase === "paused" || phase === "over") && <div className={styles.result} aria-hidden="true"><p>{phase === "over" ? message : "Tarik napas dulu."}</p><span>{phase === "over" ? `${summary} Satu putaran lagi?` : summary}</span></div>}
         </>}
 
         <div className={`section-width ${styles.controls}`}>
           <div className={styles.actions}>
+            {/* Touch screens only (CSS), while a run is on: the dino ducks for as long as a finger holds the pad. */}
+            {playing && <button
+              type="button"
+              tabIndex={-1}
+              className={styles.duckPad}
+              aria-label="Tahan untuk menunduk"
+              onPointerDown={(event) => {
+                if (phase !== "running" || (event.pointerType === "mouse" && event.button !== 0)) return;
+                duckPointers.current.add(event.pointerId);
+                controller.current?.unlock();
+                controller.current?.duck(true);
+                // Keeps pointerup coming here even if the finger slides off, so the crouch always ends.
+                try { event.currentTarget.setPointerCapture(event.pointerId); } catch { /* the pointer is already gone */ }
+              }}
+              onPointerUp={(event) => releaseDuck(event.pointerId)}
+              onPointerCancel={(event) => releaseDuck(event.pointerId)}
+              onLostPointerCapture={(event) => releaseDuck(event.pointerId)}
+              onMouseDown={(event) => event.preventDefault()} // keeps focus (and the crouch) on the game button
+              onContextMenu={(event) => event.preventDefault()}
+            >
+              <PixelIcon name="arrow-down" size={24} />Menunduk
+            </button>}
             <button
               ref={action}
               type="button"

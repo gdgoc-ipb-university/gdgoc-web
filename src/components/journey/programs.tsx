@@ -68,7 +68,7 @@ export function PilihJalurmu() {
           Kenali tiga program kami. Jadwal dan info pendaftaran diumumkan lewat kanal resmi GDGoC IPB
         </p>
       </Reveal>
-      <div className="levels" data-levels>
+      <div className="levels" data-levels data-enter="">
         <div className="level-bands" aria-hidden="true">
           {programs.map((program) => (
             <span key={program.level} className="level-band" />

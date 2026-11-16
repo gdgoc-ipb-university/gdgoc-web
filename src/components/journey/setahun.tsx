@@ -29,14 +29,9 @@ export function SetahunBersama({ catalystOnHold = catalyst.scheduleOnHold }: { c
               : "Jadwal Catalyst dan Tech League 2026/2027, dari pendaftaran sampai final dan showcase. Detail tiap tahap ada di halaman programnya"}
           </p>
         </Reveal>
-        <Image
-          className="setahun-art"
-          src="/landing/kalender-hitung-mundur.svg"
-          alt=""
-          width={960}
-          height={768}
-          unoptimized
-        />
+        <span className="setahun-art mosaic" data-enter="">
+          <Image src="/landing/kalender-hitung-mundur.svg" alt="" width={960} height={768} unoptimized />
+        </span>
       </div>
       <YearTimeline tracks={tracks} />
     </Chapter>

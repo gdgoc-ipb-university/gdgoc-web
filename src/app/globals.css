@@ -200,7 +200,7 @@ summary:focus-visible {
 }
 /* A slab stamps in: big and over-tilted, then lands. Uses `rotate` and `scale`, which the slab's own tilt uses too. */
 @keyframes stamp {
-  from { opacity: 0; rotate: calc(var(--tilt, 0deg) - 7deg); scale: 1.55; }
+  from { opacity: 0; rotate: calc(var(--tilt, 0deg) - 7deg); scale: var(--stamp-from, 1.55); }
   30% { opacity: 1; }
 }
 /*

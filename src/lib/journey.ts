@@ -12,6 +12,13 @@ import { startOfDay } from "./schedule";
  */
 export const storyQuery = "(min-width: 961px)";
 
+/** Which chapter is being read: the last one whose top the reader's eye line has passed, or -1 above the first. */
+export function chapterAt(tops: readonly number[], line: number) {
+  let index = -1;
+  for (const [each, top] of tops.entries()) if (top <= line) index = each;
+  return index;
+}
+
 /**
  * The band in the middle of the viewport a step must cross to become active, as an IntersectionObserver `rootMargin`.
  * Steps are taller than the band, so normally one step is in it at a time.

@@ -20,6 +20,7 @@ import { EducationCombobox } from "./education-combobox";
 import { OnboardingArtwork } from "./artwork";
 import { PixelIcon } from "../pixel-icons";
 import { DiscordOnboardingCard } from "../discord-link";
+import { MotionSwitch } from "../motion-switch";
 
 type SaveStep = (args: { step: OnboardingStep; revision: number; values: OnboardingValues }) => Promise<Doc<"memberProfiles">>;
 // Per screen, in the order of `onboardingSteps`. Membership is open to SMA and SMK students too, so screen 2 asks for either.
@@ -211,7 +212,7 @@ export function OnboardingFlow({ viewer, profile, save, onComplete, invitation =
             {step === finalStep ? <p className="onboard-save-note">Tidak sedang ikut lomba? Pilih Nanti saja, lalu selesaikan perkenalan.</p> : step > instagramStep ? <p className="onboard-save-note">Belum ingin bergabung? Pilih Lanjut untuk melewati langkah ini.</p> : <p className="onboard-save-note">Data tersimpan setiap menekan Lanjut. Bisa diteruskan nanti.</p>}
           </form>
         </section>
-        <footer className="onboard-footer"><span>Masuk sebagai <strong>{viewer.email}</strong></span><Link href="/privasi">Privasi</Link></footer>
+        <footer className="onboard-footer"><span>Masuk sebagai <strong>{viewer.email}</strong></span><MotionSwitch /><Link href="/privasi">Privasi</Link></footer>
       </div>
     </main>
   </div></I18nProvider>;

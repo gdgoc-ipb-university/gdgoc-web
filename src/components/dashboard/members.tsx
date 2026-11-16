@@ -56,7 +56,7 @@ function Members({ viewer }: { viewer: DashboardViewer }) {
   function turnPage(page: number) {
     go({ page });
     const top = tableRef.current?.getBoundingClientRect().top ?? 0;
-    if (top < 0) tableRef.current?.scrollIntoView({ block: "start", behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
+    if (top < 0) tableRef.current?.scrollIntoView({ block: "start", behavior: document.documentElement.dataset.motion === "on" ? "smooth" : "auto" });
   }
 
   // Typing waits 300 ms before it searches, and replaces the history entry rather than adding one per keystroke.

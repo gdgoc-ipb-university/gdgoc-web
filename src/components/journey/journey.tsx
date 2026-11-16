@@ -12,8 +12,8 @@ const eyeLine = 0.55;
 
 /**
  * Follows which mission step crosses the middle of the screen and writes it to the story's `data-active`, with the
- * step it replaced in `data-prev`; the CSS does the rest. Only runs while the sticky panel is on screen (wide, no
- * reduced motion), so phones and reduced motion keep the inline layout with nothing to drive. IntersectionObserver,
+ * step it replaced in `data-prev`; the CSS does the rest. Only runs while the sticky panel is on screen (wide, motion
+ * on), so phones and the still mode keep the inline layout with nothing to drive. IntersectionObserver,
  * not scroll math, so it follows Lenis and native scrolling alike.
  */
 function followStory(root: HTMLElement) {
@@ -67,7 +67,7 @@ function followLevels(root: HTMLElement) {
 
 /**
  * Drives the angkot along the road: each frame after a scroll it reads the chapters' boxes and puts the angkot where
- * the reader's eye line meets the road. Reads native scroll, which Lenis drives too. With reduced motion it is placed
+ * the reader's eye line meets the road. Reads native scroll, which Lenis drives too. With motion off it is placed
  * once at the start and stays there; on phones it is hidden and nothing runs.
  */
 function driveAngkot(root: HTMLElement, angkot: HTMLElement, moving: boolean) {
@@ -126,7 +126,7 @@ export function Journey({ children }: { children: React.ReactNode }) {
     let stop = () => {};
     const sync = () => {
       stop();
-      if (!wide.matches) {
+      if (!wide.matches || !animated) {
         stop = () => {};
         return;
       }
@@ -139,7 +139,7 @@ export function Journey({ children }: { children: React.ReactNode }) {
       stop();
       wide.removeEventListener("change", sync);
     };
-  }, []);
+  }, [animated]);
   return (
     <div ref={ref} className="journey">
       {children}

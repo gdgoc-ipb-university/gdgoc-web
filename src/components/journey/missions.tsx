@@ -31,7 +31,7 @@ const missionArt: Record<MissionName, { icon: PixelIconName; color: "blue" | "gr
 const missions = about.missions.map((mission, index) => ({ ...mission, ...missionArt[mission.name], number: `0${index + 1}` }));
 
 /**
- * Chapter 2: the three missions as scrollytelling. On a wide screen without reduced motion the steps scroll beside a
+ * Chapter 2: the three missions as scrollytelling. On a wide screen with motion on the steps scroll beside a
  * sticky panel; `Journey` marks the step crossing the middle of the screen as `data-active` (and the one before as
  * `data-prev`), and the panel swaps scenes with a stepped dither. Anywhere else each step shows its own scene inline.
  * The panel repeats what the steps say, so it is hidden from assistive tech; each step's own image carries the alt

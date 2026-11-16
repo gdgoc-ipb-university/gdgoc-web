@@ -42,9 +42,8 @@ describe("mission step activation", () => {
     expect(nextActiveStep([false, true, false], -1, false)).toBe(1);
   });
 
-  it("only uses the sticky panel on a wide screen without reduced motion", () => {
-    expect(storyQuery).toContain("min-width: 961px");
-    expect(storyQuery).toContain("prefers-reduced-motion: no-preference");
+  it("asks only for a wide screen; the motion state decides the rest", () => {
+    expect(storyQuery).toBe("(min-width: 961px)");
   });
 });
 

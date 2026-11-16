@@ -267,10 +267,6 @@ a.dash-file:hover { text-decoration: underline; text-underline-offset: 3px; }
 .dash-progress-row small { min-width: 64px; font: 11px var(--font-mono), monospace; color: var(--muted); }
 .dash-progress { flex: 1; height: 8px; overflow: hidden; background: #e6eadf; border: 1px solid #cdd6c6; }
 .dash-progress > span { display: block; height: 100%; background: repeating-linear-gradient(90deg, var(--blue) 0 6px, #5b8ef0 6px 8px); transition: width .2s steps(4); }
-@media (prefers-reduced-motion: reduce) {
-  .dropzone, .dash-progress > span { transition: none; }
-  .dropzone[data-dragging="true"] .dropzone-icon, .dropzone[data-over="true"] .dropzone-icon { animation: none; }
-}
 
 /* Short desktop windows: a tighter sidebar so more of the nav fits; links stay at least 36px tall. */
 @media (max-height: 760px) and (min-width: 961px) {
@@ -326,7 +322,6 @@ a.dash-file:hover { text-decoration: underline; text-underline-offset: 3px; }
 @media (max-width: 360px) {
   .dash-stats { grid-template-columns: 1fr; }
 }
-@media (prefers-reduced-motion: reduce) { .dash-sidebar { transition: none; } }
 @media (forced-colors: active) {
   .rich-tool[aria-pressed="true"] { outline: 2px solid Highlight; }
   .dropzone[data-over="true"], .dropzone[data-dragging="true"] { border-color: Highlight; }
@@ -837,11 +832,6 @@ th[aria-sort="ascending"] .dash-sort, th[aria-sort="descending"] .dash-sort { co
   .dash-dialog-footer .dash-dialog-spacer { display: none; }
   .dash-dialog-footer .dash-dialog-button { flex: 0 0 auto; white-space: nowrap; }
   .dash-dialog-footer .dash-dialog-button[data-primary] { flex: 1; }
-}
-@media (prefers-reduced-motion: reduce) {
-  .dash-table, .icon-button[data-tip]::after, .dash-option { transition: none; }
-  .dash-chip, .dash-menu-popover[data-entering], .dash-menu-popover[data-exiting] { animation: none; }
-  .dash-modal[data-entering], .dash-modal[data-exiting] { animation-name: dash-fade; }
 }
 @media (forced-colors: active) {
   .dash-page[aria-current="page"], .dash-menu-item[data-focused], .dash-option[data-selected] { outline: 2px solid Highlight; }

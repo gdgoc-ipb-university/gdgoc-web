@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import localFont from "next/font/local";
+import { vcr } from "./fonts";
 import { ExperienceProvider } from "@/components/experience-provider";
 import { openGraph, siteDescription, siteName, siteUrl } from "@/lib/site";
 import "lenis/dist/lenis.css";
@@ -57,7 +58,7 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
   return (
     <html
       lang="id"
-      className={`${pixel.variable} ${space.variable} ${mono.variable} ${poppins.variable}`}
+      className={`${pixel.variable} ${space.variable} ${mono.variable} ${poppins.variable} ${vcr.variable}`}
     >
       <body>
         <ExperienceProvider>{children}</ExperienceProvider>

@@ -1,8 +1,8 @@
 "use client";
 
-import localFont from "next/font/local";
 import Image from "next/image";
 import { Fragment, useId, useMemo, useState, type CSSProperties, type ReactNode } from "react";
+import { vcr } from "@/app/fonts";
 import { chapterPeriod } from "@/lib/chapter";
 import { cr80, divisionAccent, nameFit, photoAt } from "@/lib/member-card";
 import { memberTagLabel, type MemberType } from "@/lib/onboarding";
@@ -10,12 +10,7 @@ import { qrMatrix, qrPath } from "@/lib/qr";
 import { PixelIcon } from "./pixel-icons";
 import "./member-card.css";
 
-/**
- * VCR OSD Mono for the card's titling (#135): the name, year, number and stamp. Scoped to the card. No
- * generated Arial fallback, so a glyph it lacks (Latin Extended letters, the middle dot) falls back to Pixelify Sans.
- */
-const vcr = localFont({ src: "../fonts/vcr-osd-mono.woff2", variable: "--font-vcr", weight: "400", display: "swap", adjustFontFallback: false });
-/** The class that defines `--font-vcr`, for the door view, and the family for the saved image. */
+/** VCR OSD Mono (`src/app/fonts.ts`): the class that defines `--font-vcr`, for the door view, and the family for the saved image. */
 export const passFont = { className: vcr.variable, family: vcr.style.fontFamily };
 
 export type CardFace = {

@@ -47,6 +47,3 @@
   .intake-actions .button { flex: 1 1 0; gap: 8px; padding-inline: 12px; }
   .intake-actions .button-blue { flex-basis: 100%; justify-content: space-between; padding-inline: 18px; }
 }
-@media (prefers-reduced-motion: reduce) {
-  .intake-overlay[data-entering], .intake-overlay[data-exiting], .intake-modal[data-entering], .intake-modal[data-exiting] { animation: none; }
-}

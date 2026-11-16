@@ -93,8 +93,9 @@ describe("mission scrollytelling", () => {
     for (const image of panel?.querySelectorAll("img") ?? []) expect(image.getAttribute("alt")).toBe("");
   });
 
-  it("on a wide screen, marks the step crossing the middle of the screen active and the one it replaced as prev", () => {
+  it("on a wide screen with motion on, marks the step crossing the middle of the screen active and the one it replaced as prev", () => {
     stubBrowser({ wide: true });
+    motion.animated = true;
     const { container } = render(<Journey><TigaMisi /></Journey>);
     const story = container.querySelector<HTMLElement>("[data-story]")!;
     expect(observers).toHaveLength(1);
@@ -113,18 +114,29 @@ describe("mission scrollytelling", () => {
     expect(story.dataset).toMatchObject({ active: "2", prev: "1" });
   });
 
-  it("on phones and with reduced motion, observes nothing and leaves every scene inline", () => {
+  it("on phones, observes nothing and leaves every scene inline", () => {
     stubBrowser({ wide: false });
+    motion.animated = true;
     const { container } = render(<Journey><TigaMisi /></Journey>);
     expect(observers).toHaveLength(0);
     expect(container.querySelectorAll(".story-step .story-inline img")).toHaveLength(3);
     expect(container.querySelector<HTMLElement>("[data-story]")?.dataset.prev).toBeUndefined();
+  });
+
+  it("with motion off, observes nothing on a wide screen either, and starts once motion is turned on", () => {
+    stubBrowser({ wide: true });
+    const { rerender } = render(<Journey><TigaMisi /><PilihJalurmu /></Journey>);
+    expect(observers).toHaveLength(0);
+    motion.animated = true;
+    rerender(<Journey><TigaMisi /><PilihJalurmu /></Journey>);
+    expect(observers.map((each) => each.targets.length)).toEqual([3, 3]);
   });
 });
 
 describe("program level select", () => {
   it("selects the card whose band crosses the middle of the screen, and none once the chapter has passed", () => {
     stubBrowser({ wide: true });
+    motion.animated = true;
     const { container } = render(<Journey><PilihJalurmu /></Journey>);
     const levels = container.querySelector<HTMLElement>("[data-levels]")!;
     const observed = observers.find((each) => each.targets[0]?.classList.contains("level-band"))!;

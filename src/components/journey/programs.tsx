@@ -55,7 +55,7 @@ const programs: {
 ];
 
 /**
- * Chapter 3: the three programs as level-select cards. On a wide screen without reduced motion, `Journey` watches
+ * Chapter 3: the three programs as level-select cards. On a wide screen with motion on, `Journey` watches
  * three invisible bands stacked over the cards and writes the one crossing the middle of the screen to
  * `data-selected`, so a "pilih" cursor steps from card to card as the chapter scrolls by.
  */

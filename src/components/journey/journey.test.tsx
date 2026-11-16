@@ -54,6 +54,7 @@ function cross(observed: Observed, inBand: Record<number, boolean>) {
 afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
+  vi.restoreAllMocks();
   motion.animated = false;
 });
 
@@ -73,9 +74,50 @@ describe("chapter titles", () => {
       expect(slabs[0].getAttribute("data-color")).toBe(colors[index]);
       expect(chapter.getAttribute("aria-labelledby")).toBe(chapter.querySelector("h2")?.id);
       // The badge and the title can play an entrance; nothing waits until `Journey` arms it.
-      expect(Array.from(chapter.querySelectorAll("[data-enter]"), (node) => [node.className, node.getAttribute("data-enter")]))
+      expect(Array.from(chapter.querySelectorAll("[data-enter]"), (node) => [node.className, node.getAttribute("data-enter")]).slice(0, 2))
         .toEqual([["chapter-badge", ""], ["slab-title chapter-title", ""]]);
     }
+  });
+});
+
+describe("chapter art", () => {
+  const all = () => <Journey><Kenalan /><TigaMisi /><PilihJalurmu /><SetahunBersama /><DariIpbUntukBogor /></Journey>;
+  const belowTheFold = () => vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockReturnValue({ top: 5000, left: 0, width: 600, height: 400 } as DOMRect);
+
+  it("marks the art that can enter: the dino panel, the mission scenes, the level cards, the calendar and the skyline", () => {
+    stubBrowser({ wide: true });
+    const { container } = render(all());
+    expect(Array.from(container.querySelectorAll("[data-enter]:not(.chapter-badge, .chapter-title)"), (node) => node.className)).toEqual([
+      "kenalan-art mosaic", "story-inline mosaic", "story-inline mosaic", "story-inline mosaic", "story-scenes mosaic", "levels", "setahun-art mosaic", "skyline-row",
+    ]);
+    expect(container.querySelector(".mosaic-cover")).toBeNull();
+  });
+
+  it("with motion on, covers each waiting mosaic with hidden paper cells, and clears them away when motion stops", () => {
+    stubBrowser({ wide: true });
+    belowTheFold();
+    motion.animated = true;
+    const { container, rerender } = render(all());
+    const covers = Array.from(container.querySelectorAll<HTMLElement>(".mosaic[data-enter='wait'] > .mosaic-cover"));
+    expect(covers).toHaveLength(6);
+    for (const cover of covers) {
+      expect(cover.getAttribute("aria-hidden")).toBe("true");
+      // jsdom gives every element no width, so each cover is the small 6 by 5 grid.
+      expect(cover.querySelectorAll("i")).toHaveLength(30);
+    }
+    expect(container.querySelector(".levels")?.getAttribute("data-enter")).toBe("wait");
+    motion.animated = false;
+    rerender(all());
+    expect(container.querySelector(".mosaic-cover")).toBeNull();
+    expect(container.querySelector("[data-enter='wait']")).toBeNull();
+  });
+
+  it("orders the skyline from left to right, trees between the places", () => {
+    stubBrowser({ wide: true });
+    const { container } = render(<Journey><DariIpbUntukBogor /></Journey>);
+    const order = Array.from(container.querySelectorAll<HTMLElement>(".skyline-row > *"), (piece) => Number(piece.style.getPropertyValue("--k")));
+    expect(order).toHaveLength(11);
+    expect(order).toEqual([...order].sort((a, b) => a - b));
   });
 });
 
@@ -296,6 +338,32 @@ describe("the angkot", () => {
     fireEvent.scroll(window);
     await frame();
     expect(angkot.style.transform).toBe("translate(34px, 94px)");
+    expect(angkot.closest<HTMLElement>(".journey")?.dataset.wobble).toBeUndefined();
+  });
+
+  it("with motion, marks a change of chapter with one short tracking wobble, not two in quick succession", async () => {
+    motion.animated = true;
+    scroll = 0;
+    const road = renderRoad().closest<HTMLElement>(".journey")!;
+    expect(road.querySelector(".tracking")?.getAttribute("aria-hidden")).toBe("true");
+    await frame();
+    expect(road.dataset.wobble).toBeUndefined(); // arriving on the page is not a change
+    scroll = 1000; // the eye line enters the first chapter
+    fireEvent.scroll(window);
+    await frame();
+    expect(road.dataset.wobble).toBe("");
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    expect(road.dataset.wobble).toBeUndefined();
+    scroll = 2000; // on into the second chapter straight away: too soon for another
+    fireEvent.scroll(window);
+    await frame();
+    expect(road.dataset.wobble).toBeUndefined();
+    const later = performance.now() + 2000;
+    vi.spyOn(performance, "now").mockReturnValue(later);
+    scroll = 1000;
+    fireEvent.scroll(window);
+    await frame();
+    expect(road.dataset.wobble).toBe("");
   });
 
   it("with motion, drives along the road with the reader's eye line", async () => {

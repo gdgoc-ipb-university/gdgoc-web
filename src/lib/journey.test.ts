@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { catalyst } from "./catalyst";
 import {
+  chapterAt,
   laneRows,
   milestoneExtent,
   milestoneStatus,
@@ -40,6 +41,16 @@ describe("mission step activation", () => {
   it("reports no step when asked not to keep one", () => {
     expect(nextActiveStep([false, false, false], 1, false)).toBe(-1);
     expect(nextActiveStep([false, true, false], -1, false)).toBe(1);
+  });
+
+  it("names the chapter the eye line is in", () => {
+    const tops = [80, 880, 2880];
+    expect(chapterAt(tops, -505)).toBe(-1);
+    expect(chapterAt(tops, 80)).toBe(0);
+    expect(chapterAt(tops, 879)).toBe(0);
+    expect(chapterAt(tops, 1495)).toBe(1);
+    expect(chapterAt(tops, 9000)).toBe(2);
+    expect(chapterAt([], 100)).toBe(-1);
   });
 
   it("asks only for a wide screen; the motion state decides the rest", () => {

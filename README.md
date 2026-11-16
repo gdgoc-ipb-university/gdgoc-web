@@ -89,3 +89,4 @@ Never force-push this branch, and never open a pull request from it.
 | `issue-314/title-motion` | #314 hero and chapter titles: frame strips of the hero stamping in and chapter 02 scrolling in at 1440 and 390 with motion on, and the still versions with motion off (`next start`) | #336 |
 | `issue-315/chapter-art` | #315 chapter art: frame strips of the dino panel mosaic, the level cards, the skyline and the tracking wobble at 1440, the mission scene and cards at 390, and chapters 02 and 03 at rest with motion on and off (`next start`) | #338 |
 | `issue-316/osd-bar` | #316 the on-screen display: the hero, chapter 03 and the end of the page at 1440 and 390 with motion on and off, and hidden while Bogor Run is played (`next start`) | #339 |
+| `issue-317/finale` | #317 the finale: the join section with letter tiles and corner clusters at 1440, 390 and 320 with motion on and off, frame strips of its entrance, and the same section on Tentang (`next start`) | #340 |

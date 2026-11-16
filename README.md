@@ -80,3 +80,4 @@ Never force-push this branch, and never open a pull request from it.
 | `issue-310/animatic` | #310 landing motion: the approved animatic (video and contact sheets) | epic |
 | `issue-311/slab-titles` | #311 VCR OSD Mono slab titles: the hero, chapters 01 and 03 and the join section at 1440 and 390, with motion on and off (`next start`) | #319 |
 | `issue-310/bogor-run-audit` | #310 Bogor Run play audit: the game as it is on `main` at 390 × 844, 360 × 640, 844 × 390, 1280 × 640 and 1440 × 900 (emulated phones, made-up board rows) | epic, step 8 |
+| `issue-321/short-screens` | #321 Bogor Run on short screens: the score top right at 844 × 390 and 1280 × 640, running and at game over, before and after; the back link hidden mid-run (emulated phone, made-up board rows) | pending |

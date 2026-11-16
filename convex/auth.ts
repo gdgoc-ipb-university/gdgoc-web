@@ -92,10 +92,19 @@ export function networkOptions(env: HostEnv) {
  */
 export const SESSION_READS = ["/get-session", "/convex/token", "/convex/jwks", "/convex/.well-known/openid-configuration"] as const;
 
-/** Sign-in, the OAuth callbacks and linking Discord keep the database rate limit. */
+/**
+ * The two requests a Google sign-in makes: starting it, and Google's return (#320). They skip the rate limit too. Members
+ * in one room share one IP address (campus Wi-Fi, one carrier's NAT), so Better Auth's 3 per 10 seconds on `/sign-in*`
+ * refused the fourth member to press "Masuk", and requests counted together write one `rateLimit` row, where concurrent
+ * writes conflicted and answered 500. Google is the only sign-in, so no password is guessed on either path: the start
+ * only returns Google's URL (it refuses Discord, discordAuth.ts), and the callback needs a state this site issued.
+ */
+export const SIGN_IN_PATHS = ["/sign-in/social", "/callback/google"] as const;
+
+/** Every other path keeps the database rate limit per client IP: linking and unlinking Discord, its callback, sign-out. */
 export const rateLimit = {
   enabled: true, storage: "database", window: 60, max: 60,
-  customRules: Object.fromEntries(SESSION_READS.map((path) => [path, false])),
+  customRules: Object.fromEntries([...SESSION_READS, ...SIGN_IN_PATHS].map((path) => [path, false])),
 } satisfies BetterAuthOptions["rateLimit"];
 
 /**

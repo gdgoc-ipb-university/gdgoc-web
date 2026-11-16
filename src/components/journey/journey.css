@@ -139,9 +139,9 @@
   top: calc(var(--road) / 2);
   z-index: 3;
   display: flex;
+  align-items: center;
+  gap: 10px;
   translate: 0 -50%;
-  border: 1px solid var(--ink);
-  box-shadow: 3px 3px 0 var(--ink);
   font: 500 12px/1 var(--font-mono), monospace;
   letter-spacing: 0.09em;
   text-transform: uppercase;
@@ -152,33 +152,36 @@
 .chapter[data-side="left"] .chapter-badge {
   right: calc(var(--road) + 20px);
 }
+/* Each chapter's own Google colour (#311), for its number and its title's slab. */
+.chapter { --chapter: var(--blue); --chapter-text: #fff; }
+.chapter[data-color="red"] { --chapter: var(--red); }
+.chapter[data-color="green"] { --chapter: var(--green); }
+.chapter[data-color="yellow"] { --chapter: var(--yellow); --chapter-text: var(--ink); }
 .chapter-number {
   display: grid;
   place-items: center;
-  min-width: 48px;
-  padding: 0 10px;
-  border-right: 1px solid var(--ink);
-  background: var(--blue);
-  color: #fff;
-  font: 700 17px/1 var(--font-mono), monospace;
-  letter-spacing: 0.02em;
+  min-width: 44px;
+  height: 44px;
+  padding: 2px 8px 0;
+  border: 3px solid #fff;
+  background: var(--chapter);
+  color: var(--chapter-text);
+  box-shadow: 4px 4px 0 var(--ink);
+  font: 400 22px/1 var(--font-vcr), var(--font-pixel), monospace;
 }
 .chapter-label {
-  padding: 13px 16px 12px;
-  background: var(--yellow);
+  padding: 8px 10px 7px;
+  border: 1px solid var(--ink);
+  background: var(--paper);
   color: var(--ink);
 }
 
 .chapter-title {
-  margin-bottom: 24px;
-  font-family: var(--font-pixel), monospace;
-  font-size: clamp(38px, 3.7vw, 58px);
-  font-weight: 500;
-  line-height: 1.02;
-  letter-spacing: -0.02em;
+  margin-bottom: 30px;
+  font-size: clamp(30px, 3.6vw, 52px);
 }
-.chapter-title span {
-  color: var(--blue);
+.chapter[data-side="left"] .chapter-title .slab {
+  --tilt: 1.5deg;
 }
 .chapter-lead {
   max-width: 520px;
@@ -454,7 +457,7 @@
 }
 
 /* Chapter 3: Pilih jalurmu, the programs as level-select cards. */
-.chapter-head-split {
+.chapter-head.chapter-head-split {
   display: flex;
   align-items: flex-end;
   justify-content: space-between;
@@ -462,6 +465,7 @@
   max-width: none;
 }
 .chapter-head-split .chapter-title {
+  flex: none;
   margin-bottom: 0;
 }
 .chapter-head-split .chapter-lead {
@@ -1007,7 +1011,7 @@
 }
 
 @media (max-width: 960px) {
-  .chapter-head-split {
+  .chapter-head.chapter-head-split {
     display: block;
   }
   .setahun-head {
@@ -1088,14 +1092,12 @@
     font-size: 10px;
   }
   .chapter-number {
-    min-width: 44px;
-    font-size: 15px;
-  }
-  .chapter-label {
-    padding: 11px 12px 10px;
+    min-width: 38px;
+    height: 38px;
+    font-size: 19px;
   }
   .chapter-title {
-    font-size: 38px;
+    font-size: clamp(24px, 7.4vw, 34px);
   }
   .chapter-lead {
     font-size: 14px;

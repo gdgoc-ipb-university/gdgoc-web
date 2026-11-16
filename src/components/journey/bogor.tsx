@@ -34,9 +34,9 @@ function Tree() {
 /** Chapter 5: the skyline from campus to the city, then the band that hands off to the footer. */
 export function DariIpbUntukBogor() {
   return (
-    <Chapter id="bogor" number="05" label="Dari IPB untuk Bogor" side="right" className="chapter-bogor">
+    <Chapter id="bogor" number="05" label="Dari IPB untuk Bogor" side="right" color="blue" className="chapter-bogor">
       <Reveal className="chapter-head">
-        <ChapterTitle id="bogor" lead="Dari IPB" accent="untuk Bogor" />
+        <ChapterTitle id="bogor" lead="Dari IPB" accent="untuk Bogor" color="blue" />
         <p className="chapter-lead">
           Komunitas ini tumbuh di kampus IPB dan terbuka untuk mahasiswa dari seluruh Bogor, apa pun kampus
           dan jurusannya

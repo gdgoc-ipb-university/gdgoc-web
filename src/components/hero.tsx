@@ -6,6 +6,7 @@ import { Arrow } from "./icons";
 import { CampusEnvironment, type SceneStatus } from "./campus-environment";
 import { MemberIntakePopup } from "./member-intake-popup";
 import { ScenePreloader } from "./scene-preloader";
+import { SlabTitle } from "./slab-title";
 
 export function Hero() {
   const [sceneStatus, setSceneStatus] = useState<SceneStatus>("loading");
@@ -26,11 +27,7 @@ export function Hero() {
         </div>
         <div className="hero-wash" />
         <div className="hero-copy">
-          <h1 id="hero-heading">
-            Belajar teknologi
-            <br />
-            <span>bareng GDGoC IPB</span>
-          </h1>
+          <SlabTitle as="h1" id="hero-heading" lead="Belajar teknologi" leadColor="blue" accent="bareng GDGoC IPB" color="red" />
           <p className="hero-description">
             Komunitas mahasiswa Bogor untuk belajar coding, UI/UX, dan AI lewat sesi praktik,
             proyek tim, dan diskusi bersama mentor

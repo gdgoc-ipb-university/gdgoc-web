@@ -4,7 +4,9 @@ import { about } from "@/lib/about";
 import { catalyst } from "@/lib/catalyst";
 import { activationBand, storyQuery } from "@/lib/journey";
 import { dayLabel, rangeLabel } from "@/lib/schedule";
+import { DariIpbUntukBogor } from "./bogor";
 import { Journey } from "./journey";
+import { Kenalan } from "./kenalan";
 import { TigaMisi } from "./missions";
 import { PilihJalurmu } from "./programs";
 import { SetahunBersama } from "./setahun";
@@ -12,6 +14,7 @@ import { YearTimeline } from "./year-timeline";
 
 const motion = vi.hoisted(() => ({ animated: false }));
 vi.mock("@/components/experience-provider", () => ({ useExperience: () => ({ animated: motion.animated }) }));
+vi.mock("@/components/dino-playground", () => ({ DinoPlayground: () => null }));
 
 type Observed = { callback: IntersectionObserverCallback; options?: IntersectionObserverInit; targets: Element[] };
 let observers: Observed[] = [];
@@ -52,6 +55,25 @@ afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
   motion.animated = false;
+});
+
+describe("chapter titles", () => {
+  it("titles each chapter with its lead in ink and its accent on a slab in the chapter's colour", () => {
+    stubBrowser({ wide: true });
+    const { container } = render(<Journey><Kenalan /><TigaMisi /><PilihJalurmu /><SetahunBersama /><DariIpbUntukBogor /></Journey>);
+    expect(screen.getAllByRole("heading", { level: 2 }).map((heading) => heading.textContent)).toEqual([
+      "Kenalan dengan GDGoC IPB", "Tiga misi, satu perjalanan", "Mau belajar, bikin, atau ikut kompetisi?", "Setahun bersama GDGoC IPB", "Dari IPB untuk Bogor",
+    ]);
+    const colors = ["blue", "red", "yellow", "green", "blue"];
+    const chapters = Array.from(container.querySelectorAll<HTMLElement>("[data-chapter]"));
+    expect(chapters.map((chapter) => chapter.dataset.color)).toEqual(colors);
+    for (const [index, chapter] of chapters.entries()) {
+      const slabs = chapter.querySelectorAll(".chapter-title .slab");
+      expect(slabs).toHaveLength(1);
+      expect(slabs[0].getAttribute("data-color")).toBe(colors[index]);
+      expect(chapter.getAttribute("aria-labelledby")).toBe(chapter.querySelector("h2")?.id);
+    }
+  });
 });
 
 describe("mission scrollytelling", () => {

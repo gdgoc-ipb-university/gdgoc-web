@@ -94,6 +94,37 @@ summary:focus-visible {
   letter-spacing: 0.09em;
   text-transform: uppercase;
 }
+/*
+ * Slab titles (#311), after the chapter's feed posts: VCR OSD Mono in capitals, the accent line white on a tilted
+ * Google-colour slab with a white border and a hard ink shadow. Pixelify Sans covers the glyphs VCR OSD Mono lacks.
+ */
+.slab-title {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.14em;
+  font-family: var(--font-vcr), var(--font-pixel), monospace;
+  font-weight: 400;
+  line-height: 1;
+  letter-spacing: 0;
+  text-transform: uppercase;
+}
+.slab-line {
+  max-width: 100%;
+}
+.slab {
+  --slab: var(--blue);
+  padding: 0.2em 0.42em 0.14em;
+  border: max(2px, 0.055em) solid #fff;
+  background: var(--slab);
+  color: #fff;
+  box-shadow: max(3px, 0.11em) max(3px, 0.11em) 0 var(--ink);
+  text-shadow: max(1px, 0.035em) max(1px, 0.035em) 0 #172d434d;
+  rotate: var(--tilt, -1.5deg);
+}
+.slab[data-color="red"] { --slab: var(--red); }
+.slab[data-color="green"] { --slab: var(--green); }
+.slab[data-color="yellow"] { --slab: var(--yellow); color: var(--ink); text-shadow: none; }
 .status-dot {
   display: inline-block;
   width: 7px;
@@ -466,19 +497,14 @@ summary:focus-visible {
   width: min(930px, calc(100% - 44px));
   text-align: center;
 }
+/* Two slabs, one line each. The size keeps "BELAJAR TEKNOLOGI" inside the copy column at every width. */
 .hero h1 {
-  font-family: var(--font-pixel), monospace;
-  font-size: clamp(64px, 6.5vw, 106px);
-  font-weight: 500;
-  letter-spacing: -0.045em;
-  line-height: 0.94;
-  margin: 22px 0 19px;
-  position: relative;
+  font-size: clamp(38px, 4.4vw, 64px);
+  margin: 22px 0 26px;
   white-space: nowrap;
 }
-.hero h1 > span {
-  color: var(--blue);
-}
+.hero h1 .slab:first-child { --tilt: -2deg; }
+.hero h1 .slab:last-child { --tilt: 1.5deg; }
 .hero-description {
   font-size: 16px;
   line-height: 1.8;
@@ -619,17 +645,8 @@ summary:focus-visible {
   color: #426b3e;
 }
 .join-copy h2 {
-  font-size: clamp(44px, 4.7vw, 72px);
-  line-height: 1.08;
-  margin: 23px 0;
-}
-.join-copy h2 > span {
-  display: inline-block;
-  font-family: var(--font-pixel), monospace;
-  color: var(--blue);
-  font-size: 1.22em;
-  font-weight: 500;
-  letter-spacing: -0.035em;
+  font-size: clamp(30px, 3.6vw, 52px);
+  margin: 23px 0 28px;
 }
 .join-description {
   max-width: 490px;
@@ -734,9 +751,6 @@ summary:focus-visible {
   .hero {
     height: 760px;
   }
-  .hero h1 {
-    font-size: 83px;
-  }
   .hero-art {
     inset: 90px 0 0;
   }
@@ -808,11 +822,11 @@ summary:focus-visible {
     padding-top: 39px;
     width: calc(100% - 36px);
   }
+  /* A phone fits the longer slab, 17 characters and its padding, across the copy's width. */
   .hero h1 {
-    font-size: clamp(51px, 11.3vw, 81px);
-    line-height: 0.98;
-    margin: 25px 0 19px;
-    letter-spacing: -0.045em;
+    align-items: center;
+    font-size: clamp(22px, calc((100vw - 44px) / 11.1), 56px);
+    margin: 25px 0 24px;
   }
   .hero-description {
     font-size: 14px;
@@ -865,7 +879,7 @@ summary:focus-visible {
   }
 
   .join-copy h2 {
-    font-size: clamp(39px, 10vw, 60px);
+    font-size: clamp(24px, 7.4vw, 34px);
   }
   .join-description {
     font-size: 14px;
@@ -885,10 +899,6 @@ summary:focus-visible {
   .brand {
     width: 192px;
   }
-  .hero h1 {
-    font-size: 47px;
-  }
-
 }
 @media (prefers-reduced-motion: reduce) {
   *,
@@ -943,10 +953,6 @@ summary:focus-visible {
     margin-left: 11%;
     margin-right: 0;
     text-align: left;
-  }
-  .hero h1 {
-    font-size: clamp(44px, 4.75vw, 72px);
-    line-height: 1.03;
   }
   .hero-description {
     max-width: 530px;
@@ -1012,21 +1018,12 @@ summary:focus-visible {
   .hero-art {
     order: 2;
   }
-  .hero h1 {
-    font-size: clamp(31px, 9.2vw, 70px);
-  }
-
   .hero-description {
     margin-bottom: 25px;
   }
   .hero-art:has(.campus-environment) {
     height: 320px;
     margin-top: 20px;
-  }
-}
-@media (max-width: 360px) {
-  .hero h1 {
-    font-size: 31px;
   }
 }
 [data-motion="off"] [data-reveal] {

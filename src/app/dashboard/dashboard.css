@@ -778,7 +778,11 @@ th[aria-sort="ascending"] .dash-sort, th[aria-sort="descending"] .dash-sort { co
 .dash-dialog { display: flex; flex-direction: column; flex: 1 1 auto; min-height: 0; outline: none; }
 .dash-dialog-form { display: flex; flex-direction: column; flex: 1 1 auto; min-height: 0; }
 .dash-dialog-header { flex: none; display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; padding: 22px 24px 16px; }
-.dash-dialog-content { flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 0 24px 24px; }
+.dash-dialog-content { flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 0 24px 24px; scrollbar-width: thin; scrollbar-color: var(--ink) #e1e6dd; }
+/* Always drawn, so a long dialog shows it scrolls: Safari and macOS hide the system bar until the wheel moves. */
+.dash-dialog-content::-webkit-scrollbar { width: 10px; }
+.dash-dialog-content::-webkit-scrollbar-track { background: #e1e6dd; }
+.dash-dialog-content::-webkit-scrollbar-thumb { background: var(--ink); border: 2px solid #e1e6dd; }
 .dash-dialog-footer { flex: none; display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 10px; padding: 14px 24px; background: #fffefa; border-top: 1px solid #e1e6dd; }
 .dash-dialog-title { margin: 0; font: 600 24px/1.25 var(--font-pixel), monospace; letter-spacing: -.02em; overflow-wrap: anywhere; }
 .dash-dialog-close { margin: -8px -10px 0 0; }

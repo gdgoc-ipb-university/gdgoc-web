@@ -49,8 +49,8 @@
 .pause { display: grid; place-items: center; width: 44px; height: 44px; padding: 0; background: #f6f6e9aa; color: #365637; border: 1px solid #9bab83; }
 .pause svg { width: 24px; height: 24px; }.pause:hover:not(:disabled) { background: #faf9f2; }.pause:disabled { opacity: .4; }
 .pause[aria-expanded="true"] { background: #274934; border-color: #274934; color: #faf9f2; }
-.instructions { display: flex; flex-direction: column; gap: 4px; font-size: 10px; color: #435b3e; line-height: 1.6; }
-.instructions kbd { font: 500 9px/1 var(--font-mono), monospace; }.instructions > span:last-child { color: #58684d; font-size: 9px; }
+.instructions { display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: #435b3e; line-height: 1.6; }
+.instructions kbd { font: 500 11px/1 var(--font-mono), monospace; }.instructions > span:last-child { color: #58684d; font-size: 11px; }
 .hud { position: absolute; z-index: 3; top: 185px; right: var(--edge); display: flex; gap: 28px; color: #52644c; font: 500 9px/1.4 var(--font-mono), monospace; letter-spacing: .06em; pointer-events: none; }
 .hud b { font-size: 22px; font-weight: 500; color: #274934; margin-left: 9px; font-variant-numeric: tabular-nums; }
 /* Chrome-style milestone blink; the runtime never sets it under reduced motion. */
@@ -71,6 +71,9 @@
 .hint { display: grid; place-items: center; pointer-events: none; animation: hint 3.6s steps(1, end) forwards; }
 .hint p { display: grid; gap: 6px; margin: 0; padding: 9px 14px; background: #faf9f2e6; border: 1px solid #9bab83; color: #274934; font: 500 10px/1.4 var(--font-mono), monospace; letter-spacing: .06em; text-transform: uppercase; }
 .hint svg { vertical-align: -2px; }
+/* Keyboard players read the keys at a comfortable size, each on a key cap. */
+.hint[data-kind="keys"] p { gap: 9px; padding: 12px 16px; font-size: 12px; letter-spacing: .04em; }
+.hint kbd { display: inline-block; min-width: 22px; padding: 2px 6px; background: #fff; border: 1px solid #647e53; box-shadow: 0 2px 0 #b9c79b; font: inherit; text-align: center; }
 @keyframes hint { 85% { opacity: 1; } 100% { opacity: 0; } }
 /* The duck pad: a hold button in the row under the ground, where it covers neither the dino nor the course. */
 .duckPad { display: none; align-items: center; justify-content: center; gap: 8px; min-width: 132px; min-height: 46px; margin-right: 6px; padding: 10px 16px; background: #faf9f2; color: #23452f; border: 1px solid #647e53; box-shadow: 3px 3px 0 #b9c79b; font: 500 12px/1.5 var(--font-body), sans-serif; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
@@ -159,7 +162,7 @@
   .arena { --panel-width: 300px; }
   .invitation { padding-top: 72px; }.invitation > div { width: 55%; }
   .gameTitle { margin-left: 65%; }.topbar { top: 82px; }
-  .controls { gap: 14px; }.instructions { font-size: 9px; }
+  .controls { gap: 14px; }.instructions { font-size: 10px; }.instructions kbd, .instructions > span:last-child { font-size: 9px; }
 }
 @media (max-width: 760px) {
   .world { --header: 75px; }
@@ -171,7 +174,7 @@
   .poster { width: 105.6px; left: 64%; bottom: 50px; }
   .topbar { top: auto; bottom: 340px; }.gameTitle { margin-left: 0; max-width: 130px; }
   .controls { bottom: 13px; justify-content: space-between; gap: 12px; }
-  .instructions { font-size: 9px; max-width: 145px; }.instructions > span:last-child { display: none; }
+  .instructions { font-size: 9px; max-width: 145px; }.instructions kbd { font-size: 9px; }.instructions > span:last-child { display: none; }
   .action { font-size: 11px; gap: 16px; padding: 10px 12px; }.pause { background: #f6f6e9; }
   .directory { background-size: auto 100%; }
   .world[data-playing="true"] .arena { height: clamp(240px, calc(100svh - var(--header)), 680px); padding-bottom: 0; }

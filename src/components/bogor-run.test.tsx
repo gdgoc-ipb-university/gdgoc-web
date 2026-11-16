@@ -90,10 +90,86 @@ describe("footer game controls", () => {
     expect(game.duck).toHaveBeenLastCalledWith(false);
     await user.keyboard("p"); expect(game.togglePause).toHaveBeenCalledOnce();
     expect(game.unlock).toHaveBeenCalled();
+    // W and S play like the arrows, in either case, and key repeat is ignored for them too.
+    await user.keyboard("w"); expect(game.action).toHaveBeenCalledTimes(4);
+    await user.keyboard("W"); expect(game.action).toHaveBeenCalledTimes(5);
+    fireEvent.keyDown(stage, { key: "w", repeat: true }); expect(game.action).toHaveBeenCalledTimes(5);
+    await user.keyboard("{s>}");
+    expect(game.duck).toHaveBeenLastCalledWith(true);
+    fireEvent.keyDown(stage, { key: "s", repeat: true }); expect(game.duck).toHaveBeenCalledTimes(3);
+    await user.keyboard("{/s}");
+    expect(game.duck).toHaveBeenLastCalledWith(false);
+    expect(game.duck).toHaveBeenCalledTimes(4);
+    expect(screen.getByRole("group", { name: "Skor dan waktu permainan" })).toBeTruthy();
     await user.click(screen.getByRole("button", { name: "Di luar game" }));
     expect(game.pause).toHaveBeenCalledOnce();
     expect(game.duck).toHaveBeenLastCalledWith(false); // a crouch never outlives focus
-    await user.keyboard(" "); expect(game.action).toHaveBeenCalledTimes(3);
+    await user.keyboard(" "); expect(game.action).toHaveBeenCalledTimes(5);
+  });
+
+  it("sends the pause and jump keys to a stopped game when focus was lost to the page, and leaves the page's keys alone otherwise", async () => {
+    render(<><BogorRun/><button>Di luar game</button></>); const stage = await ready();
+    const arena = screen.getByRole("region", { name: /^Bogor Run/ });
+    const box = vi.spyOn(arena, "getBoundingClientRect").mockReturnValue({ top: 88, bottom: 728, height: 640 } as DOMRect);
+    const press = (key: string, target: Element = document.body, init: KeyboardEventInit = {}) => fireEvent.keyDown(target, { key, ...init });
+    // The invitation is showing: the page keeps its keys, so Space still scrolls.
+    expect(press(" ")).toBe(true);
+    expect(game.action).not.toHaveBeenCalled();
+    // A run paused by a click outside the game: focus is on the page, and P or Space brings the run back.
+    act(() => publish({ ...running, phase: "paused" }));
+    (document.activeElement as HTMLElement | null)?.blur();
+    game.action.mockReturnValue("resume");
+    expect(press("p")).toBe(false);
+    expect(game.togglePause).toHaveBeenCalledOnce();
+    expect(document.activeElement).toBe(stage); // the game has the keys again
+    stage.blur();
+    expect(press(" ")).toBe(false); // and the page does not scroll
+    expect(press("ArrowUp")).toBe(false);
+    expect(press("w")).toBe(false);
+    expect(game.action).toHaveBeenCalledTimes(3);
+    expect(press(" ", document.body, { repeat: true })).toBe(false);
+    expect(game.action).toHaveBeenCalledTimes(3); // a held key does not act twice
+    // Keys with their own target, modified keys and other keys are left alone.
+    expect(press(" ", screen.getByRole("button", { name: "Di luar game" }))).toBe(true);
+    expect(press(" ", document.body, { ctrlKey: true })).toBe(true);
+    expect(press("ArrowDown")).toBe(true);
+    expect(game.action).toHaveBeenCalledTimes(3);
+    // The game scrolled mostly out of view: Space belongs to the page again.
+    box.mockReturnValue({ top: -500, bottom: 140, height: 640 } as DOMRect);
+    expect(press(" ")).toBe(true);
+    expect(game.action).toHaveBeenCalledTimes(3);
+    box.mockReturnValue({ top: 88, bottom: 728, height: 640 } as DOMRect);
+    // After a crash Space restarts; Esc has nothing to resume.
+    act(() => publish(over));
+    game.action.mockReturnValue("start");
+    expect(press("Escape")).toBe(false);
+    expect(game.togglePause).toHaveBeenCalledOnce();
+    expect(press(" ")).toBe(false);
+    expect(game.action).toHaveBeenCalledTimes(4);
+    // Back at the invitation the listener is gone.
+    act(() => publish({ ...running, phase: "idle" }));
+    expect(press(" ")).toBe(true);
+    expect(game.action).toHaveBeenCalledTimes(4);
+  });
+
+  it("shows keyboard players the keys on their first run, and speaks the controls for the input in use", async () => {
+    render(<BogorRun/>); const user = userEvent.setup(); const stage = await ready();
+    await user.click(stage);
+    act(() => publish(running));
+    const keys = screen.getByText(/atau klik untuk lompat/).closest("[data-kind]")!;
+    expect(keys.getAttribute("data-kind")).toBe("keys");
+    expect(keys.getAttribute("aria-hidden")).toBe("true"); // the status line says it for screen readers
+    expect(keys.textContent).toContain("W");
+    expect(keys.textContent).toContain("S");
+    expect(announcements()).toContain("Spasi, panah atas atau W untuk lompat, tahan panah bawah atau S untuk menunduk. P untuk jeda.");
+    // On a touch screen the hint and the spoken controls name the taps and the pad instead.
+    cleanup();
+    vi.stubGlobal("matchMedia", (query: string) => ({ matches: query === "(pointer: coarse)", addEventListener() {}, removeEventListener() {} }));
+    render(<BogorRun/>); await user.click(await ready());
+    act(() => publish(running));
+    expect(document.querySelector("[data-kind]")!.getAttribute("data-kind")).toBe("touch");
+    expect(announcements()).toContain("Ketuk di mana saja untuk lompat, tahan tombol Menunduk untuk menunduk.");
+    expect(announcements()).not.toContain("Spasi");
   });
 
   it("jumps on a press anywhere in the arena and ducks while the pad is held", async () => {
@@ -134,8 +210,9 @@ describe("footer game controls", () => {
     fireEvent.click(arena);
     expect(game.action).toHaveBeenCalledTimes(4);
     act(() => publish(running));
-    expect(await screen.findByText(/Ketuk di mana saja untuk lompat/)).toBeTruthy();
-    expect(screen.getByText(/Tahan tombol Menunduk untuk menunduk/)).toBeTruthy();
+    const hint = await waitFor(() => { const card = document.querySelector("[data-kind='touch']"); expect(card).not.toBeNull(); return card!; });
+    expect(hint.textContent).toContain("Ketuk di mana saja untuk lompat");
+    expect(hint.textContent).toContain("Tahan tombol Menunduk untuk menunduk");
   });
 
   it("keeps score changes out of live announcements, flashes milestones, and exposes pause/retry controls", async () => {

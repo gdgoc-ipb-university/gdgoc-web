@@ -139,6 +139,68 @@ summary:focus-visible {
 .mobile-only {
   display: none;
 }
+/*
+ * Pixel parts (#313), shared by the loading screen and the landing's motion: the `< >` mark as single pixels, the four
+ * corner clusters, the decode layer and the stamp. `--c` is a cluster cell; one pixel of the mark is 1em.
+ */
+.pixel-mark {
+  position: relative;
+  display: block;
+  width: 16em;
+  height: 9em;
+}
+.pixel-mark i {
+  --sx: calc(var(--i) * var(--c));
+  --sy: calc(var(--j) * var(--c));
+  position: absolute;
+  left: calc(var(--x) * 1em);
+  top: calc(var(--y) * 1em);
+  width: 1em;
+  height: 1em;
+  background: var(--blue);
+  transform-origin: 0 0;
+}
+.pixel-mark i[data-color="red"] { background: var(--red); }
+.pixel-mark i[data-color="green"] { background: var(--green); }
+.pixel-mark i[data-color="yellow"] { background: var(--yellow); }
+/* Where a pixel starts: on its cell of the corner cluster, measured from the right or the bottom for those corners. */
+.pixel-mark i:is([data-corner="1"], [data-corner="3"]) { --sx: calc(var(--view-w) - (var(--i) + 1) * var(--c)); }
+.pixel-mark i:is([data-corner="2"], [data-corner="3"]) { --sy: calc(var(--view-h) - (var(--j) + 1) * var(--c)); }
+.pixel-clusters {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+.pixel-cluster {
+  position: absolute;
+  width: calc(12 * var(--c));
+  height: calc(9 * var(--c));
+}
+.pixel-cluster[data-corner="0"] { top: 0; left: 0; --out: -60% -60%; }
+.pixel-cluster[data-corner="1"] { top: 0; right: 0; --out: 60% -60%; }
+.pixel-cluster[data-corner="2"] { bottom: 0; left: 0; --out: -60% 60%; }
+.pixel-cluster[data-corner="3"] { bottom: 0; right: 0; --out: 60% 60%; }
+/* Decode (#313): the real text keeps its place and turns transparent while the layer over it draws the frames. */
+.decode {
+  position: relative;
+  display: inline-block;
+  white-space: pre-wrap;
+}
+.decode-fx {
+  position: absolute;
+  inset: 0;
+  text-align: inherit;
+}
+.decode:is([data-decode="wait"], [data-decode="run"]) .decode-text {
+  color: transparent;
+  text-shadow: none;
+}
+/* A slab stamps in: big and over-tilted, then lands. Uses `rotate` and `scale`, which the slab's own tilt uses too. */
+@keyframes stamp {
+  from { opacity: 0; rotate: calc(var(--tilt, 0deg) - 7deg); scale: 1.55; }
+  30% { opacity: 1; }
+}
 .scene-preloader {
   position: fixed;
   inset: 0;

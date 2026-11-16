@@ -183,6 +183,20 @@
 .chapter[data-side="left"] .chapter-title .slab {
   --tilt: 1.5deg;
 }
+/*
+ * A chapter's entrance (#314), with motion on. `Journey` marks what is below the fold as `data-enter="wait"` and turns
+ * it to "go" when it scrolls in: the badge pops, the first line decodes, and the accent slab stamps.
+ */
+[data-motion="on"] .chapter-badge[data-enter="wait"],
+[data-motion="on"] .chapter-title[data-enter="wait"] .slab {
+  opacity: 0;
+}
+[data-motion="on"] .chapter-badge[data-enter="go"] {
+  animation: stamp 240ms cubic-bezier(0.34, 1.56, 0.64, 1) both;
+}
+[data-motion="on"] .chapter-title[data-enter="go"] .slab {
+  animation: stamp 300ms cubic-bezier(0.34, 1.56, 0.64, 1) 400ms both;
+}
 .chapter-lead {
   max-width: 520px;
   color: var(--muted);

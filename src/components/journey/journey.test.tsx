@@ -72,6 +72,9 @@ describe("chapter titles", () => {
       expect(slabs).toHaveLength(1);
       expect(slabs[0].getAttribute("data-color")).toBe(colors[index]);
       expect(chapter.getAttribute("aria-labelledby")).toBe(chapter.querySelector("h2")?.id);
+      // The badge and the title can play an entrance; nothing waits until `Journey` arms it.
+      expect(Array.from(chapter.querySelectorAll("[data-enter]"), (node) => [node.className, node.getAttribute("data-enter")]))
+        .toEqual([["chapter-badge", ""], ["slab-title chapter-title", ""]]);
     }
   });
 });

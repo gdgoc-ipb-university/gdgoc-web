@@ -3,6 +3,7 @@
 import Image from "next/image";
 import { useEffect, useRef } from "react";
 import { useExperience } from "@/components/experience-provider";
+import { armEntrances } from "@/lib/entrance";
 import { activationBand, nextActiveStep, roadPoint, storyQuery, type RoadChapter } from "@/lib/journey";
 
 /** Where the angkot stays off: phones, where the road is one thin lane. `journey.css` hides it there too. */
@@ -118,6 +119,10 @@ export function Journey({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     if (!ref.current || !angkot.current) return;
     return driveAngkot(ref.current, angkot.current, animated);
+  }, [animated]);
+  // Badges, titles and art below the fold play their entrance when they arrive (#314).
+  useEffect(() => {
+    if (ref.current && animated) return armEntrances(ref.current);
   }, [animated]);
   useEffect(() => {
     const root = ref.current;

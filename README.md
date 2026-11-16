@@ -85,3 +85,4 @@ Never force-push this branch, and never open a pull request from it.
 | `issue-322/tap-anywhere` | #322 Bogor Run touch controls: jump anywhere and the Menunduk pad at 390 × 844 and 844 × 390, the wider "Main lagi" on a phone, and the unchanged desktop view, before and after (emulated phone, made-up board rows) | pending |
 | `issue-323/forgiving-timing` | #323 Bogor Run resume count: the 3-2-1 over the scene at 390 × 844, 844 × 390 and 1440 × 900 (emulated phone) | pending |
 | `issue-313/loading-screen` | #313 the loading screen: frame strips of the intro and the block dissolve at 1440 and 390 with motion on, and the still screen with motion off (`next start`, `?webgl=off` with the fallback image held back) | #333 |
+| `issue-324/keyboard` | #324 Bogor Run keyboard: the first-run key hint and the larger controls line at 1440 × 900, before and after, and the hint at 1280 × 640 | pending |

@@ -584,7 +584,7 @@ export function BogorRun({ invitation, children }: { invitation?: ReactNode; chi
               <PixelIcon name={(playing ? phase === "paused" : !autoplay) ? "play" : "pause"} size={24} />
             </button>
             {playing && <>
-              <button type="button" className={styles.pause} aria-label="Suara permainan" aria-pressed={sound} onClick={() => { controller.current?.setSound(!sound); focusGame(); }}>
+              <button type="button" className={styles.pause} aria-label={touch ? "Suara dan getar permainan" : "Suara permainan"} aria-pressed={sound} onClick={() => { controller.current?.setSound(!sound); focusGame(); }}>
                 <PixelIcon name={sound ? "volume-3" : "volume-x"} size={24} />
               </button>
               <button

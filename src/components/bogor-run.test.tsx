@@ -170,6 +170,7 @@ describe("footer game controls", () => {
     expect(document.querySelector("[data-kind]")!.getAttribute("data-kind")).toBe("touch");
     expect(announcements()).toContain("Ketuk di mana saja untuk lompat, tahan tombol Menunduk untuk menunduk.");
     expect(announcements()).not.toContain("Spasi");
+    expect(screen.getByRole("button", { name: "Suara dan getar permainan" })).toBeTruthy(); // the speaker button also switches the crash buzz
   });
 
   it("jumps on a press anywhere in the arena and ducks while the pad is held", async () => {

@@ -100,6 +100,18 @@ describe("Tech Support queue", () => {
     expect(mutations["techSupport:handle"]).toHaveBeenCalledWith({ id: "late", status: "matched", mentorName: "Maghfira Aulia Ramadhanti", note: "Dihubungi lewat WhatsApp." });
   });
 
+  it("scrolls the request inside the dialog while the buttons stay in view", async () => {
+    vi.useRealTimers();
+    show();
+    await userEvent.click(screen.getByRole("button", { name: "Kelola permintaan Rania Putri untuk Gemastik" }));
+    const dialog = screen.getByRole("dialog", { name: "Kelola permintaan" });
+    // The form must be the dialog's flex column, or the content never overflows and the modal just clips it.
+    const form = dialog.querySelector("form")!;
+    expect(form.classList.contains("dash-dialog-form")).toBe(true);
+    expect(form.querySelector(":scope > .dash-dialog-content")?.hasAttribute("data-lenis-prevent")).toBe(true);
+    expect(form.querySelector(":scope > .dash-dialog-footer")).toBeTruthy();
+  });
+
   it("is closed to members who do not handle the queue", () => {
     show({ techSupportHandler: false });
     expect(screen.getByText("Khusus pengelola Tech Support.")).toBeTruthy();

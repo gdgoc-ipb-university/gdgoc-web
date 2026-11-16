@@ -54,7 +54,7 @@ function HandleDialog({ request, onClose }: { request: Request; onClose: () => v
     catch (cause) { setError(readableError(cause)); } finally { setBusy(false); }
   }
   const options = [request.status, ...techSupportTransitions[request.status]].map((value) => ({ value, label: value === request.status ? `${techSupportStatusLabels[value]} (sekarang)` : techSupportStatusLabels[value] }));
-  return <form onSubmit={(event) => void save(event)} noValidate>
+  return <form className="dash-dialog-form" onSubmit={(event) => void save(event)} noValidate>
     <DialogContent>
       <dl className="dash-support-detail">
         <dt>Pemohon</dt><dd>{request.member.name}{request.member.memberType && ` · ${memberTagLabel(request.member.memberType, request.member.division)}`}{request.member.campus && ` · ${request.member.campus}`}</dd>

@@ -16,15 +16,18 @@ export function clientIp(headers: Headers) {
 
 /**
  * The request to forward to Convex: the same method, URL and body, with CLIENT_IP_HEADER set from `clientIp`. A value the
- * client sent is always replaced, or removed when no IP is known. It is built only from primitives: in Next's production
- * server, `new Request(request, …)` throws on the incoming request ("Cannot read private member #state"), so the
- * incoming object is only read, never copied (#297).
+ * client sent is always replaced, or removed when no IP is known. `cf-connecting-ip` is left out once read: Cloudflare
+ * refuses a request carrying it from a client that isn't Cloudflare (403, error 1000), which is what this server is to
+ * the Convex site host when the site itself runs behind a Cloudflare tunnel (#353). It is built only from primitives:
+ * in Next's production server, `new Request(request, …)` throws on the incoming request ("Cannot read private member
+ * #state"), so the incoming object is only read, never copied (#297).
  */
 export async function withClientIp(request: Request) {
   const headers = new Headers(request.headers);
   const ip = clientIp(request.headers);
   if (ip) headers.set(CLIENT_IP_HEADER, ip);
   else headers.delete(CLIENT_IP_HEADER);
+  headers.delete("cf-connecting-ip");
   const body = request.method === "GET" || request.method === "HEAD" ? undefined : await request.arrayBuffer();
   return new Request(request.url, { method: request.method, headers, body });
 }

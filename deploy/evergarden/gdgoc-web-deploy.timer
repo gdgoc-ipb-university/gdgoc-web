@@ -1,0 +1,11 @@
+# Runs gdgoc-web-deploy.service every minute. Copied to ~/.config/systemd/user/;
+# setup: deploy/evergarden/README.md.
+[Unit]
+Description=Check the release branch for a new gdgoc-web version every minute
+
+[Timer]
+OnCalendar=*:*:00
+AccuracySec=5s
+
+[Install]
+WantedBy=timers.target

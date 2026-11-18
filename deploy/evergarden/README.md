@@ -1,0 +1,61 @@
+# Production deploys on Evergarden
+
+Production's frontend runs on Evergarden, beside the self-hosted Convex backend, as the `arisu` user ([ADR 0011](../../docs/decisions/0011-frontend-self-hosted-on-evergarden.md)). These files deploy it from the `release` branch:
+
+| File | Installed as | Does |
+| --- | --- | --- |
+| `deploy.sh` | `~/.local/bin/gdgoc-web-deploy` | Fetches `release`, builds, pushes Convex functions when needed, switches, checks, rolls back |
+| `gdgoc-web.service` | `~/.config/systemd/user/` | `next start` on 127.0.0.1:3320 from `~/gdgoc-web-prod/current` |
+| `gdgoc-web-deploy.service` | `~/.config/systemd/user/` | Runs `gdgoc-web-deploy` once |
+| `gdgoc-web-deploy.timer` | `~/.config/systemd/user/` | Starts the deploy service every minute |
+
+The Cloudflare tunnel publishes `www.gdgocipb.com`, `league.gdgocipb.com` and the apex to 127.0.0.1:3320.
+
+## How a deploy works
+
+Every minute the timer fetches `release`. When its tip differs from the live build, the script:
+
+1. Unpacks the commit into `~/gdgoc-web-prod/builds/<UTC time>-<commit>/` and links `~/credentials/gdgoc-web/web.env` there as `.env.production.local`. The live build keeps serving.
+2. Runs `pnpm install --frozen-lockfile` and `next build` under a scope capped at 3500M with no swap.
+3. Pushes Convex functions with `convex deploy` and the self-hosted pair from `~/credentials/convex/gdgoc-web-prod.env`, only when `convex/` or `pnpm-lock.yaml` changed since the last push (`~/.local/state/gdgoc-web/functions`). Every push makes each open tab rerun its queries, so a release without backend changes skips it.
+4. Switches `~/gdgoc-web-prod/current` to the new build, restarts `gdgoc-web.service` (a few seconds), and checks `www.gdgocipb.com/`, `www.gdgocipb.com/api/auth/get-session` and `league.gdgocipb.com/` on 127.0.0.1:3320. If any fails within 90 seconds, it switches back and restarts the previous build.
+5. Keeps the newest three builds (and the live one) and deletes the rest.
+
+This is the order `convex deploy --cmd 'pnpm build'` used on Vercel: build, push functions, go live. A failed install, build or push stops before anything changes. A failure posts one line to the incident channel (`INCIDENT_WEBHOOK_URL` in `web.env`), and the timer skips that commit until `release` moves or someone deploys it by hand. Runs never overlap: the script holds `~/.local/state/gdgoc-web/deploy.lock`.
+
+## By hand
+
+Run these as `arisu` (from another account: `sudo -u arisu XDG_RUNTIME_DIR=/run/user/$(id -u arisu) …`).
+
+```bash
+gdgoc-web-deploy status             # live build, release's tip, functions, holds, kept builds
+gdgoc-web-deploy deploy             # rebuild and deploy release's tip, even if it is live
+gdgoc-web-deploy deploy 1a2b3c4     # deploy a commit on release
+gdgoc-web-deploy rollback           # switch to the kept build before the live one
+gdgoc-web-deploy forward            # switch to the kept build after the live one
+journalctl --user -u gdgoc-web-deploy   # what the timer did
+```
+
+`rollback` and `forward` only switch the link and restart: no build, no Convex push, so the functions stay at the newest push. After a rollback, or a deploy of a commit that is not `release`'s tip, the timer holds until `release` moves; `forward` or `deploy` to the tip ends the hold. Deploying an older commit with `deploy` pushes its functions if `convex/` differs, so prefer `rollback` while the build is kept.
+
+## Install
+
+As `arisu`, from a checkout of this repository:
+
+```bash
+install -D -m 0755 deploy/evergarden/deploy.sh ~/.local/bin/gdgoc-web-deploy
+install -m 0644 deploy/evergarden/*.service deploy/evergarden/*.timer ~/.config/systemd/user/
+systemctl --user daemon-reload
+```
+
+Before the first deploy, write the commit whose functions production already runs to `~/.local/state/gdgoc-web/functions`; without it the first deploy pushes them. Then run `gdgoc-web-deploy deploy`, and once it is live, `systemctl --user enable --now gdgoc-web-deploy.timer`. `arisu` needs lingering (`loginctl enable-linger arisu`) so its units run without a login.
+
+A release that changes these files does not install them: the deploy log warns when the live build's copies differ from the installed ones. Install them again with the commands above.
+
+### GitHub deployments
+
+With a token, each deploy and rollback is recorded as a GitHub deployment on the `Production` environment. Create a fine-grained token with access to this repository only and the **Deployments: Read and write** permission, and save it as `GITHUB_DEPLOY_TOKEN=…` in `~/credentials/gdgoc-web/github.env` (mode 0600). Without the file, deploys are only logged on the host.
+
+### A trial beside production
+
+The `GDGOC_WEB_ROOT`, `GDGOC_WEB_SERVICE`, `GDGOC_WEB_PORT` and `GDGOC_WEB_ENV` variables, with `XDG_STATE_HOME`, point the script at another root, a copy of `gdgoc-web.service` on another port, and a copy of `web.env` whose `INCIDENT_WEBHOOK_URL` goes elsewhere. A trial still pushes Convex functions to production when `convex/` differs from its `functions` file, so seed that file first.

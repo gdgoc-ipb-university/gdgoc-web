@@ -1,6 +1,6 @@
 # Production deploys on Evergarden
 
-Production's frontend runs on Evergarden, beside the self-hosted Convex backend, as the `arisu` user. These files deploy it from the `release` branch:
+Production's frontend runs on Evergarden, beside the self-hosted Convex backend, as the `arisu` user ([ADR 0011](../../docs/decisions/0011-frontend-self-hosted-on-evergarden.md)). These files deploy it from the `release` branch:
 
 | File | Installed as | Does |
 | --- | --- | --- |

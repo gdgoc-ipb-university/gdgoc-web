@@ -1,8 +1,9 @@
 name: Release
 
 # Opens a main → release pull request that lists what it ships. It never merges: the
-# maintainer checks staging and merges it with a merge commit, and the push to release
-# deploys production on Vercel. See "Deployment" in README.md and ADR 0006.
+# maintainer checks staging and merges it with a merge commit, and the deploy timer on
+# Evergarden deploys the push to release (deploy/evergarden). See "Deployment" in README.md,
+# ADR 0006 and ADR 0011.
 #
 # Opening a pull request with GITHUB_TOKEN needs "Allow GitHub Actions to create and
 # approve pull requests" under Settings → Actions → General. Such a pull request starts
@@ -67,7 +68,7 @@ jobs:
             echo "## Checklist"
             echo
             echo "- [ ] Checked on staging at https://gdgoc-ipb.yorhagarden.xyz"
-            echo "- [ ] Convex schema changes, deleted or renamed functions, and new environment variables noted here (the build deploys Convex production first)"
+            echo "- [ ] Convex schema changes, deleted or renamed functions, and new environment variables noted here (the deploy pushes Convex production first)"
             echo "- [ ] Merge with a merge commit, not squash"
             echo "- [ ] After release: checked on https://www.gdgocipb.com"
           } >"$RUNNER_TEMP/body.md"

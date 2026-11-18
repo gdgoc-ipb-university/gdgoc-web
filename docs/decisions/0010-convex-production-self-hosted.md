@@ -1,6 +1,6 @@
 # 0010. Convex production runs self-hosted on Evergarden
 
-- Status: Accepted
+- Status: Accepted; the Vercel build and rollback superseded by [0011](0011-frontend-self-hosted-on-evergarden.md)
 - Date: 2026-11-13
 - Links: #278 (decisions D1 to D8), #269, #279, #280, #281, #283; gdgoc-ipb-university/gdgoc-bot#51. [ADR 0006](0006-production-deploys-from-release.md) and [ADR 0008](0008-league-subdomain-one-app-shared-login.md) still hold.
 

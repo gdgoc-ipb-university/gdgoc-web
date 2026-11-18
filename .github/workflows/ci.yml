@@ -30,7 +30,7 @@ jobs:
 
       - run: pnpm install --frozen-lockfile
 
-      # ESLint + Next route types + TypeScript. No Convex or Vercel secrets are needed:
+      # ESLint + Next route types + TypeScript. No Convex secrets are needed:
       # the suite runs against convex-test, not a deployment.
       - run: pnpm check
 

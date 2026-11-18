@@ -91,3 +91,4 @@ Never force-push this branch, and never open a pull request from it.
 | `issue-316/osd-bar` | #316 the on-screen display: the hero, chapter 03 and the end of the page at 1440 and 390 with motion on and off, and hidden while Bogor Run is played (`next start`) | #339 |
 | `issue-317/finale` | #317 the finale: the join section with letter tiles and corner clusters at 1440, 390 and 320 with motion on and off, frame strips of its entrance, and the same section on Tentang (`next start`) | #340 |
 | `issue-356/evergarden-deploy` | #356 production deploys on Evergarden: the migration deploy, no-op timer runs, a forced redeploy, rollback and forward on production, and the failure paths in a trial, as a text log | #357, #358 |
+| `issue-360/hosting` | #360 /privasi "Penyimpanan dan layanan" with the new hosting wording, at 1440 and 390 (`next dev`) | #361 |

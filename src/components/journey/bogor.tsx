@@ -42,8 +42,9 @@ export function DariIpbUntukBogor() {
           dan jurusannya
         </p>
       </Reveal>
-      {/* On phones the skyline scrolls sideways; Lenis leaves that scroll to the browser. */}
-      <div className="skyline" role="region" aria-label="Dari kampus IPB sampai Kota Bogor" tabIndex={0} data-lenis-prevent>
+      {/* On phones the skyline scrolls sideways, so Lenis leaves sideways gestures to the browser. A vertical wheel stays
+          Lenis's: handed to the browser mid-glide, it scrolls the page while Lenis pulls it back to its own target. */}
+      <div className="skyline" role="region" aria-label="Dari kampus IPB sampai Kota Bogor" tabIndex={0} data-lenis-prevent-horizontal>
         <div className="skyline-clouds" aria-hidden="true">
           {clouds.map((cloud) => (
             <Image

@@ -40,7 +40,18 @@ journalctl --user -u gdgoc-web-deploy   # what the timer did
 
 ## Install
 
-As `arisu`, from a checkout of this repository:
+The repository is private, so the script fetches `release` over SSH with a read-only deploy key. As `arisu`, once per host:
+
+```bash
+install -d -m 700 ~/credentials ~/credentials/gdgoc-web
+ssh-keygen -t ed25519 -N "" -C "evergarden gdgoc-web read-only" -f ~/credentials/gdgoc-web/deploy-key
+cat ~/credentials/gdgoc-web/deploy-key.pub
+ssh-keyscan github.com >> ~/.ssh/known_hosts   # skip if github.com is already known; compare with GitHub's published fingerprints
+```
+
+Add the public key under **Settings → Deploy keys → Add deploy key** in `gdgoc-ipb-university/gdgoc-web`, titled "Evergarden production deploy (arisu, read-only)", with **Allow write access** off. Never give it write access: the key sits on a shared host, and a deploy never pushes. Each host gets its own key. The script's first run creates `~/gdgoc-web-prod/repo.git` with the SSH remote and points its `core.sshCommand` at the key, so the key must exist before then.
+
+Then, from a checkout of this repository:
 
 ```bash
 install -D -m 0755 deploy/evergarden/deploy.sh ~/.local/bin/gdgoc-web-deploy

@@ -1,0 +1,23 @@
+# The production frontend: next start on 127.0.0.1:3320, published as www.gdgocipb.com and
+# league.gdgocipb.com through the Cloudflare tunnel (ADR 0011). Runs the build that
+# ~/gdgoc-web-prod/current points at; gdgoc-web-deploy switches that link and restarts it.
+# Copied to ~/.config/systemd/user/; setup: deploy/evergarden/README.md.
+[Unit]
+Description=gdgoc-web frontend (production, www.gdgocipb.com)
+After=network-online.target
+
+[Service]
+# Resolved when the service starts, so switching the link changes nothing until a restart.
+WorkingDirectory=%h/gdgoc-web-prod/current
+Environment=NODE_ENV=production
+Environment=NEXT_TELEMETRY_DISABLED=1
+Environment=PATH=%h/.nvm/versions/node/v24.20.0/bin:/usr/local/bin:/usr/bin:/bin
+ExecStart=%h/.nvm/versions/node/v24.20.0/bin/node node_modules/next/dist/bin/next start --hostname 127.0.0.1 --port 3320
+Restart=always
+RestartSec=2
+MemoryMax=1536M
+MemorySwapMax=256M
+LimitNOFILE=65536
+
+[Install]
+WantedBy=default.target

@@ -26,6 +26,13 @@ describe("client IP for the auth route", () => {
     expect(unknown.headers.has(CLIENT_IP_HEADER)).toBe(false);
   });
 
+  it("leaves cf-connecting-ip out of the forwarded request, which Cloudflare refuses from a non-Cloudflare client", async () => {
+    const forwarded = await withClientIp(new Request(SITE, { headers: { "cf-connecting-ip": "203.0.113.7", "x-forwarded-for": "203.0.113.7" } }));
+    expect(forwarded.headers.has("cf-connecting-ip")).toBe(false);
+    expect(forwarded.headers.get(CLIENT_IP_HEADER)).toBe("203.0.113.7");
+    expect(forwarded.headers.get("x-forwarded-for")).toBe("203.0.113.7");
+  });
+
   /**
    * A request like the one Next's production server hands the route: it passes `instanceof Request`, but this realm's
    * Request constructor didn't build it, so `new Request(it, …)` throws (#297). Only its public members work.
@@ -99,6 +106,7 @@ describe("auth route", () => {
     expect(url).toBe(`${CONVEX_SITE}/api/auth/sign-in/social`);
     expect(sent.method).toBe("POST");
     expect(headers.get(CLIENT_IP_HEADER)).toBe("203.0.113.7");
+    expect(headers.has("cf-connecting-ip")).toBe(false);
     expect(headers.get("content-type")).toBe("application/json");
     expect(new TextDecoder().decode(sent.body as ArrayBuffer)).toBe('{"provider":"google","callbackURL":"/dashboard"}');
   });

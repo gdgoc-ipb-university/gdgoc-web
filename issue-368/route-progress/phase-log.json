@@ -1,0 +1,78 @@
+{
+ "fast": [
+  {
+   "t": 25,
+   "what": "start /dashboard/tugas",
+   "path": "/dashboard"
+  }
+ ],
+ "motion-push": [
+  {
+   "t": 1241,
+   "what": "start /dashboard/papan-skor",
+   "path": "/dashboard/tugas"
+  },
+  {
+   "t": 1392,
+   "what": "phase active scaleX(0.08)",
+   "path": "/dashboard/tugas"
+  },
+  {
+   "t": 2760,
+   "what": "phase finishing scaleX(1)",
+   "path": "/dashboard/papan-skor"
+  },
+  {
+   "t": 3210,
+   "what": "phase idle scaleX(0)",
+   "path": "/dashboard/papan-skor"
+  }
+ ],
+ "link": [
+  {
+   "t": 4434,
+   "what": "start /dashboard",
+   "path": "/dashboard/papan-skor"
+  }
+ ],
+ "profil": [
+  {
+   "t": 5953,
+   "what": "start /dashboard/profil",
+   "path": "/dashboard"
+  },
+  {
+   "t": 6103,
+   "what": "phase active scaleX(0.08)",
+   "path": "/dashboard"
+  },
+  {
+   "t": 7476,
+   "what": "phase finishing scaleX(1)",
+   "path": "/dashboard/profil"
+  },
+  {
+   "t": 7926,
+   "what": "phase idle scaleX(0)",
+   "path": "/dashboard/profil"
+  }
+ ],
+ "back": [
+  {
+   "t": 8981,
+   "what": "start http://127.0.0.1:3164/dashboard",
+   "path": "/dashboard"
+  }
+ ],
+ "hash": [
+  {
+   "t": 11487,
+   "what": "start /dashboard#main",
+   "path": "/dashboard"
+  }
+ ],
+ "ariaHidden": "true",
+ "barsInDom": 1,
+ "reduced-push": "no log: page reloaded",
+ "landingBars": 0
+}

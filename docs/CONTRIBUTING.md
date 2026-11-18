@@ -58,7 +58,7 @@ Production deploys from `release`, not `main` ([ADR 0006](decisions/0006-product
 3. Merge it with a merge commit, never squash. The "Protect release" ruleset allows only merge commits and requires the same CI check as `main`.
 4. Check user-facing changes on https://www.gdgocipb.com once the VM has deployed the release, usually within a few minutes. A failed deploy posts to the incident channel and leaves the previous build serving.
 
-A hotfix is a normal pull request to `main` followed by a release. Org admins can bypass the `release` ruleset only during an incident. Never push to `release` directly.
+A hotfix is a normal pull request to `main` followed by a release. Org admins can bypass the `release` ruleset only during an incident. Never push to `release` directly: while the repository is private on GitHub's Free plan, the rulesets are not enforced, so a direct push would go live within a minute (see "Releasing" in `README.md`).
 
 ## Documentation
 

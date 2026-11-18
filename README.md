@@ -291,3 +291,5 @@ The VM keeps the newest three builds. As `arisu`, `gdgoc-web-deploy rollback` sw
 4. Within a few minutes the VM deploys it (`gdgoc-web-deploy status` shows the live commit); then check the shipped changes on [www.gdgocipb.com](https://www.gdgocipb.com/).
 
 A hotfix takes the same path: fix it on `main` by pull request, then release. Org admins can bypass the ruleset only during an incident.
+
+Since 18 November 2026 the repository is private on GitHub's Free plan, which does not enforce rulesets on private repositories: "Protect main" and "Protect release" stay configured but stop nothing, so anyone with write access could push to `release` directly, and the VM would deploy it within a minute. The maintainer accepted that risk on 18 November. Release only through the Release workflow's pull request, merged as above.

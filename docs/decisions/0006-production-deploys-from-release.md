@@ -1,6 +1,6 @@
 # 0006. Production deploys from the `release` branch, not `main`
 
-- Status: Accepted
+- Status: Accepted; Vercel as the builder superseded by [0011](0011-frontend-self-hosted-on-evergarden.md)
 - Date: 2026-11-02
 - Links: #129; reverses the "no `release` branch" item in #124's "Not adopted" list; the "Protect release" repository ruleset; `.github/workflows/release.yml`; "Releasing" in `README.md`
 

@@ -116,8 +116,9 @@ describe("accessible member onboarding", () => {
     await user.type(username, "@Teman.Uji");
     await user.click(screen.getByRole("button", { name: "Lanjut" }));
 
-    expect(await screen.findByRole("link", { name: /Gabung grup WhatsApp/ })).toHaveProperty("href", communityLinks.whatsapp);
-    expect(screen.getByText(/LANGKAH 04 DARI 06/)).toBeTruthy();
+    // The WhatsApp group is paused (`whatsappGroupOpen`), so the community screen is still screen 4, without its card.
+    expect(await screen.findByText(/LANGKAH 04 DARI 06/)).toBeTruthy();
+    expect(screen.queryByRole("link", { name: /Gabung grup WhatsApp/ })).toBeNull();
     expect(screen.queryByRole("radio")).toBeNull();
     await user.click(screen.getByRole("button", { name: /Kembali/ }));
     expect((screen.getByRole("textbox", { name: /Username Instagram/ }) as HTMLInputElement).value).toBe("teman.uji");
@@ -139,13 +140,15 @@ describe("accessible member onboarding", () => {
     for (const [args] of save.mock.calls.slice(1)) expect(args.values).toMatchObject({ institutionKind: "campus" });
   });
 
-  it("shows WhatsApp and Discord side by side on the community screen, both skippable (#242)", async () => {
+  it("shows only Discord on the community screen while the WhatsApp group is paused, and the screen is still skippable (#242)", async () => {
     const save = gateway(); const user = userEvent.setup();
     const discord = <div className="onboard-invitation"><strong>Server Discord GDGoC IPB</strong><button type="button">Hubungkan Discord</button></div>;
     render(<OnboardingFlow viewer={viewer} profile={{ ...base, nextStep: 4, revision: 3 }} save={save} onComplete={vi.fn()} discord={discord} />);
     expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("Gabung ke\nkomunitas.");
-    expect(screen.getByText(/WhatsApp dan server Discord GDGoC IPB dipakai bersama/)).toBeTruthy();
-    expect(screen.getByRole("link", { name: /Gabung grup WhatsApp/ })).toBeTruthy();
+    expect(screen.getByText(/Server Discord GDGoC IPB dipakai untuk kabar kegiatan/)).toBeTruthy();
+    expect(screen.queryByText(/WhatsApp/i)).toBeNull();
+    expect(screen.queryByRole("link", { name: /Gabung grup WhatsApp/ })).toBeNull();
+    expect(screen.getByRole("button", { name: "Hubungkan Discord" })).toBeTruthy();
     // Connecting Discord leaves for Discord; it never submits the screen.
     await user.click(screen.getByRole("button", { name: "Hubungkan Discord" }));
     expect(save).not.toHaveBeenCalled();
@@ -186,7 +189,7 @@ describe("accessible member onboarding", () => {
     expect(save).not.toHaveBeenCalled();
     await user.clear(username); await user.type(username, "https://www.instagram.com/Nama_Kamu/");
     await user.click(screen.getByRole("button", { name: "Lanjut" }));
-    expect(await screen.findByRole("link", { name: /Gabung grup WhatsApp/ })).toBeTruthy();
+    expect(await screen.findByText(/LANGKAH 04 DARI 06/)).toBeTruthy();
     expect(save.mock.calls[0][0]).toMatchObject({ step: 3, revision: 4, values: { instagram: "nama_kamu" } });
   });
 

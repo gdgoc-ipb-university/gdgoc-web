@@ -9,7 +9,7 @@ import { api } from "../../../convex/_generated/api";
 import type { Doc } from "../../../convex/_generated/dataModel";
 import { authClient } from "@/lib/auth-client";
 import { forgetNavViewer } from "@/lib/nav-viewer";
-import { communityLinks } from "@/lib/community";
+import { communityLinks, whatsappGroupOpen } from "@/lib/community";
 import { campusOptions, loadCampusOptions, loadSchoolOptions, schoolProgramOptions, studyProgramOptions, type EducationOption } from "@/lib/education-options";
 import { techSupportHelpKinds, techSupportResponseDays } from "@/lib/tech-support-request";
 import { readableError } from "@/lib/draft-session";
@@ -29,7 +29,9 @@ const descriptions = [
   "Selamat datang di GDGoC IPB. Mulai dari nama yang ingin kamu pakai di komunitas.",
   "Mahasiswa dari kampus mana pun dan siswa SMA/SMK bisa bergabung. Apa pun jurusanmu, kamu bisa belajar teknologi di sini.",
   "Syarat jadi member: follow Instagram @gdgoc.ipb dan pasang twibbon di feed. Tulis username Instagram-mu supaya core team bisa mengeceknya.",
-  "Grup WhatsApp dan server Discord GDGoC IPB dipakai bersama untuk kabar kegiatan, teman diskusi, dan ajakan belajar bareng. Gabung ke keduanya, atau salah satu dulu.",
+  whatsappGroupOpen
+    ? "Grup WhatsApp dan server Discord GDGoC IPB dipakai bersama untuk kabar kegiatan, teman diskusi, dan ajakan belajar bareng. Gabung ke keduanya, atau salah satu dulu."
+    : "Server Discord GDGoC IPB dipakai untuk kabar kegiatan, teman diskusi, dan ajakan belajar bareng. Hubungkan akunmu, atau lewati dulu.",
   "Gabung sebagai member di halaman resmi GDGoC IPB. Temukan kegiatan dan daftar acara lewat Google Developer Groups.",
   `Member bisa minta Tech Support: GDGoC IPB mencarikan mentor dan mendampingimu untuk lomba teknologi, AI, dan web dev di luar komunitas. Dibalas paling lama ${techSupportResponseDays} hari kerja.`,
 ];
@@ -58,7 +60,7 @@ export function OnboardingPage() {
 export function OnboardingFlow({ viewer, profile, save, onComplete, invitation = null, finishLabel = "Selesai, ke Dashboard", discord = null, startOnCommunity = false }: {
   /** The last step's button, which names where onboarding returns to. */
   finishLabel?: string;
-  /** The Discord card for the community screen, beside WhatsApp's (#242); the page passes it so tests need no backend. */
+  /** The Discord card for the community screen, beside WhatsApp's while the group is open (#242); the page passes it so tests need no backend. */
   discord?: ReactNode;
   /** Back from Discord's consent page: open the community screen again, even for a member who had moved past it. */
   startOnCommunity?: boolean;
@@ -197,7 +199,7 @@ export function OnboardingFlow({ viewer, profile, save, onComplete, invitation =
                 <p className="onboard-warning">Core team akan mengecek akun ini. Kalau belum follow @gdgoc.ipb atau twibbon tidak terpasang sampai 30 November, pendaftaranmu bisa dibatalkan.</p></div>
             </div>}
             {step === communityStep && <div className="onboard-community">
-              <div className="onboard-invitation"><div className="onboard-invite-icon whatsapp-icon" aria-hidden="true"><PixelIcon name="whatsapp" size={24} /></div><div><strong>Grup WhatsApp GDGoC IPB</strong><p>Kabar kegiatan dan obrolan komunitas dalam satu tempat.</p></div><a className="button onboard-external" href={communityLinks.whatsapp} target="_blank" rel="noopener noreferrer">Gabung grup WhatsApp <Arrow external /><span className="sr-only"> (buka tab baru)</span></a><p className="onboard-external-note">Setelah bergabung, kembali ke halaman ini untuk melanjutkan.</p></div>
+              {whatsappGroupOpen && <div className="onboard-invitation"><div className="onboard-invite-icon whatsapp-icon" aria-hidden="true"><PixelIcon name="whatsapp" size={24} /></div><div><strong>Grup WhatsApp GDGoC IPB</strong><p>Kabar kegiatan dan obrolan komunitas dalam satu tempat.</p></div><a className="button onboard-external" href={communityLinks.whatsapp} target="_blank" rel="noopener noreferrer">Gabung grup WhatsApp <Arrow external /><span className="sr-only"> (buka tab baru)</span></a><p className="onboard-external-note">Setelah bergabung, kembali ke halaman ini untuk melanjutkan.</p></div>}
               {discord}
             </div>}
             {step === 5 && <div className="onboard-invitation"><div className="onboard-invite-icon gdg-icon" aria-hidden="true"><PixelIcon name="code" size={24} /></div><div><strong>GDG on Campus IPB University</strong><p>Buka halaman chapter, lalu pilih <b>Join us</b> untuk menjadi member.</p></div><a className="button onboard-external" href={communityLinks.membership} target="_blank" rel="noopener noreferrer">Gabung di GDG Community <Arrow external /><span className="sr-only"> (buka tab baru)</span></a><p className="onboard-external-note">Sudah jadi member? Pilih Lanjut ke langkah terakhir.</p></div>}

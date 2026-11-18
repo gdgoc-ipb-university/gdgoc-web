@@ -104,7 +104,8 @@ export const serverLink = (url: string, className: string) => <a className={clas
 const linkIcon = { joined: "check", pending: "clock", failed: "link" } as const satisfies Record<DiscordLink["joinStatus"], PixelIconName>;
 
 /**
- * The Discord card on onboarding's community screen, as weighty as WhatsApp's beside it. Skipping it is fine. Its
+ * The Discord card on onboarding's community screen, as weighty as WhatsApp's beside it while that group is open
+ * (`whatsappGroupOpen`), and on its own while it is paused. Skipping it is fine. Its
  * "Terhubung sebagai" line follows the join status the way Profil's notice does, with the same "Coba lagi" (#261).
  */
 export function DiscordOnboardingCard() {

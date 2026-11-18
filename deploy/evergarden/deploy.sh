@@ -24,7 +24,9 @@ STATE=${XDG_STATE_HOME:-$HOME/.local/state}/gdgoc-web
 WEB_ENV=${GDGOC_WEB_ENV:-$HOME/credentials/gdgoc-web/web.env}
 CONVEX_ENV=$HOME/credentials/convex/gdgoc-web-prod.env
 GITHUB_ENV_FILE=$HOME/credentials/gdgoc-web/github.env
-REPO_URL=https://github.com/gdgoc-ipb-university/gdgoc-web.git
+# The repository is private: release is fetched over SSH with a read-only deploy key (README.md).
+DEPLOY_KEY=$HOME/credentials/gdgoc-web/deploy-key
+REPO_URL=git@github.com:gdgoc-ipb-university/gdgoc-web.git
 GITHUB_REPO=gdgoc-ipb-university/gdgoc-web
 BRANCH=release
 SERVICE=${GDGOC_WEB_SERVICE:-gdgoc-web.service}
@@ -63,6 +65,9 @@ fetch() {
     mkdir -p "$ROOT/builds"
     git init --quiet --bare "$ROOT/repo.git"
     git_ remote add origin "$REPO_URL"
+    if [[ -f $DEPLOY_KEY ]]; then
+      git_ config core.sshCommand "ssh -i $DEPLOY_KEY -o IdentitiesOnly=yes"
+    fi
   fi
   git_ fetch --quiet --no-tags origin "+refs/heads/$BRANCH:refs/remotes/origin/$BRANCH"
   git_ rev-parse "refs/remotes/origin/$BRANCH"

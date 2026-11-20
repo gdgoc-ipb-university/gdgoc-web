@@ -19,10 +19,10 @@ const techLeagueTrack: Track = { name: "Tech League", href: techLeague.href, col
 export function SetahunBersama({ catalystOnHold = catalyst.scheduleOnHold }: { catalystOnHold?: boolean }) {
   const tracks = catalystOnHold ? [techLeagueTrack] : [catalystTrack, techLeagueTrack];
   return (
-    <Chapter id="setahun" number="04" label="Setahun bersama" side="left" className="chapter-setahun">
+    <Chapter id="setahun" number="04" label="Setahun bersama" side="left" color="green" className="chapter-setahun">
       <div className="setahun-head">
         <Reveal className="chapter-head">
-          <ChapterTitle id="setahun" lead="Setahun bersama" accent="GDGoC IPB" />
+          <ChapterTitle id="setahun" lead="Setahun bersama" accent="GDGoC IPB" color="green" />
           <p className="chapter-lead">
             {catalystOnHold
               ? "Jadwal Tech League 2026/2027, dari pendaftaran sampai final dan awarding. Jadwal Catalyst menyusul di Instagram @gdgoc.ipb. Detail tiap tahap ada di halaman programnya"

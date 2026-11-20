@@ -39,9 +39,9 @@ const missions = about.missions.map((mission, index) => ({ ...mission, ...missio
  */
 export function TigaMisi() {
   return (
-    <Chapter id="misi" number="02" label="Tiga misi" side="left" className="chapter-misi">
+    <Chapter id="misi" number="02" label="Tiga misi" side="left" color="red" className="chapter-misi">
       <Reveal className="chapter-head">
-        <ChapterTitle id="misi" lead="Tiga misi," accent="satu perjalanan" />
+        <ChapterTitle id="misi" lead="Tiga misi," accent="satu perjalanan" color="red" />
         <p className="chapter-lead">Arah GDGoC IPB sepanjang 2026/2027, dari belajar sampai berkolaborasi</p>
       </Reveal>
       <div className="story" data-story data-active="0">

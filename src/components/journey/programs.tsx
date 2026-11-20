@@ -61,9 +61,9 @@ const programs: {
  */
 export function PilihJalurmu() {
   return (
-    <Chapter id="explore" number="03" label="Pilih jalurmu" side="right" className="chapter-programs">
+    <Chapter id="explore" number="03" label="Pilih jalurmu" side="right" color="yellow" className="chapter-programs">
       <Reveal className="chapter-head chapter-head-split">
-        <ChapterTitle id="explore" lead="Mau belajar, bikin," accent="atau ikut kompetisi?" />
+        <ChapterTitle id="explore" lead="Mau belajar, bikin," accent="atau ikut kompetisi?" color="yellow" />
         <p className="chapter-lead">
           Kenali tiga program kami. Jadwal dan info pendaftaran diumumkan lewat kanal resmi GDGoC IPB
         </p>

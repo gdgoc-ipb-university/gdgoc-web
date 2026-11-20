@@ -1,5 +1,6 @@
 import { Arrow } from "./icons";
 import { Reveal } from "./reveal";
+import { SlabTitle } from "./slab-title";
 import { communityLinks } from "@/lib/community";
 import { team } from "@/lib/team";
 import { techLeague } from "@/lib/tech-league";
@@ -13,11 +14,7 @@ export function JoinFooter() {
         invitation={
           <Reveal className="join-copy">
             <p className="eyebrow">JADI MEMBER GDGOC IPB</p>
-            <h2 id="join-heading">
-              Jadi bagian dari
-              <br />
-              <span>GDGoC IPB</span>
-            </h2>
+            <SlabTitle id="join-heading" lead="Jadi bagian dari" accent="GDGoC IPB" color="blue" />
             <p className="join-description">
               Temukan teman belajar, ikuti kegiatan teknologi, dan kembangkan proyekmu
               bersama komunitas mahasiswa Bogor

@@ -33,6 +33,14 @@ describe("public header", () => {
     expect(result.violations.map((violation) => violation.id)).toEqual([]);
   });
 
+  it("carries the motion switch inside the menu, on the main site and on the league", () => {
+    const main = render(<Header />);
+    expect(within(nav()).getByRole("switch", { name: "Animasi" })).toBeTruthy();
+    main.unmount();
+    render(<Header league />);
+    expect(within(nav()).getByRole("switch", { name: "Animasi" })).toBeTruthy();
+  });
+
   it("points section links back to the landing from other pages", () => {
     route.pathname = "/privasi";
     render(<Header />);

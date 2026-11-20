@@ -134,7 +134,6 @@
 .select-option[data-focused] { color: #1d4fb0; background: #e7eefa; }
 .select-option[data-selected] { font-weight: 500; }
 .select-option svg { flex-shrink: 0; color: var(--blue); }
-@media (prefers-reduced-motion: reduce) { .select-popover[data-entering], .select-popover[data-exiting] { animation: none; } }
 @media (forced-colors: active) { .select-option[data-focused] { outline: 2px solid Highlight; } }
 .app-field-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 0 20px; }
 .app-field-grid > .app-field { margin-bottom: 22px; }

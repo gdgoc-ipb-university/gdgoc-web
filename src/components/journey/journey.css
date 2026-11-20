@@ -224,8 +224,8 @@
 }
 
 /*
- * Chapter 2: Tiga misi. By default (phones, reduced motion, before any script) every step shows its own scene.
- * On a wide screen without reduced motion the steps scroll beside a sticky panel that swaps scenes.
+ * Chapter 2: Tiga misi. By default (phones, motion off, before any script) every step shows its own scene.
+ * On a wide screen with motion on the steps scroll beside a sticky panel that swaps scenes.
  */
 .story {
   --dither-1: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 4 4' shape-rendering='crispEdges'%3E%3Cpath d='M0 0h1v1H0zM2 0h1v1H2zM0 2h1v1H0zM2 2h1v1H2z'/%3E%3C/svg%3E");
@@ -302,7 +302,7 @@
   display: none;
 }
 
-/* Wide screens with reduced motion: each step sits beside its own scene. */
+/* Wide screens with motion off: each step sits beside its own scene. */
 @media (min-width: 961px) {
   .story-step {
     display: grid;
@@ -315,34 +315,35 @@
     margin-top: 0;
   }
 }
-@media (min-width: 961px) and (prefers-reduced-motion: no-preference) {
-  .story {
+/* Wide screens with motion on (#312): the steps scroll beside a sticky panel. */
+@media (min-width: 961px) {
+  [data-motion="on"] .story {
     display: grid;
     grid-template-columns: minmax(0, 5fr) minmax(0, 6fr);
     gap: clamp(40px, 6vw, 96px);
     margin-top: 0;
   }
-  .story-steps {
+  [data-motion="on"] .story-steps {
     gap: 0;
   }
-  .story-step {
+  [data-motion="on"] .story-step {
     display: flex;
     align-items: center;
     min-height: 76vh;
   }
-  .story-icon {
+  [data-motion="on"] .story-icon {
     transition:
       background-color 0.24s steps(3),
       color 0.24s steps(3);
   }
-  .story[data-active="0"] .story-step[data-step="0"] .story-icon,
-  .story[data-active="1"] .story-step[data-step="1"] .story-icon,
-  .story[data-active="2"] .story-step[data-step="2"] .story-icon {
+  [data-motion="on"] .story[data-active="0"] .story-step[data-step="0"] .story-icon,
+  [data-motion="on"] .story[data-active="1"] .story-step[data-step="1"] .story-icon,
+  [data-motion="on"] .story[data-active="2"] .story-step[data-step="2"] .story-icon {
     background: var(--accent);
     color: #fff;
   }
   /* The panel shows the scene; the step's own copy stays for assistive tech. */
-  .story-inline {
+  [data-motion="on"] .story-inline {
     position: absolute;
     width: 1px;
     height: 1px;
@@ -351,27 +352,27 @@
     clip-path: inset(50%);
     border: 0;
   }
-  .story-panel {
+  [data-motion="on"] .story-panel {
     position: sticky;
     top: max(120px, calc(50vh - 270px));
     display: block;
     align-self: start;
     margin-top: 12vh;
   }
-  .story-frame {
+  [data-motion="on"] .story-frame {
     --accent: var(--blue);
     border: 1px solid var(--ink);
     background: #f4efd9;
     box-shadow: 10px 10px 0 var(--accent);
     transition: box-shadow 0.3s steps(3);
   }
-  .story[data-active="1"] .story-frame {
+  [data-motion="on"] .story[data-active="1"] .story-frame {
     --accent: var(--green);
   }
-  .story[data-active="2"] .story-frame {
+  [data-motion="on"] .story[data-active="2"] .story-frame {
     --accent: var(--red);
   }
-  .story-bar {
+  [data-motion="on"] .story-bar {
     display: flex;
     align-items: center;
     height: 52px;
@@ -379,7 +380,7 @@
     border-bottom: 1px solid var(--ink);
     background: var(--paper);
   }
-  .story-tag {
+  [data-motion="on"] .story-tag {
     display: none;
     align-items: center;
     gap: 14px;
@@ -388,7 +389,7 @@
     letter-spacing: 0.08em;
     text-transform: uppercase;
   }
-  .story-tag-icon {
+  [data-motion="on"] .story-tag-icon {
     display: grid;
     place-items: center;
     width: 52px;
@@ -397,30 +398,30 @@
     background: var(--accent);
     color: #fff;
   }
-  .story[data-active="0"] .story-tag[data-step="0"],
-  .story[data-active="1"] .story-tag[data-step="1"],
-  .story[data-active="2"] .story-tag[data-step="2"] {
+  [data-motion="on"] .story[data-active="0"] .story-tag[data-step="0"],
+  [data-motion="on"] .story[data-active="1"] .story-tag[data-step="1"],
+  [data-motion="on"] .story[data-active="2"] .story-tag[data-step="2"] {
     display: flex;
     animation: story-tag-in 0.32s steps(4) both;
   }
-  .story-scenes {
+  [data-motion="on"] .story-scenes {
     position: relative;
     aspect-ratio: 960 / 768;
   }
-  .story-scene {
+  [data-motion="on"] .story-scene {
     position: absolute;
     inset: 0;
     visibility: hidden;
   }
   /* The scene being replaced stays under the new one until the dither has filled in. */
-  .story[data-prev="0"] .story-scene[data-step="0"],
-  .story[data-prev="1"] .story-scene[data-step="1"],
-  .story[data-prev="2"] .story-scene[data-step="2"] {
+  [data-motion="on"] .story[data-prev="0"] .story-scene[data-step="0"],
+  [data-motion="on"] .story[data-prev="1"] .story-scene[data-step="1"],
+  [data-motion="on"] .story[data-prev="2"] .story-scene[data-step="2"] {
     visibility: visible;
   }
-  .story[data-active="0"] .story-scene[data-step="0"],
-  .story[data-active="1"] .story-scene[data-step="1"],
-  .story[data-active="2"] .story-scene[data-step="2"] {
+  [data-motion="on"] .story[data-active="0"] .story-scene[data-step="0"],
+  [data-motion="on"] .story[data-active="1"] .story-scene[data-step="1"],
+  [data-motion="on"] .story[data-active="2"] .story-scene[data-step="2"] {
     z-index: 1;
     visibility: visible;
     background: #f4efd9;

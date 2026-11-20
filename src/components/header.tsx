@@ -5,6 +5,7 @@ import { useEffect, useRef, useState } from "react";
 import { usePathname } from "next/navigation";
 import { Arrow } from "./icons";
 import { BrandLogo } from "./brand-logo";
+import { MotionSwitch } from "./motion-switch";
 import { ScrollProgress } from "./scroll-progress";
 import { PixelIcon } from "./pixel-icons";
 import { leagueHref, mainHref } from "@/lib/league";
@@ -133,6 +134,7 @@ export function Header({ league = false }: { league?: boolean }) {
             ))}
             {PAGES.map(({ label, href }) => <Link key={href} href={href} aria-current={pathname === href ? "page" : undefined} onClick={() => setOpen(false)}>{label}</Link>)}
           </>}
+          <MotionSwitch />
           <Link
             href={dashboard}
             className="nav-cta"

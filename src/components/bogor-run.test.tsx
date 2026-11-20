@@ -3,7 +3,7 @@ import userEvent from "@testing-library/user-event";
 import axe from "axe-core";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { BogorRun } from "./bogor-run";
-import type { Board, Saved } from "@/lib/bogor-run/online";
+import type { Board, Saved, SubmitResult } from "@/lib/bogor-run/online";
 import { weekKey, weekLabel } from "@/lib/bogor-run/leaderboard";
 import type { FinishedRun, RunnerOptions, Snapshot } from "@/lib/bogor-run/runtime";
 
@@ -466,5 +466,149 @@ describe("leaderboard panel", () => {
     await screen.findByRole("button", { name: /Masuk untuk simpan skor/ });
     await screen.findByText("Cici L.");
     expect((await axe.run(container, rules)).violations.map(({ id }) => id)).toEqual([]);
+  });
+});
+
+describe("background saves (#365)", () => {
+  const deferred = <T,>() => {
+    let resolve!: (value: T) => void, reject!: (reason: unknown) => void;
+    const promise = new Promise<T>((done, fail) => { resolve = done; reject = fail; });
+    return { promise, resolve, reject };
+  };
+  const card = () => screen.getByRole("region", { name: "Papan skor" });
+  const earlier = () => screen.queryByRole("list", { name: "Skor putaran sebelumnya" });
+  /** Main lagi: the runtime starts a new run at once. */
+  function restart() {
+    fireEvent.click(screen.getByRole("button", { name: /: Bogor Run$/ }));
+    act(() => publish(running));
+  }
+  const second: FinishedRun = { ...finished, seed: 8, token: "signed-2", score: 57 };
+  const savedSecond: Saved = { ...saved, score: 57, week: { ...saved.week, best: 57, rank: 1 } };
+
+  beforeEach(() => { online.signedIn.mockResolvedValue(true); });
+
+  it("still sends a run when the player restarts while the online code loads", async () => {
+    render(<BogorRun/>); await ready();
+    act(() => publish(running));
+    act(() => { hooks.finish?.(finished); publish(over); });
+    restart(); // before loadOnline() has resolved
+    await waitFor(() => expect(online.submitRun).toHaveBeenCalledWith(finished));
+    await waitFor(() => expect(online.leaderboard).toHaveBeenCalledWith("all")); // the board data is refreshed quietly
+    expect(earlier()).toBeNull();
+    act(() => publish({ ...running, phase: "paused" }));
+    expect(within(card()).queryByText(/Tersimpan/)).toBeNull(); // the old run's result never lands on the new run's card
+  });
+
+  it("still sends a run when the player restarts during the session check", async () => {
+    const session = deferred<boolean>();
+    online.signedIn.mockReturnValueOnce(session.promise);
+    render(<BogorRun/>); await ready();
+    act(() => publish(running));
+    act(() => { hooks.finish?.(finished); publish(over); });
+    await waitFor(() => expect(online.signedIn).toHaveBeenCalled());
+    restart();
+    await act(async () => session.resolve(true));
+    await waitFor(() => expect(online.submitRun).toHaveBeenCalledWith(finished));
+    expect(announcements()).not.toContain("Tersimpan");
+  });
+
+  it("lets a sent run finish when the player restarts before the server answers", async () => {
+    const sent = deferred<Saved>();
+    online.submitRun.mockReturnValueOnce(sent.promise);
+    render(<BogorRun/>); await ready();
+    act(() => publish(running));
+    act(() => { hooks.finish?.(finished); publish(over); });
+    expect(await screen.findByText("Menyimpan skor…")).toBeTruthy();
+    restart();
+    online.leaderboard.mockClear();
+    await act(async () => sent.resolve(saved));
+    await waitFor(() => expect(online.leaderboard).toHaveBeenCalledWith("week"));
+    expect(online.leaderboard).toHaveBeenCalledWith("all");
+    act(() => publish({ ...running, phase: "paused" }));
+    expect(within(card()).queryByText(/Menyimpan skor|Tersimpan/)).toBeNull();
+    expect(earlier()).toBeNull(); // a late success needs no notice
+  });
+
+  it("keeps a save that fails after a restart for the next pause, and retries it there", async () => {
+    const sent = deferred<Saved>();
+    online.submitRun.mockReturnValueOnce(sent.promise);
+    render(<BogorRun/>); await ready();
+    act(() => publish(running));
+    act(() => { hooks.finish?.(finished); publish(over); });
+    await waitFor(() => expect(online.submitRun).toHaveBeenCalledOnce());
+    restart();
+    await act(async () => sent.reject(new Error("offline")));
+    expect(earlier()).toBeNull(); // nothing interrupts the run
+    expect(announcements()).not.toContain("putaran sebelumnya");
+    act(() => publish({ ...running, phase: "paused" }));
+    const list = earlier()!;
+    expect(list.textContent).toContain("Putaran sebelumnya · skor 42");
+    expect(within(list).getByText("Skor belum tersimpan karena koneksi terputus.")).toBeTruthy();
+    expect(announcements()).toContain("Skor 42 putaran sebelumnya: Skor belum tersimpan karena koneksi terputus.");
+    const retried = deferred<Saved>();
+    online.submitRun.mockReturnValueOnce(retried.promise);
+    await userEvent.click(within(list).getByRole("button", { name: "Coba simpan lagi skor 42" }));
+    expect(online.submitRun).toHaveBeenLastCalledWith(finished);
+    expect(within(list).getByText("Menyimpan skor…")).toBeTruthy();
+    expect(document.activeElement).toBe(screen.getByRole("button", { name: /: Bogor Run$/ })); // P and Esc still resume
+    await act(async () => retried.resolve(saved));
+    expect(within(list).getByText("Tersimpan · peringkat #3 minggu ini")).toBeTruthy();
+    await userEvent.click(within(list).getByRole("button", { name: "Tutup pesan skor 42" }));
+    expect(earlier()).toBeNull();
+  });
+
+  it("moves a failed save the player could retry from the card into the panel on restart, until its window closes", async () => {
+    online.submitRun.mockResolvedValueOnce({ ok: false, code: "TOO_EARLY", message: "Skor ini terkirim lebih cepat dari lama permainannya, jadi tidak disimpan." });
+    render(<BogorRun/>); await ready();
+    act(() => publish(running));
+    act(() => { hooks.finish?.(finished); publish(over); });
+    expect(await within(card()).findByRole("button", { name: "Coba simpan lagi" })).toBeTruthy();
+    restart();
+    act(() => publish({ ...over, score: 3 }));
+    expect(within(earlier()!).getByText(/lebih cepat dari lama permainannya/)).toBeTruthy();
+    // Past the server's 12-hour window a retry is refused here, without a call that could only come back EXPIRED.
+    const now = Date.now();
+    vi.spyOn(Date, "now").mockReturnValue(now + 12 * 3_600_000 + 1);
+    await userEvent.click(within(earlier()!).getByRole("button", { name: "Coba simpan lagi skor 42" }));
+    vi.mocked(Date.now).mockRestore();
+    expect(online.submitRun).toHaveBeenCalledOnce();
+    expect(within(earlier()!).getByText("Permainan ini sudah terlalu lama untuk disimpan. Main lagi, yuk!")).toBeTruthy();
+    expect(within(earlier()!).queryByRole("button", { name: /Coba simpan lagi/ })).toBeNull();
+  });
+
+  it("finishes two overlapping saves on their own, and the card only ever shows its own run", async () => {
+    const first = deferred<SubmitResult>(), next = deferred<SubmitResult>();
+    online.submitRun.mockReturnValueOnce(first.promise).mockReturnValueOnce(next.promise);
+    render(<BogorRun/>); await ready();
+    act(() => publish(running));
+    act(() => { hooks.finish?.(finished); publish(over); });
+    await waitFor(() => expect(online.submitRun).toHaveBeenCalledOnce());
+    restart();
+    act(() => { hooks.finish?.(second); publish({ ...over, score: 57 }); });
+    await waitFor(() => expect(online.submitRun).toHaveBeenCalledTimes(2));
+    expect(online.submitRun).toHaveBeenLastCalledWith(second);
+    expect(within(card()).getByText("Menyimpan skor…")).toBeTruthy();
+    // The first run's answer arrives first: it is not the card's.
+    await act(async () => first.resolve({ ok: false, code: "TOO_EARLY", message: "Skor ini terkirim lebih cepat dari lama permainannya, jadi tidak disimpan." }));
+    const status = card().querySelector("[data-kind='saving']");
+    expect(status?.textContent).toBe("Menyimpan skor…");
+    expect(earlier()!.textContent).toContain("Putaran sebelumnya · skor 42");
+    await act(async () => next.resolve(savedSecond));
+    expect(within(card()).getByText("Tersimpan · peringkat #1 minggu ini")).toBeTruthy();
+    expect(within(earlier()!).getByRole("button", { name: "Coba simpan lagi skor 42" })).toBeTruthy();
+    expect(announcements()).toContain("Tersimpan · peringkat #1 minggu ini. Skor 42 putaran sebelumnya: Skor ini terkirim lebih cepat");
+  });
+
+  it("keeps nothing for a guest who restarts: there is no save to lose", async () => {
+    online.signedIn.mockResolvedValue(false);
+    render(<BogorRun/>); await ready();
+    act(() => publish(running));
+    act(() => { hooks.finish?.(finished); publish(over); });
+    restart();
+    await waitFor(() => expect(online.signedIn).toHaveBeenCalled());
+    act(() => publish(over));
+    expect(screen.queryByRole("button", { name: /Masuk untuk simpan skor/ })).toBeNull();
+    expect(earlier()).toBeNull();
+    expect(online.submitRun).not.toHaveBeenCalled();
   });
 });

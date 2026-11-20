@@ -92,6 +92,13 @@
 .status[data-kind="saving"] .dot { background: #c9a227; animation: blink .8s steps(1, end) infinite; }
 .signIn { display: inline-flex; align-items: center; justify-content: space-between; gap: 20px; width: 100%; min-height: 44px; padding: 10px 14px; background: var(--blue); color: #fff; border: 1px solid var(--ink); box-shadow: 3px 3px 0 var(--ink); font: 500 12px/1.4 var(--font-body), sans-serif; }
 .signIn svg { width: 24px; height: 24px; flex-shrink: 0; }.signIn:hover:not(:disabled) { background: #1d54ba; }.signIn:disabled { opacity: .75; }
+/* Earlier runs' saves that failed after a restart (#365): a note on the warm paper of the return notice. */
+.missed { flex-shrink: 0; margin: 0; padding: 0; list-style: none; }
+.missed li { background: #fff6d8; }
+.missedHead { align-self: stretch; display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 24px; margin: -4px -8px -4px 0; color: #68735f; font: 500 9px/1.4 var(--font-mono), monospace; letter-spacing: .06em; text-transform: uppercase; }
+.missedHead button { flex-shrink: 0; display: grid; place-items: center; width: 32px; height: 32px; padding: 0; border: 0; background: none; color: #365637; }
+.missedHead button:hover { color: var(--blue); }.missedHead button:focus-visible { outline-offset: -4px; }
+@media (forced-colors: active) { .missedHead svg { fill: ButtonText; } }
 .link { padding: 0; min-height: 24px; border: 0; background: none; color: #1d54ba; font: inherit; font-size: 12px; text-decoration: underline; }
 .boardHead { flex-shrink: 0; display: flex; align-items: baseline; justify-content: space-between; gap: 12px; padding: 12px 14px 8px; }
 .boardHead h4 { font: 500 18px/1.2 var(--font-pixel), monospace; color: #23452f; }

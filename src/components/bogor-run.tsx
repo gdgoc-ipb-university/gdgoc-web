@@ -18,6 +18,10 @@ type Save =
   | { kind: "saved"; result: Saved }
   | { kind: "guest"; run: FinishedRun; endedAt: number; error?: string; leaving?: boolean }
   | { kind: "error"; message: string; retry?: { run: FinishedRun; endedAt: number } };
+/** How a save ended: saved, a guest (no session), or an error that a retry may or may not fix. */
+type Outcome = { kind: "saved"; result: Saved } | { kind: "guest" } | { kind: "error"; message: string; retry: boolean };
+/** An earlier run's save that failed after the player had moved on, kept until it is saved or closed. */
+type Missed = { key: number; run: FinishedRun; endedAt: number } & ({ kind: "saving" } | { kind: "saved"; result: Saved } | { kind: "error"; message: string; retry: boolean });
 type Boards = Partial<Record<Period, { state: "loading" | "ready" | "error"; board?: Board }>>;
 
 // For whoever opens the console on the landing page: the dino points at the /rai easter egg.
@@ -41,6 +45,11 @@ const PERIODS: readonly { id: Period; label: string }[] = [{ id: "week", label: 
 const BOARD_TTL = 30_000;
 const HINT_MS = 3600;
 const OFFLINE = "Server skor belum bisa dihubungi. Periksa koneksi, lalu coba lagi.";
+const DROPPED = "Skor belum tersimpan karena koneksi terputus.";
+// SUBMIT_WINDOW and the EXPIRED message in convex/bogorRun.ts: a run's token is refused this long after the run ends,
+// so a retry after it is answered here, even offline.
+const SUBMIT_WINDOW = 12 * 3_600_000;
+const EXPIRED = "Permainan ini sudah terlalu lama untuk disimpan. Main lagi, yuk!";
 // Why a run carried no ticket (FinishedRun.unranked). 10.000 is LIMITS.maxInputNumbers / 2; the engine stays out of this bundle.
 const UNRANKED = {
   ticket: "Putaran ini tidak masuk papan skor: tiket skornya belum sampai dari server saat kamu mulai. Main lagi untuk ikut peringkat.",
@@ -54,6 +63,23 @@ let onlineLoad: Promise<Online | null> | null = null;
 const loadOnline = () => onlineLoad ??= import("@/lib/bogor-run/online")
   .then((module) => (online = module))
   .catch(() => { onlineLoad = null; return null; });
+
+/**
+ * Takes a finished run all the way: loads the online chunk, checks the session, submits. Nothing outside can stop it,
+ * so a restart never loses a score (#365). `sending` is called just before the run goes to the server.
+ */
+async function sendRun(run: FinishedRun, sending: () => void): Promise<Outcome> {
+  const api = await loadOnline();
+  const signedIn = api ? await api.signedIn().catch(() => null) : null;
+  if (!api || signedIn === null) return { kind: "error", message: OFFLINE, retry: true };
+  if (!signedIn) return { kind: "guest" };
+  sending();
+  const result = await api.submitRun(run).catch(() => null);
+  if (!result) return { kind: "error", message: DROPPED, retry: true };
+  if (result.ok) return { kind: "saved", result };
+  if (result.code === "UNAUTHENTICATED") return { kind: "guest" };
+  return { kind: "error", message: result.message, retry: result.code === "TOO_EARLY" };
+}
 
 const rankOf = (rank: number | null) => rank === null ? "1000+" : `#${rank}`;
 /** A best's saved run time, or a dash for bests saved before times were kept (#232). */
@@ -69,6 +95,7 @@ function savedText({ week }: Saved, now = Date.now()) {
   if (week.rank === null) return `Tersimpan · rekor ${when} ${week.best}`;
   return week.improved ? `Tersimpan · peringkat ${rankOf(week.rank)} ${when}` : `Tersimpan · rekor ${when} tetap ${week.best} (${rankOf(week.rank)})`;
 }
+const missedText = (entry: Missed) => entry.kind === "saving" ? "Menyimpan skor…" : entry.kind === "saved" ? savedText(entry.result) : entry.message;
 
 export function BogorRun({ invitation, children }: { invitation?: ReactNode; children?: ReactNode }) {
   const { animated } = useExperience();
@@ -83,7 +110,8 @@ export function BogorRun({ invitation, children }: { invitation?: ReactNode; chi
   const reduced = useRef(!animated);
   const returning = useRef<"simpan" | "gagal" | null>(null);
   const lastPhase = useRef<Snapshot["phase"]>("idle");
-  const saveId = useRef(0);
+  const saves = useRef(0); // numbers every save and every missed save
+  const onCard = useRef(0); // the save the game-over card reports; 0 once a new run starts
   const boardAt = useRef<Record<Period, number>>({ week: 0, all: 0 });
   const pressed = useRef({ active: false, at: -Infinity }); // a press the tap area already acted on, so its click is skipped
   const duckPointers = useRef(new Set<number>()); // every finger on the duck zone; the dino stands when the last one lifts
@@ -96,6 +124,7 @@ export function BogorRun({ invitation, children }: { invitation?: ReactNode; chi
   const [skin, setSkin] = useState<DinoSkin>("classic");
   const [attempt, setAttempt] = useState(0);
   const [save, setSave] = useState<Save>({ kind: "idle" });
+  const [missed, setMissed] = useState<Missed[]>([]);
   const [boards, setBoards] = useState<Boards>({});
   const [period, setPeriod] = useState<Period>("week");
   const [closed, setClosed] = useState(false);
@@ -122,27 +151,37 @@ export function BogorRun({ invitation, children }: { invitation?: ReactNode; chi
       });
   }
 
-  /** Saves a crashed run for a signed-in player, or offers the Google sign-in to a guest. Only the latest run reports back. */
-  async function submit(run: FinishedRun, endedAt: number) {
-    const mine = ++saveId.current;
-    const current = () => mine === saveId.current;
+  function miss(entry: Missed) { setMissed((all) => [...all.filter(({ key }) => key !== entry.key), entry]); }
+
+  /**
+   * Saves a crashed run for a signed-in player, or offers the Google sign-in to a guest, on the game-over card. The save
+   * runs to the end even when the player restarts first: a late success refreshes the board quietly, and a late failure
+   * waits in the board panel for the next pause or crash. A guest who restarts has nothing to keep.
+   */
+  function submit(run: FinishedRun, endedAt: number) {
+    const id = ++saves.current;
+    onCard.current = id;
     if (!run.token) { setSave({ kind: "unranked", reason: run.unranked === "log" ? "log" : online?.isOutdated() ? "outdated" : "ticket" }); return; }
     setSave({ kind: "idle" });
-    const api = await loadOnline();
-    if (!current()) return;
-    const signedIn = api ? await api.signedIn().catch(() => null) : null;
-    if (!current()) return;
-    if (signedIn === null) { setSave({ kind: "error", message: OFFLINE, retry: { run, endedAt } }); return; }
-    if (!signedIn || !api) { setSave({ kind: "guest", run, endedAt }); return; }
-    setSave({ kind: "saving" });
-    const result = await api.submitRun(run).catch(() => null);
-    if (!current()) return;
-    if (!result) setSave({ kind: "error", message: "Skor belum tersimpan karena koneksi terputus.", retry: { run, endedAt } });
-    else if (result.ok) {
-      setSave({ kind: "saved", result });
-      fetchBoard("week", true); fetchBoard("all", true);
-    } else if (result.code === "UNAUTHENTICATED") setSave({ kind: "guest", run, endedAt });
-    else setSave({ kind: "error", message: result.message, retry: result.code === "TOO_EARLY" ? { run, endedAt } : undefined });
+    const shown = () => onCard.current === id;
+    void sendRun(run, () => { if (shown()) setSave({ kind: "saving" }); }).then((outcome) => {
+      if (outcome.kind === "saved") { fetchBoard("week", true); fetchBoard("all", true); }
+      if (!shown()) { if (outcome.kind === "error") miss({ key: id, run, endedAt, ...outcome }); return; }
+      if (outcome.kind === "saved") setSave(outcome);
+      else if (outcome.kind === "guest") setSave({ kind: "guest", run, endedAt });
+      else setSave({ kind: "error", message: outcome.message, retry: outcome.retry ? { run, endedAt } : undefined });
+    });
+  }
+
+  /** Tries an earlier run's save again from the board panel; the run keeps its own place there until it is closed. */
+  function retryMissed({ key, run, endedAt }: Missed) {
+    if (Date.now() - endedAt > SUBMIT_WINDOW) { miss({ key, run, endedAt, kind: "error", message: EXPIRED, retry: false }); return; }
+    miss({ key, run, endedAt, kind: "saving" });
+    void sendRun(run, () => {}).then((outcome) => {
+      if (outcome.kind === "saved") { fetchBoard("week", true); fetchBoard("all", true); }
+      // Signed out since that run: the sign-in round trip would leave this run behind, so it stays unsaved.
+      miss({ key, run, endedAt, ...(outcome.kind === "guest" ? { kind: "error", message: "Sesi login sudah berakhir, jadi skor ini tidak bisa disimpan lagi.", retry: false } : outcome) });
+    });
   }
 
   async function signIn() {
@@ -301,12 +340,15 @@ export function BogorRun({ invitation, children }: { invitation?: ReactNode; chi
     : phase === "paused" ? "Permainan dijeda. Pilih Lanjut main untuk meneruskan."
     : phase === "running" ? "Sekarang giliranmu. Spasi atau panah atas untuk lompat, tahan panah bawah untuk menunduk. P untuk jeda."
     : "";
-  const saveAnnouncement = phase === "idle" ? notice : phase !== "over" ? ""
+  const cardAnnouncement = phase !== "over" ? ""
     : save.kind === "saving" ? "Menyimpan skor."
     : save.kind === "saved" ? `${savedText(save.result)}.`
     : save.kind === "guest" ? save.error ?? "Skor belum tersimpan. Masuk dengan akun Google untuk menyimpannya."
     : save.kind === "error" ? save.message
     : save.kind === "unranked" ? UNRANKED[save.reason] : "";
+  // Earlier runs' saves are news only when the board opens, never mid-run.
+  const missedAnnouncement = phase === "paused" || phase === "over" ? missed.map((entry) => `Skor ${entry.run.score} putaran sebelumnya: ${missedText(entry)}`).join(" ") : "";
+  const saveAnnouncement = phase === "idle" ? notice : [cardAnnouncement, missedAnnouncement].filter(Boolean).join(" ");
   const summary = phase !== "over" ? "Lanjut kapan pun kamu siap." : finished ? `Kamu bertahan satu jam penuh: ${score} poin.` : `Kamu dapat ${score} poin dalam ${formatRunTime(tick)}.`;
 
   function focusGame() { action.current?.focus({ preventScroll: true }); }
@@ -316,8 +358,10 @@ export function BogorRun({ invitation, children }: { invitation?: ReactNode; chi
     if (!runner) return;
     runner.unlock();
     if (runner.action() !== "start") return;
-    // A fresh run: forget the last run's save and fingers. The runtime waits a moment for a ticket if none is ready.
-    saveId.current += 1;
+    // A fresh run: the card is the new run's, and a save still under way finishes on its own. A failed save the player
+    // could still retry waits in the board panel. The runtime waits a moment for a ticket if none is ready.
+    onCard.current = 0;
+    if (save.kind === "error" && save.retry) miss({ key: ++saves.current, ...save.retry, kind: "error", message: save.message, retry: true });
     duckPointers.current.clear();
     setSave({ kind: "idle" }); setNotice("");
     if (!hintShown.current && window.matchMedia?.("(pointer: coarse)").matches) {
@@ -526,6 +570,22 @@ export function BogorRun({ invitation, children }: { invitation?: ReactNode; chi
                 <p className={styles.note}>{save.error ?? `Skor ${save.run.score} ikut tersimpan setelah login Google.`}</p>
               </>}
             </div>}
+            {missed.length > 0 && <ul className={styles.missed} aria-label="Skor putaran sebelumnya">
+              {missed.map((entry) => <li key={entry.key} className={styles.status} data-kind={entry.kind}>
+                <div className={styles.missedHead}>
+                  <span>Putaran sebelumnya · skor {entry.run.score}</span>
+                  {entry.kind !== "saving" && <button type="button" aria-label={`Tutup pesan skor ${entry.run.score}`} onClick={() => {
+                    setMissed((all) => all.filter(({ key }) => key !== entry.key));
+                    focusGame();
+                  }}><PixelIcon name="close" size={24} /></button>}
+                </div>
+                <p>{entry.kind !== "error" && <span className={styles.dot} aria-hidden="true" />}{missedText(entry)}</p>
+                {entry.kind === "error" && entry.retry && <button type="button" className={styles.link} aria-label={`Coba simpan lagi skor ${entry.run.score}`} onClick={() => {
+                  retryMissed(entry);
+                  focusGame(); // the button gives way to "Menyimpan skor…", and P or Esc still resumes
+                }}>Coba simpan lagi</button>}
+              </li>)}
+            </ul>}
           </div>
           <div className={styles.boardHead}>
             <h4 id={`${id}-board-title`}>Papan skor</h4>

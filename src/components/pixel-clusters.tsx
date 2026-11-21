@@ -3,10 +3,13 @@ import { clusterGrid, cornerCluster, markPixels, type PixelColor } from "@/lib/p
 const colors: PixelColor[] = ["blue", "red", "yellow", "green"];
 const pixels = markPixels();
 
-/** The four corner clusters (#313): decoration, one SVG per corner, drawn from the corner inward. */
-export function PixelClusters() {
+/**
+ * The four corner clusters (#313): decoration, one SVG per corner, drawn from the corner inward. With `enter` they
+ * slide in from outside their corners the first time they are seen (#317).
+ */
+export function PixelClusters({ enter = false }: { enter?: boolean }) {
   return (
-    <div className="pixel-clusters" aria-hidden="true">
+    <div className="pixel-clusters" aria-hidden="true" data-enter={enter ? "" : undefined}>
       {[0, 1, 2, 3].map((corner) => {
         const cells = cornerCluster(corner);
         const x = (cell: { x: number }) => (corner % 2 ? clusterGrid.columns - 1 - cell.x : cell.x);

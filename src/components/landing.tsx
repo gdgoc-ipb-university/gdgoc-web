@@ -7,12 +7,14 @@ import { Kenalan, StartLine } from "@/components/journey/kenalan";
 import { TigaMisi } from "@/components/journey/missions";
 import { PilihJalurmu } from "@/components/journey/programs";
 import { SetahunBersama } from "@/components/journey/setahun";
+import { OsdBar } from "@/components/osd-bar";
 import "@/components/journey/journey.css";
 
 /**
  * The landing page: the hero, then the member journey (#165), a road through five chapters, then the footer.
- * The header's scrollspy follows `#community`, `#explore` and `#join`. While member intake is open, the hero opens its
- * popup (#211) once the loading screen is gone.
+ * The header's scrollspy follows `#community`, `#explore` and `#join`, and the on-screen display along the bottom
+ * (#316) follows the chapters. While member intake is open, the hero opens its popup (#211) once the loading screen is
+ * gone.
  */
 export function Landing() {
   return (
@@ -33,6 +35,7 @@ export function Landing() {
         </Journey>
       </main>
       <JoinFooter />
+      <OsdBar />
     </>
   );
 }

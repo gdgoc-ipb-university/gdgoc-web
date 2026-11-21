@@ -397,35 +397,113 @@ summary:focus-visible {
   border-bottom: 1px solid #172d430c;
   gap: 24px;
 }
-.scroll-progress {
-  position: absolute;
-  inset: auto 0 -1px;
-  height: 4px;
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 3px;
+/*
+ * The landing's on-screen display (#316): white VCR type with an ink outline, along the bottom of the screen, above
+ * the phone's safe area. Decoration: it takes no taps. `OsdBar` writes the mode, the chapter and the counter.
+ */
+.osd {
+  --edge: 2px;
+  position: fixed;
+  inset: auto max(22px, env(safe-area-inset-right)) max(14px, env(safe-area-inset-bottom)) max(22px, env(safe-area-inset-left));
+  z-index: 18;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
   pointer-events: none;
+  color: #fff;
+  font: 400 17px/1 var(--font-vcr), var(--font-pixel), monospace;
+  text-transform: uppercase;
+  text-shadow:
+    var(--edge) 0 0 var(--ink), calc(-1 * var(--edge)) 0 0 var(--ink), 0 var(--edge) 0 var(--ink), 0 calc(-1 * var(--edge)) 0 var(--ink),
+    var(--edge) var(--edge) 0 var(--ink), calc(-1 * var(--edge)) calc(-1 * var(--edge)) 0 var(--ink),
+    var(--edge) calc(-1 * var(--edge)) 0 var(--ink), calc(-1 * var(--edge)) var(--edge) 0 var(--ink);
+}
+/* The game takes the whole screen's attention while it is played; its own markup says when. */
+body:has(#join [data-playing="true"]) .osd {
+  visibility: hidden;
+}
+.osd-side {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
+.osd-icon {
+  display: flex;
+  filter: drop-shadow(var(--edge) 0 0 var(--ink)) drop-shadow(calc(-1 * var(--edge)) 0 0 var(--ink)) drop-shadow(0 var(--edge) 0 var(--ink)) drop-shadow(0 calc(-1 * var(--edge)) 0 var(--ink));
+}
+.osd-icon i {
+  width: 16px;
+  height: 16px;
+  background: #fff;
+}
+.osd[data-mode="play"] .osd-icon i { width: 13px; clip-path: polygon(0 0, 100% 50%, 0 100%); }
+.osd[data-mode="ff"] .osd-icon i { width: 22px; clip-path: polygon(0 0, 50% 50%, 50% 0, 100% 50%, 50% 100%, 50% 50%, 0 100%); }
+.osd[data-mode="rew"] .osd-icon i { width: 22px; clip-path: polygon(100% 0, 50% 50%, 50% 0, 0 50%, 50% 100%, 50% 50%, 100% 100%); }
+.osd[data-mode="pause"] .osd-icon i { width: 13px; clip-path: polygon(0 0, 36% 0, 36% 100%, 0 100%, 0 0, 64% 0, 64% 100%, 100% 100%, 100% 0, 64% 0); }
+.osd-mode::after { content: "Pause"; }
+.osd[data-mode="play"] .osd-mode::after { content: "Play"; }
+.osd[data-mode="ff"] .osd-mode::after { content: "FF"; }
+.osd[data-mode="rew"] .osd-mode::after { content: "Rew"; }
+.osd[data-mode="stop"] .osd-mode::after { content: "Stop"; }
+.osd-chip {
+  --chip: var(--blue);
+  padding: 4px 8px 2px;
+  border: 2px solid #fff;
+  background: var(--chip);
+  box-shadow: 3px 3px 0 var(--ink);
+  font-size: 0.85em;
+  text-shadow: none;
+}
+.osd-chip[data-color="red"] { --chip: var(--red); }
+.osd-chip[data-color="green"] { --chip: var(--green); }
+.osd-chip[data-color="yellow"] { --chip: var(--yellow); color: var(--ink); }
+.osd-name {
   overflow: hidden;
+  white-space: nowrap;
 }
-.scroll-progress-segment {
-  overflow: hidden;
-  background: #172d4310;
+.osd-squares {
+  display: flex;
+  gap: 5px;
 }
-.scroll-progress-fill {
-  display: block;
-  width: 100%;
-  height: 100%;
-  background: var(--progress-color);
-  transform: scaleX(0);
-  transform-origin: left;
-  will-change: transform;
+.osd-squares i {
+  width: 13px;
+  height: 13px;
+  border: 2px solid var(--ink);
+  background: #fff;
 }
-.scroll-progress-segment[data-color="blue"] { --progress-color: var(--blue); }
-.scroll-progress-segment[data-color="red"] { --progress-color: var(--red); }
-.scroll-progress-segment[data-color="yellow"] { --progress-color: var(--yellow); }
-.scroll-progress-segment[data-color="green"] { --progress-color: var(--green); }
+.osd-squares i[data-color="blue"] { background: var(--blue); }
+.osd-squares i[data-color="red"] { background: var(--red); }
+.osd-squares i[data-color="yellow"] { background: var(--yellow); }
+.osd-squares i[data-color="green"] { background: var(--green); }
+/* Above the first chapter there is no chapter to name and nothing to count off yet. */
+.osd[data-at="start"] :is(.osd-chip, .osd-name, .osd-squares) {
+  display: none;
+}
+/* The play icon blinks slowly while the tape plays, as a recorder's does. */
+[data-motion="on"] .osd[data-mode="play"] .osd-icon {
+  animation: cursor-blink 1.6s steps(2) infinite;
+}
+/* The footer's last line stays readable above the display at the end of the page. */
+body:has(.osd) .footer-bottom {
+  padding-bottom: 64px;
+}
+@media (max-width: 760px) {
+  .osd {
+    --edge: 1.5px;
+    inset-inline: max(12px, env(safe-area-inset-left)) max(12px, env(safe-area-inset-right));
+    gap: 10px;
+    font-size: 13px;
+  }
+  .osd-side { gap: 8px; }
+  .osd-icon i { height: 12px; }
+  .osd[data-mode] .osd-icon i { scale: 0.8; }
+  .osd-name, .osd-count { display: none; }
+  .osd-squares i { width: 11px; height: 11px; }
+}
 .navigation > a[aria-current="page"] { color: var(--blue); }
-/* Scrollspy: the section being read is underlined in the colour of the scroll-progress quarter that is filling. */
+/* Scrollspy: the section being read is underlined in the colour of the quarter of the page it is in. */
 .navigation { --nav-accent: var(--blue); }
 .navigation[data-accent="red"] { --nav-accent: var(--red); }
 .navigation[data-accent="yellow"] { --nav-accent: var(--yellow); }

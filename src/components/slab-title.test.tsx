@@ -21,6 +21,14 @@ describe("slab title", () => {
     expect(accent.getAttribute("data-color")).toBe("red");
   });
 
+  it("can decode and enter without changing the heading's text", () => {
+    const { container } = render(<SlabTitle lead="Dari IPB" accent="untuk Bogor" color="blue" decode enter />);
+    const heading = screen.getByRole("heading", { level: 2, name: "Dari IPB untuk Bogor" });
+    expect(heading.textContent).toBe("Dari IPB untuk Bogor");
+    expect(heading.getAttribute("data-enter")).toBe("");
+    expect(container.querySelectorAll("[data-decode] .decode-fx[aria-hidden='true']")).toHaveLength(2);
+  });
+
   it("gives the first line a slab of its own when it has a colour, as in the hero", () => {
     const { container } = render(<SlabTitle as="h1" lead="Belajar teknologi" leadColor="blue" accent="bareng GDGoC IPB" color="red" className="x" />);
     expect(screen.getByRole("heading", { level: 1, name: "Belajar teknologi bareng GDGoC IPB" }).className).toBe("slab-title x");

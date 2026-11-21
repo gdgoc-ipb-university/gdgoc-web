@@ -660,6 +660,32 @@ summary:focus-visible {
 }
 .hero h1 .slab:first-child { --tilt: -2deg; }
 .hero h1 .slab:last-child { --tilt: 1.5deg; }
+.hero h1 .decode { white-space: pre; }
+/*
+ * The hero's entrance (#314), with motion on: the copy waits behind the loading screen, then the slabs stamp in one
+ * after the other, the description rises and the button stamps. `Hero` sets `data-revealed` and plays the decode.
+ */
+[data-motion="on"] .hero:not([data-revealed]) :is(.hero-copy > *, .hero-scroll) {
+  opacity: 0;
+}
+[data-motion="on"] .hero[data-revealed] h1 .slab {
+  animation: stamp 300ms cubic-bezier(0.34, 1.56, 0.64, 1) 80ms both;
+}
+[data-motion="on"] .hero[data-revealed] h1 .slab:last-child {
+  animation-delay: 380ms;
+}
+[data-motion="on"] .hero[data-revealed] .hero-description {
+  animation: rise 450ms cubic-bezier(0.22, 1, 0.36, 1) 720ms both;
+}
+[data-motion="on"] .hero[data-revealed] .hero-copy .button {
+  animation: stamp 260ms cubic-bezier(0.34, 1.56, 0.64, 1) 980ms both;
+}
+[data-motion="on"] .hero[data-revealed] .hero-scroll {
+  animation: rise 300ms ease-out 1250ms both;
+}
+@keyframes rise {
+  from { opacity: 0; translate: 0 22px; }
+}
 .hero-description {
   font-size: 16px;
   line-height: 1.8;

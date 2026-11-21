@@ -261,9 +261,17 @@ describe("footer game controls", () => {
     const invitation = screen.getByText("Gabung member").parentElement!;
     expect(invitation.hasAttribute("inert")).toBe(true);
     expect(invitation.getAttribute("aria-hidden")).toBe("true");
+    expect(document.documentElement.dataset.bogorRun).toBe("playing"); // the page's signal that the play view is up
+    // Mid-run the link pauses and keeps the run; only from the pause (or a crash) does it leave.
+    await userEvent.click(screen.getByRole("button", { name: "Kembali ke komunitas" }));
+    expect(game.pause).toHaveBeenCalledOnce();
+    expect(game.leave).not.toHaveBeenCalled();
+    expect(document.activeElement).toBe(screen.getByRole("button", { name: "Lompat: Bogor Run" })); // Space resumes, never leaves
+    act(() => publish({ ...running, phase: "paused" }));
     await userEvent.click(screen.getByRole("button", { name: "Kembali ke komunitas" }));
     expect(game.leave).toHaveBeenCalledOnce();
     act(() => publish({ ...running, phase: "idle", autoplay: true }));
+    expect(document.documentElement.dataset.bogorRun).toBeUndefined();
     expect(invitation.hasAttribute("inert")).toBe(false);
     await waitFor(() => expect(document.activeElement).toBe(screen.getByRole("link", { name: "Gabung member" })));
   });

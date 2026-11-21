@@ -332,6 +332,14 @@ export function BogorRun({ invitation, children }: { invitation?: ReactNode; chi
     return () => { cancelAnimationFrame(frame); cancelAnimationFrame(settle); window.removeEventListener("resize", resized); };
   }, [playing]);
 
+  // For the rest of the page (the landing's on-screen display bar hides on it): the play view is up.
+  useEffect(() => {
+    if (!playing) return;
+    const root = document.documentElement;
+    root.dataset.bogorRun = "playing";
+    return () => { delete root.dataset.bogorRun; };
+  }, [playing]);
+
   useEffect(() => () => clearTimeout(hintTimer.current), []);
 
   const label = phase === "running" ? "Lompat" : phase === "paused" ? "Lanjut main" : phase === "over" ? "Main lagi" : "Ikut main";
@@ -448,7 +456,8 @@ export function BogorRun({ invitation, children }: { invitation?: ReactNode; chi
             <p className={styles.eyebrow}><span aria-hidden="true" />BOGOR RUN <span className={styles.edition}>/ 01</span></p>
             <h3>Dino keliling Bogor.</h3>
           </div>
-          <button type="button" className={styles.back} onClick={() => controller.current?.leave()}><PixelIcon name="arrow-left" size={24} />Kembali ke komunitas</button>
+          {/* Mid-run the link only pauses, so a stray press never throws a run away; from a pause or a crash it leaves. */}
+          <button type="button" className={styles.back} onClick={() => { if (phase !== "running") controller.current?.leave(); else { controller.current?.pause(); focusGame(); } }}><PixelIcon name="arrow-left" size={24} />Kembali ke komunitas</button>
         </div>}
 
         {playing && <>

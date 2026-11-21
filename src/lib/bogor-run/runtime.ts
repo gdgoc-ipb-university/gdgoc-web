@@ -2,6 +2,7 @@ import {
   applyInput, autopilot, BEST_KEY, BIRD, createRun, DINO, INPUT, LIMITS, OBSTACLES, poseOf, readBest, replayRun, resumeRun,
   scoreOf, speedOf, startRun, step, TICK_RATE, type InputCode, type ObstacleKind, type Phase, type Run,
 } from "./engine";
+import { buzz, CRASH_BUZZ } from "./haptics";
 import { createSound, MILESTONE_EVERY, milestoneCrossed } from "./sound";
 import { SKIN_SHEETS, type DinoSkin } from "./skin";
 import { DINO_SHEET, ELANG_SHEET, type Frame } from "./sprites";
@@ -211,6 +212,8 @@ export async function mountRunner(canvas: HTMLCanvasElement, changed: (value: Sn
     forget();
     remember();
     sound.play(run.finished ? "milestone" : "crash");
+    // A crash is felt as well as heard, under the same switch as the sound. The demo never gets here.
+    if (!run.finished && sound.enabled) buzz(CRASH_BUZZ);
     const done: FinishedRun = { seed: run.seed, token: ticket && !overflow ? ticket.token : null, inputs: [...inputs], endTick: run.tick, score: scoreOf(run) };
     if (!done.token) done.unranked = ticket ? "log" : "ticket";
     options.finish?.(done);

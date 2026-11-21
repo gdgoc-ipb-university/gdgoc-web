@@ -446,6 +446,22 @@ describe("ranked runs", () => {
     expect(snapshot).toMatchObject({ phase: "running", countdown: 0 }); // nor does a run started after leaving
   });
 
+  it("buzzes once on a crash while sound is on, and never for the demo or a muted game", async () => {
+    const vibrate = vi.fn(() => true);
+    vi.stubGlobal("navigator", Object.assign(Object.create(navigator), { vibrate }));
+    const game = await mount(false, { ticket: () => ({ seed: 21, token: "signed" }) });
+    advance(20); // the demo plays, and crashes, on its own
+    expect(vibrate).not.toHaveBeenCalled();
+    game.action(); frame(); advance(10); // hands off: the personal run crashes
+    expect(snapshot.phase).toBe("over");
+    expect(vibrate.mock.calls).toEqual([[60]]);
+    sound.enabled = false; // the speaker button is the one switch for sound and vibration
+    advance(1); game.action(); frame(); advance(10);
+    expect(snapshot.phase).toBe("over");
+    expect(vibrate).toHaveBeenCalledOnce();
+    sound.enabled = true;
+  });
+
   it("persists the mute toggle through the sound module", async () => {
     const game = await mount(true);
     expect(snapshot.sound).toBe(true);

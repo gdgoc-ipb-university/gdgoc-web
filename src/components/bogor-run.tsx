@@ -39,7 +39,7 @@ const CONSOLE_DINO = [
 ].join("\n");
 let hinted = false;
 
-const initial: Snapshot = { phase: "idle", score: 0, tick: 0, best: 0, message: "", autoplay: false, flash: 0, sound: true, finished: false };
+const initial: Snapshot = { phase: "idle", score: 0, tick: 0, best: 0, message: "", autoplay: false, flash: 0, sound: true, finished: false, countdown: 0 };
 const number = (value: number) => String(value).padStart(3, "0");
 const PERIODS: readonly { id: Period; label: string }[] = [{ id: "week", label: "Minggu ini" }, { id: "all", label: "Sepanjang masa" }];
 const BOARD_TTL = 30_000;
@@ -131,7 +131,7 @@ export function BogorRun({ invitation, children }: { invitation?: ReactNode; chi
   const [closedFor, setClosedFor] = useState(snapshot.phase);
   const [hint, setHint] = useState(false);
   const [notice, setNotice] = useState("");
-  const { phase, score, tick, best, message, autoplay, flash, sound, finished } = snapshot;
+  const { phase, score, tick, best, message, autoplay, flash, sound, finished, countdown } = snapshot;
   const playing = phase !== "idle";
   // The board opens on every pause and game over; closing it only lasts until the phase changes.
   if (closedFor !== phase) { setClosedFor(phase); setClosed(false); }
@@ -346,6 +346,7 @@ export function BogorRun({ invitation, children }: { invitation?: ReactNode; chi
   const announcement = phase === "over"
     ? `${message} Skor ${score}. Waktu ${spokenRunTime(tick)}. Rekor ${best}. Main lagi kalau mau.`
     : phase === "paused" ? "Permainan dijeda. Pilih Lanjut main untuk meneruskan."
+    : phase === "running" && countdown ? "Bersiap, permainan lanjut dalam hitungan tiga."
     : phase === "running" ? "Sekarang giliranmu. Spasi atau panah atas untuk lompat, tahan panah bawah untuk menunduk. P untuk jeda."
     : "";
   const cardAnnouncement = phase !== "over" ? ""
@@ -489,9 +490,11 @@ export function BogorRun({ invitation, children }: { invitation?: ReactNode; chi
               focusGame();
             }}
           />
-          {hint && phase === "running" && <div className={styles.hint} aria-hidden="true">
+          {hint && phase === "running" && !countdown && <div className={styles.hint} aria-hidden="true">
             <p><span><PixelIcon name="arrow-up" size={12} /> Ketuk di mana saja untuk lompat</span><span><PixelIcon name="arrow-down" size={12} /> Tahan tombol Menunduk untuk menunduk</span></p>
           </div>}
+          {/* A resumed run waits out a short count with the course in view; the runtime holds its tick meanwhile. */}
+          {phase === "running" && countdown > 0 && <div className={styles.count} aria-hidden="true"><b>{countdown}</b></div>}
           {(phase === "paused" || phase === "over") && <div className={styles.result} aria-hidden="true"><p>{phase === "over" ? message : "Tarik napas dulu."}</p><span>{phase === "over" ? `${summary} Satu putaran lagi?` : summary}</span></div>}
         </>}
 

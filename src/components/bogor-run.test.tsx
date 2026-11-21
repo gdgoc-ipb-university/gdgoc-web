@@ -23,7 +23,7 @@ vi.mock("./experience-provider", () => ({ useExperience: () => ({ animated: true
 let publish: (snapshot: Snapshot) => void;
 let hooks: RunnerOptions;
 let visibility: IntersectionObserverCallback;
-const running: Snapshot = { phase: "running", score: 12, tick: 65 * 120 + 30, best: 20, message: "", autoplay: false, flash: 0, sound: true, finished: false };
+const running: Snapshot = { phase: "running", score: 12, tick: 65 * 120 + 30, best: 20, message: "", autoplay: false, flash: 0, sound: true, finished: false, countdown: 0 };
 const over: Snapshot = { ...running, phase: "over", score: 42, tick: 4 * 120, best: 42, message: "Angkot duluan!" };
 const finished: FinishedRun = { seed: 7, token: "signed", inputs: [120, 1], endTick: 480, score: 42 };
 // The current WIB week, so "minggu ini" stays true on any date; the "minggu lalu" test uses a 2020 key.
@@ -174,6 +174,22 @@ describe("footer game controls", () => {
     expect(announcements()).toContain("Waktu 60 menit.");
     act(() => publish(over));
     expect(screen.getAllByText("Kamu dapat 42 poin dalam 00:04.").length).toBeGreaterThan(0); // on the stage and in the panel
+  });
+
+  it("shows the resume count over the scene and says once that the run is about to go on", async () => {
+    render(<BogorRun/>); await ready();
+    act(() => publish({ ...running, phase: "paused" }));
+    expect(screen.getByRole("region", { name: "Papan skor" })).toBeTruthy();
+    act(() => publish({ ...running, countdown: 3 }));
+    expect(screen.queryByRole("region", { name: "Papan skor" })).toBeNull(); // the board steps aside, so the course is in view
+    expect(screen.getByText("3").closest("[aria-hidden='true']")).toBeTruthy();
+    expect(announcements()).toContain("Bersiap, permainan lanjut dalam hitungan tiga.");
+    act(() => publish({ ...running, countdown: 1 }));
+    expect(screen.getByText("1")).toBeTruthy();
+    expect(announcements()).toContain("Bersiap, permainan lanjut dalam hitungan tiga."); // one message for the whole count
+    act(() => publish(running));
+    expect(screen.queryByText("1")).toBeNull();
+    expect(announcements()).toContain("Sekarang giliranmu.");
   });
 
   it("toggles sound with a pressed-state button while playing", async () => {

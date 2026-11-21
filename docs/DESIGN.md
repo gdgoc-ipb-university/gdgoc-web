@@ -9,7 +9,7 @@
 - Color section: `23:26023`.
 - Existing AHN pixel illustration: `686:8998`.
 - Pixel GDG IPB logo group: `297:9359` (inside `297:9358`).
-- Confirmed fonts: Poppins, Space Grotesk, JetBrains Mono, Pixelify Sans, Minecraft, EAS VHS, Upheaval TT (BRK), VCR OSD Mono. The web uses the four openly distributed Fontsource families; other display fonts remain references.
+- Confirmed fonts: Poppins, Space Grotesk, JetBrains Mono, Pixelify Sans, Minecraft, EAS VHS, Upheaval TT (BRK), VCR OSD Mono. The web uses the four openly distributed Fontsource families, and VCR OSD Mono for titling (the member card since #135, the landing since #311); the other display fonts remain references.
 - Confirmed Google accents: green `#34A853`, red `#EA4335`, yellow `#FBBC05`, blue `#4285F4`; dark ink appears as `#172D43` / `#243645` in the source. The website uses a darker blue for white text contrast.
 
 Reference screenshots and the two user-supplied AHN photos live in `design/references/`. They are not exposed from the website's public directory.
@@ -66,22 +66,46 @@ The closing invitation and footer share the same warm paper background as the la
 Between the hero and the footer the landing is one scroll journey (#165), direction A of three Figma directions. A pixel road winds down the page through five chapters; each chapter draws road along its top edge and down one side, and the sides alternate, so the pieces join. The keyword strip is the start line, a checkered finish line hands off to the footer, and each chapter has a numbered badge on the road. On phones the road is one lane down the left edge. The hero, the dino panel (`DinoPlayground`) and the footer are unchanged, apart from the hero's eyebrow label, which was removed.
 
 1. **Kenalan** (`#community`): the vision from `about.ts` beside the dino panel.
-2. **Tiga misi** (`#misi`): scrollytelling. On a wide screen without reduced motion the missions scroll beside a sticky panel; an IntersectionObserver band across the middle of the screen picks the active step, and the panel swaps scenes with a stepped 4 × 4 dither mask while the mission's icon and colour step into its frame. Otherwise each mission shows its scene inline. The layout switch is a media query, so the prerendered HTML is already right.
-3. **Pilih jalurmu** (`#explore`): the programs as level-select cards. On wide screens three bands over the cards cross the middle of the screen in turn, and the card in the middle lifts with a "pilih" cursor.
+2. **Tiga misi** (`#misi`): scrollytelling. On a wide screen with motion on the missions scroll beside a sticky panel; an IntersectionObserver band across the middle of the screen picks the active step, and the panel swaps scenes with a stepped 4 × 4 dither mask while the mission's icon and colour step into its frame. Otherwise each mission shows its scene inline. The layout switch is CSS (a width query under `[data-motion="on"]`, which is set before the first paint), so nothing shifts when the page hydrates.
+3. **Pilih jalurmu** (`#explore`): the programs as level-select cards. On wide screens with motion on, three bands over the cards cross the middle of the screen in turn, and the card in the middle lifts and tilts with a "Pilih" slab as its cursor.
 4. **Setahun bersama** (`#setahun`): Catalyst and Tech League on one ruler drawn to scale, rendered from `catalyst.ts` and `tech-league.ts`: each Catalyst item, and Tech League's five steps from `techLeague.milestones` (its page lists the full timeline, #222), with overlapping steps stacked in rows. While Catalyst's schedule is on hold (#210), only Tech League is drawn and the lead says the Catalyst schedule follows on Instagram. Today and each milestone's status (done, current, upcoming, in WIB) are read on the client after hydration, so the page stays prerendered.
 5. **Dari IPB untuk Bogor** (`#bogor`): seven landmarks on one ground line, then the "Siap mulai perjalananmu?" band.
 
-The pixel angkot drives along the road with the reader's eye line (55% down the viewport), updated in `requestAnimationFrame` from native scroll, which Lenis drives too. It is `aria-hidden`, passes under the badges, stays at the start with reduced motion, and is hidden on phones. The pure parts (step activation, timeline status and scale, the angkot's road position) are in `src/lib/journey.ts`; the only client code is `Journey` and `YearTimeline`. Scenes and places are the Figma pixel art in `public/landing/` (svgo, `shape-rendering="crispEdges"`), with the member pass's art reused from `public/cards/`.
+The pixel angkot drives along the road with the reader's eye line (55% down the viewport), updated in `requestAnimationFrame` from native scroll, which Lenis drives too. It is `aria-hidden`, passes under the badges, stays at the start with motion off, and is hidden on phones. The pure parts (step activation, timeline status and scale, the angkot's road position) are in `src/lib/journey.ts`; the only client code is `Journey` and `YearTimeline`. Scenes and places are the Figma pixel art in `public/landing/` (svgo, `shape-rendering="crispEdges"`), with the member pass's art reused from `public/cards/`.
+
+## Landing motion: the page plays like a tape — November 2026
+
+Epic #310, from a 26-second animatic Aldio approved on 16 November 2026 (on the `docs/pr-evidence` branch under `issue-310/animatic/`). VCR OSD Mono is the type of a video recorder's on-screen display, so the landing borrows that look.
+
+| Part | What happens with motion on | Where |
+| --- | --- | --- |
+| Loading screen | The first frame holds the corner clusters, the pixel dino and the label. If the scene is still loading 600 ms after hydration, 54 pixels leave cells of their own colour in the clusters and form the `< >` mark, the status and "GDGOC" decode, IPB stamps onto a blue slab and four blocks fill. Release waits for the mark (1.3 s), then the screen clears in blocks over 640 ms. A scene that was ready in time skips the intro and clears in 380 ms. | `scene-preloader.tsx` |
+| Hero | The copy waits behind the loading screen, then the two slabs stamp 300 ms apart while their text decodes, the description rises and the button stamps. The member intake popup waits 1.5 s for it. | `hero.tsx` |
+| Chapters | The badge pops, the first line decodes, the accent slab stamps. Art appears as a pixel mosaic (the dino panel, the mission scenes, the calendar), the level cards stamp in one after another, and the skyline rises from the ground. | `journey/`, `src/lib/entrance.ts` |
+| Change of chapter | A tracking wobble: three faint bars flick across the screen in three steps and the titles shift by 3 px at most, for 260 ms. Never on arrival, never twice within 900 ms, not on phones. | `journey/journey.tsx` |
+| On-screen display | Along the bottom: PLAY, FF or REW while the page scrolls faster than 2.4 px/ms, STOP at the end; the chapter's number and name from its own badge; one square per chapter; a tape counter from the scroll position. Hidden while Bogor Run is played. | `osd-bar.tsx`, `src/lib/osd.ts` |
+| Finale | "Jadi bagian dari" decodes above letter tiles that drop in to spell GDGOC IPB, and clusters slide back into the join section's top corners. | `join-footer.tsx` |
+
+**Titling.** `SlabTitle` sets a two-line title in capitals: the accent line white on a slab in one Google colour (yellow carries ink), with a white border, a hard ink shadow and a tilt of about 1.5°; the other line in ink. The hero has two slabs, blue and red. The chapters take blue, red, yellow, green and blue, shared with their number badge. Sizes are set from the font's width (0.6 em a character) so the longest line fits its column at every width; chapter titles wrap inside their slab on phones.
+
+**Rules the effects keep.**
+- **Content first.** A title is always its real text in the DOM. Decode keeps that text in place, makes it transparent, and draws frames on an `aria-hidden` layer over it, so nothing shifts and assistive tech reads the title, not the scramble. The finale's tiles draw their letters from an attribute; the heading's text sits beside them, visually hidden.
+- **Armed, not assumed.** An entrance (`data-enter`) only waits if motion is on and the element was below the fold when the page hydrated. Otherwise it is simply there.
+- **Off the main thread where it matters.** The loading screen's pixels, the stamps and the dissolves are CSS animations on transforms and visibility, so they keep moving while the 3D scene loads.
+- **Phones** get the stamps and decodes, a 6 × 5 mosaic in place of 10 × 8, a shorter on-screen display, and no wobble.
+- **Motion off** (the visitor's switch, the system setting, or `?motion=off`): no smooth scrolling, stamps, decodes, mosaics, wobble or dissolve; a still hero and a parked angkot; the on-screen display reads PAUSE and its counter only moves with the chapter.
+
+**Where it departs from the animatic.** Chapter 01 keeps the 3D dino panel and the loading screen keeps its pixel dino (decisions D2 and D3). The intro is skipped when the scene is already ready. The wobble shifts only the titles, by 3 px, where the animatic shakes the page by up to 7 px. The finale has clusters in the top two corners only, because the bottom of that section is Bogor Run's ground and controls, and its tiles rest after landing where the animatic's keep bobbing.
 
 ## Motion and rendering
 
-The new campus preloader uses a small pixel Dino, four Google-color loading blocks, and the same warm paper and fonts as the site. It waits for the actual first rendered frame, including the foreground pass, before a short fade. It has no simulated percentage or mandatory minimum delay. A native modal dialog contains keyboard focus during initialization; scroll and focus are restored on exit. Failed WebGL falls back to the reference image, with a 12-second escape for a stalled import/GPU. The first frame renders even when the hero is initially offscreen because the page was opened at a section anchor.
+The loading screen uses a small pixel Dino, four Google-color loading blocks, and the same warm paper and fonts as the site; its intro and dissolve are described above. It waits for the actual first rendered frame, including the foreground pass. It has no simulated percentage, and no minimum delay unless its intro has started. A native modal dialog contains keyboard focus during initialization; scroll and focus are restored on exit. Failed WebGL falls back to the reference image, with a 12-second escape for a stalled import/GPU. The first frame renders even when the hero is initially offscreen because the page was opened at a section anchor.
 
 - Desktop Lenis scrolling only on a fine pointer, with native touch scrolling.
 - A CSS hover lift and a section reveal (IntersectionObserver with the Web Animations API); content is visible in SSR and when motion is off. These used Motion for React until it was removed to lighten the landing.
 - Small camera parallax, slowly drifting clouds, and a subtle Dino idle.
 - Render loops stop offscreen, when the document is hidden, and when motion is disabled.
-- System reduced motion remains automatic; no saved manual preference or scene controls are used.
+- A motion switch in the header (#312) turns the site's motion off or on and is remembered on the device. Without a choice, the system's reduced-motion setting decides; an explicit choice wins either way. There are no scene controls.
 - Pixel ratio capped at 1.6, with 1.8 million desktop pixels / 0.9 million mobile pixels for the main scene.
 - Static geometry is merged. The current scene measures 23 draw calls and about 438k submitted triangles during idle, including the foreground and blur passes, with 15,660 campus/foliage solids plus Salak, two foothill layers, and the foreground garden. The shadow map is cached during idle and refreshed for motion changes and context restoration.
 - Responsive camera retains the composition horizontally; mobile copy sits above the scene.

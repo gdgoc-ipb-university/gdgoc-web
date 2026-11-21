@@ -96,33 +96,46 @@ describe("footer game controls", () => {
     await user.keyboard(" "); expect(game.action).toHaveBeenCalledTimes(3);
   });
 
-  it("splits the arena into a jump zone above and a hold-to-duck zone below", async () => {
+  it("jumps on a press anywhere in the arena and ducks while the pad is held", async () => {
     vi.stubGlobal("matchMedia", (query: string) => ({ matches: query === "(pointer: coarse)", addEventListener() {}, removeEventListener() {} }));
     render(<BogorRun/>); await ready();
+    expect(screen.queryByRole("button", { name: "Tahan untuk menunduk" })).toBeNull(); // the pad belongs to the play view
     act(() => publish(running));
-    const arena = screen.getByRole("button", { name: /^Arena Bogor Run/ });
+    const arena = screen.getByRole("button", { name: "Arena Bogor Run: ketuk di mana saja untuk lompat" });
+    const pad = screen.getByRole("button", { name: "Tahan untuk menunduk" });
     vi.spyOn(arena, "getBoundingClientRect").mockReturnValue({ top: 100, height: 400 } as DOMRect);
     game.action.mockReturnValue("jump");
-    fireEvent.pointerDown(arena, { pointerId: 1, pointerType: "touch", clientY: 150 });
-    fireEvent.pointerUp(arena, { pointerId: 1, pointerType: "touch", clientY: 150 });
-    fireEvent.click(arena);
-    expect(game.action).toHaveBeenCalledOnce(); // the press jumped; its click is not a second action
-    fireEvent.pointerDown(arena, { pointerId: 2, pointerType: "touch", clientY: 450 });
+    // High or low, where a thumb rests: every press on the scene is a jump, taken on the press.
+    for (const [pointerId, clientY] of [[1, 150], [2, 450], [3, 495]]) {
+      fireEvent.pointerDown(arena, { pointerId, pointerType: "touch", clientY });
+      fireEvent.pointerUp(arena, { pointerId, pointerType: "touch", clientY });
+      fireEvent.click(arena); // the press already jumped; its click is not a second action
+    }
+    expect(game.action).toHaveBeenCalledTimes(3);
+    expect(game.duck).not.toHaveBeenCalled();
+    fireEvent.pointerDown(arena, { pointerId: 4, pointerType: "mouse", button: 2, clientY: 150 });
+    expect(game.action).toHaveBeenCalledTimes(3); // only the main mouse button plays
+    fireEvent.pointerDown(pad, { pointerId: 5, pointerType: "touch" });
     expect(game.duck).toHaveBeenLastCalledWith(true);
-    expect(fireEvent.mouseDown(arena)).toBe(false); // focus stays on the game button, whose blur would end the crouch
-    fireEvent.pointerCancel(arena, { pointerId: 2, pointerType: "touch" });
+    expect(fireEvent.mouseDown(pad)).toBe(false); // focus stays on the game button, whose blur would end the crouch
+    expect(fireEvent.contextMenu(pad)).toBe(false); // a long hold never opens the browser's menu
+    fireEvent.pointerCancel(pad, { pointerId: 5, pointerType: "touch" });
     expect(game.duck).toHaveBeenLastCalledWith(false);
+    expect(game.action).toHaveBeenCalledTimes(3);
     expect(game.unlock).toHaveBeenCalled();
-    // Stopped games act on the click only, so a swipe to scroll never restarts them.
+    // Stopped games act on the click only, so a swipe to scroll never restarts them, and the pad does nothing.
     act(() => publish(over));
     game.action.mockReturnValue("start");
-    fireEvent.pointerDown(arena, { pointerId: 3, pointerType: "touch", clientY: 450 });
-    expect(game.action).toHaveBeenCalledOnce();
+    fireEvent.pointerDown(arena, { pointerId: 6, pointerType: "touch", clientY: 450 });
+    fireEvent.pointerDown(pad, { pointerId: 7, pointerType: "touch" });
+    expect(game.action).toHaveBeenCalledTimes(3);
+    expect(game.duck).toHaveBeenCalledTimes(2);
     await new Promise((resolve) => setTimeout(resolve, 520));
     fireEvent.click(arena);
-    expect(game.action).toHaveBeenCalledTimes(2);
+    expect(game.action).toHaveBeenCalledTimes(4);
     act(() => publish(running));
-    expect(await screen.findByText(/Tahan di sini untuk menunduk/)).toBeTruthy();
+    expect(await screen.findByText(/Ketuk di mana saja untuk lompat/)).toBeTruthy();
+    expect(screen.getByText(/Tahan tombol Menunduk untuk menunduk/)).toBeTruthy();
   });
 
   it("keeps score changes out of live announcements, flashes milestones, and exposes pause/retry controls", async () => {
@@ -236,17 +249,20 @@ describe("footer game controls", () => {
     expect(fireEvent.mouseDown(screen.getByRole("button", { name: "Kembali ke komunitas" }))).toBe(true);
   });
 
-  it("stands the dino only when the last finger leaves the duck zone", async () => {
+  it("stands the dino only when the last finger leaves the duck pad, and lets another finger jump meanwhile", async () => {
     render(<BogorRun/>); await ready();
     act(() => publish(running));
-    const zone = screen.getByRole("button", { name: /^Arena Bogor Run/ });
-    vi.spyOn(zone, "getBoundingClientRect").mockReturnValue({ top: 100, height: 400 } as DOMRect);
-    fireEvent.pointerDown(zone, { pointerId: 1, pointerType: "touch", clientY: 450 });
-    fireEvent.pointerDown(zone, { pointerId: 2, pointerType: "touch", clientY: 460 });
-    fireEvent.pointerUp(zone, { pointerId: 2, pointerType: "touch", clientY: 460 });
+    const pad = screen.getByRole("button", { name: "Tahan untuk menunduk" });
+    game.action.mockReturnValue("jump");
+    fireEvent.pointerDown(pad, { pointerId: 1, pointerType: "touch" });
+    fireEvent.pointerDown(pad, { pointerId: 2, pointerType: "touch" });
+    fireEvent.pointerUp(pad, { pointerId: 2, pointerType: "touch" });
     expect(game.duck.mock.calls).toEqual([[true], [true]]); // the first thumb still holds the crouch
-    fireEvent.lostPointerCapture(zone, { pointerId: 2, pointerType: "touch" });
-    fireEvent.pointerUp(zone, { pointerId: 1, pointerType: "touch", clientY: 450 });
+    fireEvent.pointerDown(screen.getByRole("button", { name: /^Arena Bogor Run/ }), { pointerId: 3, pointerType: "touch" });
+    expect(game.action).toHaveBeenCalledOnce(); // the other thumb's jump reaches the game; it decides what a crouch allows
+    expect(game.duck).toHaveBeenCalledTimes(2);
+    fireEvent.lostPointerCapture(pad, { pointerId: 2, pointerType: "touch" });
+    fireEvent.pointerUp(pad, { pointerId: 1, pointerType: "touch" });
     expect(game.duck).toHaveBeenLastCalledWith(false);
     expect(game.duck).toHaveBeenCalledTimes(3);
   });

@@ -27,7 +27,7 @@ export function StartLine() {
   );
 }
 
-/** Chapter 1: who GDGoC IPB is and its vision, beside the dino panel. */
+/** Chapter 1: who GDGoC IPB is and its vision, beside the dino panel, which appears as a pixel mosaic (#315). */
 export function Kenalan() {
   return (
     <Chapter id="community" number="01" label="Kenalan" side="right" color="blue" className="chapter-kenalan">
@@ -53,7 +53,9 @@ export function Kenalan() {
             </Link>
           </div>
         </Reveal>
-        <DinoPlayground />
+        <div className="kenalan-art mosaic" data-enter="">
+          <DinoPlayground />
+        </div>
       </div>
     </Chapter>
   );

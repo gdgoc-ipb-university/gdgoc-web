@@ -56,7 +56,7 @@ export function TigaMisi() {
                 <h3>{mission.name}</h3>
                 <p>{mission.text}</p>
               </div>
-              <figure className="story-inline">
+              <figure className="story-inline mosaic" data-enter="">
                 <Image src={mission.src} alt={mission.alt} width={960} height={768} unoptimized />
               </figure>
             </li>
@@ -76,7 +76,7 @@ export function TigaMisi() {
                 </span>
               ))}
             </div>
-            <div className="story-scenes">
+            <div className="story-scenes mosaic" data-enter="">
               {missions.map((mission, index) => (
                 <Image
                   key={mission.name}

@@ -44,6 +44,10 @@ const number = (value: number) => String(value).padStart(3, "0");
 const PERIODS: readonly { id: Period; label: string }[] = [{ id: "week", label: "Minggu ini" }, { id: "all", label: "Sepanjang masa" }];
 const BOARD_TTL = 30_000;
 const HINT_MS = 3600;
+// Game keys, lower-cased: W and S sit beside the arrows for players whose left hand rests there.
+const JUMP_KEYS = new Set([" ", "arrowup", "w"]);
+const DUCK_KEYS = new Set(["arrowdown", "s"]);
+const PAUSE_KEYS = new Set(["escape", "p"]);
 const OFFLINE = "Server skor belum bisa dihubungi. Periksa koneksi, lalu coba lagi.";
 const DROPPED = "Skor belum tersimpan karena koneksi terputus.";
 // SUBMIT_WINDOW and the EXPIRED message in convex/bogorRun.ts: a run's token is refused this long after the run ends,
@@ -129,7 +133,8 @@ export function BogorRun({ invitation, children }: { invitation?: ReactNode; chi
   const [period, setPeriod] = useState<Period>("week");
   const [closed, setClosed] = useState(false);
   const [closedFor, setClosedFor] = useState(snapshot.phase);
-  const [hint, setHint] = useState(false);
+  const [hint, setHint] = useState<false | "touch" | "keys">(false); // the first run's hint, for the input in use
+  const [touch, setTouch] = useState(false); // a touch screen is the main input: the spoken controls name the taps, not the keys
   const [notice, setNotice] = useState("");
   const { phase, score, tick, best, message, autoplay, flash, sound, finished, countdown } = snapshot;
   const playing = phase !== "idle";
@@ -342,12 +347,40 @@ export function BogorRun({ invitation, children }: { invitation?: ReactNode; chi
 
   useEffect(() => () => clearTimeout(hintTimer.current), []);
 
+  /**
+   * Keys with nowhere to go. A click outside the game pauses it and leaves focus on the page, where P did nothing and
+   * Space scrolled. While a run is paused or over, at least half the arena is on screen and nothing else has focus,
+   * the pause and jump keys go to the game: they resume or restart it and hand it the focus. Anything focused keeps
+   * its own keys, and so does the page whenever the invitation is showing or the game is mostly scrolled away.
+   */
+  const onPageKey = useEffectEvent((event: KeyboardEvent) => {
+    const runner = controller.current, element = arena.current;
+    if (!runner || !element || event.defaultPrevented || event.ctrlKey || event.metaKey || event.altKey) return;
+    if (event.target !== document.body && event.target !== document.documentElement) return;
+    const key = event.key.toLowerCase();
+    if (!PAUSE_KEYS.has(key) && !JUMP_KEYS.has(key)) return;
+    const box = element.getBoundingClientRect();
+    if (Math.min(box.bottom, window.innerHeight) - Math.max(box.top, 0) < box.height / 2) return;
+    event.preventDefault();
+    if (event.repeat) return;
+    focusGame();
+    if (!PAUSE_KEYS.has(key)) takeAction();
+    else if (phase === "paused") { runner.unlock(); runner.togglePause(); }
+  });
+  useEffect(() => {
+    if (phase !== "paused" && phase !== "over") return;
+    const listener = (event: KeyboardEvent) => onPageKey(event);
+    window.addEventListener("keydown", listener);
+    return () => window.removeEventListener("keydown", listener);
+  }, [phase]);
+
   const label = phase === "running" ? "Lompat" : phase === "paused" ? "Lanjut main" : phase === "over" ? "Main lagi" : "Ikut main";
   const announcement = phase === "over"
     ? `${message} Skor ${score}. Waktu ${spokenRunTime(tick)}. Rekor ${best}. Main lagi kalau mau.`
     : phase === "paused" ? "Permainan dijeda. Pilih Lanjut main untuk meneruskan."
     : phase === "running" && countdown ? "Bersiap, permainan lanjut dalam hitungan tiga."
-    : phase === "running" ? "Sekarang giliranmu. Spasi atau panah atas untuk lompat, tahan panah bawah untuk menunduk. P untuk jeda."
+    : phase === "running" && touch ? "Sekarang giliranmu. Ketuk di mana saja untuk lompat, tahan tombol Menunduk untuk menunduk."
+    : phase === "running" ? "Sekarang giliranmu. Spasi, panah atas atau W untuk lompat, tahan panah bawah atau S untuk menunduk. P untuk jeda."
     : "";
   const cardAnnouncement = phase !== "over" ? ""
     : save.kind === "saving" ? "Menyimpan skor."
@@ -373,9 +406,11 @@ export function BogorRun({ invitation, children }: { invitation?: ReactNode; chi
     if (save.kind === "error" && save.retry) miss({ key: ++saves.current, ...save.retry, kind: "error", message: save.message, retry: true });
     duckPointers.current.clear();
     setSave({ kind: "idle" }); setNotice("");
-    if (!hintShown.current && window.matchMedia?.("(pointer: coarse)").matches) {
+    const coarse = Boolean(window.matchMedia?.("(pointer: coarse)").matches);
+    setTouch(coarse);
+    if (!hintShown.current) {
       hintShown.current = true;
-      setHint(true);
+      setHint(coarse ? "touch" : "keys");
       hintTimer.current = setTimeout(() => setHint(false), HINT_MS);
     }
   }
@@ -392,9 +427,9 @@ export function BogorRun({ invitation, children }: { invitation?: ReactNode; chi
   function onKey(event: React.KeyboardEvent<HTMLElement>) {
     const runner = controller.current;
     if (!runner || event.ctrlKey || event.metaKey || event.altKey) return;
-    const { key } = event;
+    const key = event.key.toLowerCase();
     const target = event.target as HTMLElement;
-    if (key === "Escape" || key.toLowerCase() === "p") {
+    if (PAUSE_KEYS.has(key)) {
       if (phase !== "running" && phase !== "paused") return;
       event.preventDefault();
       if (event.repeat) return;
@@ -404,10 +439,10 @@ export function BogorRun({ invitation, children }: { invitation?: ReactNode; chi
     }
     const game = target === action.current || (phase === "running" && !panel.current?.contains(target) && key !== " ");
     if (!game) return;
-    if (key === " " || key === "ArrowUp") {
+    if (JUMP_KEYS.has(key)) {
       event.preventDefault();
       if (!event.repeat) takeAction();
-    } else if (key === "ArrowDown" && phase === "running") {
+    } else if (DUCK_KEYS.has(key) && phase === "running") {
       event.preventDefault();
       runner.unlock();
       if (!event.repeat) runner.duck(true);
@@ -430,7 +465,7 @@ export function BogorRun({ invitation, children }: { invitation?: ReactNode; chi
         data-autoplay={autoplay}
         onBlur={(event) => { if (!event.currentTarget.contains(event.relatedTarget)) controller.current?.pause(); }}
         onKeyDown={onKey}
-        onKeyUp={(event) => { if (event.key === "ArrowDown") controller.current?.duck(false); }}
+        onKeyUp={(event) => { if (DUCK_KEYS.has(event.key.toLowerCase())) controller.current?.duck(false); }}
         onMouseDown={(event) => {
           // A press on the scenery, the score or between the controls keeps focus in the game; its blur would pause the run.
           if (playing && !(event.target as Element).closest("button, a, [tabindex]")) event.preventDefault();
@@ -462,7 +497,7 @@ export function BogorRun({ invitation, children }: { invitation?: ReactNode; chi
         </div>}
 
         {playing && <>
-          <div className={styles.hud} aria-label="Skor dan waktu permainan">
+          <div className={styles.hud} role="group" aria-label="Skor dan waktu permainan">
             <span>SKOR <b data-flash={flash ? "" : undefined}>{number(flash || score)}</b></span><span>REKOR <b>{number(best)}</b></span>
             <span>WAKTU <b><time dateTime={isoRunTime(tick)}>{formatRunTime(tick)}</time></b></span>
           </div>
@@ -490,8 +525,10 @@ export function BogorRun({ invitation, children }: { invitation?: ReactNode; chi
               focusGame();
             }}
           />
-          {hint && phase === "running" && !countdown && <div className={styles.hint} aria-hidden="true">
-            <p><span><PixelIcon name="arrow-up" size={12} /> Ketuk di mana saja untuk lompat</span><span><PixelIcon name="arrow-down" size={12} /> Tahan tombol Menunduk untuk menunduk</span></p>
+          {hint && phase === "running" && !countdown && <div className={styles.hint} data-kind={hint} aria-hidden="true">
+            {hint === "touch"
+              ? <p><span><PixelIcon name="arrow-up" size={12} /> Ketuk di mana saja untuk lompat</span><span><PixelIcon name="arrow-down" size={12} /> Tahan tombol Menunduk untuk menunduk</span></p>
+              : <p><span><kbd>Spasi</kbd> <kbd>↑</kbd> <kbd>W</kbd> atau klik untuk lompat</span><span>Tahan <kbd>↓</kbd> <kbd>S</kbd> untuk menunduk</span><span><kbd>P</kbd> untuk jeda</span></p>}
           </div>}
           {/* A resumed run waits out a short count with the course in view; the runtime holds its tick meanwhile. */}
           {phase === "running" && countdown > 0 && <div className={styles.count} aria-hidden="true"><b>{countdown}</b></div>}
@@ -568,7 +605,7 @@ export function BogorRun({ invitation, children }: { invitation?: ReactNode; chi
           </div>
           <p id="bogor-run-controls" className={styles.instructions}>
             {playing
-              ? <span><kbd>SPASI</kbd> / <kbd>↑</kbd> lompat, tahan <kbd>↓</kbd> untuk menunduk.</span>
+              ? <span><kbd>SPASI</kbd> / <kbd>↑</kbd> / <kbd>W</kbd> lompat, tahan <kbd>↓</kbd> / <kbd>S</kbd> untuk menunduk.</span>
               : <span><kbd>SPASI</kbd> / <kbd>↑</kbd> atau tap untuk lompat.</span>}
             <span>{playing ? <>Awas angkot, talas, genangan & elang jawa. <kbd>P</kbd> jeda.</> : autoplay ? "Dino main sendiri. Mau ikut?" : "Ambil alih, lalu kejar rekor sendiri."}</span>
           </p>

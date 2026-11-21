@@ -3,7 +3,7 @@ import userEvent from "@testing-library/user-event";
 import axe from "axe-core";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { BogorRun } from "./bogor-run";
-import type { Board, Saved } from "@/lib/bogor-run/online";
+import type { Board, Saved, SubmitResult } from "@/lib/bogor-run/online";
 import { weekKey, weekLabel } from "@/lib/bogor-run/leaderboard";
 import type { FinishedRun, RunnerOptions, Snapshot } from "@/lib/bogor-run/runtime";
 
@@ -23,7 +23,7 @@ vi.mock("./experience-provider", () => ({ useExperience: () => ({ animated: true
 let publish: (snapshot: Snapshot) => void;
 let hooks: RunnerOptions;
 let visibility: IntersectionObserverCallback;
-const running: Snapshot = { phase: "running", score: 12, tick: 65 * 120 + 30, best: 20, message: "", autoplay: false, flash: 0, sound: true, finished: false };
+const running: Snapshot = { phase: "running", score: 12, tick: 65 * 120 + 30, best: 20, message: "", autoplay: false, flash: 0, sound: true, finished: false, countdown: 0 };
 const over: Snapshot = { ...running, phase: "over", score: 42, tick: 4 * 120, best: 42, message: "Angkot duluan!" };
 const finished: FinishedRun = { seed: 7, token: "signed", inputs: [120, 1], endTick: 480, score: 42 };
 // The current WIB week, so "minggu ini" stays true on any date; the "minggu lalu" test uses a 2020 key.
@@ -90,39 +90,130 @@ describe("footer game controls", () => {
     expect(game.duck).toHaveBeenLastCalledWith(false);
     await user.keyboard("p"); expect(game.togglePause).toHaveBeenCalledOnce();
     expect(game.unlock).toHaveBeenCalled();
+    // W and S play like the arrows, in either case, and key repeat is ignored for them too.
+    await user.keyboard("w"); expect(game.action).toHaveBeenCalledTimes(4);
+    await user.keyboard("W"); expect(game.action).toHaveBeenCalledTimes(5);
+    fireEvent.keyDown(stage, { key: "w", repeat: true }); expect(game.action).toHaveBeenCalledTimes(5);
+    await user.keyboard("{s>}");
+    expect(game.duck).toHaveBeenLastCalledWith(true);
+    fireEvent.keyDown(stage, { key: "s", repeat: true }); expect(game.duck).toHaveBeenCalledTimes(3);
+    await user.keyboard("{/s}");
+    expect(game.duck).toHaveBeenLastCalledWith(false);
+    expect(game.duck).toHaveBeenCalledTimes(4);
+    expect(screen.getByRole("group", { name: "Skor dan waktu permainan" })).toBeTruthy();
     await user.click(screen.getByRole("button", { name: "Di luar game" }));
     expect(game.pause).toHaveBeenCalledOnce();
     expect(game.duck).toHaveBeenLastCalledWith(false); // a crouch never outlives focus
-    await user.keyboard(" "); expect(game.action).toHaveBeenCalledTimes(3);
+    await user.keyboard(" "); expect(game.action).toHaveBeenCalledTimes(5);
   });
 
-  it("splits the arena into a jump zone above and a hold-to-duck zone below", async () => {
-    vi.stubGlobal("matchMedia", (query: string) => ({ matches: query === "(pointer: coarse)", addEventListener() {}, removeEventListener() {} }));
-    render(<BogorRun/>); await ready();
-    act(() => publish(running));
-    const arena = screen.getByRole("button", { name: /^Arena Bogor Run/ });
-    vi.spyOn(arena, "getBoundingClientRect").mockReturnValue({ top: 100, height: 400 } as DOMRect);
-    game.action.mockReturnValue("jump");
-    fireEvent.pointerDown(arena, { pointerId: 1, pointerType: "touch", clientY: 150 });
-    fireEvent.pointerUp(arena, { pointerId: 1, pointerType: "touch", clientY: 150 });
-    fireEvent.click(arena);
-    expect(game.action).toHaveBeenCalledOnce(); // the press jumped; its click is not a second action
-    fireEvent.pointerDown(arena, { pointerId: 2, pointerType: "touch", clientY: 450 });
-    expect(game.duck).toHaveBeenLastCalledWith(true);
-    expect(fireEvent.mouseDown(arena)).toBe(false); // focus stays on the game button, whose blur would end the crouch
-    fireEvent.pointerCancel(arena, { pointerId: 2, pointerType: "touch" });
-    expect(game.duck).toHaveBeenLastCalledWith(false);
-    expect(game.unlock).toHaveBeenCalled();
-    // Stopped games act on the click only, so a swipe to scroll never restarts them.
+  it("sends the pause and jump keys to a stopped game when focus was lost to the page, and leaves the page's keys alone otherwise", async () => {
+    render(<><BogorRun/><button>Di luar game</button></>); const stage = await ready();
+    const arena = screen.getByRole("region", { name: /^Bogor Run/ });
+    const box = vi.spyOn(arena, "getBoundingClientRect").mockReturnValue({ top: 88, bottom: 728, height: 640 } as DOMRect);
+    const press = (key: string, target: Element = document.body, init: KeyboardEventInit = {}) => fireEvent.keyDown(target, { key, ...init });
+    // The invitation is showing: the page keeps its keys, so Space still scrolls.
+    expect(press(" ")).toBe(true);
+    expect(game.action).not.toHaveBeenCalled();
+    // A run paused by a click outside the game: focus is on the page, and P or Space brings the run back.
+    act(() => publish({ ...running, phase: "paused" }));
+    (document.activeElement as HTMLElement | null)?.blur();
+    game.action.mockReturnValue("resume");
+    expect(press("p")).toBe(false);
+    expect(game.togglePause).toHaveBeenCalledOnce();
+    expect(document.activeElement).toBe(stage); // the game has the keys again
+    stage.blur();
+    expect(press(" ")).toBe(false); // and the page does not scroll
+    expect(press("ArrowUp")).toBe(false);
+    expect(press("w")).toBe(false);
+    expect(game.action).toHaveBeenCalledTimes(3);
+    expect(press(" ", document.body, { repeat: true })).toBe(false);
+    expect(game.action).toHaveBeenCalledTimes(3); // a held key does not act twice
+    // Keys with their own target, modified keys and other keys are left alone.
+    expect(press(" ", screen.getByRole("button", { name: "Di luar game" }))).toBe(true);
+    expect(press(" ", document.body, { ctrlKey: true })).toBe(true);
+    expect(press("ArrowDown")).toBe(true);
+    expect(game.action).toHaveBeenCalledTimes(3);
+    // The game scrolled mostly out of view: Space belongs to the page again.
+    box.mockReturnValue({ top: -500, bottom: 140, height: 640 } as DOMRect);
+    expect(press(" ")).toBe(true);
+    expect(game.action).toHaveBeenCalledTimes(3);
+    box.mockReturnValue({ top: 88, bottom: 728, height: 640 } as DOMRect);
+    // After a crash Space restarts; Esc has nothing to resume.
     act(() => publish(over));
     game.action.mockReturnValue("start");
-    fireEvent.pointerDown(arena, { pointerId: 3, pointerType: "touch", clientY: 450 });
-    expect(game.action).toHaveBeenCalledOnce();
+    expect(press("Escape")).toBe(false);
+    expect(game.togglePause).toHaveBeenCalledOnce();
+    expect(press(" ")).toBe(false);
+    expect(game.action).toHaveBeenCalledTimes(4);
+    // Back at the invitation the listener is gone.
+    act(() => publish({ ...running, phase: "idle" }));
+    expect(press(" ")).toBe(true);
+    expect(game.action).toHaveBeenCalledTimes(4);
+  });
+
+  it("shows keyboard players the keys on their first run, and speaks the controls for the input in use", async () => {
+    render(<BogorRun/>); const user = userEvent.setup(); const stage = await ready();
+    await user.click(stage);
+    act(() => publish(running));
+    const keys = screen.getByText(/atau klik untuk lompat/).closest("[data-kind]")!;
+    expect(keys.getAttribute("data-kind")).toBe("keys");
+    expect(keys.getAttribute("aria-hidden")).toBe("true"); // the status line says it for screen readers
+    expect(keys.textContent).toContain("W");
+    expect(keys.textContent).toContain("S");
+    expect(announcements()).toContain("Spasi, panah atas atau W untuk lompat, tahan panah bawah atau S untuk menunduk. P untuk jeda.");
+    // On a touch screen the hint and the spoken controls name the taps and the pad instead.
+    cleanup();
+    vi.stubGlobal("matchMedia", (query: string) => ({ matches: query === "(pointer: coarse)", addEventListener() {}, removeEventListener() {} }));
+    render(<BogorRun/>); await user.click(await ready());
+    act(() => publish(running));
+    expect(document.querySelector("[data-kind]")!.getAttribute("data-kind")).toBe("touch");
+    expect(announcements()).toContain("Ketuk di mana saja untuk lompat, tahan tombol Menunduk untuk menunduk.");
+    expect(announcements()).not.toContain("Spasi");
+    expect(screen.getByRole("button", { name: "Suara dan getar permainan" })).toBeTruthy(); // the speaker button also switches the crash buzz
+  });
+
+  it("jumps on a press anywhere in the arena and ducks while the pad is held", async () => {
+    vi.stubGlobal("matchMedia", (query: string) => ({ matches: query === "(pointer: coarse)", addEventListener() {}, removeEventListener() {} }));
+    render(<BogorRun/>); await ready();
+    expect(screen.queryByRole("button", { name: "Tahan untuk menunduk" })).toBeNull(); // the pad belongs to the play view
+    act(() => publish(running));
+    const arena = screen.getByRole("button", { name: "Arena Bogor Run: ketuk di mana saja untuk lompat" });
+    const pad = screen.getByRole("button", { name: "Tahan untuk menunduk" });
+    vi.spyOn(arena, "getBoundingClientRect").mockReturnValue({ top: 100, height: 400 } as DOMRect);
+    game.action.mockReturnValue("jump");
+    // High or low, where a thumb rests: every press on the scene is a jump, taken on the press.
+    for (const [pointerId, clientY] of [[1, 150], [2, 450], [3, 495]]) {
+      fireEvent.pointerDown(arena, { pointerId, pointerType: "touch", clientY });
+      fireEvent.pointerUp(arena, { pointerId, pointerType: "touch", clientY });
+      fireEvent.click(arena); // the press already jumped; its click is not a second action
+    }
+    expect(game.action).toHaveBeenCalledTimes(3);
+    expect(game.duck).not.toHaveBeenCalled();
+    fireEvent.pointerDown(arena, { pointerId: 4, pointerType: "mouse", button: 2, clientY: 150 });
+    expect(game.action).toHaveBeenCalledTimes(3); // only the main mouse button plays
+    fireEvent.pointerDown(pad, { pointerId: 5, pointerType: "touch" });
+    expect(game.duck).toHaveBeenLastCalledWith(true);
+    expect(fireEvent.mouseDown(pad)).toBe(false); // focus stays on the game button, whose blur would end the crouch
+    expect(fireEvent.contextMenu(pad)).toBe(false); // a long hold never opens the browser's menu
+    fireEvent.pointerCancel(pad, { pointerId: 5, pointerType: "touch" });
+    expect(game.duck).toHaveBeenLastCalledWith(false);
+    expect(game.action).toHaveBeenCalledTimes(3);
+    expect(game.unlock).toHaveBeenCalled();
+    // Stopped games act on the click only, so a swipe to scroll never restarts them, and the pad does nothing.
+    act(() => publish(over));
+    game.action.mockReturnValue("start");
+    fireEvent.pointerDown(arena, { pointerId: 6, pointerType: "touch", clientY: 450 });
+    fireEvent.pointerDown(pad, { pointerId: 7, pointerType: "touch" });
+    expect(game.action).toHaveBeenCalledTimes(3);
+    expect(game.duck).toHaveBeenCalledTimes(2);
     await new Promise((resolve) => setTimeout(resolve, 520));
     fireEvent.click(arena);
-    expect(game.action).toHaveBeenCalledTimes(2);
+    expect(game.action).toHaveBeenCalledTimes(4);
     act(() => publish(running));
-    expect(await screen.findByText(/Tahan di sini untuk menunduk/)).toBeTruthy();
+    const hint = await waitFor(() => { const card = document.querySelector("[data-kind='touch']"); expect(card).not.toBeNull(); return card!; });
+    expect(hint.textContent).toContain("Ketuk di mana saja untuk lompat");
+    expect(hint.textContent).toContain("Tahan tombol Menunduk untuk menunduk");
   });
 
   it("keeps score changes out of live announcements, flashes milestones, and exposes pause/retry controls", async () => {
@@ -161,6 +252,22 @@ describe("footer game controls", () => {
     expect(announcements()).toContain("Waktu 60 menit.");
     act(() => publish(over));
     expect(screen.getAllByText("Kamu dapat 42 poin dalam 00:04.").length).toBeGreaterThan(0); // on the stage and in the panel
+  });
+
+  it("shows the resume count over the scene and says once that the run is about to go on", async () => {
+    render(<BogorRun/>); await ready();
+    act(() => publish({ ...running, phase: "paused" }));
+    expect(screen.getByRole("region", { name: "Papan skor" })).toBeTruthy();
+    act(() => publish({ ...running, countdown: 3 }));
+    expect(screen.queryByRole("region", { name: "Papan skor" })).toBeNull(); // the board steps aside, so the course is in view
+    expect(screen.getByText("3").closest("[aria-hidden='true']")).toBeTruthy();
+    expect(announcements()).toContain("Bersiap, permainan lanjut dalam hitungan tiga.");
+    act(() => publish({ ...running, countdown: 1 }));
+    expect(screen.getByText("1")).toBeTruthy();
+    expect(announcements()).toContain("Bersiap, permainan lanjut dalam hitungan tiga."); // one message for the whole count
+    act(() => publish(running));
+    expect(screen.queryByText("1")).toBeNull();
+    expect(announcements()).toContain("Sekarang giliranmu.");
   });
 
   it("toggles sound with a pressed-state button while playing", async () => {
@@ -236,17 +343,20 @@ describe("footer game controls", () => {
     expect(fireEvent.mouseDown(screen.getByRole("button", { name: "Kembali ke komunitas" }))).toBe(true);
   });
 
-  it("stands the dino only when the last finger leaves the duck zone", async () => {
+  it("stands the dino only when the last finger leaves the duck pad, and lets another finger jump meanwhile", async () => {
     render(<BogorRun/>); await ready();
     act(() => publish(running));
-    const zone = screen.getByRole("button", { name: /^Arena Bogor Run/ });
-    vi.spyOn(zone, "getBoundingClientRect").mockReturnValue({ top: 100, height: 400 } as DOMRect);
-    fireEvent.pointerDown(zone, { pointerId: 1, pointerType: "touch", clientY: 450 });
-    fireEvent.pointerDown(zone, { pointerId: 2, pointerType: "touch", clientY: 460 });
-    fireEvent.pointerUp(zone, { pointerId: 2, pointerType: "touch", clientY: 460 });
+    const pad = screen.getByRole("button", { name: "Tahan untuk menunduk" });
+    game.action.mockReturnValue("jump");
+    fireEvent.pointerDown(pad, { pointerId: 1, pointerType: "touch" });
+    fireEvent.pointerDown(pad, { pointerId: 2, pointerType: "touch" });
+    fireEvent.pointerUp(pad, { pointerId: 2, pointerType: "touch" });
     expect(game.duck.mock.calls).toEqual([[true], [true]]); // the first thumb still holds the crouch
-    fireEvent.lostPointerCapture(zone, { pointerId: 2, pointerType: "touch" });
-    fireEvent.pointerUp(zone, { pointerId: 1, pointerType: "touch", clientY: 450 });
+    fireEvent.pointerDown(screen.getByRole("button", { name: /^Arena Bogor Run/ }), { pointerId: 3, pointerType: "touch" });
+    expect(game.action).toHaveBeenCalledOnce(); // the other thumb's jump reaches the game; it decides what a crouch allows
+    expect(game.duck).toHaveBeenCalledTimes(2);
+    fireEvent.lostPointerCapture(pad, { pointerId: 2, pointerType: "touch" });
+    fireEvent.pointerUp(pad, { pointerId: 1, pointerType: "touch" });
     expect(game.duck).toHaveBeenLastCalledWith(false);
     expect(game.duck).toHaveBeenCalledTimes(3);
   });
@@ -261,9 +371,17 @@ describe("footer game controls", () => {
     const invitation = screen.getByText("Gabung member").parentElement!;
     expect(invitation.hasAttribute("inert")).toBe(true);
     expect(invitation.getAttribute("aria-hidden")).toBe("true");
+    expect(document.documentElement.dataset.bogorRun).toBe("playing"); // the page's signal that the play view is up
+    // Mid-run the link pauses and keeps the run; only from the pause (or a crash) does it leave.
+    await userEvent.click(screen.getByRole("button", { name: "Kembali ke komunitas" }));
+    expect(game.pause).toHaveBeenCalledOnce();
+    expect(game.leave).not.toHaveBeenCalled();
+    expect(document.activeElement).toBe(screen.getByRole("button", { name: "Lompat: Bogor Run" })); // Space resumes, never leaves
+    act(() => publish({ ...running, phase: "paused" }));
     await userEvent.click(screen.getByRole("button", { name: "Kembali ke komunitas" }));
     expect(game.leave).toHaveBeenCalledOnce();
     act(() => publish({ ...running, phase: "idle", autoplay: true }));
+    expect(document.documentElement.dataset.bogorRun).toBeUndefined();
     expect(invitation.hasAttribute("inert")).toBe(false);
     await waitFor(() => expect(document.activeElement).toBe(screen.getByRole("link", { name: "Gabung member" })));
   });
@@ -466,5 +584,149 @@ describe("leaderboard panel", () => {
     await screen.findByRole("button", { name: /Masuk untuk simpan skor/ });
     await screen.findByText("Cici L.");
     expect((await axe.run(container, rules)).violations.map(({ id }) => id)).toEqual([]);
+  });
+});
+
+describe("background saves (#365)", () => {
+  const deferred = <T,>() => {
+    let resolve!: (value: T) => void, reject!: (reason: unknown) => void;
+    const promise = new Promise<T>((done, fail) => { resolve = done; reject = fail; });
+    return { promise, resolve, reject };
+  };
+  const card = () => screen.getByRole("region", { name: "Papan skor" });
+  const earlier = () => screen.queryByRole("list", { name: "Skor putaran sebelumnya" });
+  /** Main lagi: the runtime starts a new run at once. */
+  function restart() {
+    fireEvent.click(screen.getByRole("button", { name: /: Bogor Run$/ }));
+    act(() => publish(running));
+  }
+  const second: FinishedRun = { ...finished, seed: 8, token: "signed-2", score: 57 };
+  const savedSecond: Saved = { ...saved, score: 57, week: { ...saved.week, best: 57, rank: 1 } };
+
+  beforeEach(() => { online.signedIn.mockResolvedValue(true); });
+
+  it("still sends a run when the player restarts while the online code loads", async () => {
+    render(<BogorRun/>); await ready();
+    act(() => publish(running));
+    act(() => { hooks.finish?.(finished); publish(over); });
+    restart(); // before loadOnline() has resolved
+    await waitFor(() => expect(online.submitRun).toHaveBeenCalledWith(finished));
+    await waitFor(() => expect(online.leaderboard).toHaveBeenCalledWith("all")); // the board data is refreshed quietly
+    expect(earlier()).toBeNull();
+    act(() => publish({ ...running, phase: "paused" }));
+    expect(within(card()).queryByText(/Tersimpan/)).toBeNull(); // the old run's result never lands on the new run's card
+  });
+
+  it("still sends a run when the player restarts during the session check", async () => {
+    const session = deferred<boolean>();
+    online.signedIn.mockReturnValueOnce(session.promise);
+    render(<BogorRun/>); await ready();
+    act(() => publish(running));
+    act(() => { hooks.finish?.(finished); publish(over); });
+    await waitFor(() => expect(online.signedIn).toHaveBeenCalled());
+    restart();
+    await act(async () => session.resolve(true));
+    await waitFor(() => expect(online.submitRun).toHaveBeenCalledWith(finished));
+    expect(announcements()).not.toContain("Tersimpan");
+  });
+
+  it("lets a sent run finish when the player restarts before the server answers", async () => {
+    const sent = deferred<Saved>();
+    online.submitRun.mockReturnValueOnce(sent.promise);
+    render(<BogorRun/>); await ready();
+    act(() => publish(running));
+    act(() => { hooks.finish?.(finished); publish(over); });
+    expect(await screen.findByText("Menyimpan skor…")).toBeTruthy();
+    restart();
+    online.leaderboard.mockClear();
+    await act(async () => sent.resolve(saved));
+    await waitFor(() => expect(online.leaderboard).toHaveBeenCalledWith("week"));
+    expect(online.leaderboard).toHaveBeenCalledWith("all");
+    act(() => publish({ ...running, phase: "paused" }));
+    expect(within(card()).queryByText(/Menyimpan skor|Tersimpan/)).toBeNull();
+    expect(earlier()).toBeNull(); // a late success needs no notice
+  });
+
+  it("keeps a save that fails after a restart for the next pause, and retries it there", async () => {
+    const sent = deferred<Saved>();
+    online.submitRun.mockReturnValueOnce(sent.promise);
+    render(<BogorRun/>); await ready();
+    act(() => publish(running));
+    act(() => { hooks.finish?.(finished); publish(over); });
+    await waitFor(() => expect(online.submitRun).toHaveBeenCalledOnce());
+    restart();
+    await act(async () => sent.reject(new Error("offline")));
+    expect(earlier()).toBeNull(); // nothing interrupts the run
+    expect(announcements()).not.toContain("putaran sebelumnya");
+    act(() => publish({ ...running, phase: "paused" }));
+    const list = earlier()!;
+    expect(list.textContent).toContain("Putaran sebelumnya · skor 42");
+    expect(within(list).getByText("Skor belum tersimpan karena koneksi terputus.")).toBeTruthy();
+    expect(announcements()).toContain("Skor 42 putaran sebelumnya: Skor belum tersimpan karena koneksi terputus.");
+    const retried = deferred<Saved>();
+    online.submitRun.mockReturnValueOnce(retried.promise);
+    await userEvent.click(within(list).getByRole("button", { name: "Coba simpan lagi skor 42" }));
+    expect(online.submitRun).toHaveBeenLastCalledWith(finished);
+    expect(within(list).getByText("Menyimpan skor…")).toBeTruthy();
+    expect(document.activeElement).toBe(screen.getByRole("button", { name: /: Bogor Run$/ })); // P and Esc still resume
+    await act(async () => retried.resolve(saved));
+    expect(within(list).getByText("Tersimpan · peringkat #3 minggu ini")).toBeTruthy();
+    await userEvent.click(within(list).getByRole("button", { name: "Tutup pesan skor 42" }));
+    expect(earlier()).toBeNull();
+  });
+
+  it("moves a failed save the player could retry from the card into the panel on restart, until its window closes", async () => {
+    online.submitRun.mockResolvedValueOnce({ ok: false, code: "TOO_EARLY", message: "Skor ini terkirim lebih cepat dari lama permainannya, jadi tidak disimpan." });
+    render(<BogorRun/>); await ready();
+    act(() => publish(running));
+    act(() => { hooks.finish?.(finished); publish(over); });
+    expect(await within(card()).findByRole("button", { name: "Coba simpan lagi" })).toBeTruthy();
+    restart();
+    act(() => publish({ ...over, score: 3 }));
+    expect(within(earlier()!).getByText(/lebih cepat dari lama permainannya/)).toBeTruthy();
+    // Past the server's 12-hour window a retry is refused here, without a call that could only come back EXPIRED.
+    const now = Date.now();
+    vi.spyOn(Date, "now").mockReturnValue(now + 12 * 3_600_000 + 1);
+    await userEvent.click(within(earlier()!).getByRole("button", { name: "Coba simpan lagi skor 42" }));
+    vi.mocked(Date.now).mockRestore();
+    expect(online.submitRun).toHaveBeenCalledOnce();
+    expect(within(earlier()!).getByText("Permainan ini sudah terlalu lama untuk disimpan. Main lagi, yuk!")).toBeTruthy();
+    expect(within(earlier()!).queryByRole("button", { name: /Coba simpan lagi/ })).toBeNull();
+  });
+
+  it("finishes two overlapping saves on their own, and the card only ever shows its own run", async () => {
+    const first = deferred<SubmitResult>(), next = deferred<SubmitResult>();
+    online.submitRun.mockReturnValueOnce(first.promise).mockReturnValueOnce(next.promise);
+    render(<BogorRun/>); await ready();
+    act(() => publish(running));
+    act(() => { hooks.finish?.(finished); publish(over); });
+    await waitFor(() => expect(online.submitRun).toHaveBeenCalledOnce());
+    restart();
+    act(() => { hooks.finish?.(second); publish({ ...over, score: 57 }); });
+    await waitFor(() => expect(online.submitRun).toHaveBeenCalledTimes(2));
+    expect(online.submitRun).toHaveBeenLastCalledWith(second);
+    expect(within(card()).getByText("Menyimpan skor…")).toBeTruthy();
+    // The first run's answer arrives first: it is not the card's.
+    await act(async () => first.resolve({ ok: false, code: "TOO_EARLY", message: "Skor ini terkirim lebih cepat dari lama permainannya, jadi tidak disimpan." }));
+    const status = card().querySelector("[data-kind='saving']");
+    expect(status?.textContent).toBe("Menyimpan skor…");
+    expect(earlier()!.textContent).toContain("Putaran sebelumnya · skor 42");
+    await act(async () => next.resolve(savedSecond));
+    expect(within(card()).getByText("Tersimpan · peringkat #1 minggu ini")).toBeTruthy();
+    expect(within(earlier()!).getByRole("button", { name: "Coba simpan lagi skor 42" })).toBeTruthy();
+    expect(announcements()).toContain("Tersimpan · peringkat #1 minggu ini. Skor 42 putaran sebelumnya: Skor ini terkirim lebih cepat");
+  });
+
+  it("keeps nothing for a guest who restarts: there is no save to lose", async () => {
+    online.signedIn.mockResolvedValue(false);
+    render(<BogorRun/>); await ready();
+    act(() => publish(running));
+    act(() => { hooks.finish?.(finished); publish(over); });
+    restart();
+    await waitFor(() => expect(online.signedIn).toHaveBeenCalled());
+    act(() => publish(over));
+    expect(screen.queryByRole("button", { name: /Masuk untuk simpan skor/ })).toBeNull();
+    expect(earlier()).toBeNull();
+    expect(online.submitRun).not.toHaveBeenCalled();
   });
 });

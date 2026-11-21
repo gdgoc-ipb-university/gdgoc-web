@@ -55,20 +55,20 @@ const programs: {
 ];
 
 /**
- * Chapter 3: the three programs as level-select cards. On a wide screen without reduced motion, `Journey` watches
+ * Chapter 3: the three programs as level-select cards. On a wide screen with motion on, `Journey` watches
  * three invisible bands stacked over the cards and writes the one crossing the middle of the screen to
  * `data-selected`, so a "pilih" cursor steps from card to card as the chapter scrolls by.
  */
 export function PilihJalurmu() {
   return (
-    <Chapter id="explore" number="03" label="Pilih jalurmu" side="right" className="chapter-programs">
+    <Chapter id="explore" number="03" label="Pilih jalurmu" side="right" color="yellow" className="chapter-programs">
       <Reveal className="chapter-head chapter-head-split">
-        <ChapterTitle id="explore" lead="Mau belajar, bikin," accent="atau ikut kompetisi?" />
+        <ChapterTitle id="explore" lead="Mau belajar, bikin," accent="atau ikut kompetisi?" color="yellow" />
         <p className="chapter-lead">
           Kenali tiga program kami. Jadwal dan info pendaftaran diumumkan lewat kanal resmi GDGoC IPB
         </p>
       </Reveal>
-      <div className="levels" data-levels>
+      <div className="levels" data-levels data-enter="">
         <div className="level-bands" aria-hidden="true">
           {programs.map((program) => (
             <span key={program.level} className="level-band" />

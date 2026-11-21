@@ -8,7 +8,6 @@ import { Header } from "./header";
 const route = vi.hoisted(() => ({ pathname: "/" }));
 vi.mock("next/navigation", () => ({ usePathname: () => route.pathname }));
 vi.mock("./brand-logo", () => ({ BrandLogo: () => <span>GDGoC IPB</span> }));
-vi.mock("./scroll-progress", () => ({ ScrollProgress: () => null }));
 
 let session: unknown = null;
 const nav = () => screen.getByRole("navigation", { name: "Navigasi utama" });
@@ -31,6 +30,14 @@ describe("public header", () => {
     await waitFor(() => expect(within(nav()).getByRole("link", { name: "Masuk ke dashboard dengan Google" })).toBeTruthy());
     const result = await axe.run(container, { rules: { "color-contrast": { enabled: false } } });
     expect(result.violations.map((violation) => violation.id)).toEqual([]);
+  });
+
+  it("carries the motion switch inside the menu, on the main site and on the league", () => {
+    const main = render(<Header />);
+    expect(within(nav()).getByRole("switch", { name: "Animasi" })).toBeTruthy();
+    main.unmount();
+    render(<Header league />);
+    expect(within(nav()).getByRole("switch", { name: "Animasi" })).toBeTruthy();
   });
 
   it("points section links back to the landing from other pages", () => {

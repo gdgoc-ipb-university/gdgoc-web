@@ -27,13 +27,13 @@ export function StartLine() {
   );
 }
 
-/** Chapter 1: who GDGoC IPB is and its vision, beside the dino panel. */
+/** Chapter 1: who GDGoC IPB is and its vision, beside the dino panel, which appears as a pixel mosaic (#315). */
 export function Kenalan() {
   return (
-    <Chapter id="community" number="01" label="Kenalan" side="right" className="chapter-kenalan">
+    <Chapter id="community" number="01" label="Kenalan" side="right" color="blue" className="chapter-kenalan">
       <div className="kenalan">
         <Reveal className="kenalan-copy">
-          <ChapterTitle id="community" lead="Kenalan dengan" accent="GDGoC IPB" />
+          <ChapterTitle id="community" lead="Kenalan dengan" accent="GDGoC IPB" color="blue" />
           <p className="chapter-lead">
             Google Developer Group on Campus IPB University adalah komunitas mahasiswa Bogor
             untuk belajar dan berkarya di bidang teknologi, apa pun kampus dan jurusannya
@@ -53,7 +53,9 @@ export function Kenalan() {
             </Link>
           </div>
         </Reveal>
-        <DinoPlayground />
+        <div className="kenalan-art mosaic" data-enter="">
+          <DinoPlayground />
+        </div>
       </div>
     </Chapter>
   );

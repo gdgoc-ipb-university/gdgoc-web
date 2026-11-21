@@ -1,4 +1,7 @@
 import { Arrow } from "./icons";
+import { DecodeText } from "./decode-text";
+import { Entrances } from "./entrances";
+import { PixelClusters } from "./pixel-clusters";
 import { Reveal } from "./reveal";
 import { communityLinks } from "@/lib/community";
 import { team } from "@/lib/team";
@@ -6,27 +9,44 @@ import { techLeague } from "@/lib/tech-league";
 import Link from "next/link";
 import { BogorRun } from "./bogor-run";
 
+/** The finale's letter tiles (#317): GDGOC IPB, one Google colour and a small tilt each. */
+const tiles = [
+  ["G", "blue", -4], ["D", "red", 3], ["G", "yellow", -3], ["O", "blue", 5], ["C", "green", -4],
+  ["I", "red", 4], ["P", "yellow", -5], ["B", "green", 3],
+] as const;
+
+/**
+ * The join section and the footer. Its title closes the landing's tape (#317): "Jadi bagian dari" above tilted letter
+ * tiles, with pixel clusters in the section's top corners. The tiles are decoration drawn from `data-letter`; the
+ * heading's text is the hidden "GDGoC IPB" beside them. Bogor Run and the directory below are as they were.
+ */
 export function JoinFooter() {
   return (
     <footer id="join" className="join-footer" aria-labelledby="join-heading">
       <BogorRun
         invitation={
-          <Reveal className="join-copy">
-            <p className="eyebrow">JADI MEMBER GDGOC IPB</p>
-            <h2 id="join-heading">
-              Jadi bagian dari
-              <br />
-              <span>GDGoC IPB</span>
-            </h2>
-            <p className="join-description">
-              Temukan teman belajar, ikuti kegiatan teknologi, dan kembangkan proyekmu
-              bersama komunitas mahasiswa Bogor
-            </p>
-            <Link className="button button-blue" href="/dashboard">
-              Gabung member <Arrow />
-            </Link>
-            <p className="join-note">Daftar dengan akun Google · <Link href="/bergabung">Cara lain untuk bergabung</Link></p>
-          </Reveal>
+          <Entrances>
+            <Reveal className="join-copy">
+              <p className="eyebrow">JADI MEMBER GDGOC IPB</p>
+              <h2 id="join-heading" className="finale-title" data-enter="">
+                <DecodeText>Jadi bagian dari</DecodeText>{" "}
+                <span className="visually-hidden">GDGoC IPB</span>
+                <span className="finale-tiles" aria-hidden="true">
+                  {tiles.map(([letter, color, tilt], index) => (
+                    <i key={index} data-letter={letter} data-color={color} style={{ "--r": `${tilt}deg`, "--k": index } as React.CSSProperties} />
+                  ))}
+                </span>
+              </h2>
+              <p className="join-description">
+                Temukan teman belajar, ikuti kegiatan teknologi, dan kembangkan proyekmu
+                bersama komunitas mahasiswa Bogor
+              </p>
+              <Link className="button button-blue" href="/dashboard">
+                Gabung member <Arrow />
+              </Link>
+              <p className="join-note">Daftar dengan akun Google · <Link href="/bergabung">Cara lain untuk bergabung</Link></p>
+            </Reveal>
+          </Entrances>
         }
       >
         <div className="section-width">
@@ -64,6 +84,9 @@ export function JoinFooter() {
           </div>
         </div>
       </BogorRun>
+      <Entrances className="finale-clusters">
+        <PixelClusters enter />
+      </Entrances>
     </footer>
   );
 }

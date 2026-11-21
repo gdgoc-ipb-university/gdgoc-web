@@ -9,6 +9,8 @@
   --muted: #596775;
   --line: #d9dfd7;
   --gutter: clamp(22px, 5vw, 88px);
+  /* A faint 20px grid, drawn over the paper on the loading screen. */
+  --paper-grid: linear-gradient(#172d430e 1px, transparent 1px), linear-gradient(90deg, #172d430e 1px, transparent 1px);
 }
 * {
   box-sizing: border-box;
@@ -94,6 +96,37 @@ summary:focus-visible {
   letter-spacing: 0.09em;
   text-transform: uppercase;
 }
+/*
+ * Slab titles (#311), after the chapter's feed posts: VCR OSD Mono in capitals, the accent line white on a tilted
+ * Google-colour slab with a white border and a hard ink shadow. Pixelify Sans covers the glyphs VCR OSD Mono lacks.
+ */
+.slab-title {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.14em;
+  font-family: var(--font-vcr), var(--font-pixel), monospace;
+  font-weight: 400;
+  line-height: 1;
+  letter-spacing: 0;
+  text-transform: uppercase;
+}
+.slab-line {
+  max-width: 100%;
+}
+.slab {
+  --slab: var(--blue);
+  padding: 0.2em 0.42em 0.14em;
+  border: max(2px, 0.055em) solid #fff;
+  background: var(--slab);
+  color: #fff;
+  box-shadow: max(3px, 0.11em) max(3px, 0.11em) 0 var(--ink);
+  text-shadow: max(1px, 0.035em) max(1px, 0.035em) 0 #172d434d;
+  rotate: var(--tilt, -1.5deg);
+}
+.slab[data-color="red"] { --slab: var(--red); }
+.slab[data-color="green"] { --slab: var(--green); }
+.slab[data-color="yellow"] { --slab: var(--yellow); color: var(--ink); text-shadow: none; }
 .status-dot {
   display: inline-block;
   width: 7px;
@@ -108,7 +141,76 @@ summary:focus-visible {
 .mobile-only {
   display: none;
 }
+/*
+ * Pixel parts (#313), shared by the loading screen and the landing's motion: the `< >` mark as single pixels, the four
+ * corner clusters, the decode layer and the stamp. `--c` is a cluster cell; one pixel of the mark is 1em.
+ */
+.pixel-mark {
+  position: relative;
+  display: block;
+  width: 16em;
+  height: 9em;
+}
+.pixel-mark i {
+  --sx: calc(var(--i) * var(--c));
+  --sy: calc(var(--j) * var(--c));
+  position: absolute;
+  left: calc(var(--x) * 1em);
+  top: calc(var(--y) * 1em);
+  width: 1em;
+  height: 1em;
+  background: var(--blue);
+  transform-origin: 0 0;
+}
+.pixel-mark i[data-color="red"] { background: var(--red); }
+.pixel-mark i[data-color="green"] { background: var(--green); }
+.pixel-mark i[data-color="yellow"] { background: var(--yellow); }
+/* Where a pixel starts: on its cell of the corner cluster, measured from the right or the bottom for those corners. */
+.pixel-mark i:is([data-corner="1"], [data-corner="3"]) { --sx: calc(var(--view-w) - (var(--i) + 1) * var(--c)); }
+.pixel-mark i:is([data-corner="2"], [data-corner="3"]) { --sy: calc(var(--view-h) - (var(--j) + 1) * var(--c)); }
+.pixel-clusters {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+.pixel-cluster {
+  position: absolute;
+  width: calc(12 * var(--c));
+  height: calc(9 * var(--c));
+}
+.pixel-cluster[data-corner="0"] { top: 0; left: 0; --out: -60% -60%; }
+.pixel-cluster[data-corner="1"] { top: 0; right: 0; --out: 60% -60%; }
+.pixel-cluster[data-corner="2"] { bottom: 0; left: 0; --out: -60% 60%; }
+.pixel-cluster[data-corner="3"] { bottom: 0; right: 0; --out: 60% 60%; }
+/* Decode (#313): the real text keeps its place and turns transparent while the layer over it draws the frames. */
+.decode {
+  position: relative;
+  display: inline-block;
+  white-space: pre-wrap;
+}
+.decode-fx {
+  position: absolute;
+  inset: 0;
+  text-align: inherit;
+}
+.decode:is([data-decode="wait"], [data-decode="run"]) .decode-text {
+  color: transparent;
+  text-shadow: none;
+}
+/* A slab stamps in: big and over-tilted, then lands. Uses `rotate` and `scale`, which the slab's own tilt uses too. */
+@keyframes stamp {
+  from { opacity: 0; rotate: calc(var(--tilt, 0deg) - 7deg); scale: var(--stamp-from, 1.55); }
+  30% { opacity: 1; }
+}
+/*
+ * The loading screen (#313), a native modal dialog over the landing. Still by default: the mark is formed and the text
+ * shows. With motion on, `ScenePreloader` sets `data-play`: "intro" plays the opening below, "skip" leaves it formed.
+ */
 .scene-preloader {
+  --m: 20px;
+  --c: 28px;
+  --grow: 1.4;
   position: fixed;
   inset: 0;
   z-index: 1000;
@@ -121,125 +223,166 @@ summary:focus-visible {
   margin: 0;
   padding: 28px;
   border: 0;
+  overflow: hidden;
   color: var(--ink);
-  background: var(--paper);
+  background: var(--paper-grid);
+  background-size: 20px 20px;
+  background-color: var(--paper);
   text-align: center;
-  opacity: 1;
-  transition: opacity 260ms ease;
 }
 .scene-preloader::backdrop {
   background: var(--paper);
-  transition: opacity 260ms ease;
 }
-.scene-preloader.is-revealing,
+[data-motion="off"] .scene-preloader.is-revealing,
 .scene-preloader.is-revealing::backdrop {
   opacity: 0;
 }
 .preloader-content {
+  position: relative;
+  z-index: 1;
   width: min(420px, 100%);
 }
 .preloader-content .eyebrow {
   font-size: clamp(8px, 2vw, 10px);
   letter-spacing: 0.06em;
+  color: var(--muted);
 }
 .preloader-content h2 {
-  margin-top: 10px;
-  font: 600 clamp(44px, 11vw, 64px)/1 var(--font-pixel), monospace;
-  letter-spacing: -0.04em;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.4em;
+  margin-top: 14px;
+  font: 400 clamp(36px, 10vw, 60px)/1 var(--font-vcr), var(--font-pixel), monospace;
+  letter-spacing: 0;
+  text-transform: uppercase;
 }
-.preloader-content h2 span {
-  color: var(--blue);
-}
+.preloader-content h2 .slab { --tilt: -3deg; }
 .preloader-content [role="status"] {
-  margin-top: 18px;
-  font: 400 12px/1.6 var(--font-body), sans-serif;
-  color: #496071;
+  margin-top: 20px;
+  font: 400 clamp(13px, 3.6vw, 16px)/1.4 var(--font-vcr), var(--font-pixel), monospace;
+  text-transform: uppercase;
+  color: var(--muted);
 }
-.preloader-world {
+/* The mark with the dino beside it. One pixel of the mark is 1em here. */
+.preloader-stage {
   position: relative;
-  width: 180px;
-  height: 130px;
-  margin: 0 auto 32px;
+  width: fit-content;
+  margin: 0 auto 30px;
+  font-size: var(--m);
 }
-.preloader-world svg {
+.preloader-dino {
   position: absolute;
-  left: 50px;
-  bottom: 12px;
-  width: 70px;
-  height: 75px;
+  left: calc(100% + 1em);
+  bottom: 0;
+  width: 3.5em;
   color: var(--ink);
+  border-bottom: 0.25em solid #bbd3a0;
 }
-.preloader-ground {
-  position: absolute;
-  bottom: 4px;
-  left: 12px;
-  width: 158px;
-  height: 5px;
-  background: #bbd3a0;
-  box-shadow: -12px 5px 0 -1px #e2e9d6, 9px 5px 0 -1px #e2e9d6;
-}
-.preloader-sun {
-  position: absolute;
-  width: 26px;
-  height: 26px;
-  top: 9px;
-  right: 17px;
-  background: var(--yellow);
-  box-shadow: 5px 5px 0 #f2a900;
-}
-.preloader-cloud {
-  position: absolute;
-  left: 3px;
-  top: 23px;
-  width: 46px;
-  height: 8px;
-  background: #d7e6f0;
-  box-shadow: 10px -7px 0 -1px #e3edf3;
-}
-.preloader-sprout {
-  position: absolute;
-  bottom: 9px;
-  right: 16px;
-  width: 5px;
-  height: 22px;
-  background: #259b4d;
-  box-shadow: -6px -3px 0 -1px #60bc43, 6px -9px 0 -1px #60bc43;
+.preloader-dino svg {
+  display: block;
+  width: 100%;
+  height: auto;
 }
 .preloader-blocks {
   display: flex;
   justify-content: center;
   gap: 7px;
-  margin-top: 30px;
+  margin-top: 26px;
 }
 .preloader-blocks i {
-  width: 10px;
-  height: 10px;
-  background: var(--google-blue);
+  --at: 500ms;
+  width: 18px;
+  height: 18px;
+  border: 3px solid var(--ink);
+  background: var(--blue);
 }
-.preloader-blocks i:nth-child(2) { background: var(--red); animation-delay: 140ms; }
-.preloader-blocks i:nth-child(3) { background: var(--yellow); animation-delay: 280ms; }
-.preloader-blocks i:nth-child(4) { background: var(--green); animation-delay: 420ms; }
-[data-motion="on"] .preloader-blocks i {
-  animation: preloader-breathe 1.4s ease-in-out infinite;
-}
-[data-motion="on"] .preloader-blocks i:nth-child(2) { animation-delay: 140ms; }
-[data-motion="on"] .preloader-blocks i:nth-child(3) { animation-delay: 280ms; }
-[data-motion="on"] .preloader-blocks i:nth-child(4) { animation-delay: 420ms; }
+.preloader-blocks i:nth-child(2) { --at: 760ms; background: var(--red); }
+.preloader-blocks i:nth-child(3) { --at: 1020ms; background: var(--yellow); }
+.preloader-blocks i:nth-child(4) { --at: 1280ms; background: var(--green); }
 .preloader-caption {
   position: absolute;
+  z-index: 1;
   inset: auto 20px 28px;
   font: 400 8px/1.6 var(--font-mono), monospace;
   letter-spacing: 0.08em;
   color: #667564;
 }
+/* Motion on. Until the page hydrates and decides, the screen holds its first frame: the clusters, the dino, the label. */
+[data-motion="on"] .scene-preloader:not([data-play]) :is(.pixel-mark, h2, .preloader-blocks, [role="status"]) {
+  opacity: 0;
+}
+[data-motion="on"] .scene-preloader[data-play="intro"] .pixel-mark i {
+  animation: pixel-converge 700ms cubic-bezier(0.65, 0, 0.35, 1) calc(150ms + var(--d) * 400ms) both;
+}
+[data-motion="on"] .scene-preloader[data-play="intro"] h2 .slab {
+  animation: stamp 260ms cubic-bezier(0.34, 1.56, 0.64, 1) 1050ms both;
+}
+[data-motion="on"] .scene-preloader[data-play="intro"] .preloader-blocks i {
+  animation: block-fill 1ms linear var(--at) backwards, preloader-breathe 1.4s ease-in-out calc(var(--at) + 700ms) infinite;
+}
+[data-motion="on"] .scene-preloader[data-play] [role="status"]::after {
+  content: "_";
+  animation: cursor-blink 0.66s steps(2) infinite;
+}
+/* Release: the text goes, the mark scatters, the clusters leave, and the blocks under them clear one by one. */
+[data-motion="on"] .scene-preloader.is-revealing,
+[data-motion="on"] .scene-preloader.is-revealing::backdrop {
+  background: transparent;
+}
+[data-motion="on"] .is-revealing :is(.preloader-content > :not(.preloader-stage), .preloader-dino, .preloader-caption) {
+  opacity: 0;
+  transition: opacity 140ms linear;
+}
+[data-motion="on"] .scene-preloader.is-revealing[data-play] .pixel-mark i {
+  animation: pixel-scatter 420ms cubic-bezier(0.5, 0, 0.9, 0.4) both;
+}
+[data-motion="on"] .is-revealing .pixel-cluster {
+  translate: var(--out);
+  transition: translate 440ms cubic-bezier(0.5, 0, 0.75, 0);
+}
+.preloader-cells {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  grid-auto-rows: 1fr;
+}
+.preloader-cells i {
+  background: var(--paper-grid);
+  background-attachment: fixed;
+  background-size: 20px 20px;
+  background-color: var(--paper);
+  animation: cell-out 1ms linear both;
+}
+@keyframes pixel-converge {
+  from { transform: translate(calc(var(--sx) - var(--mark-x) - var(--x) * 1em), calc(var(--sy) - var(--mark-y) - var(--y) * 1em)) scale(var(--grow)); }
+}
+@keyframes pixel-scatter {
+  to { transform: translate(calc((var(--x) - 7.5) * 5em), calc((var(--y) - 4) * 5em)); opacity: 0; }
+}
+@keyframes block-fill {
+  from { background: transparent; }
+}
+@keyframes cell-out {
+  to { visibility: hidden; }
+}
+@keyframes cursor-blink {
+  50% { opacity: 0; }
+}
 @keyframes preloader-breathe {
   0%, 70%, 100% { transform: translateY(0); opacity: 0.6; }
   35% { transform: translateY(-5px); opacity: 1; }
 }
-@media (prefers-reduced-motion: reduce) {
-  .navigation > a::after { transition: none; }
-  .scene-preloader, .scene-preloader::backdrop { transition: none; }
-  .preloader-blocks i { animation: none !important; }
+@media (max-width: 760px) {
+  .scene-preloader {
+    --m: 12px;
+    --c: 16px;
+    --grow: 1.333;
+  }
+  /* The bottom clusters take the caption's place on a phone. */
+  .preloader-caption {
+    display: none;
+  }
 }
 .header {
   height: 88px;
@@ -254,35 +397,113 @@ summary:focus-visible {
   border-bottom: 1px solid #172d430c;
   gap: 24px;
 }
-.scroll-progress {
-  position: absolute;
-  inset: auto 0 -1px;
-  height: 4px;
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 3px;
+/*
+ * The landing's on-screen display (#316): white VCR type with an ink outline, along the bottom of the screen, above
+ * the phone's safe area. Decoration: it takes no taps. `OsdBar` writes the mode, the chapter and the counter.
+ */
+.osd {
+  --edge: 2px;
+  position: fixed;
+  inset: auto max(22px, env(safe-area-inset-right)) max(14px, env(safe-area-inset-bottom)) max(22px, env(safe-area-inset-left));
+  z-index: 18;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
   pointer-events: none;
+  color: #fff;
+  font: 400 17px/1 var(--font-vcr), var(--font-pixel), monospace;
+  text-transform: uppercase;
+  text-shadow:
+    var(--edge) 0 0 var(--ink), calc(-1 * var(--edge)) 0 0 var(--ink), 0 var(--edge) 0 var(--ink), 0 calc(-1 * var(--edge)) 0 var(--ink),
+    var(--edge) var(--edge) 0 var(--ink), calc(-1 * var(--edge)) calc(-1 * var(--edge)) 0 var(--ink),
+    var(--edge) calc(-1 * var(--edge)) 0 var(--ink), calc(-1 * var(--edge)) var(--edge) 0 var(--ink);
+}
+/* The game takes the whole screen's attention while it is played; its own markup says when. */
+body:has(#join [data-playing="true"]) .osd {
+  visibility: hidden;
+}
+.osd-side {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
+.osd-icon {
+  display: flex;
+  filter: drop-shadow(var(--edge) 0 0 var(--ink)) drop-shadow(calc(-1 * var(--edge)) 0 0 var(--ink)) drop-shadow(0 var(--edge) 0 var(--ink)) drop-shadow(0 calc(-1 * var(--edge)) 0 var(--ink));
+}
+.osd-icon i {
+  width: 16px;
+  height: 16px;
+  background: #fff;
+}
+.osd[data-mode="play"] .osd-icon i { width: 13px; clip-path: polygon(0 0, 100% 50%, 0 100%); }
+.osd[data-mode="ff"] .osd-icon i { width: 22px; clip-path: polygon(0 0, 50% 50%, 50% 0, 100% 50%, 50% 100%, 50% 50%, 0 100%); }
+.osd[data-mode="rew"] .osd-icon i { width: 22px; clip-path: polygon(100% 0, 50% 50%, 50% 0, 0 50%, 50% 100%, 50% 50%, 100% 100%); }
+.osd[data-mode="pause"] .osd-icon i { width: 13px; clip-path: polygon(0 0, 36% 0, 36% 100%, 0 100%, 0 0, 64% 0, 64% 100%, 100% 100%, 100% 0, 64% 0); }
+.osd-mode::after { content: "Pause"; }
+.osd[data-mode="play"] .osd-mode::after { content: "Play"; }
+.osd[data-mode="ff"] .osd-mode::after { content: "FF"; }
+.osd[data-mode="rew"] .osd-mode::after { content: "Rew"; }
+.osd[data-mode="stop"] .osd-mode::after { content: "Stop"; }
+.osd-chip {
+  --chip: var(--blue);
+  padding: 4px 8px 2px;
+  border: 2px solid #fff;
+  background: var(--chip);
+  box-shadow: 3px 3px 0 var(--ink);
+  font-size: 0.85em;
+  text-shadow: none;
+}
+.osd-chip[data-color="red"] { --chip: var(--red); }
+.osd-chip[data-color="green"] { --chip: var(--green); }
+.osd-chip[data-color="yellow"] { --chip: var(--yellow); color: var(--ink); }
+.osd-name {
   overflow: hidden;
+  white-space: nowrap;
 }
-.scroll-progress-segment {
-  overflow: hidden;
-  background: #172d4310;
+.osd-squares {
+  display: flex;
+  gap: 5px;
 }
-.scroll-progress-fill {
-  display: block;
-  width: 100%;
-  height: 100%;
-  background: var(--progress-color);
-  transform: scaleX(0);
-  transform-origin: left;
-  will-change: transform;
+.osd-squares i {
+  width: 13px;
+  height: 13px;
+  border: 2px solid var(--ink);
+  background: #fff;
 }
-.scroll-progress-segment[data-color="blue"] { --progress-color: var(--blue); }
-.scroll-progress-segment[data-color="red"] { --progress-color: var(--red); }
-.scroll-progress-segment[data-color="yellow"] { --progress-color: var(--yellow); }
-.scroll-progress-segment[data-color="green"] { --progress-color: var(--green); }
+.osd-squares i[data-color="blue"] { background: var(--blue); }
+.osd-squares i[data-color="red"] { background: var(--red); }
+.osd-squares i[data-color="yellow"] { background: var(--yellow); }
+.osd-squares i[data-color="green"] { background: var(--green); }
+/* Above the first chapter there is no chapter to name and nothing to count off yet. */
+.osd[data-at="start"] :is(.osd-chip, .osd-name, .osd-squares) {
+  display: none;
+}
+/* The play icon blinks slowly while the tape plays, as a recorder's does. */
+[data-motion="on"] .osd[data-mode="play"] .osd-icon {
+  animation: cursor-blink 1.6s steps(2) infinite;
+}
+/* The footer's last line stays readable above the display at the end of the page. */
+body:has(.osd) .footer-bottom {
+  padding-bottom: 64px;
+}
+@media (max-width: 760px) {
+  .osd {
+    --edge: 1.5px;
+    inset-inline: max(12px, env(safe-area-inset-left)) max(12px, env(safe-area-inset-right));
+    gap: 10px;
+    font-size: 13px;
+  }
+  .osd-side { gap: 8px; }
+  .osd-icon i { height: 12px; }
+  .osd[data-mode] .osd-icon i { scale: 0.8; }
+  .osd-name, .osd-count { display: none; }
+  .osd-squares i { width: 11px; height: 11px; }
+}
 .navigation > a[aria-current="page"] { color: var(--blue); }
-/* Scrollspy: the section being read is underlined in the colour of the scroll-progress quarter that is filling. */
+/* Scrollspy: the section being read is underlined in the colour of the quarter of the page it is in. */
 .navigation { --nav-accent: var(--blue); }
 .navigation[data-accent="red"] { --nav-accent: var(--red); }
 .navigation[data-accent="yellow"] { --nav-accent: var(--yellow); }
@@ -300,6 +521,46 @@ summary:focus-visible {
 }
 .navigation > a[aria-current="location"] { font-weight: 600; }
 .navigation > a[aria-current="location"]::after { transform: scaleX(1); }
+/* The visitor's motion switch (#312). Its icon and state word follow `data-motion`, so they are right before hydration. */
+.motion-switch {
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  min-height: 36px;
+  padding: 0 10px;
+  border: 1px solid #172d4340;
+  background: transparent;
+  color: var(--ink);
+  font: 500 10px/1 var(--font-mono), monospace;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+.motion-switch:hover:not(:disabled) { background: #172d430f; }
+.motion-switch:disabled { opacity: 0.55; }
+/* Two bars while the site is still, a play triangle while it moves. */
+.motion-switch-icon {
+  flex: none;
+  width: 10px;
+  height: 12px;
+  border-inline: 3px solid currentColor;
+}
+[data-motion="on"] .motion-switch-icon {
+  border: 0;
+  background: currentColor;
+  clip-path: polygon(0 0, 100% 50%, 0 100%);
+}
+.motion-switch-state {
+  padding: 4px 6px 3px;
+  border: 1px solid var(--ink);
+}
+.motion-switch-state::after { content: "Mati"; }
+[data-motion="on"] .motion-switch-state { background: var(--blue); border-color: var(--blue); color: #fff; }
+[data-motion="on"] .motion-switch-state::after { content: "Nyala"; }
+/* Between the phone menu and a roomy desktop the header has space for the icon alone. */
+@media (min-width: 1024px) and (max-width: 1399px) {
+  .navigation .motion-switch { width: 36px; padding: 0; justify-content: center; }
+  .navigation .motion-switch-label, .navigation .motion-switch-state { display: none; }
+}
 .nav-avatar {
   display: grid;
   place-items: center;
@@ -385,7 +646,7 @@ summary:focus-visible {
 .join-now > li:first-child { grid-column: 1 / -1; }
 .join-who { max-width: 720px; color: var(--muted); }
 @media (max-width: 760px) { .program-grid, .join-ways { grid-template-columns: 1fr; } }
-@media (prefers-reduced-motion: reduce) { .program-grid li > a { transition: none; } .program-grid li > a:hover { transform: none; } }
+[data-motion="off"] .program-grid li > a:hover { transform: none; }
 .privacy-page { max-width: 780px; padding-block: 64px 96px; }
 .privacy-page h1 { font-size: clamp(38px, 6vw, 60px); margin-block: 18px 24px; }
 .privacy-page > p { color: var(--muted); }
@@ -410,6 +671,9 @@ summary:focus-visible {
   gap: 38px;
   font-size: 13px;
   font-weight: 500;
+}
+.navigation > a:not(.nav-cta) {
+  white-space: nowrap;
 }
 .navigation > a:not(.nav-cta):hover {
   color: var(--blue);
@@ -466,18 +730,39 @@ summary:focus-visible {
   width: min(930px, calc(100% - 44px));
   text-align: center;
 }
+/* Two slabs, one line each. The size keeps "BELAJAR TEKNOLOGI" inside the copy column at every width. */
 .hero h1 {
-  font-family: var(--font-pixel), monospace;
-  font-size: clamp(64px, 6.5vw, 106px);
-  font-weight: 500;
-  letter-spacing: -0.045em;
-  line-height: 0.94;
-  margin: 22px 0 19px;
-  position: relative;
+  font-size: clamp(38px, 4.4vw, 64px);
+  margin: 22px 0 26px;
   white-space: nowrap;
 }
-.hero h1 > span {
-  color: var(--blue);
+.hero h1 .slab:first-child { --tilt: -2deg; }
+.hero h1 .slab:last-child { --tilt: 1.5deg; }
+.hero h1 .decode { white-space: pre; }
+/*
+ * The hero's entrance (#314), with motion on: the copy waits behind the loading screen, then the slabs stamp in one
+ * after the other, the description rises and the button stamps. `Hero` sets `data-revealed` and plays the decode.
+ */
+[data-motion="on"] .hero:not([data-revealed]) :is(.hero-copy > *, .hero-scroll) {
+  opacity: 0;
+}
+[data-motion="on"] .hero[data-revealed] h1 .slab {
+  animation: stamp 300ms cubic-bezier(0.34, 1.56, 0.64, 1) 80ms both;
+}
+[data-motion="on"] .hero[data-revealed] h1 .slab:last-child {
+  animation-delay: 380ms;
+}
+[data-motion="on"] .hero[data-revealed] .hero-description {
+  animation: rise 450ms cubic-bezier(0.22, 1, 0.36, 1) 720ms both;
+}
+[data-motion="on"] .hero[data-revealed] .hero-copy .button {
+  animation: stamp 260ms cubic-bezier(0.34, 1.56, 0.64, 1) 980ms both;
+}
+[data-motion="on"] .hero[data-revealed] .hero-scroll {
+  animation: rise 300ms ease-out 1250ms both;
+}
+@keyframes rise {
+  from { opacity: 0; translate: 0 22px; }
 }
 .hero-description {
   font-size: 16px;
@@ -618,18 +903,88 @@ summary:focus-visible {
 .join-copy > .eyebrow {
   color: #426b3e;
 }
-.join-copy h2 {
-  font-size: clamp(44px, 4.7vw, 72px);
-  line-height: 1.08;
-  margin: 23px 0;
+/*
+ * The finale (#317): "Jadi bagian dari" above tilted letter tiles spelling GDGOC IPB, and pixel clusters in the join
+ * section's top corners. The tiles draw their letters from `data-letter`; the heading's text is beside them, hidden.
+ */
+.finale-title {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.36em;
+  margin: 23px 0 30px;
+  font: 400 clamp(26px, 3.1vw, 44px)/1 var(--font-vcr), var(--font-pixel), monospace;
+  letter-spacing: 0;
+  text-transform: uppercase;
 }
-.join-copy h2 > span {
-  display: inline-block;
-  font-family: var(--font-pixel), monospace;
-  color: var(--blue);
-  font-size: 1.22em;
-  font-weight: 500;
-  letter-spacing: -0.035em;
+.finale-tiles {
+  display: flex;
+  gap: 0.16em;
+  font-size: clamp(22px, 3.9vw, 50px);
+}
+.finale-tiles i {
+  --tile: var(--blue);
+  display: grid;
+  place-items: center;
+  width: 1.22em;
+  height: 1.42em;
+  padding-top: 0.06em;
+  border: max(2px, 0.05em) solid #fff;
+  background: var(--tile);
+  color: #fff;
+  box-shadow: max(3px, 0.085em) max(3px, 0.085em) 0 var(--ink);
+  font-style: normal;
+  text-shadow: max(1px, 0.035em) max(1px, 0.035em) 0 #172d434d;
+  rotate: var(--r);
+}
+.finale-tiles i::before { content: attr(data-letter); }
+.finale-tiles i[data-color="red"] { --tile: var(--red); }
+.finale-tiles i[data-color="green"] { --tile: var(--green); }
+.finale-tiles i[data-color="yellow"] { --tile: var(--yellow); color: var(--ink); text-shadow: none; }
+/* The space between GDGOC and IPB. */
+.finale-tiles i[data-letter="I"] { margin-left: 0.5em; }
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+  border: 0;
+}
+/* The clusters sit over the section's top corners, clear of the copy, and step aside while Bogor Run is played. */
+.finale-clusters {
+  --c: 16px;
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  pointer-events: none;
+}
+.finale-clusters .pixel-cluster:is([data-corner="2"], [data-corner="3"]),
+.join-footer:has([data-playing="true"]) .finale-clusters {
+  display: none;
+}
+/* With motion on, the first time the section is seen: the tiles drop in one by one and the clusters slide back in. */
+[data-motion="on"] .finale-title[data-enter="wait"] .finale-tiles i {
+  opacity: 0;
+}
+[data-motion="on"] .finale-title[data-enter="go"] .finale-tiles i {
+  animation: tile-drop 260ms cubic-bezier(0.34, 1.56, 0.64, 1) calc(520ms + var(--k) * 90ms) both;
+}
+[data-motion="on"] .pixel-clusters[data-enter="wait"] .pixel-cluster {
+  translate: var(--out);
+}
+[data-motion="on"] .pixel-clusters[data-enter="go"] .pixel-cluster {
+  animation: cluster-return 560ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+@keyframes tile-drop {
+  from { opacity: 0; translate: 0 -40px; scale: 1 0.05; }
+  25% { opacity: 1; }
+}
+@keyframes cluster-return {
+  from { translate: var(--out); }
 }
 .join-description {
   max-width: 490px;
@@ -705,9 +1060,15 @@ summary:focus-visible {
   color: #596775;
   font-size: 10px;
 }
+/*
+ * The still mode (#312). `data-motion` sits on <html>: "off" in the markup, then set before the first paint from
+ * `?motion=off`, the visitor's own choice, or the system's reduced-motion setting, in that order.
+ */
+[data-motion="off"],
 [data-motion="off"] *,
 [data-motion="off"] *::before,
-[data-motion="off"] *::after {
+[data-motion="off"] *::after,
+[data-motion="off"] ::backdrop {
   scroll-behavior: auto !important;
   transition: none !important;
   animation: none !important;
@@ -721,10 +1082,26 @@ summary:focus-visible {
     padding-top: 65px;
   }
 }
-/* Five links and a member's greeting (#211): tighter gaps under 1180px, and the menu from 1023px down, so no label wraps. */
+/*
+ * Five links, the motion switch and a member's greeting (#211, #312): gaps tighten as the window narrows, and the menu
+ * takes over from 1023px down, so no label wraps.
+ */
+@media (max-width: 1279px) {
+  .navigation {
+    gap: 34px;
+  }
+}
 @media (max-width: 1180px) {
   .navigation {
     gap: 23px;
+  }
+}
+@media (min-width: 1024px) and (max-width: 1100px) {
+  .navigation {
+    gap: 18px;
+  }
+  .header .brand {
+    width: 216px;
   }
 }
 @media (max-width: 1050px) {
@@ -733,9 +1110,6 @@ summary:focus-visible {
   }
   .hero {
     height: 760px;
-  }
-  .hero h1 {
-    font-size: 83px;
   }
   .hero-art {
     inset: 90px 0 0;
@@ -777,6 +1151,12 @@ summary:focus-visible {
     font-size: 14px;
     padding: 6px 0;
   }
+  .navigation .motion-switch {
+    align-self: flex-start;
+    min-height: 44px;
+    padding-inline: 14px;
+    font-size: 11px;
+  }
   .navigation .nav-cta {
     justify-content: space-between;
     padding: 13px 17px;
@@ -808,11 +1188,11 @@ summary:focus-visible {
     padding-top: 39px;
     width: calc(100% - 36px);
   }
+  /* A phone fits the longer slab, 17 characters and its padding, across the copy's width. */
   .hero h1 {
-    font-size: clamp(51px, 11.3vw, 81px);
-    line-height: 0.98;
-    margin: 25px 0 19px;
-    letter-spacing: -0.045em;
+    align-items: center;
+    font-size: clamp(22px, calc((100vw - 44px) / 11.1), 56px);
+    margin: 25px 0 24px;
   }
   .hero-description {
     font-size: 14px;
@@ -864,8 +1244,14 @@ summary:focus-visible {
     font-size: 9px;
   }
 
-  .join-copy h2 {
-    font-size: clamp(39px, 10vw, 60px);
+  .finale-title {
+    font-size: clamp(22px, 6.6vw, 30px);
+  }
+  .finale-tiles {
+    font-size: clamp(22px, 7.2vw, 34px);
+  }
+  .finale-clusters {
+    --c: 8px;
   }
   .join-description {
     font-size: 14px;
@@ -884,19 +1270,6 @@ summary:focus-visible {
 @media (max-width: 360px) {
   .brand {
     width: 192px;
-  }
-  .hero h1 {
-    font-size: 47px;
-  }
-
-}
-@media (prefers-reduced-motion: reduce) {
-  *,
-  *::before,
-  *::after {
-    scroll-behavior: auto !important;
-    transition: none !important;
-    animation: none !important;
   }
 }
 .campus-environment {
@@ -943,10 +1316,6 @@ summary:focus-visible {
     margin-left: 11%;
     margin-right: 0;
     text-align: left;
-  }
-  .hero h1 {
-    font-size: clamp(44px, 4.75vw, 72px);
-    line-height: 1.03;
   }
   .hero-description {
     max-width: 530px;
@@ -1012,10 +1381,6 @@ summary:focus-visible {
   .hero-art {
     order: 2;
   }
-  .hero h1 {
-    font-size: clamp(31px, 9.2vw, 70px);
-  }
-
   .hero-description {
     margin-bottom: 25px;
   }
@@ -1024,20 +1389,9 @@ summary:focus-visible {
     margin-top: 20px;
   }
 }
-@media (max-width: 360px) {
-  .hero h1 {
-    font-size: 31px;
-  }
-}
 [data-motion="off"] [data-reveal] {
   opacity: 1 !important;
   transform: none !important;
-}
-@media (prefers-reduced-motion: reduce) {
-  [data-reveal] {
-    opacity: 1 !important;
-    transform: none !important;
-  }
 }
 @media (max-width: 760px) {
   .hero-art .campus-fallback {

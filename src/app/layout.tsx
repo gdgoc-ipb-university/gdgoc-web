@@ -1,6 +1,8 @@
 import type { Metadata } from "next";
 import localFont from "next/font/local";
+import { vcr } from "./fonts";
 import { ExperienceProvider } from "@/components/experience-provider";
+import { motionBootScript } from "@/lib/motion";
 import { openGraph, siteDescription, siteName, siteUrl } from "@/lib/site";
 import "lenis/dist/lenis.css";
 import "./globals.css";
@@ -55,11 +57,15 @@ export const metadata: Metadata = {
 
 export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
   return (
+    // `data-motion` starts at "off"; the inline script sets it from the visitor's choice before the first paint (#312).
     <html
       lang="id"
-      className={`${pixel.variable} ${space.variable} ${mono.variable} ${poppins.variable}`}
+      data-motion="off"
+      suppressHydrationWarning
+      className={`${pixel.variable} ${space.variable} ${mono.variable} ${poppins.variable} ${vcr.variable}`}
     >
       <body>
+        <script dangerouslySetInnerHTML={{ __html: motionBootScript }} />
         <ExperienceProvider>{children}</ExperienceProvider>
       </body>
     </html>

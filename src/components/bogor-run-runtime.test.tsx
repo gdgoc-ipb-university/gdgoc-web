@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { applyInput, autopilot, LIMITS, replayRun, scoreOf, startRun, step, type InputCode, type Run } from "@/lib/bogor-run/engine";
-import { FINISH_MESSAGE, mountRunner, PAUSED_KEY, PAUSED_TTL, readPausedRun, type FinishedRun, type Runner, type RunnerOptions, type Snapshot, type Ticket } from "@/lib/bogor-run/runtime";
+import { FINISH_MESSAGE, JUMP_BUFFER, mountRunner, PAUSED_KEY, PAUSED_TTL, readPausedRun, RESUME_BEAT, RESUME_BEATS, type FinishedRun, type PausedRun, type Runner, type RunnerOptions, type Snapshot, type Ticket } from "@/lib/bogor-run/runtime";
 
 const sound = vi.hoisted(() => {
   const fake = { play: vi.fn(), unlock: vi.fn(), dispose: vi.fn(), enabled: true, setEnabled: vi.fn((on: boolean) => { fake.enabled = on; }) };
@@ -219,6 +219,7 @@ describe("ranked runs", () => {
     expect(game.action()).toBe("resume");
     expect(sessionStorage.getItem(PAUSED_KEY)).toBeNull();
     frame(); // the first frame after a resume only sets the clock
+    advance(RESUME_BEATS * RESUME_BEAT); // the resume count: no tick passes
     while (mirror.phase === "running") { frame(); step(mirror); step(mirror); }
 
     expect(finish).toHaveBeenCalledOnce();
@@ -239,7 +240,9 @@ describe("ranked runs", () => {
     expect(paused).toBe(2 * 120);
     advance(3); window.dispatchEvent(new Event("blur"));
     expect(snapshot).toMatchObject({ phase: "paused", tick: paused }); // wall-clock time while paused does not count
-    game.togglePause(); frame(); advance(1);
+    game.togglePause(); frame(); advance(RESUME_BEATS * RESUME_BEAT); // the resume count does not move the stopwatch either
+    expect(snapshot.tick).toBe(paused);
+    advance(1);
     expect(snapshot.phase).toBe("running");
     expect(snapshot.tick - paused).toBeGreaterThan(120 - 30); // counting again from where it stopped, never from zero
     expect(snapshot.tick - paused).toBeLessThanOrEqual(120);
@@ -366,6 +369,98 @@ describe("ranked runs", () => {
     expect(snapshot).toMatchObject({ phase: "over", finished: true, message: FINISH_MESSAGE, score: hour.score });
     expect(dinoFrames().at(-1)).toEqual([0, 0, 44, 47]);
   }, 30_000);
+
+  it("takes a jump pressed up to 0.1 s early on the first tick the engine allows, logged as a plain jump that replays", async () => {
+    const finish = vi.fn<(run: FinishedRun) => void>();
+    const game = await mount(true, { ticket: () => ({ seed: 11, token: "signed" }), finish });
+    const keptInputs = () => { game.pause(); const kept = JSON.parse(sessionStorage.getItem(PAUSED_KEY)!) as PausedRun; game.action(); frame(); advance(RESUME_BEATS * RESUME_BEAT); return kept; };
+    // How long a jump keeps the dino off the ground, from the engine itself.
+    const flight = startRun(11); applyInput(flight, 1);
+    let airTicks = 0; do { step(flight); airTicks++; } while (flight.lift > 0);
+    const early = JUMP_BUFFER * 120 - 2; // inside the buffer, on a frame boundary
+    game.action(); frame(); // the first frame only sets the clock
+    advance(0.5); game.action(); // tick 60: a jump from the ground is taken at once
+    for (let tick = 60; tick < 60 + airTicks - early; tick += 2) frame();
+    game.action(); // 10 ticks before landing: refused by the engine, remembered by the runtime
+    advance(0.5);
+    expect(keptInputs().inputs).toEqual([60, 1, 60 + airTicks, 1]); // taken on the landing tick, as an ordinary jump
+    // A press well before landing is still dropped: the dino lands and keeps running.
+    const second = 60 + airTicks, now = keptInputs().tick;
+    for (let tick = now; tick < second + airTicks - 4 * early; tick += 2) frame();
+    game.action();
+    advance(0.5);
+    expect(keptInputs().inputs).toEqual([60, 1, second, 1]);
+    expect(sound.play.mock.calls.filter(([name]) => name === "jump")).toHaveLength(2);
+    advance(10); // hands off: the run crashes on its own
+    const run = finish.mock.calls[0][0];
+    expect(run.inputs.slice(0, 4)).toEqual([60, 1, second, 1]);
+    expect(replayRun(run.seed, run.inputs, run.endTick)).toMatchObject({ ok: true, crashed: true, score: run.score });
+  });
+
+  it("lets a jump pressed just before a crouch is released fire, but not one pressed long before", async () => {
+    const game = await mount(true, { ticket: () => ({ seed: 12, token: "signed" }) });
+    game.action(); frame(); advance(0.5);
+    game.duck(true); // tick 60
+    frame(); frame(); game.action(); // tick 64: a crouch must be released first, so the engine refuses
+    frame(); frame(); game.duck(false); // tick 68, 33 ms later
+    frame();
+    game.duck(true); // tick 70, in the air: a fast drop
+    advance(0.5); game.action(); // long before the release
+    advance(0.2); game.duck(false);
+    advance(0.2); game.pause();
+    const { inputs } = JSON.parse(sessionStorage.getItem(PAUSED_KEY)!) as PausedRun;
+    expect(inputs.slice(0, 6)).toEqual([60, 2, 68, 3, 68, 1]); // the stand, then the remembered jump, on the same tick
+    expect(inputs.filter((code, i) => i % 2 === 1 && code === 1)).toHaveLength(1);
+  });
+
+  it("counts a resumed run down for 1.5 s without moving its tick, keeping only a jump pressed at the very end", async () => {
+    const finish = vi.fn<(run: FinishedRun) => void>();
+    const game = await mount(true, { ticket: () => ({ seed: 13, token: "signed" }), finish });
+    expect(game.action()).toBe("start");
+    expect(snapshot.countdown).toBe(0); // a new run starts at once
+    frame(); advance(1); game.pause();
+    const paused = snapshot.tick;
+    expect(snapshot).toMatchObject({ phase: "paused", tick: 120, countdown: 0 });
+    expect(game.action()).toBe("resume");
+    expect(snapshot).toMatchObject({ phase: "running", countdown: 3 });
+    frame(); // the first frame after a resume only sets the clock
+    game.action(); // an impatient press at the start of the count is not a jump later
+    advance(0.4); expect(snapshot).toMatchObject({ countdown: 3, tick: paused });
+    advance(0.2); expect(snapshot).toMatchObject({ countdown: 2, tick: paused });
+    advance(0.5); expect(snapshot).toMatchObject({ countdown: 1, tick: paused });
+    game.pause(); // a second pause during the count keeps the run where it stood
+    expect(snapshot).toMatchObject({ phase: "paused", tick: paused, countdown: 0 });
+    expect((JSON.parse(sessionStorage.getItem(PAUSED_KEY)!) as PausedRun)).toMatchObject({ tick: paused, inputs: [] });
+    game.action(); frame();
+    advance(RESUME_BEATS * RESUME_BEAT - 0.05);
+    expect(snapshot).toMatchObject({ countdown: 1, tick: paused });
+    game.action(); // 50 ms before the run moves: an early press like any other
+    advance(0.05);
+    expect(snapshot.tick).toBe(paused); // the frame that ends the count simulates nothing
+    frame();
+    expect(snapshot).toMatchObject({ phase: "running", countdown: 0 });
+    advance(0.5); game.pause();
+    expect(snapshot.tick).toBe(paused + 2 + 60);
+    expect((JSON.parse(sessionStorage.getItem(PAUSED_KEY)!) as PausedRun).inputs).toEqual([paused, 1]);
+    game.leave(); game.action();
+    expect(snapshot).toMatchObject({ phase: "running", countdown: 0 }); // nor does a run started after leaving
+  });
+
+  it("buzzes once on a crash while sound is on, and never for the demo or a muted game", async () => {
+    const vibrate = vi.fn(() => true);
+    vi.stubGlobal("navigator", Object.assign(Object.create(navigator), { vibrate }));
+    const game = await mount(false, { ticket: () => ({ seed: 21, token: "signed" }) });
+    advance(20); // the demo plays, and crashes, on its own
+    expect(vibrate).not.toHaveBeenCalled();
+    game.action(); frame(); advance(10); // hands off: the personal run crashes
+    expect(snapshot.phase).toBe("over");
+    expect(vibrate.mock.calls).toEqual([[60]]);
+    sound.enabled = false; // the speaker button is the one switch for sound and vibration
+    advance(1); game.action(); frame(); advance(10);
+    expect(snapshot.phase).toBe("over");
+    expect(vibrate).toHaveBeenCalledOnce();
+    sound.enabled = true;
+  });
 
   it("persists the mute toggle through the sound module", async () => {
     const game = await mount(true);

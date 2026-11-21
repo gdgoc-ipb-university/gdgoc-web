@@ -5,7 +5,7 @@ import { useEffect, useRef, useState } from "react";
 import { usePathname } from "next/navigation";
 import { Arrow } from "./icons";
 import { BrandLogo } from "./brand-logo";
-import { ScrollProgress } from "./scroll-progress";
+import { MotionSwitch } from "./motion-switch";
 import { PixelIcon } from "./pixel-icons";
 import { leagueHref, mainHref } from "@/lib/league";
 import { cachedNavViewer, loadNavViewer, type NavViewer } from "@/lib/nav-viewer";
@@ -22,7 +22,6 @@ const PAGES = [
   { label: "Bergabung", href: "/bergabung" },
   { label: "Twibbon", href: "/twibbon" },
 ] as const;
-/** The scroll-progress bar's quarters, in order; the active link is underlined in the quarter being filled. */
 /** The league's own links (#179): its sections, and the way back to the main site. */
 const LEAGUE_LINKS = [
   { id: "jadwal", label: "Jadwal", href: `${leagueHref("/")}#jadwal` },
@@ -32,7 +31,7 @@ const LEAGUE_LINKS = [
 const ACCENTS = ["blue", "red", "yellow", "green"] as const;
 type Accent = (typeof ACCENTS)[number];
 
-/** On the landing, which section is being read and which progress quarter is filling. */
+/** On the landing, which section is being read and which quarter of the page it is in, for the underline's colour. */
 function useScrollSpy(enabled: boolean, header: React.RefObject<HTMLElement | null>) {
   const [spot, setSpot] = useState<{ active: SectionId | null; accent: Accent }>({ active: null, accent: "blue" });
   useEffect(() => {
@@ -133,6 +132,7 @@ export function Header({ league = false }: { league?: boolean }) {
             ))}
             {PAGES.map(({ label, href }) => <Link key={href} href={href} aria-current={pathname === href ? "page" : undefined} onClick={() => setOpen(false)}>{label}</Link>)}
           </>}
+          <MotionSwitch />
           <Link
             href={dashboard}
             className="nav-cta"
@@ -145,7 +145,6 @@ export function Header({ league = false }: { league?: boolean }) {
           </Link>
         </nav>
       </>
-      {home && <ScrollProgress />}
     </header>
   );
 }

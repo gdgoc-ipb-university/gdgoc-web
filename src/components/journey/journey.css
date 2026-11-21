@@ -139,9 +139,9 @@
   top: calc(var(--road) / 2);
   z-index: 3;
   display: flex;
+  align-items: center;
+  gap: 10px;
   translate: 0 -50%;
-  border: 1px solid var(--ink);
-  box-shadow: 3px 3px 0 var(--ink);
   font: 500 12px/1 var(--font-mono), monospace;
   letter-spacing: 0.09em;
   text-transform: uppercase;
@@ -152,33 +152,137 @@
 .chapter[data-side="left"] .chapter-badge {
   right: calc(var(--road) + 20px);
 }
+/* Each chapter's own Google colour (#311), for its number and its title's slab. */
+.chapter { --chapter: var(--blue); --chapter-text: #fff; }
+.chapter[data-color="red"] { --chapter: var(--red); }
+.chapter[data-color="green"] { --chapter: var(--green); }
+.chapter[data-color="yellow"] { --chapter: var(--yellow); --chapter-text: var(--ink); }
 .chapter-number {
   display: grid;
   place-items: center;
-  min-width: 48px;
-  padding: 0 10px;
-  border-right: 1px solid var(--ink);
-  background: var(--blue);
-  color: #fff;
-  font: 700 17px/1 var(--font-mono), monospace;
-  letter-spacing: 0.02em;
+  min-width: 44px;
+  height: 44px;
+  padding: 2px 8px 0;
+  border: 3px solid #fff;
+  background: var(--chapter);
+  color: var(--chapter-text);
+  box-shadow: 4px 4px 0 var(--ink);
+  font: 400 22px/1 var(--font-vcr), var(--font-pixel), monospace;
 }
 .chapter-label {
-  padding: 13px 16px 12px;
-  background: var(--yellow);
+  padding: 8px 10px 7px;
+  border: 1px solid var(--ink);
+  background: var(--paper);
   color: var(--ink);
 }
 
 .chapter-title {
-  margin-bottom: 24px;
-  font-family: var(--font-pixel), monospace;
-  font-size: clamp(38px, 3.7vw, 58px);
-  font-weight: 500;
-  line-height: 1.02;
-  letter-spacing: -0.02em;
+  margin-bottom: 30px;
+  font-size: clamp(30px, 3.6vw, 52px);
 }
-.chapter-title span {
-  color: var(--blue);
+.chapter[data-side="left"] .chapter-title .slab {
+  --tilt: 1.5deg;
+}
+/*
+ * A chapter's entrance (#314), with motion on. `Journey` marks what is below the fold as `data-enter="wait"` and turns
+ * it to "go" when it scrolls in: the badge pops, the first line decodes, and the accent slab stamps.
+ */
+[data-motion="on"] .chapter-badge[data-enter="wait"],
+[data-motion="on"] .chapter-title[data-enter="wait"] .slab {
+  opacity: 0;
+}
+[data-motion="on"] .chapter-badge[data-enter="go"] {
+  animation: stamp 240ms cubic-bezier(0.34, 1.56, 0.64, 1) both;
+}
+[data-motion="on"] .chapter-title[data-enter="go"] .slab {
+  animation: stamp 300ms cubic-bezier(0.34, 1.56, 0.64, 1) 400ms both;
+}
+/*
+ * Art appears as a pixel mosaic (#315): `Journey` lays a grid of paper cells over a waiting `.mosaic`, and they clear
+ * one by one when it arrives. The level cards stamp in one after another, and the skyline rises from the ground.
+ */
+.mosaic {
+  position: relative;
+}
+.mosaic-cover {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  display: none;
+  grid-auto-rows: 1fr;
+  pointer-events: none;
+}
+.mosaic-cover i {
+  background: var(--paper);
+}
+[data-motion="on"] .mosaic:is([data-enter="wait"], [data-enter="go"]) > .mosaic-cover {
+  display: grid;
+}
+[data-motion="on"] .mosaic[data-enter="go"] > .mosaic-cover i {
+  animation: cell-out 1ms linear both;
+}
+[data-motion="on"] .levels[data-enter="wait"] .level {
+  opacity: 0;
+}
+[data-motion="on"] .levels[data-enter="go"] .level {
+  --stamp-from: 1.14;
+  animation: stamp 260ms cubic-bezier(0.34, 1.56, 0.64, 1) both;
+}
+[data-motion="on"] .levels[data-enter="go"] .level[data-level="1"] { animation-delay: 140ms; }
+[data-motion="on"] .levels[data-enter="go"] .level[data-level="2"] { animation-delay: 280ms; }
+.skyline-row > * {
+  transform-origin: 50% 100%;
+}
+[data-motion="on"] .skyline-row[data-enter="wait"] > * {
+  scale: 1 0;
+}
+[data-motion="on"] .skyline-row[data-enter="go"] > * {
+  animation: skyline-rise 280ms cubic-bezier(0.34, 1.56, 0.64, 1) calc(var(--k) * 60ms) both;
+}
+@keyframes skyline-rise {
+  from { scale: 1 0; }
+}
+/*
+ * The tracking wobble (#315), with motion on and not on phones: when the chapter being read changes, `Journey` sets
+ * `data-wobble` for a moment. Three thin bars flick across the screen and the titles shift a few pixels.
+ */
+.tracking {
+  position: fixed;
+  inset: 0;
+  z-index: 15;
+  display: none;
+  pointer-events: none;
+}
+.tracking i {
+  position: absolute;
+  inset: 20% 0 auto;
+  height: 5px;
+  background: #172d4324;
+}
+.tracking i:nth-child(1) { --a: 14%; --b: 58%; --c: 33%; }
+.tracking i:nth-child(2) { --a: 71%; --b: 22%; --c: 86%; }
+.tracking i:nth-child(3) { --a: 43%; --b: 91%; --c: 9%; }
+[data-motion="on"] .journey[data-wobble] .tracking {
+  display: block;
+}
+[data-motion="on"] .journey[data-wobble] .tracking i {
+  animation: tracking 260ms steps(1) both;
+}
+[data-motion="on"] .journey[data-wobble] .chapter-title {
+  animation: tracking-shift 240ms steps(1) both;
+}
+@keyframes tracking {
+  0% { top: var(--a); height: 3px; }
+  33% { top: var(--b); height: 6px; }
+  66% { top: var(--c); height: 2px; opacity: 0.6; }
+  100% { opacity: 0; }
+}
+@keyframes tracking-shift {
+  0% { translate: 3px 0; }
+  25% { translate: -2px 0; }
+  50% { translate: 2px 0; }
+  75% { translate: -1px 0; }
+  100% { translate: 0 0; }
 }
 .chapter-lead {
   max-width: 520px;
@@ -199,6 +303,9 @@
   grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
   gap: clamp(32px, 6%, 88px);
   align-items: center;
+}
+.kenalan-art {
+  min-width: 0;
 }
 .vision {
   max-width: 540px;
@@ -221,8 +328,8 @@
 }
 
 /*
- * Chapter 2: Tiga misi. By default (phones, reduced motion, before any script) every step shows its own scene.
- * On a wide screen without reduced motion the steps scroll beside a sticky panel that swaps scenes.
+ * Chapter 2: Tiga misi. By default (phones, motion off, before any script) every step shows its own scene.
+ * On a wide screen with motion on the steps scroll beside a sticky panel that swaps scenes.
  */
 .story {
   --dither-1: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 4 4' shape-rendering='crispEdges'%3E%3Cpath d='M0 0h1v1H0zM2 0h1v1H2zM0 2h1v1H0zM2 2h1v1H2z'/%3E%3C/svg%3E");
@@ -270,12 +377,14 @@
 .story-copy .eyebrow {
   color: var(--muted);
 }
+/* The mission's name in VCR OSD Mono (#315), in its own colour, darkened a little so it reads on the paper. */
 .story-copy h3 {
-  margin: 6px 0 12px;
-  font-family: var(--font-pixel), monospace;
-  font-size: clamp(28px, 2.6vw, 40px);
-  font-weight: 500;
-  letter-spacing: -0.01em;
+  margin: 8px 0 14px;
+  color: var(--ink);
+  color: color-mix(in srgb, var(--accent) 78%, var(--ink));
+  font: 400 clamp(24px, 2.3vw, 34px)/1.05 var(--font-vcr), var(--font-pixel), monospace;
+  letter-spacing: 0;
+  text-transform: uppercase;
 }
 .story-copy > p:last-child {
   color: var(--muted);
@@ -299,7 +408,7 @@
   display: none;
 }
 
-/* Wide screens with reduced motion: each step sits beside its own scene. */
+/* Wide screens with motion off: each step sits beside its own scene. */
 @media (min-width: 961px) {
   .story-step {
     display: grid;
@@ -312,34 +421,35 @@
     margin-top: 0;
   }
 }
-@media (min-width: 961px) and (prefers-reduced-motion: no-preference) {
-  .story {
+/* Wide screens with motion on (#312): the steps scroll beside a sticky panel. */
+@media (min-width: 961px) {
+  [data-motion="on"] .story {
     display: grid;
     grid-template-columns: minmax(0, 5fr) minmax(0, 6fr);
     gap: clamp(40px, 6vw, 96px);
     margin-top: 0;
   }
-  .story-steps {
+  [data-motion="on"] .story-steps {
     gap: 0;
   }
-  .story-step {
+  [data-motion="on"] .story-step {
     display: flex;
     align-items: center;
     min-height: 76vh;
   }
-  .story-icon {
+  [data-motion="on"] .story-icon {
     transition:
       background-color 0.24s steps(3),
       color 0.24s steps(3);
   }
-  .story[data-active="0"] .story-step[data-step="0"] .story-icon,
-  .story[data-active="1"] .story-step[data-step="1"] .story-icon,
-  .story[data-active="2"] .story-step[data-step="2"] .story-icon {
+  [data-motion="on"] .story[data-active="0"] .story-step[data-step="0"] .story-icon,
+  [data-motion="on"] .story[data-active="1"] .story-step[data-step="1"] .story-icon,
+  [data-motion="on"] .story[data-active="2"] .story-step[data-step="2"] .story-icon {
     background: var(--accent);
     color: #fff;
   }
   /* The panel shows the scene; the step's own copy stays for assistive tech. */
-  .story-inline {
+  [data-motion="on"] .story-inline {
     position: absolute;
     width: 1px;
     height: 1px;
@@ -348,27 +458,27 @@
     clip-path: inset(50%);
     border: 0;
   }
-  .story-panel {
+  [data-motion="on"] .story-panel {
     position: sticky;
     top: max(120px, calc(50vh - 270px));
     display: block;
     align-self: start;
     margin-top: 12vh;
   }
-  .story-frame {
+  [data-motion="on"] .story-frame {
     --accent: var(--blue);
     border: 1px solid var(--ink);
     background: #f4efd9;
     box-shadow: 10px 10px 0 var(--accent);
     transition: box-shadow 0.3s steps(3);
   }
-  .story[data-active="1"] .story-frame {
+  [data-motion="on"] .story[data-active="1"] .story-frame {
     --accent: var(--green);
   }
-  .story[data-active="2"] .story-frame {
+  [data-motion="on"] .story[data-active="2"] .story-frame {
     --accent: var(--red);
   }
-  .story-bar {
+  [data-motion="on"] .story-bar {
     display: flex;
     align-items: center;
     height: 52px;
@@ -376,7 +486,7 @@
     border-bottom: 1px solid var(--ink);
     background: var(--paper);
   }
-  .story-tag {
+  [data-motion="on"] .story-tag {
     display: none;
     align-items: center;
     gap: 14px;
@@ -385,7 +495,7 @@
     letter-spacing: 0.08em;
     text-transform: uppercase;
   }
-  .story-tag-icon {
+  [data-motion="on"] .story-tag-icon {
     display: grid;
     place-items: center;
     width: 52px;
@@ -394,30 +504,30 @@
     background: var(--accent);
     color: #fff;
   }
-  .story[data-active="0"] .story-tag[data-step="0"],
-  .story[data-active="1"] .story-tag[data-step="1"],
-  .story[data-active="2"] .story-tag[data-step="2"] {
+  [data-motion="on"] .story[data-active="0"] .story-tag[data-step="0"],
+  [data-motion="on"] .story[data-active="1"] .story-tag[data-step="1"],
+  [data-motion="on"] .story[data-active="2"] .story-tag[data-step="2"] {
     display: flex;
     animation: story-tag-in 0.32s steps(4) both;
   }
-  .story-scenes {
+  [data-motion="on"] .story-scenes {
     position: relative;
     aspect-ratio: 960 / 768;
   }
-  .story-scene {
+  [data-motion="on"] .story-scene {
     position: absolute;
     inset: 0;
     visibility: hidden;
   }
   /* The scene being replaced stays under the new one until the dither has filled in. */
-  .story[data-prev="0"] .story-scene[data-step="0"],
-  .story[data-prev="1"] .story-scene[data-step="1"],
-  .story[data-prev="2"] .story-scene[data-step="2"] {
+  [data-motion="on"] .story[data-prev="0"] .story-scene[data-step="0"],
+  [data-motion="on"] .story[data-prev="1"] .story-scene[data-step="1"],
+  [data-motion="on"] .story[data-prev="2"] .story-scene[data-step="2"] {
     visibility: visible;
   }
-  .story[data-active="0"] .story-scene[data-step="0"],
-  .story[data-active="1"] .story-scene[data-step="1"],
-  .story[data-active="2"] .story-scene[data-step="2"] {
+  [data-motion="on"] .story[data-active="0"] .story-scene[data-step="0"],
+  [data-motion="on"] .story[data-active="1"] .story-scene[data-step="1"],
+  [data-motion="on"] .story[data-active="2"] .story-scene[data-step="2"] {
     z-index: 1;
     visibility: visible;
     background: #f4efd9;
@@ -454,7 +564,7 @@
 }
 
 /* Chapter 3: Pilih jalurmu, the programs as level-select cards. */
-.chapter-head-split {
+.chapter-head.chapter-head-split {
   display: flex;
   align-items: flex-end;
   justify-content: space-between;
@@ -462,6 +572,7 @@
   max-width: none;
 }
 .chapter-head-split .chapter-title {
+  flex: none;
   margin-bottom: 0;
 }
 .chapter-head-split .chapter-lead {
@@ -492,6 +603,7 @@
   box-shadow: 5px 5px 0 var(--ink);
   transition:
     translate 0.24s steps(3),
+    rotate 0.24s steps(3),
     box-shadow 0.24s steps(3);
 }
 .level[data-color="green"] {
@@ -544,10 +656,9 @@
 }
 .level-body h3 {
   margin-bottom: 12px;
-  font-family: var(--font-pixel), monospace;
-  font-size: clamp(24px, 2.1vw, 30px);
-  font-weight: 500;
-  letter-spacing: -0.01em;
+  font: 400 clamp(21px, 1.85vw, 27px)/1.1 var(--font-vcr), var(--font-pixel), monospace;
+  letter-spacing: 0;
+  text-transform: uppercase;
 }
 .level-text {
   margin-bottom: 24px;
@@ -572,14 +683,15 @@
   display: none;
   align-items: center;
   gap: 6px;
-  padding: 5px 10px 5px 7px;
-  border: 1px solid var(--ink);
+  /* A small slab, like the titles'. */
+  padding: 5px 9px 3px 6px;
+  border: 2px solid #fff;
   background: var(--yellow);
-  box-shadow: 2px 2px 0 var(--ink);
-  font: 500 10px/1 var(--font-mono), monospace;
-  letter-spacing: 0.1em;
+  box-shadow: 3px 3px 0 var(--ink);
+  font: 400 15px/1 var(--font-vcr), var(--font-pixel), monospace;
   text-transform: uppercase;
   translate: -50% 0;
+  rotate: -3deg;
 }
 .level:hover,
 .level:focus-visible,
@@ -587,6 +699,7 @@
 .levels[data-selected="1"] .level[data-level="1"],
 .levels[data-selected="2"] .level[data-level="2"] {
   translate: 0 -8px;
+  rotate: -0.8deg;
   box-shadow: 8px 13px 0 var(--accent);
 }
 .level:hover .level-cursor,
@@ -622,6 +735,10 @@
 }
 .setahun-art {
   width: clamp(200px, 22vw, 300px);
+}
+.setahun-art img {
+  display: block;
+  width: 100%;
   height: auto;
 }
 .year {
@@ -1007,7 +1124,7 @@
 }
 
 @media (max-width: 960px) {
-  .chapter-head-split {
+  .chapter-head.chapter-head-split {
     display: block;
   }
   .setahun-head {
@@ -1088,14 +1205,12 @@
     font-size: 10px;
   }
   .chapter-number {
-    min-width: 44px;
-    font-size: 15px;
-  }
-  .chapter-label {
-    padding: 11px 12px 10px;
+    min-width: 38px;
+    height: 38px;
+    font-size: 19px;
   }
   .chapter-title {
-    font-size: 38px;
+    font-size: clamp(24px, 7.4vw, 34px);
   }
   .chapter-lead {
     font-size: 14px;
@@ -1103,6 +1218,14 @@
   .kenalan {
     grid-template-columns: 1fr;
     gap: 40px;
+  }
+  .kenalan-art {
+    width: 100%;
+    max-width: 520px;
+    justify-self: center;
+  }
+  .tracking {
+    display: none !important;
   }
   .vision blockquote p {
     font-size: 16px;
@@ -1118,7 +1241,7 @@
     margin-bottom: 14px;
   }
   .story-copy h3 {
-    font-size: 28px;
+    font-size: 24px;
   }
   .story-copy > p:last-child {
     font-size: 14px;

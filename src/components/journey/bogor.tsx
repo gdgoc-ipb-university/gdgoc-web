@@ -27,16 +27,16 @@ const clouds = [
   { left: 82, top: 38, scale: 6 },
 ];
 
-function Tree() {
-  return <Image className="skyline-tree" src="/cards/tree.svg" alt="" width={30} height={36} unoptimized style={{ "--w": 26 } as React.CSSProperties} />;
+function Tree({ order }: { order: number }) {
+  return <Image className="skyline-tree" src="/cards/tree.svg" alt="" width={30} height={36} unoptimized style={{ "--w": 26, "--k": order } as React.CSSProperties} />;
 }
 
 /** Chapter 5: the skyline from campus to the city, then the band that hands off to the footer. */
 export function DariIpbUntukBogor() {
   return (
-    <Chapter id="bogor" number="05" label="Dari IPB untuk Bogor" side="right" className="chapter-bogor">
+    <Chapter id="bogor" number="05" label="Dari IPB untuk Bogor" side="right" color="blue" className="chapter-bogor">
       <Reveal className="chapter-head">
-        <ChapterTitle id="bogor" lead="Dari IPB" accent="untuk Bogor" />
+        <ChapterTitle id="bogor" lead="Dari IPB" accent="untuk Bogor" color="blue" />
         <p className="chapter-lead">
           Komunitas ini tumbuh di kampus IPB dan terbuka untuk mahasiswa dari seluruh Bogor, apa pun kampus
           dan jurusannya
@@ -58,14 +58,15 @@ export function DariIpbUntukBogor() {
             />
           ))}
         </div>
-        <div className="skyline-row">
+        {/* `--k` is each piece's place in the row: the skyline rises from the ground in that order (#315). */}
+        <div className="skyline-row" data-enter="">
           {landmarks.map((place, index) => (
             <Fragment key={place.name}>
-              <figure className="skyline-place" style={{ "--w": place.width } as React.CSSProperties}>
+              <figure className="skyline-place" style={{ "--w": place.width, "--k": index * 1.5 } as React.CSSProperties}>
                 <Image src={place.src} alt="" width={place.width} height={place.height} unoptimized />
                 <figcaption>{place.name}</figcaption>
               </figure>
-              {treesAfter.has(index) && <Tree />}
+              {treesAfter.has(index) && <Tree order={index * 1.5 + 0.75} />}
             </Fragment>
           ))}
         </div>

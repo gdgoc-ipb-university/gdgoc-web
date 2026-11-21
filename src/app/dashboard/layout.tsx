@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { MemberProvider } from "@/components/member-provider";
+import { RouteProgress } from "@/components/route-progress";
 import { DashboardShell } from "@/components/dashboard/shell";
 import "./apresiasi.css";
 import "./dashboard.css";
@@ -11,5 +12,5 @@ export const metadata: Metadata = {
 };
 
 export default function DashboardLayout({ children }: { children: React.ReactNode }) {
-  return <MemberProvider><DashboardShell>{children}</DashboardShell></MemberProvider>;
+  return <MemberProvider><RouteProgress /><DashboardShell>{children}</DashboardShell></MemberProvider>;
 }

@@ -18,6 +18,10 @@ type Save =
   | { kind: "saved"; result: Saved }
   | { kind: "guest"; run: FinishedRun; endedAt: number; error?: string; leaving?: boolean }
   | { kind: "error"; message: string; retry?: { run: FinishedRun; endedAt: number } };
+/** How a save ended: saved, a guest (no session), or an error that a retry may or may not fix. */
+type Outcome = { kind: "saved"; result: Saved } | { kind: "guest" } | { kind: "error"; message: string; retry: boolean };
+/** An earlier run's save that failed after the player had moved on, kept until it is saved or closed. */
+type Missed = { key: number; run: FinishedRun; endedAt: number } & ({ kind: "saving" } | { kind: "saved"; result: Saved } | { kind: "error"; message: string; retry: boolean });
 type Boards = Partial<Record<Period, { state: "loading" | "ready" | "error"; board?: Board }>>;
 
 // For whoever opens the console on the landing page: the dino points at the /rai easter egg.
@@ -35,12 +39,21 @@ const CONSOLE_DINO = [
 ].join("\n");
 let hinted = false;
 
-const initial: Snapshot = { phase: "idle", score: 0, tick: 0, best: 0, message: "", autoplay: false, flash: 0, sound: true, finished: false };
+const initial: Snapshot = { phase: "idle", score: 0, tick: 0, best: 0, message: "", autoplay: false, flash: 0, sound: true, finished: false, countdown: 0 };
 const number = (value: number) => String(value).padStart(3, "0");
 const PERIODS: readonly { id: Period; label: string }[] = [{ id: "week", label: "Minggu ini" }, { id: "all", label: "Sepanjang masa" }];
 const BOARD_TTL = 30_000;
 const HINT_MS = 3600;
+// Game keys, lower-cased: W and S sit beside the arrows for players whose left hand rests there.
+const JUMP_KEYS = new Set([" ", "arrowup", "w"]);
+const DUCK_KEYS = new Set(["arrowdown", "s"]);
+const PAUSE_KEYS = new Set(["escape", "p"]);
 const OFFLINE = "Server skor belum bisa dihubungi. Periksa koneksi, lalu coba lagi.";
+const DROPPED = "Skor belum tersimpan karena koneksi terputus.";
+// SUBMIT_WINDOW and the EXPIRED message in convex/bogorRun.ts: a run's token is refused this long after the run ends,
+// so a retry after it is answered here, even offline.
+const SUBMIT_WINDOW = 12 * 3_600_000;
+const EXPIRED = "Permainan ini sudah terlalu lama untuk disimpan. Main lagi, yuk!";
 // Why a run carried no ticket (FinishedRun.unranked). 10.000 is LIMITS.maxInputNumbers / 2; the engine stays out of this bundle.
 const UNRANKED = {
   ticket: "Putaran ini tidak masuk papan skor: tiket skornya belum sampai dari server saat kamu mulai. Main lagi untuk ikut peringkat.",
@@ -54,6 +67,23 @@ let onlineLoad: Promise<Online | null> | null = null;
 const loadOnline = () => onlineLoad ??= import("@/lib/bogor-run/online")
   .then((module) => (online = module))
   .catch(() => { onlineLoad = null; return null; });
+
+/**
+ * Takes a finished run all the way: loads the online chunk, checks the session, submits. Nothing outside can stop it,
+ * so a restart never loses a score (#365). `sending` is called just before the run goes to the server.
+ */
+async function sendRun(run: FinishedRun, sending: () => void): Promise<Outcome> {
+  const api = await loadOnline();
+  const signedIn = api ? await api.signedIn().catch(() => null) : null;
+  if (!api || signedIn === null) return { kind: "error", message: OFFLINE, retry: true };
+  if (!signedIn) return { kind: "guest" };
+  sending();
+  const result = await api.submitRun(run).catch(() => null);
+  if (!result) return { kind: "error", message: DROPPED, retry: true };
+  if (result.ok) return { kind: "saved", result };
+  if (result.code === "UNAUTHENTICATED") return { kind: "guest" };
+  return { kind: "error", message: result.message, retry: result.code === "TOO_EARLY" };
+}
 
 const rankOf = (rank: number | null) => rank === null ? "1000+" : `#${rank}`;
 /** A best's saved run time, or a dash for bests saved before times were kept (#232). */
@@ -69,6 +99,7 @@ function savedText({ week }: Saved, now = Date.now()) {
   if (week.rank === null) return `Tersimpan · rekor ${when} ${week.best}`;
   return week.improved ? `Tersimpan · peringkat ${rankOf(week.rank)} ${when}` : `Tersimpan · rekor ${when} tetap ${week.best} (${rankOf(week.rank)})`;
 }
+const missedText = (entry: Missed) => entry.kind === "saving" ? "Menyimpan skor…" : entry.kind === "saved" ? savedText(entry.result) : entry.message;
 
 export function BogorRun({ invitation, children }: { invitation?: ReactNode; children?: ReactNode }) {
   const { animated } = useExperience();
@@ -83,10 +114,11 @@ export function BogorRun({ invitation, children }: { invitation?: ReactNode; chi
   const reduced = useRef(!animated);
   const returning = useRef<"simpan" | "gagal" | null>(null);
   const lastPhase = useRef<Snapshot["phase"]>("idle");
-  const saveId = useRef(0);
+  const saves = useRef(0); // numbers every save and every missed save
+  const onCard = useRef(0); // the save the game-over card reports; 0 once a new run starts
   const boardAt = useRef<Record<Period, number>>({ week: 0, all: 0 });
   const pressed = useRef({ active: false, at: -Infinity }); // a press the tap area already acted on, so its click is skipped
-  const duckPointers = useRef(new Set<number>()); // every finger on the duck zone; the dino stands when the last one lifts
+  const duckPointers = useRef(new Set<number>()); // every finger on the duck pad; the dino stands when the last one lifts
   const stopTickets = useRef<() => void>(undefined);
   const lastWidth = useRef(0);
   const hintShown = useRef(false);
@@ -96,13 +128,15 @@ export function BogorRun({ invitation, children }: { invitation?: ReactNode; chi
   const [skin, setSkin] = useState<DinoSkin>("classic");
   const [attempt, setAttempt] = useState(0);
   const [save, setSave] = useState<Save>({ kind: "idle" });
+  const [missed, setMissed] = useState<Missed[]>([]);
   const [boards, setBoards] = useState<Boards>({});
   const [period, setPeriod] = useState<Period>("week");
   const [closed, setClosed] = useState(false);
   const [closedFor, setClosedFor] = useState(snapshot.phase);
-  const [hint, setHint] = useState(false);
+  const [hint, setHint] = useState<false | "touch" | "keys">(false); // the first run's hint, for the input in use
+  const [touch, setTouch] = useState(false); // a touch screen is the main input: the spoken controls name the taps, not the keys
   const [notice, setNotice] = useState("");
-  const { phase, score, tick, best, message, autoplay, flash, sound, finished } = snapshot;
+  const { phase, score, tick, best, message, autoplay, flash, sound, finished, countdown } = snapshot;
   const playing = phase !== "idle";
   // The board opens on every pause and game over; closing it only lasts until the phase changes.
   if (closedFor !== phase) { setClosedFor(phase); setClosed(false); }
@@ -122,27 +156,37 @@ export function BogorRun({ invitation, children }: { invitation?: ReactNode; chi
       });
   }
 
-  /** Saves a crashed run for a signed-in player, or offers the Google sign-in to a guest. Only the latest run reports back. */
-  async function submit(run: FinishedRun, endedAt: number) {
-    const mine = ++saveId.current;
-    const current = () => mine === saveId.current;
+  function miss(entry: Missed) { setMissed((all) => [...all.filter(({ key }) => key !== entry.key), entry]); }
+
+  /**
+   * Saves a crashed run for a signed-in player, or offers the Google sign-in to a guest, on the game-over card. The save
+   * runs to the end even when the player restarts first: a late success refreshes the board quietly, and a late failure
+   * waits in the board panel for the next pause or crash. A guest who restarts has nothing to keep.
+   */
+  function submit(run: FinishedRun, endedAt: number) {
+    const id = ++saves.current;
+    onCard.current = id;
     if (!run.token) { setSave({ kind: "unranked", reason: run.unranked === "log" ? "log" : online?.isOutdated() ? "outdated" : "ticket" }); return; }
     setSave({ kind: "idle" });
-    const api = await loadOnline();
-    if (!current()) return;
-    const signedIn = api ? await api.signedIn().catch(() => null) : null;
-    if (!current()) return;
-    if (signedIn === null) { setSave({ kind: "error", message: OFFLINE, retry: { run, endedAt } }); return; }
-    if (!signedIn || !api) { setSave({ kind: "guest", run, endedAt }); return; }
-    setSave({ kind: "saving" });
-    const result = await api.submitRun(run).catch(() => null);
-    if (!current()) return;
-    if (!result) setSave({ kind: "error", message: "Skor belum tersimpan karena koneksi terputus.", retry: { run, endedAt } });
-    else if (result.ok) {
-      setSave({ kind: "saved", result });
-      fetchBoard("week", true); fetchBoard("all", true);
-    } else if (result.code === "UNAUTHENTICATED") setSave({ kind: "guest", run, endedAt });
-    else setSave({ kind: "error", message: result.message, retry: result.code === "TOO_EARLY" ? { run, endedAt } : undefined });
+    const shown = () => onCard.current === id;
+    void sendRun(run, () => { if (shown()) setSave({ kind: "saving" }); }).then((outcome) => {
+      if (outcome.kind === "saved") { fetchBoard("week", true); fetchBoard("all", true); }
+      if (!shown()) { if (outcome.kind === "error") miss({ key: id, run, endedAt, ...outcome }); return; }
+      if (outcome.kind === "saved") setSave(outcome);
+      else if (outcome.kind === "guest") setSave({ kind: "guest", run, endedAt });
+      else setSave({ kind: "error", message: outcome.message, retry: outcome.retry ? { run, endedAt } : undefined });
+    });
+  }
+
+  /** Tries an earlier run's save again from the board panel; the run keeps its own place there until it is closed. */
+  function retryMissed({ key, run, endedAt }: Missed) {
+    if (Date.now() - endedAt > SUBMIT_WINDOW) { miss({ key, run, endedAt, kind: "error", message: EXPIRED, retry: false }); return; }
+    miss({ key, run, endedAt, kind: "saving" });
+    void sendRun(run, () => {}).then((outcome) => {
+      if (outcome.kind === "saved") { fetchBoard("week", true); fetchBoard("all", true); }
+      // Signed out since that run: the sign-in round trip would leave this run behind, so it stays unsaved.
+      miss({ key, run, endedAt, ...(outcome.kind === "guest" ? { kind: "error", message: "Sesi login sudah berakhir, jadi skor ini tidak bisa disimpan lagi.", retry: false } : outcome) });
+    });
   }
 
   async function signIn() {
@@ -293,20 +337,60 @@ export function BogorRun({ invitation, children }: { invitation?: ReactNode; chi
     return () => { cancelAnimationFrame(frame); cancelAnimationFrame(settle); window.removeEventListener("resize", resized); };
   }, [playing]);
 
+  // For the rest of the page (the landing's on-screen display bar hides on it): the play view is up.
+  useEffect(() => {
+    if (!playing) return;
+    const root = document.documentElement;
+    root.dataset.bogorRun = "playing";
+    return () => { delete root.dataset.bogorRun; };
+  }, [playing]);
+
   useEffect(() => () => clearTimeout(hintTimer.current), []);
+
+  /**
+   * Keys with nowhere to go. A click outside the game pauses it and leaves focus on the page, where P did nothing and
+   * Space scrolled. While a run is paused or over, at least half the arena is on screen and nothing else has focus,
+   * the pause and jump keys go to the game: they resume or restart it and hand it the focus. Anything focused keeps
+   * its own keys, and so does the page whenever the invitation is showing or the game is mostly scrolled away.
+   */
+  const onPageKey = useEffectEvent((event: KeyboardEvent) => {
+    const runner = controller.current, element = arena.current;
+    if (!runner || !element || event.defaultPrevented || event.ctrlKey || event.metaKey || event.altKey) return;
+    if (event.target !== document.body && event.target !== document.documentElement) return;
+    const key = event.key.toLowerCase();
+    if (!PAUSE_KEYS.has(key) && !JUMP_KEYS.has(key)) return;
+    const box = element.getBoundingClientRect();
+    if (Math.min(box.bottom, window.innerHeight) - Math.max(box.top, 0) < box.height / 2) return;
+    event.preventDefault();
+    if (event.repeat) return;
+    focusGame();
+    if (!PAUSE_KEYS.has(key)) takeAction();
+    else if (phase === "paused") { runner.unlock(); runner.togglePause(); }
+  });
+  useEffect(() => {
+    if (phase !== "paused" && phase !== "over") return;
+    const listener = (event: KeyboardEvent) => onPageKey(event);
+    window.addEventListener("keydown", listener);
+    return () => window.removeEventListener("keydown", listener);
+  }, [phase]);
 
   const label = phase === "running" ? "Lompat" : phase === "paused" ? "Lanjut main" : phase === "over" ? "Main lagi" : "Ikut main";
   const announcement = phase === "over"
     ? `${message} Skor ${score}. Waktu ${spokenRunTime(tick)}. Rekor ${best}. Main lagi kalau mau.`
     : phase === "paused" ? "Permainan dijeda. Pilih Lanjut main untuk meneruskan."
-    : phase === "running" ? "Sekarang giliranmu. Spasi atau panah atas untuk lompat, tahan panah bawah untuk menunduk. P untuk jeda."
+    : phase === "running" && countdown ? "Bersiap, permainan lanjut dalam hitungan tiga."
+    : phase === "running" && touch ? "Sekarang giliranmu. Ketuk di mana saja untuk lompat, tahan tombol Menunduk untuk menunduk."
+    : phase === "running" ? "Sekarang giliranmu. Spasi, panah atas atau W untuk lompat, tahan panah bawah atau S untuk menunduk. P untuk jeda."
     : "";
-  const saveAnnouncement = phase === "idle" ? notice : phase !== "over" ? ""
+  const cardAnnouncement = phase !== "over" ? ""
     : save.kind === "saving" ? "Menyimpan skor."
     : save.kind === "saved" ? `${savedText(save.result)}.`
     : save.kind === "guest" ? save.error ?? "Skor belum tersimpan. Masuk dengan akun Google untuk menyimpannya."
     : save.kind === "error" ? save.message
     : save.kind === "unranked" ? UNRANKED[save.reason] : "";
+  // Earlier runs' saves are news only when the board opens, never mid-run.
+  const missedAnnouncement = phase === "paused" || phase === "over" ? missed.map((entry) => `Skor ${entry.run.score} putaran sebelumnya: ${missedText(entry)}`).join(" ") : "";
+  const saveAnnouncement = phase === "idle" ? notice : [cardAnnouncement, missedAnnouncement].filter(Boolean).join(" ");
   const summary = phase !== "over" ? "Lanjut kapan pun kamu siap." : finished ? `Kamu bertahan satu jam penuh: ${score} poin.` : `Kamu dapat ${score} poin dalam ${formatRunTime(tick)}.`;
 
   function focusGame() { action.current?.focus({ preventScroll: true }); }
@@ -316,13 +400,17 @@ export function BogorRun({ invitation, children }: { invitation?: ReactNode; chi
     if (!runner) return;
     runner.unlock();
     if (runner.action() !== "start") return;
-    // A fresh run: forget the last run's save and fingers. The runtime waits a moment for a ticket if none is ready.
-    saveId.current += 1;
+    // A fresh run: the card is the new run's, and a save still under way finishes on its own. A failed save the player
+    // could still retry waits in the board panel. The runtime waits a moment for a ticket if none is ready.
+    onCard.current = 0;
+    if (save.kind === "error" && save.retry) miss({ key: ++saves.current, ...save.retry, kind: "error", message: save.message, retry: true });
     duckPointers.current.clear();
     setSave({ kind: "idle" }); setNotice("");
-    if (!hintShown.current && window.matchMedia?.("(pointer: coarse)").matches) {
+    const coarse = Boolean(window.matchMedia?.("(pointer: coarse)").matches);
+    setTouch(coarse);
+    if (!hintShown.current) {
       hintShown.current = true;
-      setHint(true);
+      setHint(coarse ? "touch" : "keys");
       hintTimer.current = setTimeout(() => setHint(false), HINT_MS);
     }
   }
@@ -339,9 +427,9 @@ export function BogorRun({ invitation, children }: { invitation?: ReactNode; chi
   function onKey(event: React.KeyboardEvent<HTMLElement>) {
     const runner = controller.current;
     if (!runner || event.ctrlKey || event.metaKey || event.altKey) return;
-    const { key } = event;
+    const key = event.key.toLowerCase();
     const target = event.target as HTMLElement;
-    if (key === "Escape" || key.toLowerCase() === "p") {
+    if (PAUSE_KEYS.has(key)) {
       if (phase !== "running" && phase !== "paused") return;
       event.preventDefault();
       if (event.repeat) return;
@@ -351,10 +439,10 @@ export function BogorRun({ invitation, children }: { invitation?: ReactNode; chi
     }
     const game = target === action.current || (phase === "running" && !panel.current?.contains(target) && key !== " ");
     if (!game) return;
-    if (key === " " || key === "ArrowUp") {
+    if (JUMP_KEYS.has(key)) {
       event.preventDefault();
       if (!event.repeat) takeAction();
-    } else if (key === "ArrowDown" && phase === "running") {
+    } else if (DUCK_KEYS.has(key) && phase === "running") {
       event.preventDefault();
       runner.unlock();
       if (!event.repeat) runner.duck(true);
@@ -377,7 +465,7 @@ export function BogorRun({ invitation, children }: { invitation?: ReactNode; chi
         data-autoplay={autoplay}
         onBlur={(event) => { if (!event.currentTarget.contains(event.relatedTarget)) controller.current?.pause(); }}
         onKeyDown={onKey}
-        onKeyUp={(event) => { if (event.key === "ArrowDown") controller.current?.duck(false); }}
+        onKeyUp={(event) => { if (DUCK_KEYS.has(event.key.toLowerCase())) controller.current?.duck(false); }}
         onMouseDown={(event) => {
           // A press on the scenery, the score or between the controls keeps focus in the game; its blur would pause the run.
           if (playing && !(event.target as Element).closest("button, a, [tabindex]")) event.preventDefault();
@@ -404,11 +492,12 @@ export function BogorRun({ invitation, children }: { invitation?: ReactNode; chi
             <p className={styles.eyebrow}><span aria-hidden="true" />BOGOR RUN <span className={styles.edition}>/ 01</span></p>
             <h3>Dino keliling Bogor.</h3>
           </div>
-          <button type="button" className={styles.back} onClick={() => controller.current?.leave()}><PixelIcon name="arrow-left" size={24} />Kembali ke komunitas</button>
+          {/* Mid-run the link only pauses, so a stray press never throws a run away; from a pause or a crash it leaves. */}
+          <button type="button" className={styles.back} onClick={() => { if (phase !== "running") controller.current?.leave(); else { controller.current?.pause(); focusGame(); } }}><PixelIcon name="arrow-left" size={24} />Kembali ke komunitas</button>
         </div>}
 
         {playing && <>
-          <div className={styles.hud} aria-label="Skor dan waktu permainan">
+          <div className={styles.hud} role="group" aria-label="Skor dan waktu permainan">
             <span>SKOR <b data-flash={flash ? "" : undefined}>{number(flash || score)}</b></span><span>REKOR <b>{number(best)}</b></span>
             <span>WAKTU <b><time dateTime={isoRunTime(tick)}>{formatRunTime(tick)}</time></b></span>
           </div>
@@ -416,42 +505,60 @@ export function BogorRun({ invitation, children }: { invitation?: ReactNode; chi
             type="button"
             tabIndex={-1}
             className={styles.tapArea}
-            aria-label="Arena Bogor Run: ketuk bagian atas untuk lompat, tahan bagian bawah untuk menunduk"
+            aria-label="Arena Bogor Run: ketuk di mana saja untuk lompat"
             aria-describedby="bogor-run-controls"
             onPointerDown={(event) => {
-              // While running, react on press for timing; otherwise wait for the click so a scroll swipe never restarts.
+              // While running, a press anywhere jumps, on the press for timing; otherwise wait for the click so a scroll
+              // swipe never restarts.
               if (phase !== "running" || (event.pointerType === "mouse" && event.button !== 0)) return;
               pressed.current = { active: true, at: event.timeStamp };
-              const area = event.currentTarget.getBoundingClientRect();
-              if (event.clientY > area.top + area.height / 2) {
-                duckPointers.current.add(event.pointerId);
-                controller.current?.duck(true);
-                // Keeps pointerup coming here even if the finger slides off, so the crouch always ends.
-                try { event.currentTarget.setPointerCapture(event.pointerId); } catch { /* the pointer is already gone */ }
-              } else takeAction();
+              takeAction();
             }}
             onPointerUp={(event) => {
               if (pressed.current.active) pressed.current = { active: false, at: event.timeStamp };
-              releaseDuck(event.pointerId);
               controller.current?.unlock();
             }}
-            onPointerCancel={(event) => releaseDuck(event.pointerId)}
-            onLostPointerCapture={(event) => releaseDuck(event.pointerId)}
-            onMouseDown={(event) => event.preventDefault()} // keeps focus (and a held crouch) on the game button
+            onMouseDown={(event) => event.preventDefault()} // keeps focus on the game button
             onContextMenu={(event) => event.preventDefault()}
             onClick={(event) => {
               if (event.timeStamp - pressed.current.at > 500) takeAction();
               focusGame();
             }}
           />
-          {hint && phase === "running" && <div className={styles.zones} aria-hidden="true">
-            <span><b><PixelIcon name="arrow-up" size={12} /> Ketuk di sini untuk lompat</b></span><span><b><PixelIcon name="arrow-down" size={12} /> Tahan di sini untuk menunduk</b></span>
+          {hint && phase === "running" && !countdown && <div className={styles.hint} data-kind={hint} aria-hidden="true">
+            {hint === "touch"
+              ? <p><span><PixelIcon name="arrow-up" size={12} /> Ketuk di mana saja untuk lompat</span><span><PixelIcon name="arrow-down" size={12} /> Tahan tombol Menunduk untuk menunduk</span></p>
+              : <p><span><kbd>Spasi</kbd> <kbd>↑</kbd> <kbd>W</kbd> atau klik untuk lompat</span><span>Tahan <kbd>↓</kbd> <kbd>S</kbd> untuk menunduk</span><span><kbd>P</kbd> untuk jeda</span></p>}
           </div>}
+          {/* A resumed run waits out a short count with the course in view; the runtime holds its tick meanwhile. */}
+          {phase === "running" && countdown > 0 && <div className={styles.count} aria-hidden="true"><b>{countdown}</b></div>}
           {(phase === "paused" || phase === "over") && <div className={styles.result} aria-hidden="true"><p>{phase === "over" ? message : "Tarik napas dulu."}</p><span>{phase === "over" ? `${summary} Satu putaran lagi?` : summary}</span></div>}
         </>}
 
         <div className={`section-width ${styles.controls}`}>
           <div className={styles.actions}>
+            {/* Touch screens only (CSS), while a run is on: the dino ducks for as long as a finger holds the pad. */}
+            {playing && <button
+              type="button"
+              tabIndex={-1}
+              className={styles.duckPad}
+              aria-label="Tahan untuk menunduk"
+              onPointerDown={(event) => {
+                if (phase !== "running" || (event.pointerType === "mouse" && event.button !== 0)) return;
+                duckPointers.current.add(event.pointerId);
+                controller.current?.unlock();
+                controller.current?.duck(true);
+                // Keeps pointerup coming here even if the finger slides off, so the crouch always ends.
+                try { event.currentTarget.setPointerCapture(event.pointerId); } catch { /* the pointer is already gone */ }
+              }}
+              onPointerUp={(event) => releaseDuck(event.pointerId)}
+              onPointerCancel={(event) => releaseDuck(event.pointerId)}
+              onLostPointerCapture={(event) => releaseDuck(event.pointerId)}
+              onMouseDown={(event) => event.preventDefault()} // keeps focus (and the crouch) on the game button
+              onContextMenu={(event) => event.preventDefault()}
+            >
+              <PixelIcon name="arrow-down" size={24} />Menunduk
+            </button>}
             <button
               ref={action}
               type="button"
@@ -477,7 +584,7 @@ export function BogorRun({ invitation, children }: { invitation?: ReactNode; chi
               <PixelIcon name={(playing ? phase === "paused" : !autoplay) ? "play" : "pause"} size={24} />
             </button>
             {playing && <>
-              <button type="button" className={styles.pause} aria-label="Suara permainan" aria-pressed={sound} onClick={() => { controller.current?.setSound(!sound); focusGame(); }}>
+              <button type="button" className={styles.pause} aria-label={touch ? "Suara dan getar permainan" : "Suara permainan"} aria-pressed={sound} onClick={() => { controller.current?.setSound(!sound); focusGame(); }}>
                 <PixelIcon name={sound ? "volume-3" : "volume-x"} size={24} />
               </button>
               <button
@@ -498,7 +605,7 @@ export function BogorRun({ invitation, children }: { invitation?: ReactNode; chi
           </div>
           <p id="bogor-run-controls" className={styles.instructions}>
             {playing
-              ? <span><kbd>SPASI</kbd> / <kbd>↑</kbd> lompat, tahan <kbd>↓</kbd> untuk menunduk.</span>
+              ? <span><kbd>SPASI</kbd> / <kbd>↑</kbd> / <kbd>W</kbd> lompat, tahan <kbd>↓</kbd> / <kbd>S</kbd> untuk menunduk.</span>
               : <span><kbd>SPASI</kbd> / <kbd>↑</kbd> atau tap untuk lompat.</span>}
             <span>{playing ? <>Awas angkot, talas, genangan & elang jawa. <kbd>P</kbd> jeda.</> : autoplay ? "Dino main sendiri. Mau ikut?" : "Ambil alih, lalu kejar rekor sendiri."}</span>
           </p>
@@ -526,6 +633,22 @@ export function BogorRun({ invitation, children }: { invitation?: ReactNode; chi
                 <p className={styles.note}>{save.error ?? `Skor ${save.run.score} ikut tersimpan setelah login Google.`}</p>
               </>}
             </div>}
+            {missed.length > 0 && <ul className={styles.missed} aria-label="Skor putaran sebelumnya">
+              {missed.map((entry) => <li key={entry.key} className={styles.status} data-kind={entry.kind}>
+                <div className={styles.missedHead}>
+                  <span>Putaran sebelumnya · skor {entry.run.score}</span>
+                  {entry.kind !== "saving" && <button type="button" aria-label={`Tutup pesan skor ${entry.run.score}`} onClick={() => {
+                    setMissed((all) => all.filter(({ key }) => key !== entry.key));
+                    focusGame();
+                  }}><PixelIcon name="close" size={24} /></button>}
+                </div>
+                <p>{entry.kind !== "error" && <span className={styles.dot} aria-hidden="true" />}{missedText(entry)}</p>
+                {entry.kind === "error" && entry.retry && <button type="button" className={styles.link} aria-label={`Coba simpan lagi skor ${entry.run.score}`} onClick={() => {
+                  retryMissed(entry);
+                  focusGame(); // the button gives way to "Menyimpan skor…", and P or Esc still resumes
+                }}>Coba simpan lagi</button>}
+              </li>)}
+            </ul>}
           </div>
           <div className={styles.boardHead}>
             <h4 id={`${id}-board-title`}>Papan skor</h4>

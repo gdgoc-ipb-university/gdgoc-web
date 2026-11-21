@@ -1,0 +1,10 @@
+/* Fixed to the top edge, above the dashboard top bar and sidebar drawer, so it never moves the layout. */
+.route-progress { position: fixed; inset: 0 0 auto; z-index: 60; height: 3px; pointer-events: none; opacity: 0; }
+.route-progress > div { height: 100%; background: var(--blue); transform-origin: left; transition: transform .2s ease; }
+.route-progress[data-phase="active"] { opacity: 1; }
+/* Fill to the end, then fade once the fill has landed. */
+.route-progress[data-phase="finishing"] { opacity: 0; transition: opacity .25s ease .2s; }
+.route-progress[data-phase="idle"] > div { transition: none; }
+@media (prefers-reduced-motion: reduce) {
+  .route-progress, .route-progress > div { transition: none !important; }
+}

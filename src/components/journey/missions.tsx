@@ -31,7 +31,7 @@ const missionArt: Record<MissionName, { icon: PixelIconName; color: "blue" | "gr
 const missions = about.missions.map((mission, index) => ({ ...mission, ...missionArt[mission.name], number: `0${index + 1}` }));
 
 /**
- * Chapter 2: the three missions as scrollytelling. On a wide screen without reduced motion the steps scroll beside a
+ * Chapter 2: the three missions as scrollytelling. On a wide screen with motion on the steps scroll beside a
  * sticky panel; `Journey` marks the step crossing the middle of the screen as `data-active` (and the one before as
  * `data-prev`), and the panel swaps scenes with a stepped dither. Anywhere else each step shows its own scene inline.
  * The panel repeats what the steps say, so it is hidden from assistive tech; each step's own image carries the alt
@@ -39,9 +39,9 @@ const missions = about.missions.map((mission, index) => ({ ...mission, ...missio
  */
 export function TigaMisi() {
   return (
-    <Chapter id="misi" number="02" label="Tiga misi" side="left" className="chapter-misi">
+    <Chapter id="misi" number="02" label="Tiga misi" side="left" color="red" className="chapter-misi">
       <Reveal className="chapter-head">
-        <ChapterTitle id="misi" lead="Tiga misi," accent="satu perjalanan" />
+        <ChapterTitle id="misi" lead="Tiga misi," accent="satu perjalanan" color="red" />
         <p className="chapter-lead">Arah GDGoC IPB sepanjang 2026/2027, dari belajar sampai berkolaborasi</p>
       </Reveal>
       <div className="story" data-story data-active="0">
@@ -56,7 +56,7 @@ export function TigaMisi() {
                 <h3>{mission.name}</h3>
                 <p>{mission.text}</p>
               </div>
-              <figure className="story-inline">
+              <figure className="story-inline mosaic" data-enter="">
                 <Image src={mission.src} alt={mission.alt} width={960} height={768} unoptimized />
               </figure>
             </li>
@@ -76,7 +76,7 @@ export function TigaMisi() {
                 </span>
               ))}
             </div>
-            <div className="story-scenes">
+            <div className="story-scenes mosaic" data-enter="">
               {missions.map((mission, index) => (
                 <Image
                   key={mission.name}

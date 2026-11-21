@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { catalyst } from "./catalyst";
 import {
+  chapterAt,
   laneRows,
   milestoneExtent,
   milestoneStatus,
@@ -42,9 +43,18 @@ describe("mission step activation", () => {
     expect(nextActiveStep([false, true, false], -1, false)).toBe(1);
   });
 
-  it("only uses the sticky panel on a wide screen without reduced motion", () => {
-    expect(storyQuery).toContain("min-width: 961px");
-    expect(storyQuery).toContain("prefers-reduced-motion: no-preference");
+  it("names the chapter the eye line is in", () => {
+    const tops = [80, 880, 2880];
+    expect(chapterAt(tops, -505)).toBe(-1);
+    expect(chapterAt(tops, 80)).toBe(0);
+    expect(chapterAt(tops, 879)).toBe(0);
+    expect(chapterAt(tops, 1495)).toBe(1);
+    expect(chapterAt(tops, 9000)).toBe(2);
+    expect(chapterAt([], 100)).toBe(-1);
+  });
+
+  it("asks only for a wide screen; the motion state decides the rest", () => {
+    expect(storyQuery).toBe("(min-width: 961px)");
   });
 });
 

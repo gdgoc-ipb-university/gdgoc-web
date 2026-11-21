@@ -2,6 +2,7 @@ import {
   applyInput, autopilot, BEST_KEY, BIRD, createRun, DINO, INPUT, LIMITS, OBSTACLES, poseOf, readBest, replayRun, resumeRun,
   scoreOf, speedOf, startRun, step, TICK_RATE, type InputCode, type ObstacleKind, type Phase, type Run,
 } from "./engine";
+import { buzz, CRASH_BUZZ } from "./haptics";
 import { createSound, MILESTONE_EVERY, milestoneCrossed } from "./sound";
 import { SKIN_SHEETS, type DinoSkin } from "./skin";
 import { DINO_SHEET, ELANG_SHEET, type Frame } from "./sprites";
@@ -16,6 +17,8 @@ export type Snapshot = {
   sound: boolean;
   /** The run is over because it lasted the full hour (LIMITS.maxTicks), not because it crashed. */
   finished: boolean;
+  /** The beats left before a resumed run moves again (3, 2, 1), or 0 when it is not counting down. */
+  countdown: number;
 };
 /**
  * A crashed or finished personal run, exactly as the server replays it. `token` is null for unranked runs, and then
@@ -67,6 +70,15 @@ const FLASH_TICKS = TICK_RATE; // Chrome-style score blink after each milestone
 const DEMO_TICKS = 90 * TICK_RATE; // the backdrop demo restarts before it gets frantic
 const RESTART_GUARD = 500; // ms after a crash in which a mashed jump does not restart the run, as in Chrome
 const TICKET_WAIT = 1; // s a run without a ticket holds its first tick for one that is on its way
+/**
+ * A jump the engine cannot take yet (the dino is still in the air, or still crouching) is remembered for this long and
+ * taken on the first tick it is allowed, so a press a few frames early still jumps. It is logged as a plain jump on
+ * that tick: the replay never sees the early press.
+ */
+export const JUMP_BUFFER = 0.1;
+/** A resumed run holds its tick for RESUME_BEATS beats of RESUME_BEAT seconds, counted down on screen, before it moves. */
+export const RESUME_BEATS = 3;
+export const RESUME_BEAT = 0.5;
 export const FINISH_MESSAGE = "Selesai! 1 jam penuh";
 /**
  * A paused personal run, kept in this tab's sessionStorage so a reload or a phone discarding the background tab does not
@@ -137,6 +149,8 @@ export async function mountRunner(canvas: HTMLCanvasElement, changed: (value: Sn
   let flashUntil = 0;
   let crashedAt = -Infinity;
   let hold = 0; // seconds of TICKET_WAIT left
+  let wanted = 0; // seconds of JUMP_BUFFER left on a jump press the engine has not taken yet
+  let resume = 0; // seconds left of the count before a resumed run moves
   try { best = readBest(localStorage.getItem(BEST_KEY)); } catch { /* The game also works without storage. */ }
   let paused: ReturnType<typeof readPausedRun> = null;
   try { paused = readPausedRun(sessionStorage.getItem(PAUSED_KEY)); } catch { /* No storage, nothing kept. */ }
@@ -149,10 +163,14 @@ export async function mountRunner(canvas: HTMLCanvasElement, changed: (value: Sn
   const autoplay = () => run.phase === "idle" && !reduced && !ambientPaused && visible && !document.hidden;
   const moving = () => visible && !document.hidden && (run.phase === "running" || autoplay());
 
+  /** The beats left on the resume count: 3, 2, 1, and 0 once the run moves. */
+  const beats = () => run.phase === "running" && resume > 0 ? Math.ceil((resume - EPSILON) / RESUME_BEAT) : 0;
+
   function publish() {
     changed({
       phase: run.phase, score: scoreOf(run), tick: run.tick, best, message: run.finished ? FINISH_MESSAGE : run.hit ? OBSTACLES[run.hit].label : "",
       autoplay: autoplay(), flash: run.phase === "running" && run.tick < flashUntil ? flash : 0, sound: sound.enabled, finished: run.finished,
+      countdown: beats(),
     });
   }
 
@@ -175,11 +193,18 @@ export async function mountRunner(canvas: HTMLCanvasElement, changed: (value: Sn
     try { sessionStorage.removeItem(PAUSED_KEY); } catch { /* Nothing kept. */ }
   }
 
-  /** Applies a player input and logs it for the replay only when it changed the run. */
+  /** Applies a player input and logs it for the replay only when it changed the run. Returns whether it did. */
   function input(code: InputCode) {
-    if (!applyInput(run, code)) return;
+    if (!applyInput(run, code)) return false;
     if (inputs.length < LIMITS.maxInputNumbers) inputs.push(run.tick, code);
     else overflow = true; // a log the server cannot accept makes the run unranked
+    return true;
+  }
+
+  /** A jump press: taken now if the engine allows it, otherwise remembered for JUMP_BUFFER. */
+  function jump() {
+    // While a resumed run counts down nothing is taken yet; only a press in the count's last moments is still wanted.
+    wanted = resume <= 0 && input(INPUT.jump) ? 0 : JUMP_BUFFER;
   }
 
   function finish() {
@@ -187,6 +212,8 @@ export async function mountRunner(canvas: HTMLCanvasElement, changed: (value: Sn
     forget();
     remember();
     sound.play(run.finished ? "milestone" : "crash");
+    // A crash is felt as well as heard, under the same switch as the sound. The demo never gets here.
+    if (!run.finished && sound.enabled) buzz(CRASH_BUZZ);
     const done: FinishedRun = { seed: run.seed, token: ticket && !overflow ? ticket.token : null, inputs: [...inputs], endTick: run.tick, score: scoreOf(run) };
     if (!done.token) done.unranked = ticket ? "log" : "ticket";
     options.finish?.(done);
@@ -209,6 +236,8 @@ export async function mountRunner(canvas: HTMLCanvasElement, changed: (value: Sn
         if (demo.phase === "over") { newDemo(); prevLift = 0; }
         continue;
       }
+      // An early jump press is tried again before every tick until the engine takes it or its time is up.
+      if (wanted > 0) wanted = input(INPUT.jump) || wanted - STEP <= EPSILON ? 0 : wanted - STEP;
       step(run);
       if (prevLift === 0 && run.lift > 0) sound.play("jump");
       const score = scoreOf(run);
@@ -297,7 +326,7 @@ export async function mountRunner(canvas: HTMLCanvasElement, changed: (value: Sn
     lastTime = now;
     if (run.phase === "idle") { simulate(dt); refreshDemo(); }
     else if (entrance < 1) entrance = Math.min(1, entrance + dt / 0.65);
-    else if (!waiting(dt)) simulate(dt);
+    else if (!waiting(dt) && !counting(dt)) simulate(dt);
     draw();
     if (run.phase === "over" || (run.phase === "running" && now - lastPublish > 120)) {
       lastPublish = now;
@@ -316,7 +345,7 @@ export async function mountRunner(canvas: HTMLCanvasElement, changed: (value: Sn
     if (run.phase !== "running" || disposed) return;
     // Stand up first: inputs are ignored while paused, so a crouch held into the pause could never be released.
     if (run.ducking) input(INPUT.stand);
-    run.phase = "paused";
+    run.phase = "paused"; wanted = 0; resume = 0;
     keep(); schedule(); draw(); publish();
   }
 
@@ -324,8 +353,21 @@ export async function mountRunner(canvas: HTMLCanvasElement, changed: (value: Sn
     forget();
     ticket = options.ticket?.() ?? null;
     run = startRun(ticket?.seed ?? randomSeed());
-    inputs = []; overflow = false; lastScore = 0; flash = 0; flashUntil = 0; acc = 0; prevLift = 0;
+    inputs = []; overflow = false; lastScore = 0; flash = 0; flashUntil = 0; acc = 0; prevLift = 0; wanted = 0; resume = 0;
     hold = !ticket && options.ticketPending?.() ? TICKET_WAIT : 0;
+  }
+
+  /**
+   * Holds a resumed run on its tick while the count runs down, so the player sees the course before it moves. Wall-clock
+   * only: no tick is simulated, and the frame that ends the count simulates nothing either.
+   */
+  function counting(dt: number) {
+    if (resume <= 0) return false;
+    const beat = beats();
+    resume = resume - dt <= EPSILON ? 0 : resume - dt;
+    wanted = Math.max(0, wanted - dt);
+    if (beats() !== beat) lastPublish = 0; // each beat reaches the screen at once
+    return true;
   }
 
   /** Holds a ticketless run on its first tick while its ticket is on the way, then adopts it if it came. */
@@ -345,8 +387,8 @@ export async function mountRunner(canvas: HTMLCanvasElement, changed: (value: Sn
       entrance = run.phase === "idle" && !reduced ? 0 : 1;
       begin();
       result = "start";
-    } else if (run.phase === "paused") { run.phase = "running"; result = "resume"; forget(); }
-    else input(INPUT.jump);
+    } else if (run.phase === "paused") { run.phase = "running"; result = "resume"; forget(); wanted = 0; resume = RESUME_BEATS * RESUME_BEAT; }
+    else jump();
     schedule(); publish();
     return result;
   }
@@ -379,7 +421,7 @@ export async function mountRunner(canvas: HTMLCanvasElement, changed: (value: Sn
       while (i < done.inputs.length && done.inputs[i] === replay.tick) { applyInput(replay, done.inputs[i + 1] as InputCode); i += 2; }
       step(replay);
     }
-    run = replay; entrance = 1; acc = 0; prevLift = 0; ticket = null; flashUntil = 0; crashedAt = -Infinity; hold = 0;
+    run = replay; entrance = 1; acc = 0; prevLift = 0; ticket = null; flashUntil = 0; crashedAt = -Infinity; hold = 0; wanted = 0; resume = 0;
     forget(); remember(); schedule(); draw(); publish();
     return true;
   }
@@ -407,7 +449,7 @@ export async function mountRunner(canvas: HTMLCanvasElement, changed: (value: Sn
   return {
     action, duck, pause, adopt, restore,
     togglePause() { if (run.phase === "running") pause(); else if (run.phase === "paused") void action(); },
-    leave() { forget(); run = createRun(); entrance = 1; acc = 0; prevLift = 0; schedule(); draw(); publish(); },
+    leave() { forget(); run = createRun(); entrance = 1; acc = 0; prevLift = 0; wanted = 0; resume = 0; schedule(); draw(); publish(); },
     toggleAutoplay() { ambientPaused = !ambientPaused; schedule(); publish(); },
     setVisible(value) { visible = value; if (!value) pause(); schedule(); publish(); },
     setReduced(value) { reduced = value; if (value) { entrance = 1; flashUntil = 0; } schedule(); draw(); publish(); },

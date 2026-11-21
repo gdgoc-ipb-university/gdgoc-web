@@ -6,10 +6,18 @@ import { startOfDay } from "./schedule";
  */
 
 /**
- * When the missions use the sticky panel: a wide screen, and no reduced-motion preference. `journey.css` repeats this
- * query, so the prerendered page already has the right layout and nothing shifts when the effects start.
+ * How wide a screen must be for the missions' sticky panel and the level cursor. They also need motion on (#312):
+ * `journey.css` repeats this query under `[data-motion="on"]`, which is set before the first paint, so the page
+ * already has the right layout when the effects start.
  */
-export const storyQuery = "(min-width: 961px) and (prefers-reduced-motion: no-preference)";
+export const storyQuery = "(min-width: 961px)";
+
+/** Which chapter is being read: the last one whose top the reader's eye line has passed, or -1 above the first. */
+export function chapterAt(tops: readonly number[], line: number) {
+  let index = -1;
+  for (const [each, top] of tops.entries()) if (top <= line) index = each;
+  return index;
+}
 
 /**
  * The band in the middle of the viewport a step must cross to become active, as an IntersectionObserver `rootMargin`.

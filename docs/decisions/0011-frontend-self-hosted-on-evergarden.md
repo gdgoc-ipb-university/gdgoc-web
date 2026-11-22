@@ -1,6 +1,6 @@
 # 0011. The frontend runs self-hosted on Evergarden
 
-- Status: Accepted
+- Status: Superseded by [0012](0012-frontend-on-vercel-again-evergarden-standby.md)
 - Date: 2026-11-18
 - Links: #356; #353 and #354, the auth fix the move needed. Replaces Vercel as the builder in [ADR 0006](0006-production-deploys-from-release.md) and [ADR 0010](0010-convex-production-self-hosted.md); the rest of both still holds.
 

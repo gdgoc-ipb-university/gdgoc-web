@@ -1,6 +1,6 @@
 # Architecture
 
-One Next.js app on Vercel, one Convex backend, self-hosted for production, and Google sign-in through Better Auth. The app answers two hosts: the chapter site and Tech League's own (#179). The diagram shows production and the staging preview; the paragraphs below take one node each.
+One Next.js app and one Convex backend, both self-hosted for production on one VM, and Google sign-in through Better Auth. The app answers two hosts: the chapter site and Tech League's own (#179). The diagram shows production and the staging preview; the paragraphs below take one node each.
 
 ```mermaid
 flowchart LR
@@ -9,11 +9,11 @@ flowchart LR
   discord["Discord OAuth and API"]
   bot["Chapter Discord bot<br/>its own repository and host"]
 
-  subgraph vercel["Vercel: production, from release, behind Cloudflare's proxy"]
+  subgraph web["Frontend: next start on Evergarden, behind a Cloudflare tunnel"]
     next["Next.js App Router<br/>pages, src/app/league by host,<br/>and /api/auth/[...all]"]
   end
+  deploy["Deploy timer on Evergarden<br/>deploy/evergarden, every minute"]
   github["GitHub: release branch"]
-  standby["Standby on Evergarden<br/>next start, timer off, no public route"]
 
   subgraph convex["Convex production: self-hosted on Evergarden, behind a Cloudflare tunnel"]
     fns["Functions in convex/<br/>queries, mutations, crons<br/>on convex.gdgocipb.com"]
@@ -43,22 +43,22 @@ flowchart LR
   db -. "export every 6 h, then nightly" .-> r2
   browser -. "preview" .-> tunnel --> dev
   dev -.-> convexdev
-  github -. "push to release: build" .-> next
-  next -. "build pushes functions first" .-> fns
-  standby -. "fallback only: timer deploys release" .-> github
+  deploy -. "fetch" .-> github
+  deploy -. "build, switch, restart" .-> next
+  deploy -. "push functions when convex/ changed" .-> fns
 ```
 
 ## Browser
 
-Server-rendered pages arrive from Vercel; the landing is prerendered and needs no backend. Signed-in pages (the dashboard, onboarding) and the Bogor Run leaderboard talk to Convex directly over its client, with a Convex token obtained from the auth session. They read the session when they load and when another tab signs out, not every time the tab comes back into view, because each read is a Convex function call (#269). When the session or token read fails for the server's reasons (a 5xx, a timeout, no connection), the page keeps connecting and tries three more times before it shows sign-in, so an overloaded backend does not show signed-in members the sign-in screen (#345). The header reads the session from the same-origin `/api/auth/get-session`.
+Server-rendered pages arrive from the frontend on Evergarden; the landing is prerendered and needs no backend. Signed-in pages (the dashboard, onboarding) and the Bogor Run leaderboard talk to Convex directly over its client, with a Convex token obtained from the auth session. They read the session when they load and when another tab signs out, not every time the tab comes back into view, because each read is a Convex function call (#269). When the session or token read fails for the server's reasons (a 5xx, a timeout, no connection), the page keeps connecting and tries three more times before it shows sign-in, so an overloaded backend does not show signed-in members the sign-in screen (#345). The header reads the session from the same-origin `/api/auth/get-session`.
 
 The site's motion state lives in the browser only (#312). The root layout renders `<html data-motion="off">` and an inline script, `motionBootScript` from `src/lib/motion.ts`, that runs before the first paint: `?motion=off` gives the still mode, else the visitor's choice in `localStorage` (`gdgoc:motion`), else the system's reduced-motion setting, and it writes the answer to `data-motion`. All motion CSS follows that attribute, so nothing animates and then stops, and a page without JavaScript stays still. `ExperienceProvider` reads the same rule with `useSyncExternalStore` once it hydrates, exposes it as `useExperience().animated` to the scenes, the journey, the loading screen and Bogor Run, and follows changes from the switch, the system setting and other tabs. The server never reads the choice, so the landing stays prerendered.
 
-## Next.js on Vercel
+## Next.js on Evergarden
 
-Pages, layouts and the 3D scene live in `src/app/` and `src/components/`. Vercel deploys production from the `release` branch, which takes only release pull requests from `main` ([ADR 0006](decisions/0006-production-deploys-from-release.md)); pushes to `main` do not build. The build runs `pnpm exec convex deploy --cmd 'pnpm build'`, so the backend ships before the frontend that depends on it; with `CONVEX_SELF_HOSTED_URL` and `CONVEX_SELF_HOSTED_ADMIN_KEY` on Vercel, it deploys to the self-hosted backend (see [Convex production](#convex-production)). `vercel.json` runs the site's functions in `sin1` (Singapore), the Vercel region nearest the Convex backend: in the default region, `iad1`, every auth request crossed the Pacific twice and took about 0.8 s instead of under 0.1 s (#343, #344). Cloudflare DNS points `www.gdgocipb.com`, `league.gdgocipb.com` and the apex at Vercel, proxied.
+Pages, layouts and the 3D scene live in `src/app/` and `src/components/`. Since 18 November 2026 production runs `next start` on Evergarden, the VM that also runs the Convex backend, as the `arisu` user; the Cloudflare tunnel publishes `www.gdgocipb.com`, `league.gdgocipb.com` and the apex to it ([ADR 0011](decisions/0011-frontend-self-hosted-on-evergarden.md)). Until then Vercel built it, and its Hobby limit ended that. On 22 November it went back to Vercel for a few hours, with this pipeline as a standby, until Vercel blocked the team over an unpaid invoice ([ADR 0012](decisions/0012-frontend-on-vercel-again-evergarden-standby.md)). Vercel is not used now: its project's builds are skipped, and only one of Vercel and the timer may deploy, since each pushes Convex functions ([ADR 0013](decisions/0013-frontend-on-evergarden-vercel-not-used.md)).
 
-From 18 to 22 November 2026 the frontend ran on Evergarden instead ([ADR 0011](decisions/0011-frontend-self-hosted-on-evergarden.md)). Since the Pro plan brought it back to Vercel ([ADR 0012](decisions/0012-frontend-on-vercel-again-evergarden-standby.md)), that pipeline is a standby: `next start` keeps serving its last build on the VM's loopback with no public route, and its deploy timer is off, so Vercel is the only deployer of Convex functions. Falling back enables the timer, which deploys `release`'s tip, and moves the three hostnames back to the Cloudflare tunnel ([`deploy/evergarden/README.md`](../deploy/evergarden/README.md)).
+Production deploys from the `release` branch, which takes only release pull requests from `main` ([ADR 0006](decisions/0006-production-deploys-from-release.md)); pushes to `main` do not deploy. A user timer runs `deploy/evergarden/deploy.sh` every minute. When `release` has moved, it builds the new commit in its own directory beside the live build, pushes the Convex functions to the backend when `convex/` or the lockfile changed (see [Convex production](#convex-production)), then switches a `current` link, restarts the server and checks both hosts, switching back if a check fails. The backend thus ships before the frontend that depends on it, as on Vercel, and a rollback is a link switch to one of the three kept builds ([`deploy/evergarden/README.md`](../deploy/evergarden/README.md)).
 
 The only HTTP route in the Next.js app is the Better Auth route handler at `src/app/api/auth/[...all]/route.ts`, which forwards to the Convex site URL. It drops `cf-connecting-ip` from the forwarded request, because Cloudflare refuses that header from a client that isn't Cloudflare (#353). The one other HTTP API is the bot's, on Convex (see [Bot API](#bot-api)).
 
@@ -72,14 +72,14 @@ The queries, mutations and crons in `convex/` are the application API: the front
 
 Since 13 November 2026, production's Convex backend runs self-hosted on Evergarden, the maintainer's VM, instead of on Convex Cloud ([ADR 0010](decisions/0010-convex-production-self-hosted.md)). Convex's open-source backend and dashboard images, pinned by digest, run under Docker Compose with memory limits, and the data lives in SQLite on the VM's disk. Their ports listen only on the VM's loopback, and a Cloudflare tunnel publishes two hosts:
 
-- **`https://convex.gdgocipb.com`**, the client API. Browsers use it for queries, mutations and the WebSocket, and the Vercel build deploys the functions there.
+- **`https://convex.gdgocipb.com`**, the client API. Browsers use it for queries, mutations and the WebSocket. The deploy pushes the functions to the same backend over the VM's loopback.
 - **`https://convex-site.gdgocipb.com`**, the HTTP actions, where Better Auth and the bot API answer.
 
-The backend reports these two origins, and the Vercel build compiles them into the frontend as `NEXT_PUBLIC_CONVEX_URL` and `NEXT_PUBLIC_CONVEX_SITE_URL`. The VM exports the database with its file storage every 6 hours until 30 November 2026, then nightly, and copies each export to Cloudflare R2. Two parts of the plan are still to come: the backend's own Linux user with rootless Docker and reserved CPU, IO and memory (#279), and monitors in Uptime Kuma on another host (#281). Staging stays on a Convex Cloud development deployment.
+The frontend's build compiles these two origins in as `NEXT_PUBLIC_CONVEX_URL` and `NEXT_PUBLIC_CONVEX_SITE_URL`, from `web.env` on the VM. The VM exports the database with its file storage every 6 hours until 30 November 2026, then nightly, and copies each export to Cloudflare R2. Two parts of the plan are still to come: the backend's own Linux user with rootless Docker and reserved CPU, IO and memory (#279), and monitors in Uptime Kuma on another host (#281). Staging stays on a Convex Cloud development deployment.
 
 ## Better Auth with Google OAuth
 
-`convex/auth.ts` configures Better Auth as a Convex component, and `convex/http.ts` registers its routes on the deployment's site URL: `https://convex-site.gdgocipb.com` in production, and a `.convex.site` URL on a Convex Cloud development deployment. Google is the only sign-in method. A signed-in member can link a Discord account, which never signs anyone in; its callback also stays on `SITE_URL`, and the four `DISCORD_*` values live on the Convex deployment ([ADR 0009](decisions/0009-discord-linked-never-sign-in.md), [Discord](DISCORD.md)). The secrets (`BETTER_AUTH_SECRET`, `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`) and the trusted origins (`SITE_URL`, and `LEAGUE_URL` for Tech League) are set on each Convex deployment, never on Vercel. `gdgocipb.com` redirects to `www.gdgocipb.com` so Google's callback always runs on that origin.
+`convex/auth.ts` configures Better Auth as a Convex component, and `convex/http.ts` registers its routes on the deployment's site URL: `https://convex-site.gdgocipb.com` in production, and a `.convex.site` URL on a Convex Cloud development deployment. Google is the only sign-in method. A signed-in member can link a Discord account, which never signs anyone in; its callback also stays on `SITE_URL`, and the four `DISCORD_*` values live on the Convex deployment ([ADR 0009](decisions/0009-discord-linked-never-sign-in.md), [Discord](DISCORD.md)). The secrets (`BETTER_AUTH_SECRET`, `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`) and the trusted origins (`SITE_URL`, and `LEAGUE_URL` for Tech League) are set on each Convex deployment, never in the frontend's environment. `gdgocipb.com` redirects to `www.gdgocipb.com` so Google's callback always runs on that origin.
 
 ## Bot API
 
@@ -103,7 +103,7 @@ A message gives the time in WIB, the host, the method and path without the query
 Each path and status posts at most once every 10 minutes, and the next post counts the failures held back in between:
 
 - **Convex:** the `incidentAlerts` table keeps each key's last post and counts the failures held back. A warm isolate asks it at most once a minute per key and counts the rest in memory. Otherwise a failing request costs one small mutation.
-- **The site:** the throttle lives in memory per server instance, since Convex may be what's down. During an outage, each warm Vercel instance can post once per window.
+- **The site:** the throttle lives in memory per server instance, since Convex may be what's down. Production runs one server, so during an outage it posts once per window.
 
 Successful requests run nothing extra. Without `INCIDENT_WEBHOOK_URL`, neither side alerts.
 

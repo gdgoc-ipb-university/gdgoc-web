@@ -1,6 +1,6 @@
 # 0012. The frontend runs on Vercel again, with Evergarden as standby
 
-- Status: Accepted
+- Status: Superseded by [0013](0013-frontend-on-evergarden-vercel-not-used.md)
 - Date: 2026-11-22
 - Links: #377; #374 and #375, which restored `vercel.json`; release #376, the first build back on Vercel. Supersedes [ADR 0011](0011-frontend-self-hosted-on-evergarden.md). [ADR 0006](0006-production-deploys-from-release.md) and [ADR 0010](0010-convex-production-self-hosted.md) hold as written.
 

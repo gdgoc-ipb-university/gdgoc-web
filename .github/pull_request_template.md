@@ -29,7 +29,7 @@ Closes #
 
 ## Deployment prerequisites
 
-<!-- Environment variables to set (on Vercel or a Convex deployment), Convex schema changes, deleted or renamed Convex functions. Write "None" when there are none. -->
+<!-- Environment variables to set (in `web.env` on the production VM or on a Convex deployment), Convex schema changes, deleted or renamed Convex functions. Write "None" when there are none. -->
 
 ## Notes
 

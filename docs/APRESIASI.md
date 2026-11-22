@@ -11,7 +11,7 @@ The Convex Cloud project `lisafronaldio123/gdgoc-ipb-web` holds the development 
 
 Each team member gets their own dev deployment. Run `pnpm exec convex dev`, choose the existing `gdgoc-ipb-web` project, and Convex writes `CONVEX_DEPLOYMENT`, `NEXT_PUBLIC_CONVEX_URL`, and `NEXT_PUBLIC_CONVEX_SITE_URL` to `.env.local`. Never put production backend URLs into the development environment. Convex generates the typed API in `convex/_generated`.
 
-Vercel does not store the Convex URLs. The build command `pnpm exec convex deploy --cmd 'pnpm build'` uses `CONVEX_SELF_HOSTED_URL` and the `CONVEX_SELF_HOSTED_ADMIN_KEY` production secret to deploy the backend, then injects the URLs the backend reports into `next build`. Vercel production also stores `NEXT_PUBLIC_SITE_URL=https://www.gdgocipb.com`, matching the production Convex `SITE_URL`. The standby on Evergarden builds from `~/credentials/gdgoc-web/web.env` instead, which must hold the same values (see Deployment in `README.md`).
+Production's frontend is built on Evergarden from `~/credentials/gdgoc-web/web.env`, which holds the two Convex URLs and `NEXT_PUBLIC_SITE_URL=https://www.gdgocipb.com`, matching the production Convex `SITE_URL`. The deploy pushes the backend with `CONVEX_SELF_HOSTED_URL` and the `CONVEX_SELF_HOSTED_ADMIN_KEY` production secret from a separate file (see Deployment in `README.md`).
 
 Each Convex deployment has its own `BETTER_AUTH_SECRET` and `SITE_URL`. `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` are stored in Convex only. Supply secret values through CLI stdin or the Convex dashboard; never commit them, include them in command arguments, or use `NEXT_PUBLIC_` for secrets. For example:
 
@@ -35,7 +35,7 @@ Add `https://www.gdgocipb.com` and `http://127.0.0.1:3104` as authorized JavaScr
 
 The normal local URL is `127.0.0.1:3104`; Convex development `SITE_URL` must match it. To use localhost instead, change the development `SITE_URL` and the frontend origin together. There are no production previews, and no preview origin is registered for Google login.
 
-Production auth runs only on `https://www.gdgocipb.com`: Better Auth uses `SITE_URL` as its base URL and only trusted origin. A Cloudflare redirect rule sends `gdgocipb.com` to it, and the Vercel project's domain settings send `gdgoc-ipb-web.vercel.app` there with a 308, so neither can start a sign-in on an untrusted origin. Change `SITE_URL`, `NEXT_PUBLIC_SITE_URL`, the Google client, and these redirects together if the canonical domain ever changes.
+Production auth runs only on `https://www.gdgocipb.com`: Better Auth uses `SITE_URL` as its base URL and only trusted origin. A Cloudflare redirect rule sends `gdgocipb.com` to it, so the apex can't start a sign-in on an untrusted origin. Change `SITE_URL`, `NEXT_PUBLIC_SITE_URL`, the Google client, and these redirects together if the canonical domain ever changes.
 
 Better Auth runs in the Convex component. Next.js proxies `/api/auth/*` to its matching Convex HTTP deployment, preserving same-origin session cookies. The frontend fetches a signed Convex token and waits for Convex verification before reading private data. Only `openid`, `profile`, and `email` are requested. No Drive or Instagram account access is requested.
 
@@ -60,8 +60,8 @@ The queue has status tabs and, above the cards, a search by achievement or sende
 
 ## Release
 
-Production deploys from the `release` branch. Changes merge to `main` by pull request, with `pnpm test`, `pnpm check` and `pnpm build` passing, and wait on staging until the next release: run the **Release** workflow and merge the `main` → `release` pull request with a merge commit (see "Releasing" in `README.md`). The push to `release` starts the Vercel production build, which deploys Convex before building the frontend. Other branches, `main` included, are skipped by the Ignored Build Step. To redeploy without a new commit, use **Create Deployment** with the `release` branch in the Vercel dashboard.
+Production deploys from the `release` branch. Changes merge to `main` by pull request, with `pnpm test`, `pnpm check` and `pnpm build` passing, and wait on staging until the next release: run the **Release** workflow and merge the `main` → `release` pull request with a merge commit (see "Releasing" in `README.md`). Within a minute of the push to `release`, the deploy timer on Evergarden builds it, pushes Convex when `convex/` changed, and switches the site over; no other branch deploys. To redeploy without a new commit, run `gdgoc-web-deploy deploy` as `arisu` on the VM.
 
-After the deployment is ready, verify `https://www.gdgocipb.com` and the redirects from `gdgocipb.com` and `gdgoc-ipb-web.vercel.app`, same-origin Google callback, authenticated session, saved draft after a reload, and reviewer access restrictions. Do not use the local fixture or unit tests as evidence that production OAuth works. Keep any live test content explicitly labeled and remove test drafts after checking persistence.
+After the deployment is ready, verify `https://www.gdgocipb.com` and the redirect from `gdgocipb.com`, same-origin Google callback, authenticated session, saved draft after a reload, and reviewer access restrictions. Do not use the local fixture or unit tests as evidence that production OAuth works. Keep any live test content explicitly labeled and remove test drafts after checking persistence.
 
 The Vitest suite covers actual Better Auth component sessions in `convex-test`, owner/reviewer access, revision conflicts, validation, review transitions, idempotency, autosave races and recovery, and form preview/submit interactions. Browser viewport emulation is separate from physical-device testing.

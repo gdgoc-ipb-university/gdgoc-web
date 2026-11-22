@@ -20,7 +20,7 @@ Versions are the ones in `package.json`.
 | Lint | ESLint with `eslint-config-next` | 9.39.5 |
 | Language and runtime | TypeScript on Node.js | ^5, 24.x |
 | Package manager | pnpm | 11.22.0 |
-| Hosting | Self-hosted on Evergarden behind a Cloudflare tunnel, deployed from the `release` branch: the frontend with `next start`, and Convex production (see Deployment) | |
+| Hosting | Vercel for the frontend, deploying the `release` branch, with a standby on Evergarden; Convex production self-hosted on Evergarden (see Deployment) | |
 
 `docs/ARCHITECTURE.md` shows how these connect.
 
@@ -54,10 +54,10 @@ Before you change anything, read `docs/CONTRIBUTING.md`: how work starts on an i
 | Name | Where it is set | Purpose | Required |
 | --- | --- | --- | --- |
 | `CONVEX_DEPLOYMENT` | `.env.local`, written by `pnpm exec convex dev` | The development deployment the Convex CLI pushes to | Locally |
-| `NEXT_PUBLIC_CONVEX_URL` | `.env.local`, written by `pnpm exec convex dev`; in production, `web.env` on the VM | Convex client URL for queries and mutations | Yes |
+| `NEXT_PUBLIC_CONVEX_URL` | `.env.local`, written by `pnpm exec convex dev`; on Vercel, by `convex deploy` during the build | Convex client URL for queries and mutations | Yes |
 | `NEXT_PUBLIC_CONVEX_SITE_URL` | As above | Convex HTTP URL that the Better Auth handler forwards to | Yes |
-| `NEXT_PUBLIC_SITE_URL` | `.env.local`; `web.env` in production | Origin for canonical URLs, the sitemap and Open Graph | Optional, falls back to `https://www.gdgocipb.com` |
-| `NEXT_PUBLIC_LEAGUE_URL` | `.env.local`; `web.env` in production | Tech League's own origin. Its host is served from `src/app/league` and `/program/tech-league` redirects there; unset, the league is previewed at `/league` | Optional |
+| `NEXT_PUBLIC_SITE_URL` | `.env.local`; Vercel | Origin for canonical URLs, the sitemap and Open Graph | Optional, falls back to `https://www.gdgocipb.com` |
+| `NEXT_PUBLIC_LEAGUE_URL` | `.env.local`; Vercel | Tech League's own origin. Its host is served from `src/app/league` and `/program/tech-league` redirects there; unset, the league is previewed at `/league` | Optional |
 | `DEV_ALLOWED_ORIGINS` | `.env.local` | Comma-separated hostnames (for example a Cloudflare tunnel) allowed to reach `next dev` | Optional |
 | `BETTER_AUTH_SECRET` | Convex deployment | Signs sessions and Bogor Run tokens; unique per deployment | Yes for sign-in; without it the game plays unranked |
 | `JWKS` | Convex deployment, from `pnpm exec convex run auth:getLatestJwks \| pnpm exec convex env set JWKS`. For the self-hosted production deployment, run both with `CONVEX_SELF_HOSTED_URL` and `CONVEX_SELF_HOSTED_ADMIN_KEY` set and `CONVEX_DEPLOYMENT` and `CONVEX_DEPLOY_KEY` empty | The key that signs Convex tokens, so Convex checks tokens without fetching it and minting reads no table; applies without a deploy (#269) | Optional; saves Convex function calls. Unset, the key is read from the database |
@@ -72,9 +72,9 @@ Before you change anything, read `docs/CONTRIBUTING.md`: how work starts on an i
 | `DISCORD_BOT_TOKEN` | Convex deployment | The application's bot, which adds linked members to the server | With the other Discord values |
 | `DISCORD_GUILD_ID` | Convex deployment | The chapter server's ID | With the other Discord values |
 | `BOT_READ_KEY` | Convex deployment, and the bot's host | Bearer key of the chapter bot's read-only API (`docs/BOT_API.md`) | Optional; until set, every `/bot/v1/` route answers 503 |
-| `INCIDENT_WEBHOOK_URL` | Convex deployment, and `web.env` in production (server-only, never `NEXT_PUBLIC_`) | Discord webhook of the Core Team's private `#incident-report` channel; sign-in failures post there (`docs/ARCHITECTURE.md`) | Optional; until set, nothing is posted |
+| `INCIDENT_WEBHOOK_URL` | Convex deployment, and Vercel (server-only, never `NEXT_PUBLIC_`) | Discord webhook of the Core Team's private `#incident-report` channel; sign-in failures post there (`docs/ARCHITECTURE.md`) | Optional; until set, nothing is posted |
 
-Production's deploy also needs `CONVEX_SELF_HOSTED_URL` and `CONVEX_SELF_HOSTED_ADMIN_KEY` on the VM to push functions (see Deployment).
+On Vercel, production also needs `CONVEX_SELF_HOSTED_URL` and `CONVEX_SELF_HOSTED_ADMIN_KEY` (see Deployment).
 
 ## Apresiasi
 
@@ -185,11 +185,11 @@ Each of `dashboard/` and `onboarding/` keeps its own `layout.tsx`, `error.tsx` a
 ### Other folders
 
 - `public/`: `brand/` (logo SVG, Open Graph image), `environments/` (fallback still of the 3D scene) and `games/bogor-run/` (SVG sprites and scenery, with their own README).
-- `design/`: generated direction images (`environments/`, `footer-directions/`), reference material, prompts, and the `.mjs` scripts that capture the scene still and the Open Graph image.
+- `design/`: generated direction images (`environments/`, `footer-directions/`), reference material, prompts, and the `.mjs` scripts that capture the scene still and the Open Graph image. `.vercelignore` keeps this out of CLI uploads.
 - `docs/`: `DASHBOARD.md` (roles and assignments), `APRESIASI.md` (backend, auth, release), `ONBOARDING.md`, `DISCORD.md` (linking Discord and its setup), `BOT_API.md` (the chapter bot's read-only API), `DESIGN.md` (art direction), `VERIFICATION.md` (checks and evidence), `PROJECT_BOARD.md` (roadmap workflow), `CONTRIBUTING.md` (issues, commits and pull requests), `ARCHITECTURE.md` (how the services connect), and `decisions/` (one record per settled decision).
-- `deploy/evergarden/`: the production deploy script and its systemd units (see Deployment).
+- `deploy/evergarden/`: the standby deploy script and its systemd units on Evergarden (see Deployment).
 - `.github/`: `ci.yml` (lint, typecheck and test), `project-board.yml`, issue forms (bug, feature, task) and the pull request template.
-- Root config: `next.config.ts`, `tsconfig.json`, `eslint.config.mjs`, `vitest.config.mts` (two projects: `backend` and `interface`), `pnpm-workspace.yaml`, `.env.example`.
+- Root config: `next.config.ts`, `tsconfig.json`, `eslint.config.mjs`, `vitest.config.mts` (two projects: `backend` and `interface`), `vercel.json`, `pnpm-workspace.yaml`, `.env.example`.
 
 ## Key modules
 
@@ -249,31 +249,40 @@ Google Search shows only part of the site's JSON-LD. It uses the `BreadcrumbList
 
 ## Deployment
 
-Live site: [www.gdgocipb.com](https://www.gdgocipb.com/). `gdgocipb.com` redirects to it, preserving the path, so sign-in always runs on the one origin Better Auth trusts.
+Live site: [www.gdgocipb.com](https://www.gdgocipb.com/). `gdgocipb.com` (a Cloudflare redirect rule) and `gdgoc-ipb-web.vercel.app` (Vercel's domain settings) redirect to it, preserving the path, so sign-in always runs on the one origin Better Auth trusts.
 
-The source repository is `gdgoc-ipb-university/gdgoc-web`. `release` is the production branch: every push to it deploys production. `main` is the integration branch. Pull requests merge there, and the staging VM at [gdgoc-ipb.yorhagarden.xyz](https://gdgoc-ipb.yorhagarden.xyz) follows it as the preview of the next release; a merge to `main` does not go live on its own ([ADR 0006](docs/decisions/0006-production-deploys-from-release.md)).
+The source repository is `gdgoc-ipb-university/gdgoc-web`. The `gdgoc-ipb-web` Vercel project, in the `evergarden-project` team, is connected to it through Vercel's Git integration, with `release` as its production branch: every push to `release` deploys production. `main` is the integration branch. Pull requests merge there, and the staging VM at [gdgoc-ipb.yorhagarden.xyz](https://gdgoc-ipb.yorhagarden.xyz) follows it as the preview of the next release; a merge to `main` does not go live on its own ([ADR 0006](docs/decisions/0006-production-deploys-from-release.md)).
 
-Production runs on Evergarden, the maintainer's VM, as the `arisu` user: the frontend since 18 November 2026, when Vercel's Hobby limit blocked the old project ([ADR 0011](docs/decisions/0011-frontend-self-hosted-on-evergarden.md)), and the Convex backend since 13 November 2026 (#278). A Cloudflare tunnel publishes `www.gdgocipb.com`, `league.gdgocipb.com` and the apex to `next start` on the VM's loopback, and the backend's client API at `https://convex.gdgocipb.com` and its HTTP actions, which serve Better Auth and the bot API, at `https://convex-site.gdgocipb.com`. The backend runs Convex's open-source image, pinned by digest, under Docker Compose, with its data in SQLite on the VM's disk. Until 13 November production's backend was the Convex Cloud deployment `adamant-lobster-969`; staging still runs on a Convex Cloud development deployment.
+The frontend runs on Vercel, on the Pro plan since 22 November 2026 ([ADR 0012](docs/decisions/0012-frontend-on-vercel-again-evergarden-standby.md)). From 18 to 22 November it ran on Evergarden instead, after Vercel's Hobby limit blocked the old account ([ADR 0011](docs/decisions/0011-frontend-self-hosted-on-evergarden.md)); that pipeline stays installed as a standby (see [Standby on Evergarden](#standby-on-evergarden)). Cloudflare DNS points `www.gdgocipb.com`, `league.gdgocipb.com` and the apex at `cname.vercel-dns.com`, proxied.
 
-A user timer on the VM checks `release` every minute and deploys a new tip with [`deploy/evergarden/deploy.sh`](deploy/evergarden/README.md):
+Production's backend is a self-hosted Convex backend on Evergarden, the maintainer's VM, as the `arisu` user, since 13 November 2026 (#278). Its client API is `https://convex.gdgocipb.com`, and its HTTP actions, which serve Better Auth and the bot API, are on `https://convex-site.gdgocipb.com`. It runs Convex's open-source image, pinned by digest, under Docker Compose, with its data in SQLite on the VM's disk. Its ports listen only on the VM's loopback, and a Cloudflare tunnel publishes the two hosts. Until 13 November production's backend was the Convex Cloud deployment `adamant-lobster-969`; staging still runs on a Convex Cloud development deployment.
 
-1. Unpack the commit into its own build directory, beside the live one, and run `pnpm install --frozen-lockfile` and `next build` there.
-2. Push the Convex functions with `convex deploy`, only when `convex/` or `pnpm-lock.yaml` changed since the last push. A push makes every open tab rerun its queries, so a release without backend changes skips it.
-3. Switch the `current` link to the new build, restart the server (about a second), and check `www.gdgocipb.com`, its `/api/auth/get-session` and `league.gdgocipb.com`. If a check fails, switch back to the previous build.
-
-The backend therefore ships before the frontend that depends on it, as it did on Vercel. A failed install, build or push stops before anything goes live. Any failure posts one line to the Core Team's `#incident-report` channel, and the timer leaves that commit alone until `release` moves. Deploys show in `journalctl --user -u gdgoc-web-deploy` as `arisu`.
-
-The frontend's build-time environment is `~/credentials/gdgoc-web/web.env` on the VM, linked into each build as `.env.production.local`: `NEXT_PUBLIC_SITE_URL`, `NEXT_PUBLIC_LEAGUE_URL`, `NEXT_PUBLIC_CONVEX_URL`, `NEXT_PUBLIC_CONVEX_SITE_URL` and `INCIDENT_WEBHOOK_URL`. A change takes effect with the next build (`gdgoc-web-deploy deploy`). The admin key the deploy pushes functions with stays in a separate file only `arisu` can read; auth secrets live only in Convex.
-
-To deploy by hand, as `arisu` on the VM:
+Vercel runs this build command:
 
 ```sh
-gdgoc-web-deploy status          # what is live, release's tip, kept builds
-gdgoc-web-deploy deploy          # rebuild and deploy release's tip, even if it is live
-gdgoc-web-deploy deploy <commit> # deploy an older commit on release
+pnpm exec convex deploy --cmd 'pnpm build'
 ```
 
-[`deploy/evergarden/README.md`](deploy/evergarden/README.md) covers installing the script and units, and recording deploys as GitHub deployments. See `docs/APRESIASI.md` for the backend environments and release checks.
+It deploys the Convex functions to the self-hosted backend first. Then it runs `next build` with `NEXT_PUBLIC_CONVEX_URL` and `NEXT_PUBLIC_CONVEX_SITE_URL` set to the two origins the backend reports, so the backend always ships before the frontend that depends on it. If the backend can't be reached, the build fails before `next build` and production keeps the deployment it has. `vercel.json` runs the site's functions in `sin1` (Singapore), nearest the backend.
+
+Vercel stores these variables, all for the Production environment only:
+
+- `CONVEX_SELF_HOSTED_URL`: the backend's public API URL, where `convex deploy` pushes.
+- `CONVEX_SELF_HOSTED_ADMIN_KEY` (sensitive): the backend's admin key, in place of a Convex Cloud deploy key.
+- `NEXT_PUBLIC_SITE_URL=https://www.gdgocipb.com` and `NEXT_PUBLIC_LEAGUE_URL`.
+- `INCIDENT_WEBHOOK_URL` (sensitive).
+
+Vercel stores no Convex URL of its own, and auth secrets live only in Convex.
+
+Only production builds run. The project's Ignored Build Step skips every branch but `release`, including `main`, because the admin key is production-only and Google OAuth is not registered for preview URLs. On the Pro plan Vercel deploys only commits whose author is a member of the Vercel team, so a push to `release` by anyone else, including a release pull request they merge, does not deploy.
+
+Node.js is pinned to 24.x, matching local validation and a [supported Vercel runtime](https://vercel.com/docs/functions/runtimes/node-js/node-js-versions). `.vercel/` is ignored by Git, and `.vercelignore` excludes design sources and internal documentation from CLI uploads. To link a new checkout for CLI commands (environment variables, logs, inspection), choose the `evergarden-project` team when asked:
+
+```sh
+pnpm dlx --allow-build=esbuild vercel@59.23.2 link --project gdgoc-ipb-web
+```
+
+See `docs/APRESIASI.md` for the backend environments and release checks.
 
 ### Convex production
 
@@ -289,15 +298,27 @@ gdgoc-web-deploy deploy <commit> # deploy an older commit on release
 
 ### Rolling back
 
-The VM keeps the newest three builds. As `arisu`, `gdgoc-web-deploy rollback` switches to the build before the live one and restarts, in a few seconds; `gdgoc-web-deploy forward` switches back. Neither builds anything or pushes Convex functions, so the functions stay at the newest push. After a rollback the timer holds until `release` moves, so the fix ships with the next release. Prefer `rollback` to `deploy <older commit>`: a deploy pushes that commit's functions over production's when `convex/` differs.
+Roll the frontend back with Vercel's Instant Rollback, or promote an earlier production deployment. Never **Redeploy** an old deployment: it runs `convex deploy` again and pushes that commit's older functions over production's. Deployments built before the move on 13 November 2026 point at the retired Convex Cloud backend; never promote them. During a fallback to Evergarden, roll back there instead (see below).
+
+### Standby on Evergarden
+
+The pipeline that deployed production from 18 to 22 November stays installed on Evergarden as `arisu` ([`deploy/evergarden/README.md`](deploy/evergarden/README.md)). `gdgoc-web.service` keeps serving its last build with `next start` on 127.0.0.1:3320, with no public route, and `gdgoc-web-deploy.timer` is disabled, so Vercel is the only deployer of releases and Convex functions. The standby is not rebuilt on each release, and its build-time environment, `~/credentials/gdgoc-web/web.env`, must keep up with Vercel's production variables.
+
+Only one of the two may deploy at a time: each pushes Convex functions on a release, and the older build could win. To fall back to Evergarden, for example if the Pro plan lapses:
+
+1. Stop Vercel from building `release`: disconnect the project's Git repository, or make the Ignored Build Step skip every branch.
+2. As `arisu`, run `systemctl --user enable --now gdgoc-web-deploy.timer`. Within a minute it deploys `release`'s tip if the standby's build is older, pushing functions only if `convex/` changed since its own last push. `gdgoc-web-deploy status` shows the live build.
+3. In Cloudflare, add `www.gdgocipb.com`, `league.gdgocipb.com` and the apex back to the tunnel, pointing at `http://127.0.0.1:3320`, and point their DNS records back at the tunnel. The apex redirect rule stays as it is.
+
+When `release` hasn't moved since the standby's build, the site is back within minutes; otherwise add one build. To return to Vercel, disable the timer first (`systemctl --user disable --now gdgoc-web-deploy.timer`), reconnect Vercel and deploy `release`'s tip there, then point the three DNS records at `cname.vercel-dns.com`, proxied, and take the hostnames off the tunnel. Leave `gdgoc-web.service` running as the standby.
 
 ### Releasing
 
 1. Run **Actions → Release → Run workflow**. It opens a pull request from `main` into `release`, titled `chore(release): YYYY-MM-DD WIB`, that lists every commit, pull request and closed issue it ships. It stops with a notice when `main` has nothing new, and refuses when a release pull request is already open.
-2. Check those changes on staging, and note any Convex schema change, deleted or renamed function, or new environment variable in the pull request: the deploy pushes Convex production before the frontend goes live, and a new frontend variable goes in `web.env` on the VM first.
-3. Merge the pull request with a **merge commit**, not squash. The "Protect release" ruleset allows only merge commits, requires resolved threads and the "Lint, typecheck and test" check (already on `main`'s tip), and blocks force pushes and deletion.
-4. Within a few minutes the VM deploys it (`gdgoc-web-deploy status` shows the live commit); then check the shipped changes on [www.gdgocipb.com](https://www.gdgocipb.com/).
+2. Check those changes on staging, and note any Convex schema change, deleted or renamed function, or new environment variable in the pull request: the build deploys Convex production before the frontend, and a new frontend variable goes on Vercel (and in `web.env` on the standby) first.
+3. Merge the pull request with a **merge commit**, not squash, as a member of the Vercel team: the merge commit's author must be on the team, or Vercel won't deploy it. The "Protect release" ruleset allows only merge commits, requires resolved threads and the "Lint, typecheck and test" check (already on `main`'s tip), and blocks force pushes and deletion.
+4. After the Vercel deployment is ready, check the shipped changes on [www.gdgocipb.com](https://www.gdgocipb.com/).
 
 A hotfix takes the same path: fix it on `main` by pull request, then release. Org admins can bypass the ruleset only during an incident.
 
-Since 18 November 2026 the repository is private on GitHub's Free plan, which does not enforce rulesets on private repositories: "Protect main" and "Protect release" stay configured but stop nothing, so anyone with write access could push to `release` directly, and the VM would deploy it within a minute. The maintainer accepted that risk on 18 November. Release only through the Release workflow's pull request, merged as above.
+Since 18 November 2026 the repository is private on GitHub's Free plan, which does not enforce rulesets on private repositories: "Protect main" and "Protect release" stay configured but stop nothing, so anyone with write access could push to `release` directly, and Vercel would deploy it within minutes if they are on the Vercel team. The maintainer accepted that risk on 18 November. Release only through the Release workflow's pull request, merged as above.

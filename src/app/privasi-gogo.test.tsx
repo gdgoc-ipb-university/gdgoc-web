@@ -36,8 +36,8 @@ describe("/privasi: Bot Discord Gogo", () => {
     const text = gogoSection().textContent!;
     expect(text).not.toMatch(/semuanya terlupa saat Gogo dimulai ulang/);
     expect(text).toMatch(/membaca ulang dari Discord hingga 20 pesan sebelumnya dari 24 jam terakhir, sekali, dan menyimpannya di memori dengan cara yang sama/);
-    expect(text).toMatch(/tanda sedang mengetik dari Discord/);
-    expect(text).toMatch(/Tanda itu hanya dipakai di memori selama beberapa detik, tidak disimpan, dan tidak dikirim ke Anthropic/);
+    expect(text).toMatch(/tanda sedang mengetik dari Discord di channel tersebut, dan di DM saat fitur DM dinyalakan/);
+    expect(text).toMatch(/Tanda itu hanya ada di memori, paling lama 30 detik, tidak disimpan, dan tidak dikirim ke Anthropic/);
   });
 
   it("keeps the Discord user ID on Gogo's server only, never sends it, and never keeps usernames, roles or profiles", () => {
@@ -57,6 +57,7 @@ describe("/privasi: Bot Discord Gogo", () => {
     expect(text).toMatch(/pesan dari orang yang belum pernah mengobrol dengan Gogo juga ikut terkirim/);
     expect(text).toMatch(/Untuk menjawab, Gogo mengirim pesan itu beserta instruksi Gogo, info publik dari website, dan obrolan terbaru/);
     expect(text).toMatch(/hingga 12 tanya jawab terakhir dengan Gogo, dan di channel yang dibacanya juga hingga 30 pesan terakhir, semuanya dari 24 jam terakhir/);
+    expect(text).toMatch(/Kalau pesanmu membalas pesan lain, pesan yang kamu balas itu juga ikut dikirim, berapa pun umurnya/);
   });
 
   it("says how long Anthropic keeps messages, that it doesn't train on them by default, and the flagged exception", () => {

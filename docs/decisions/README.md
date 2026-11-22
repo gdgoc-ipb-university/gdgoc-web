@@ -32,3 +32,4 @@ Records are not edited after they are accepted, except to mark them superseded. 
 | [0009](0009-discord-linked-never-sign-in.md) | Discord is linked to a member's Google account for the server, never used to sign in | 2026-11-12 |
 | [0010](0010-convex-production-self-hosted.md) | Convex production runs self-hosted on Evergarden, not on Convex Cloud | 2026-11-13 |
 | [0011](0011-frontend-self-hosted-on-evergarden.md) | The frontend runs self-hosted on Evergarden, deployed from `release` by a timer, not by Vercel | 2026-11-18 |
+| [0012](0012-frontend-on-vercel-again-evergarden-standby.md) | The frontend runs on Vercel again, deployed from `release`, with Evergarden as a standby | 2026-11-22 |

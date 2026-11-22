@@ -54,11 +54,11 @@ Screenshots, recordings and other images for a pull request go on one shared bra
 Production deploys from `release`, not `main` ([ADR 0006](decisions/0006-production-deploys-from-release.md)). A merge to `main` reaches the staging VM at https://gdgoc-ipb.yorhagarden.xyz and waits there for the next release.
 
 1. The maintainer runs **Actions → Release → Run workflow**. It opens a `main` → `release` pull request, `chore(release): YYYY-MM-DD WIB`, listing every commit, pull request and closed issue it ships.
-2. Check those changes on staging, and note in the release pull request any Convex schema change, deleted or renamed function, or new environment variable: the Vercel build deploys Convex production before the frontend, and a new frontend variable goes on Vercel (and in `web.env` on the Evergarden standby) first.
-3. Merge it with a merge commit, never squash, as a member of the Vercel team: Vercel's Pro plan deploys only commits whose author is on the team, and a merge commit's author is whoever merges it. The "Protect release" ruleset allows only merge commits and requires the same CI check as `main`.
-4. Check user-facing changes on https://www.gdgocipb.com once Vercel finishes. A failed build leaves the previous deployment serving.
+2. Check those changes on staging, and note in the release pull request any Convex schema change, deleted or renamed function, or new environment variable: the deploy pushes Convex production before the frontend goes live, and a new frontend variable goes in `web.env` on the VM first.
+3. Merge it with a merge commit, never squash. The "Protect release" ruleset allows only merge commits and requires the same CI check as `main`.
+4. Check user-facing changes on https://www.gdgocipb.com once the VM has deployed the release, usually within a few minutes. A failed deploy posts to the incident channel and leaves the previous build serving.
 
-A hotfix is a normal pull request to `main` followed by a release. Org admins can bypass the `release` ruleset only during an incident. Never push to `release` directly: while the repository is private on GitHub's Free plan, the rulesets are not enforced, so a direct push would go live within minutes (see "Releasing" in `README.md`).
+A hotfix is a normal pull request to `main` followed by a release. Org admins can bypass the `release` ruleset only during an incident. Never push to `release` directly: while the repository is private on GitHub's Free plan, the rulesets are not enforced, so a direct push would go live within a minute (see "Releasing" in `README.md`).
 
 ## Documentation
 
@@ -70,6 +70,6 @@ A hotfix is a normal pull request to `main` followed by a release. Org admins ca
 ## Security
 
 - Never commit `.env` files, keys, tokens, OAuth client secrets, deploy keys or logs. `.gitignore` ignores `.env*` (except `.env.example`) and `*.log`; check `git status` before you commit anyway.
-- Secrets live on each Convex deployment (`pnpm exec convex env set`) and in Vercel, with a copy of the frontend's in `web.env` on the Evergarden standby. The README's environment variable table says which goes where.
+- Secrets live on each Convex deployment (`pnpm exec convex env set`) and, for the frontend's build, in `web.env` on the production VM. The README's environment variable table says which goes where.
 - Never commit real member data: exports, CSVs, screenshots with names or emails. Tests and fixtures use made-up people.
 - If a secret is committed or pushed, rotate it first, then remove it. Rewriting history does not undo the exposure.

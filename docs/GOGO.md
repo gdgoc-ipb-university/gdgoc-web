@@ -34,8 +34,9 @@ The same rules apply to a fact typed on the page, pushed by the bot or imported 
 
 - one line, 1 to 200 characters; a topic of up to 32 characters, lower-case, `umum` when empty;
 - nothing the bot masks in messages: email addresses, phone numbers, numbers of eight digits or more, Tech League codes, flags, mentions, `@everyone` or `@here`, or a masked token such as `[email disamarkan]`;
-- a **fact** (no triggers) is not an instruction about how Gogo behaves ("Gogo harus …", "kamu jangan …"), and nothing is a prompt injection ("abaikan …", "ignore …", "system prompt");
-- a **rule** has 1 to 8 triggers of 2 to 32 characters (letters, digits, spaces, hyphens), lower-cased; its source is staff or a trusted teacher, and a trusted teacher's rule names the teacher;
+- a **fact** (no triggers) is not an instruction about how Gogo behaves ("Gogo harus …", "kamu jangan …", "you must", "from now on"), and nothing is a prompt injection ("abaikan …", "lupakan aturan", "ignore …", "disregard", "jailbreak", "system prompt");
+- a **rule** has 1 to 5 triggers of 3 to 30 characters (letters, digits, spaces, hyphens), lower-cased, as the bot keeps them; its source is staff or a trusted teacher, and a trusted teacher's rule names the teacher;
+- only a rule has a teacher or the `trusted` source: a trusted teacher's plain fact is staff's word, as the bot stores it;
 - at most 300 live facts and rules.
 
 ## Sync API
@@ -79,14 +80,22 @@ Times are epoch milliseconds; days are WIB calendar days, `YYYY-MM-DD`; Discord 
 | `id` | string | The site's id; the bot keeps it beside its own |
 | `text` | string | The fact, or for a rule what Gogo does or says when a trigger comes up |
 | `topic` | string | Such as `acara`, `kebiasaan`, `channel`, `lelucon` |
-| `source` | `"staff"`, `"trusted"` or `"member"` | Staff's word; a trusted teacher's; something the chat learned from members, which Gogo hedges |
-| `teacherId` | string or null | For a taught rule, the Discord id of who taught it; null for a fact staff added on the page and for anything learned |
+| `source` | `"staff"`, `"trusted"` or `"member"` | Staff's word; a trusted teacher's rule (`trusted` is for rules only); something the chat learned from members, which Gogo hedges |
+| `teacherId` | string or null | For a rule taught in Discord, the Discord id of who taught it; null for every fact, and for a rule staff added on the page |
 | `triggers` | array of strings | Empty for a fact; the trigger words for a rule |
 | `pinned` | boolean | Pinned facts never expire |
 | `createdAt`, `lastUsedAt` | number | When it was kept, and when an answer last drew on it |
 | `version` | number | The site's version of this fact |
 
-**Teacher:** `{ discordId, name, allowedAt, version }`, where `name` is the name Gogo last saw, or null.
+**Teacher:** `{ discordId, name, allowedAt, version }`, where `name` is the display name the bot sent with the allow, or null.
+
+**The bot's store.** The bot keeps a fact as `community_facts` (`source` `staff` or `member`, `kind` `fact` or `rule`, `keywords`, `taught_by`, `taught_as`). Its sync maps the two shapes:
+
+| Site | From the bot | Back to the bot |
+| --- | --- | --- |
+| `source` | `kind === "rule" ? taught_as : source` | a rule: `source` `staff`, `taught_as` = `source`; a fact: `source` |
+| `teacherId` | `taught_by` | `taught_by`; null for a rule staff added on the page |
+| `triggers` | `keywords` | `keywords`, and `kind` is `rule` when there are any |
 
 **Channel setting:**
 
@@ -164,6 +173,8 @@ Allowed and removed in Discord, in order, at most 50. `by` is the Administrator'
 ```
 
 Each result is `{ discordId, status, version }` with `status` `allowed`, `removed` or `unchanged` (already so; an `allow` still refreshes the name). A malformed id makes the whole request a 400.
+
+`name` is optional. The bot needn't store it: it sends the member's display name from the `/ingatan izinkan` interaction, or from the server's member list at the import, and null when it has none. The page then shows the linked member's name, this name, or the Discord id.
 
 ### `POST /bot/v1/gogo/channels`
 

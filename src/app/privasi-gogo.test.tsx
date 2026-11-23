@@ -31,6 +31,13 @@ describe("/privasi: Bot Discord Gogo", () => {
     expect(text).toMatch(/jawaban di luar itu berasal dari pengetahuan Claude sendiri, tanpa membuka internet, jadi bisa keliru atau tidak terbaru/);
   });
 
+  it("says which images go to Anthropic, that videos don't, that none are kept, and that masking can't reach them (gdgoc-bot #110)", () => {
+    const text = gogoSection().textContent!;
+    expect(text).toMatch(/Gambar, stiker, dan GIF juga ikut dikirim ke Anthropic sebagai gambar, tapi hanya yang ada di pesan yang sedang dijawab Gogo dan di pesan yang dibalasnya, paling banyak empat/);
+    expect(text).toMatch(/Video tidak pernah dikirim\. Gambar tidak disimpan/);
+    expect(text).toMatch(/Penyamaran email, nomor telepon, dan kode tidak bisa menjangkau isi gambar, jadi jangan kirim gambar yang memperlihatkan data pribadi/);
+  });
+
   it("says what it keeps, where and for how long", () => {
     const text = gogoSection().textContent!;
     expect(text).toMatch(/30 pesan terakhir dari 24 jam terakhir di setiap channel atau thread/);
@@ -87,7 +94,7 @@ describe("/privasi: Bot Discord Gogo", () => {
     const text = gogoSection().textContent!;
     expect(text).toMatch(/Anthropic menghapus pesan yang diterimanya beserta jawabannya dalam 30 hari, dan secara bawaan tidak memakainya untuk melatih model/);
     expect(text).toMatch(/pesan yang ditandai sistem keamanan Anthropic karena melanggar kebijakan penggunaannya dapat disimpan hingga 2 tahun/);
-    expect(text).toMatch(/jangan tulis data pribadi atau hal rahasia di channel Gogo maupun di DM dengannya/);
+    expect(text).toMatch(/jangan tulis atau kirim gambar berisi data pribadi atau hal rahasia di channel Gogo maupun di DM dengannya/);
     expect(text).toMatch(/\/event dan \/tugas dijawab langsung dari info publik itu, tanpa lewat Anthropic/);
   });
 

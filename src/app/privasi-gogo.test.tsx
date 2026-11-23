@@ -43,6 +43,10 @@ describe("/privasi: Bot Discord Gogo", () => {
     expect(text).toMatch(/paling banyak 300 fakta, disimpan di server Gogo, dan ikut dikirim ke Anthropic setiap kali Gogo menjawab/);
     expect(text).toMatch(/Sebuah fakta dihapus 90 hari setelah terakhir dipakai Gogo, kecuali disematkan pengurus/);
     expect(text).toMatch(/Pengurus bisa melihat, menambah, menyematkan, dan menghapus fakta lewat \/ingatan/);
+    expect(text).toMatch(/Pengurus, dan member yang diizinkan Administrator server lewat \/ingatan izinkan, juga bisa mengajari Gogo aturan dan candaan/);
+    expect(text).toMatch(/Gogo menyimpan ID pengguna Discord member yang diizinkan, serta siapa yang mengajarkan setiap aturan, sampai izinnya dicabut atau aturannya dihapus/);
+    expect(text).toMatch(/Aturan tidak pernah bisa membuat Gogo membagikan data pribadi, mengejek orang tertentu dengan serius/);
+    expect(text).toMatch(/Gogo bisa ikut menimpali tanpa di-mention, paling sering sekali sehari untuk setiap aturan/);
     const link = within(section).getAllByRole("link", { name: "@gdgoc.ipb" }).find((anchor) => anchor.closest("p")?.textContent?.includes("fakta yang ingin kamu hapus"));
     expect(link?.getAttribute("href")).toBe(communityLinks.instagram);
   });

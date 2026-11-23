@@ -98,3 +98,4 @@ Never force-push this branch, and never open a pull request from it.
 | `issue-405/memory` | #405 Gogo staff page, Ingatan: the list at 1280 and as cards at 390, search, adding a rule with triggers, and the delete confirmation (`next dev` with made-up facts and people in place of Convex) | #414 |
 | `issue-405/settings` | #405 Gogo staff page, Pengajar and Channel: teachers at 1280 and 390 with the owner's allow form and the remove confirmation; channels at 1280 and 390, before staff decide (the env), and the pause menu (`next dev` with made-up data in place of Convex) | #415 |
 | `issue-405/activity` | #405 Gogo staff page, Aktivitas and Riwayat: seven days of counts with limit use and per channel at 1280 and 390, and the audit trail at 1280 and 390 (`next dev` with made-up data in place of Convex) | #416 |
+| `issue-406/dashboard` | #406 /privasi: staff see Gogo's facts, teachers and counts on the dashboard, the new paragraph at 1440 and 390 (`next dev`) | #417 |

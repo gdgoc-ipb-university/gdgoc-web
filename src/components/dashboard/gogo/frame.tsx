@@ -11,6 +11,8 @@ import { isStaff, useDashboardViewer } from "../viewer";
 /** The Gogo page's tabs, one route each (#405). */
 export const gogoTabs = [
   { href: "/dashboard/gogo", label: "Ingatan" },
+  { href: "/dashboard/gogo/pengajar", label: "Pengajar" },
+  { href: "/dashboard/gogo/channel", label: "Channel" },
 ] as const;
 
 /** When Gogo last called the sync API, or that it never has. */

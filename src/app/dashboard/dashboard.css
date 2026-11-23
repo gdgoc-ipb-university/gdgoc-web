@@ -901,6 +901,18 @@ th[aria-sort="ascending"] .dash-sort, th[aria-sort="descending"] .dash-sort { co
 .dash-gogo-form { display: grid; gap: 16px; margin: 0; padding: 0; border: 0; min-width: 0; }
 .dash-gogo-check { display: flex; align-items: center; gap: 10px; font-size: 13px; cursor: pointer; }
 .dash-gogo-check input { width: 18px; height: 18px; margin: 0; accent-color: var(--blue); }
+.dash-gogo-lead { max-width: 72ch; margin: 0 0 16px; font-size: 13px; color: var(--muted); }
+.dash-gogo-id { font: 500 12px/1.4 var(--font-mono), monospace; font-variant-numeric: tabular-nums; }
+.dash-gogo-allow { display: grid; gap: 14px; margin-bottom: 18px; max-width: 760px; }
+.dash-gogo-allow h2 { margin: 0; font-size: 16px; }
+.dash-gogo-allow-fields { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin: 0; padding: 0; border: 0; min-width: 0; }
+.dash-gogo-allow .button { justify-self: start; }
+.dash-gogo-mode { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px 20px; margin-bottom: 14px; }
+.dash-gogo-mode p { flex: 1 1 420px; margin: 0; font-size: 14px; }
+.dash-gogo-mode[data-configured="false"] { border-left: 4px solid #c98a12; }
+.dash-gogo-channels tr[data-paused] td:first-child strong { color: var(--muted); }
+.dash-gogo-cell-select .select-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+@media (max-width: 760px) { .dash-gogo-allow-fields { grid-template-columns: 1fr; } }
 /* Phones: each fact is a card, its actions on one row, instead of a table to scroll sideways. */
 @media (max-width: 640px) {
   .dash-toolbar:has(.dash-gogo-add) { flex-wrap: wrap; }

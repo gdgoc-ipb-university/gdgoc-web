@@ -28,6 +28,7 @@ import type * as flags from "../flags.js";
 import type * as gatherings from "../gatherings.js";
 import type * as gogo from "../gogo.js";
 import type * as gogoStore from "../gogoStore.js";
+import type * as gogoSync from "../gogoSync.js";
 import type * as http from "../http.js";
 import type * as incidents from "../incidents.js";
 import type * as league from "../league.js";
@@ -62,6 +63,7 @@ declare const fullApi: ApiFromModules<{
   gatherings: typeof gatherings;
   gogo: typeof gogo;
   gogoStore: typeof gogoStore;
+  gogoSync: typeof gogoSync;
   http: typeof http;
   incidents: typeof incidents;
   league: typeof league;

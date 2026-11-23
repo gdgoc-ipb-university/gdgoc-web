@@ -25,6 +25,28 @@ describe("/privasi: Bot Discord Gogo", () => {
     expect(text).toMatch(/bisa mematikan fitur membaca channel ini/);
   });
 
+  it("says Gogo sometimes joins in unasked, how often, and how to pause it (gdgoc-bot #119)", () => {
+    const text = gogoSection().textContent!;
+    expect(text).toMatch(/Sesekali Gogo juga ikut menimpali pesan yang bukan untuknya, misalnya pertanyaan untuk semua orang yang belum dijawab, paling sering sekali dalam 10 menit di setiap channel/);
+    expect(text).toMatch(/Tulis "gogo diam dulu" kalau kamu ingin Gogo tidak ikut menimpali di channel itu selama satu jam/);
+  });
+
+  it("describes the community memory: what it learns and from where, what it never keeps, retention and removal (gdgoc-bot #118)", () => {
+    const section = gogoSection();
+    expect(within(section).getByRole("heading", { level: 3, name: "Ingatan komunitas Gogo" })).toBeTruthy();
+    const text = section.textContent!;
+    expect(text).toMatch(/Gogo mempelajarinya dari pesan publik di channel yang dibacanya: saat menjawab, dan dari membaca ulang pesan terakhir di sebuah channel beberapa kali sehari, yang dikirim ke Anthropic tanpa nama penulisnya/);
+    expect(text).toMatch(/Gogo tidak belajar dari DM/);
+    expect(text).toMatch(/fakta dari member disampaikan sebagai kabar yang belum pasti, dan info resmi GDGoC IPB tetap hanya diambil dari website ini/);
+    expect(text).toMatch(/Gogo tidak menyimpan siapa yang mengatakan sebuah fakta, hanya apakah fakta itu dari pengurus atau dari member/);
+    expect(text).toMatch(/Gogo tidak menyimpan hal tentang orang tertentu, seperti sekolah, nilai, kontak, kesehatan, atau hubungannya; email, nomor telepon, kode, flag, atau jawaban tugas; dan perintah tentang cara Gogo bersikap/);
+    expect(text).toMatch(/paling banyak 300 fakta, disimpan di server Gogo, dan ikut dikirim ke Anthropic setiap kali Gogo menjawab/);
+    expect(text).toMatch(/Sebuah fakta dihapus 90 hari setelah terakhir dipakai Gogo, kecuali disematkan pengurus/);
+    expect(text).toMatch(/Pengurus bisa melihat, menambah, menyematkan, dan menghapus fakta lewat \/ingatan/);
+    const link = within(section).getAllByRole("link", { name: "@gdgoc.ipb" }).find((anchor) => anchor.closest("p")?.textContent?.includes("fakta yang ingin kamu hapus"));
+    expect(link?.getAttribute("href")).toBe(communityLinks.instagram);
+  });
+
   it("says Gogo answers general questions too, and where those answers come from (gdgoc-bot #107)", () => {
     const text = gogoSection().textContent!;
     expect(text).toMatch(/siap bantu menjawab pertanyaan umum, misalnya soal belajar, teknologi, atau pemrograman, juga pertanyaan seputar program, acara, dan tugas GDGoC IPB/);
@@ -117,10 +139,12 @@ describe("/privasi: Bot Discord Gogo", () => {
     expect(text).toMatch(/Punya pertanyaan soal Gogo, atau ingin obrolan yang disimpannya dihapus sebelum 24 jam\? Hubungi @gdgoc\.ipb/);
     expect(text).toMatch(/Kalau tidak ingin pesanmu dibaca Gogo, ngobrol saja di channel lain, yang tidak dibaca Gogo/);
     expect(text).not.toMatch(/tidak ingin pesanmu ikut dibaca/);
-    const link = within(section).getByRole("link", { name: "@gdgoc.ipb" });
-    expect(link.getAttribute("href")).toBe(communityLinks.instagram);
-    expect(link.getAttribute("target")).toBe("_blank");
-    expect(link.getAttribute("rel")).toBe("noreferrer");
+    // Every contact link in the section, the community memory's included, is the page's Instagram.
+    for (const link of within(section).getAllByRole("link", { name: "@gdgoc.ipb" })) {
+      expect(link.getAttribute("href")).toBe(communityLinks.instagram);
+      expect(link.getAttribute("target")).toBe("_blank");
+      expect(link.getAttribute("rel")).toBe("noreferrer");
+    }
   });
 
   it("follows the copywriting rules: no em dash, and no full stop at the end of a paragraph", () => {

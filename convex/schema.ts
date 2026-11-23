@@ -41,6 +41,16 @@ export const cohortStatus = v.union(v.literal("setup"), v.literal("active"), v.l
 export const cohortRole = v.object({ key: v.string(), name: v.string() });
 export const leagueTrack = v.union(v.literal("software"), v.literal("uiux"), v.literal("business"));
 export const discordJoinStatus = v.union(v.literal("pending"), v.literal("joined"), v.literal("failed"));
+export const gogoSource = v.union(v.literal("staff"), v.literal("trusted"), v.literal("member"));
+export const gogoLiveliness = v.union(v.literal("quiet"), v.literal("normal"), v.literal("lively"));
+// Where a Gogo change came from: the staff page (an account), Discord (a staff member, teacher or Administrator's id),
+// the chat learning from members (no one is named), or the bot itself (expiry, the cap).
+export const gogoVia = v.union(v.literal("dashboard"), v.literal("discord"), v.literal("chat"), v.literal("gogo"));
+export const gogoAction = v.union(
+  v.literal("factAdded"), v.literal("factEdited"), v.literal("factPinned"), v.literal("factUnpinned"), v.literal("factDeleted"),
+  v.literal("teacherAllowed"), v.literal("teacherRemoved"), v.literal("channelChanged"), v.literal("channelsReset"), v.literal("imported"),
+);
+const gogoLimit = v.object({ used: v.number(), cap: v.number() });
 
 export default defineSchema({
   memberProfiles: defineTable({
@@ -292,6 +302,56 @@ export default defineSchema({
   // is how /bot/v1/changes tells a new or moved one from an old one. `content` is its dates and text; `updatedAt` is 0
   // for the events already there when the API first ran.
   botEventVersions: defineTable({ eventId: v.string(), content: v.string(), updatedAt: v.number() }).index("by_event", ["eventId"]),
+  // Gogo's community memory (#401, docs/GOGO.md): facts, and rules (facts with triggers) a teacher or staff taught, kept in
+  // step with the bot. `version` comes from gogoState's counter. A deleted fact keeps its row for 30 days with its text
+  // emptied, so the bot learns of it. `ref` is the bot's UUID for a fact it created; `addedBy` the account that added
+  // one on the staff page; `teacherId` the Discord id of who taught a rule.
+  gogoFacts: defineTable({
+    text: v.string(), topic: v.string(), source: gogoSource, teacherId: v.optional(v.string()), triggers: v.array(v.string()),
+    pinned: v.boolean(), createdAt: v.number(), lastUsedAt: v.number(), version: v.number(),
+    ref: v.optional(v.string()), addedBy: v.optional(v.string()), deletedAt: v.optional(v.number()),
+  })
+    .index("by_version", ["version"])
+    .index("by_ref", ["ref"])
+    .index("by_deleted", ["deletedAt"]),
+  // Who may teach Gogo rules. `allowedBy` is a site account, or "discord:<id>" for an Administrator in Discord; `name` is
+  // the name the bot last saw. A removed teacher stays as a tombstone for 30 days, like a fact.
+  gogoTeachers: defineTable({
+    discordId: v.string(), name: v.optional(v.string()), allowedAt: v.number(), allowedBy: v.string(), version: v.number(),
+    removedAt: v.optional(v.number()),
+  })
+    .index("by_discord", ["discordId"])
+    .index("by_version", ["version"])
+    .index("by_removed", ["removedAt"]),
+  // The server's public text channels as the bot reports them (name, category, position, whether CHAT_CHANNEL_IDS lists
+  // it, `gone` once it no longer does), with staff's settings for each.
+  gogoChannels: defineTable({
+    channelId: v.string(), name: v.string(), category: v.optional(v.string()), position: v.number(), envChat: v.boolean(), gone: v.boolean(),
+    reads: v.boolean(), chimes: v.boolean(), liveliness: gogoLiveliness, paused: v.boolean(), pausedUntil: v.optional(v.number()),
+    version: v.number(), updatedAt: v.number(),
+  })
+    .index("by_channel", ["channelId"])
+    .index("by_version", ["version"]),
+  // Each WIB day's totals per channel (`dm` for every DM together), as the bot last pushed them. Counts only.
+  gogoActivity: defineTable({
+    day: v.string(), channelId: v.string(), answers: v.number(), chimeIns: v.number(), reactions: v.number(), requests: v.number(),
+    limited: v.number(), learned: v.number(), costMicroUsd: v.number(), updatedAt: v.number(),
+  }).index("by_day", ["day", "channelId"]),
+  // Each WIB day's limit use, as the bot last pushed it.
+  gogoDays: defineTable({
+    day: v.string(), limits: v.object({ answers: gogoLimit, chimeIns: gogoLimit, digests: gogoLimit, triage: gogoLimit }), updatedAt: v.number(),
+  }).index("by_day", ["day"]),
+  // Who changed which Gogo fact, teacher or channel. `target` is the fact's id, the Discord id or the channel id; `detail`
+  // says what changed (fields, never a fact's text). An account for the page, a Discord id for Discord, neither otherwise.
+  gogoAudit: defineTable({
+    at: v.number(), via: gogoVia, actorId: v.optional(v.string()), discordId: v.optional(v.string()), action: gogoAction,
+    target: v.string(), detail: v.optional(v.string()),
+  }).index("by_at", ["at"]),
+  // One row: the version counter every Gogo change takes the next number from, the highest version purged with the
+  // tombstones (`floor`), whether staff's channel settings decide (`channelsConfigured`), and when the bot imported.
+  gogoState: defineTable({ version: v.number(), floor: v.number(), channelsConfigured: v.boolean(), importedAt: v.optional(v.number()) }),
+  // The sync key's token bucket, and when the bot last called with it.
+  gogoRequests: defineTable({ tokens: v.number(), tokensAt: v.number(), lastSeenAt: v.number() }),
   // One row per access change made in the dashboard (accessLog.ts). Account IDs only: names are looked up when owners read it.
   accessLog: defineTable({
     at: v.number(), actorId: v.string(), targetId: v.string(), change: accessChange,

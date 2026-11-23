@@ -2,7 +2,7 @@
 import { convexTest } from "convex-test";
 import betterAuthTest from "@convex-dev/better-auth/test";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { api, components } from "./_generated/api";
+import { api, components, internal } from "./_generated/api";
 import schema from "./schema";
 
 const modules = import.meta.glob("./**/*.ts");
@@ -141,5 +141,136 @@ describe("the audit trail", () => {
       ["factAdded", "dashboard", "Admin Satu", null],
       ["factAdded", "dashboard", "Admin Satu", fact.text],
     ]);
+  });
+});
+
+describe("trusted teachers", () => {
+  it("lets owners allow and remove teachers, admins only see them, and logs both", async () => {
+    const { t, owner, admin, member } = await gogoWorld();
+    await t.run((ctx) => ctx.db.insert("discordLinks", { ownerId: member.id, discordId: teacherId, username: "rania", linkedAt: 1, joinStatus: "joined", attempts: 1 }));
+    await expect(admin.mutation(api.gogo.allowTeacher, { discordId: teacherId })).rejects.toThrow(/Hanya pemilik/);
+    await expect(owner.mutation(api.gogo.allowTeacher, { discordId: "rania" })).rejects.toThrow(/bukan ID Discord/);
+    expect((await owner.query(api.gogo.teachers, {})).candidates).toEqual([{ discordId: teacherId, name: "Rania Member" }]);
+
+    await owner.mutation(api.gogo.allowTeacher, { discordId: ` ${teacherId} ` });
+    await owner.mutation(api.gogo.allowTeacher, { discordId: teacherId });
+    const seen = await admin.query(api.gogo.teachers, {});
+    expect(seen.teachers).toEqual([{ discordId: teacherId, name: "Rania Member", allowedAt: expect.any(Number), allowedBy: { via: "dashboard", name: "Pemilik" } }]);
+    expect(seen.candidates).toEqual([]);
+    expect((await owner.query(api.gogo.teachers, {})).candidates).toEqual([]);
+
+    await expect(admin.mutation(api.gogo.removeTeacher, { discordId: teacherId })).rejects.toThrow(/Hanya pemilik/);
+    await owner.mutation(api.gogo.removeTeacher, { discordId: teacherId });
+    await expect(owner.mutation(api.gogo.removeTeacher, { discordId: teacherId })).rejects.toThrow(/sudah tidak ada/);
+    expect((await admin.query(api.gogo.teachers, {})).teachers).toEqual([]);
+    // Allowed again, the same row comes back with a new version.
+    await owner.mutation(api.gogo.allowTeacher, { discordId: teacherId });
+    const rows = await t.run((ctx) => ctx.db.query("gogoTeachers").collect());
+    expect(rows).toHaveLength(1);
+    expect(rows[0].removedAt).toBeUndefined();
+    expect(rows[0].version).toBe(3);
+    expect((await auditRows(t)).map((row) => [row.action, row.target])).toEqual([["teacherAllowed", teacherId], ["teacherRemoved", teacherId], ["teacherAllowed", teacherId]]);
+  });
+
+  it("names an Administrator who allowed a teacher in Discord", async () => {
+    const { t, admin } = await gogoWorld();
+    await t.run(async (ctx) => {
+      await ctx.db.insert("gogoTeachers", { discordId: teacherId, name: "Raka", allowedAt: 1, allowedBy: "discord:223456789012345678", version: 1 });
+      await ctx.db.insert("gogoTeachers", { discordId: "323456789012345678", name: "Sari", allowedAt: 2, allowedBy: "discord:223456789012345678", version: 2 });
+      await ctx.db.insert("gogoTeachers", { discordId: "223456789012345678", name: "Admin Discord", allowedAt: 0, allowedBy: "discord:223456789012345678", version: 3, removedAt: 5 });
+    });
+    expect((await admin.query(api.gogo.teachers, {})).teachers.map((row) => [row.name, row.allowedBy])).toEqual([
+      ["Sari", { via: "discord", name: "Admin Discord" }], ["Raka", { via: "discord", name: "Admin Discord" }],
+    ]);
+  });
+});
+
+const channel = (channelId: string, name: string, envChat: boolean, position: number) => ({
+  channelId, name, category: "Komunitas", position, envChat, gone: false, reads: envChat, chimes: true, liveliness: "normal" as const, paused: false, version: 0, updatedAt: 1,
+});
+const settings = { reads: true, chimes: true, liveliness: "normal" as const, paused: false, pausedUntil: null };
+
+describe("channel settings", () => {
+  it("starts from the environment, and the first save makes the site decide, giving every channel a version", async () => {
+    const { t, admin } = await gogoWorld();
+    await t.run(async (ctx) => {
+      await ctx.db.insert("gogoChannels", channel("1571107405788618853", "ngobrol", true, 2));
+      await ctx.db.insert("gogoChannels", channel("1571107405788618854", "pengumuman", false, 1));
+      await ctx.db.insert("gogoChannels", { ...channel("1571107405788618855", "lama", true, 3), gone: true });
+    });
+    const before = await admin.query(api.gogo.channels, {});
+    expect(before.configured).toBe(false);
+    expect(before.channels.map((row) => [row.name, row.reads])).toEqual([["pengumuman", false], ["ngobrol", true]]);
+
+    await admin.mutation(api.gogo.saveChannel, { channelId: "1571107405788618853", ...settings, liveliness: "lively" });
+    const after = await admin.query(api.gogo.channels, {});
+    expect(after.configured).toBe(true);
+    expect(after.channels.find((row) => row.name === "ngobrol")).toMatchObject({ liveliness: "lively", reads: true });
+    const versions = (await t.run((ctx) => ctx.db.query("gogoChannels").collect())).map((row) => row.version);
+    expect(new Set(versions).size).toBe(3);
+    expect(Math.min(...versions)).toBeGreaterThan(0);
+    expect((await auditRows(t)).map((row) => row.detail)).toEqual(["configured,liveliness=lively"]);
+    // The same settings again change nothing.
+    await admin.mutation(api.gogo.saveChannel, { channelId: "1571107405788618853", ...settings, liveliness: "lively" });
+    expect(await auditRows(t)).toHaveLength(1);
+  });
+
+  it("pauses until a time or until resumed, refuses odd pause ends and unknown channels, and resets to the environment", async () => {
+    const { t, admin } = await gogoWorld();
+    await t.run((ctx) => ctx.db.insert("gogoChannels", channel("1571107405788618853", "ngobrol", true, 1)));
+    const id = "1571107405788618853", later = Date.now() + hour;
+    await expect(admin.mutation(api.gogo.saveChannel, { channelId: "1", ...settings })).rejects.toThrow(/belum dilaporkan/);
+    await expect(admin.mutation(api.gogo.saveChannel, { channelId: id, ...settings, paused: true, pausedUntil: Date.now() - 1 })).rejects.toThrow(/Jeda/);
+    await admin.mutation(api.gogo.saveChannel, { channelId: id, ...settings, paused: true, pausedUntil: later });
+    await admin.mutation(api.gogo.saveChannel, { channelId: id, ...settings, reads: false, chimes: false, paused: true, pausedUntil: null });
+    expect((await admin.query(api.gogo.channels, {})).channels[0]).toMatchObject({ reads: false, chimes: false, paused: true, pausedUntil: null });
+
+    await admin.mutation(api.gogo.resetChannels, {});
+    await admin.mutation(api.gogo.resetChannels, {});
+    expect(await admin.query(api.gogo.channels, {})).toMatchObject({ configured: false, channels: [{ reads: true, chimes: true, liveliness: "normal", paused: false, pausedUntil: null }] });
+    expect((await auditRows(t)).map((row) => row.detail ?? row.action)).toEqual([`configured,paused=${later}`, "reads=off,chimes=off,paused=on", "channelsReset"]);
+  });
+});
+
+describe("activity", () => {
+  it("returns each of the last days with its counts, limit use and channel names, counts only", async () => {
+    const { t, admin } = await gogoWorld();
+    const today = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Jakarta" }).format(Date.now());
+    const counts = { answers: 4, chimeIns: 1, reactions: 2, requests: 9, limited: 0, learned: 1, costMicroUsd: 1200, updatedAt: 1 };
+    const use = { used: 1, cap: 10 };
+    await t.run(async (ctx) => {
+      await ctx.db.insert("gogoChannels", channel("1571107405788618853", "ngobrol", true, 1));
+      await ctx.db.insert("gogoActivity", { day: today, channelId: "1571107405788618853", ...counts });
+      await ctx.db.insert("gogoActivity", { day: today, channelId: "dm", ...counts, answers: 1 });
+      await ctx.db.insert("gogoDays", { day: today, limits: { answers: use, chimeIns: use, digests: use, triage: use }, updatedAt: 1 });
+    });
+    const result = await admin.query(api.gogo.activity, { days: 7 });
+    expect(result.days).toHaveLength(7);
+    expect(result.days[0]).toEqual({ day: expect.any(String), limits: null, channels: [] });
+    expect(result.days[6]).toMatchObject({ day: today, limits: { answers: use }, channels: [{ channelId: "1571107405788618853", answers: 4 }, { channelId: "dm", answers: 1 }] });
+    expect(Object.keys(result.days[6].channels[0]).sort()).toEqual(["answers", "channelId", "chimeIns", "costMicroUsd", "learned", "limited", "reactions", "requests"]);
+    expect(result.channels).toEqual([{ channelId: "1571107405788618853", name: "ngobrol" }, { channelId: "dm", name: null }]);
+  });
+});
+
+describe("retention", () => {
+  it("purges tombstones after 30 days, raising the floor, and audit rows after a year", async () => {
+    const { t } = await gogoWorld();
+    const old = Date.now() - 31 * 24 * hour, recent = Date.now() - 24 * hour;
+    await t.run(async (ctx) => {
+      const base = { text: "", topic: "", source: "member" as const, triggers: [], pinned: false, createdAt: 1, lastUsedAt: 1 };
+      await ctx.db.insert("gogoFacts", { ...base, version: 7, deletedAt: old });
+      await ctx.db.insert("gogoFacts", { ...base, version: 9, deletedAt: recent });
+      await ctx.db.insert("gogoFacts", { ...base, text: "hidup", version: 10 });
+      await ctx.db.insert("gogoTeachers", { discordId: teacherId, allowedAt: 1, allowedBy: "x", version: 8, removedAt: old });
+      await ctx.db.insert("gogoState", { version: 10, floor: 0, channelsConfigured: false });
+      await ctx.db.insert("gogoAudit", { at: Date.now() - 400 * 24 * hour, via: "gogo", action: "factDeleted", target: "x" });
+      await ctx.db.insert("gogoAudit", { at: recent, via: "gogo", action: "factDeleted", target: "y" });
+    });
+    await t.mutation(internal.gogo.purge, {});
+    expect((await t.run((ctx) => ctx.db.query("gogoFacts").collect())).map((row) => row.version)).toEqual([9, 10]);
+    expect(await t.run((ctx) => ctx.db.query("gogoTeachers").collect())).toEqual([]);
+    expect((await state(t))?.floor).toBe(8);
+    expect((await auditRows(t)).map((row) => row.target)).toEqual(["y"]);
   });
 });

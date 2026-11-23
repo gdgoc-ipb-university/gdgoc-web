@@ -108,10 +108,11 @@ async function fixture() {
       ownerId: member.id, ownerName: "Rania Putri", ownerEmail: "member@example.com", clientId: "c1", values, status: "submitted", revision: 1, updatedAt: Date.now(), submittedAt: Date.now(),
     });
     const entry = await ctx.db.insert("gameBests", { ownerId: member.id, period: "all", score: 100, name: "Rania P.", achievedAt: Date.now(), hidden: false });
-    return { submission, appreciation, entry, draftRevision: (await ctx.db.get(draft))!.revision };
+    const gogoFact = await ctx.db.insert("gogoFacts", { text: "Nongkrong tiap Jumat sore", topic: "acara", source: "member", triggers: [], pinned: false, createdAt: 1, lastUsedAt: 1, version: 1 });
+    return { submission, appreciation, entry, gogoFact, draftRevision: (await ctx.db.get(draft))!.revision };
   });
   const callers: Record<Role, Caller> = { guest: t, fresh, inactive, member, mediaSelf, media, apresiasi, grader, participant, mentor, handler, admin, owner };
-  return { t, callers, ids: { member: member.id, request, gathering, draftGathering, gatheringValues, checkIn, cohort, enrolment, team, assignment, draft, flagTask, submission: ids.submission._id as Id<"assignmentSubmissions">, submissionRevision: ids.submission.revision, appreciation: ids.appreciation, entry: ids.entry, draftRevision: ids.draftRevision } };
+  return { t, callers, ids: { member: member.id, request, gathering, draftGathering, gatheringValues, checkIn, cohort, enrolment, team, assignment, draft, flagTask, submission: ids.submission._id as Id<"assignmentSubmissions">, submissionRevision: ids.submission.revision, appreciation: ids.appreciation, entry: ids.entry, gogoFact: ids.gogoFact, draftRevision: ids.draftRevision } };
 }
 type Fixture = Awaited<ReturnType<typeof fixture>>;
 type Ids = Fixture["ids"];
@@ -135,6 +136,9 @@ const queries: [string, Any, Role[], (ids: Ids) => object][] = [
   ["gatherings.list", api.gatherings.list, STAFF, () => ({})],
   ["league.staffTeams", api.league.staffTeams, STAFF, () => ({})],
   ["gatherings.get", api.gatherings.get, STAFF, (ids) => ({ id: ids.gathering })],
+  ["gogo.overview", api.gogo.overview, STAFF, () => ({})],
+  ["gogo.facts", api.gogo.facts, STAFF, () => ({})],
+  ["gogo.auditLog", api.gogo.auditLog, STAFF, () => ({ paginationOpts: page })],
   ["assignments.submissions", api.assignments.submissions, GRADERS, (ids) => ({ id: ids.assignment, paginationOpts: page })],
   ["assignments.exportPage", api.assignments.exportPage, GRADERS, (ids) => ({ id: ids.assignment, paginationOpts: page })],
   ["assignments.missing", api.assignments.missing, GRADERS, (ids) => ({ id: ids.assignment })],
@@ -192,6 +196,10 @@ const mutations: [string, Any, Role[], (ids: Ids) => object][] = [
   ["assignments.requestRevision", api.assignments.requestRevision, GRADERS, (ids) => ({ submissionId: ids.submission, submissionRevision: ids.submissionRevision, note: "Perbaiki bagian dua." })],
   ["assignments.cancelRevision", api.assignments.cancelRevision, GRADERS, (ids) => ({ submissionId: ids.submission })],
   ["appreciations.review", api.appreciations.review, APRESIASI, (ids) => ({ id: ids.appreciation, revision: 1, status: "reviewing", note: "", postUrl: "" })],
+  ["gogo.addFact", api.gogo.addFact, STAFF, () => ({ text: "Rapat Core Team tiap Senin malam", topic: "acara", triggers: [], pinned: false })],
+  ["gogo.editFact", api.gogo.editFact, STAFF, (ids) => ({ id: ids.gogoFact, text: "Nongkrong tiap Jumat malam", topic: "acara", triggers: [] })],
+  ["gogo.pinFact", api.gogo.pinFact, STAFF, (ids) => ({ id: ids.gogoFact, pinned: true })],
+  ["gogo.removeFact", api.gogo.removeFact, STAFF, (ids) => ({ id: ids.gogoFact })],
   ["league.importRegistrations", api.league.importRegistrations, STAFF, () => ({ rows: [{ email: "kapten@example.com", paid: true }] })],
   ["assignments.submitFlag", api.assignments.submitFlag, SOLVERS, (ids) => ({ assignmentId: ids.flagTask, flag: "GDGOC{tebak}" })],
   ["league.create", api.league.create, MEMBERS, () => ({ name: "Tim Baru", track: "software" })],

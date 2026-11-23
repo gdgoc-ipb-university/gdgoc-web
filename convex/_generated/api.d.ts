@@ -26,6 +26,8 @@ import type * as discordAuth from "../discordAuth.js";
 import type * as discordLinks from "../discordLinks.js";
 import type * as flags from "../flags.js";
 import type * as gatherings from "../gatherings.js";
+import type * as gogo from "../gogo.js";
+import type * as gogoStore from "../gogoStore.js";
 import type * as http from "../http.js";
 import type * as incidents from "../incidents.js";
 import type * as league from "../league.js";
@@ -58,6 +60,8 @@ declare const fullApi: ApiFromModules<{
   discordLinks: typeof discordLinks;
   flags: typeof flags;
   gatherings: typeof gatherings;
+  gogo: typeof gogo;
+  gogoStore: typeof gogoStore;
   http: typeof http;
   incidents: typeof incidents;
   league: typeof league;

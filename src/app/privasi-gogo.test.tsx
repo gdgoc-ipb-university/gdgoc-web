@@ -51,6 +51,20 @@ describe("/privasi: Bot Discord Gogo", () => {
     expect(link?.getAttribute("href")).toBe(communityLinks.instagram);
   });
 
+  it("says staff see learned facts, who taught each rule and per-channel counts on the dashboard, never members' notes (#406)", () => {
+    const text = gogoSection().textContent!;
+    expect(text).toMatch(/Ingatan komunitas, daftar pengajar, dan pengaturan channel Gogo juga disimpan di website ini/);
+    expect(text).toMatch(/Pemilik dan admin GDGoC IPB bisa melihat semua fakta dan aturan di sana, beserta siapa yang mengajarkan setiap aturan dan siapa yang diizinkan mengajar/);
+    expect(text).toMatch(/hitungan per hari untuk setiap channel: berapa kali Gogo menjawab, ikut menimpali, memberi reaksi, tidak menjawab karena batas harian, dan biaya jawabannya/);
+    expect(text).toMatch(/Website tidak menerima isi pesan, siapa yang dijawab atau ditimpali Gogo, atau siapa yang mengatakan sebuah fakta yang dipelajari Gogo/);
+    expect(text).toMatch(/dicatat beserta siapa yang mengubah dan kapan, tanpa isi faktanya, dan catatan itu disimpan setahun/);
+    expect(text).toMatch(/Catatan Memori Gogo milik member tetap hanya di server Gogo dan tidak pernah dikirim ke website, juga tidak bisa dilihat pengurus/);
+    expect(text).toMatch(/lewat \/ingatan atau di dashboard website ini/);
+    // The read key stays read-only; what Gogo sends goes through a key of its own.
+    expect(text).not.toMatch(/dan tidak pernah mengubah apa pun di website/);
+    expect(text).toMatch(/lewat kunci terpisah, Gogo tidak pernah mengubah apa pun di website/);
+  });
+
   it("says Gogo answers general questions too, and where those answers come from (gdgoc-bot #107)", () => {
     const text = gogoSection().textContent!;
     expect(text).toMatch(/siap bantu menjawab pertanyaan umum, misalnya soal belajar, teknologi, atau pemrograman, juga pertanyaan seputar program, acara, dan tugas GDGoC IPB/);

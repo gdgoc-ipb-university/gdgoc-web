@@ -27,6 +27,7 @@ import type * as discordLinks from "../discordLinks.js";
 import type * as flags from "../flags.js";
 import type * as gatherings from "../gatherings.js";
 import type * as gogo from "../gogo.js";
+import type * as gogoPush from "../gogoPush.js";
 import type * as gogoStore from "../gogoStore.js";
 import type * as gogoSync from "../gogoSync.js";
 import type * as http from "../http.js";
@@ -62,6 +63,7 @@ declare const fullApi: ApiFromModules<{
   flags: typeof flags;
   gatherings: typeof gatherings;
   gogo: typeof gogo;
+  gogoPush: typeof gogoPush;
   gogoStore: typeof gogoStore;
   gogoSync: typeof gogoSync;
   http: typeof http;

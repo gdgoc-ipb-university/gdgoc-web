@@ -14,12 +14,14 @@ function gogoSection() {
 
 /** The chapter's Discord bot on /privasi (#260): what it reads and keeps, who processes it, and whom to ask. */
 describe("/privasi: Bot Discord Gogo", () => {
-  it("says where Gogo reads, and when it answers without a mention (gdgoc-bot ADR 0007)", () => {
+  it("says where Gogo reads, and how it weighs a message without a mention (gdgoc-bot #92)", () => {
     const text = gogoSection().textContent!;
     expect(text).toMatch(/channel yang dipilih GDGoC IPB untuknya beserta thread di dalamnya/);
     expect(text).toMatch(/DM jika fitur itu dinyalakan/);
     expect(text).toMatch(/membaca semua pesan, termasuk yang tidak me-mention atau membalasnya/);
-    expect(text).toMatch(/dalam 10 menit setelah terakhir bicara di channel itu atau saat ada yang menulis namanya/);
+    expect(text).not.toMatch(/10 menit setelah terakhir bicara/);
+    expect(text).toMatch(/Untuk hampir setiap pesan di channel itu yang tidak me-mention atau membalasnya, Gogo menimbang apakah pesan itu untuknya, lalu menjawab, memberi satu reaksi emoji, atau diam/);
+    expect(text).toMatch(/Yang tidak ditimbang: pesan dari bot lain, pesan yang me-mention orang lain, sebuah role, atau @everyone, dan balasan ke pesan orang lain/);
     expect(text).toMatch(/bisa mematikan fitur membaca channel ini/);
   });
 
@@ -30,22 +32,49 @@ describe("/privasi: Bot Discord Gogo", () => {
     expect(text).toMatch(/Tanya jawab dengan Gogo di channel, thread, dan DM disimpan di server Gogo paling lama 24 jam/);
   });
 
+  it("says it re-reads a channel once after a restart, and that the typing signal stays in memory (gdgoc-bot #92)", () => {
+    const text = gogoSection().textContent!;
+    expect(text).not.toMatch(/semuanya terlupa saat Gogo dimulai ulang/);
+    expect(text).toMatch(/membaca ulang dari Discord hingga 20 pesan sebelumnya dari 24 jam terakhir, sekali, dan menyimpannya di memori dengan cara yang sama/);
+    expect(text).toMatch(/tanda sedang mengetik dari Discord di channel tersebut, dan di DM saat fitur DM dinyalakan/);
+    expect(text).toMatch(/Tanda itu hanya ada di memori, paling lama 30 detik, tidak disimpan, dan tidak dikirim ke Anthropic/);
+  });
+
   it("keeps the Discord user ID on Gogo's server only, never sends it, and never keeps usernames, roles or profiles", () => {
     const text = gogoSection().textContent!;
-    expect(text).toMatch(/ID pengguna Discord hanya disimpan di server Gogo sendiri, paling lama 24 jam, supaya Gogo tahu siapa mengatakan apa, dan tidak pernah dikirim ke Anthropic/);
+    expect(text).toMatch(/ID pengguna Discord hanya disimpan di server Gogo sendiri, paling lama 24 jam kecuali kamu menyalakan Memori Gogo, supaya Gogo tahu siapa mengatakan apa, dan tidak pernah dikirim ke Anthropic/);
     expect(text).not.toMatch(/tidak pernah menyimpan[^.]*ID pengguna/);
     expect(text).toMatch(/Nama tampilan diambil dari Discord setiap kali Gogo menjawab dan tidak disimpan/);
     expect(text).toMatch(/tidak pernah menyimpan atau mengirim username, peran, atau profil Discord/);
     expect(text).toMatch(/Email, nomor telepon, kode undangan Tech League, dan teks yang mirip flag disamarkan, termasuk di nama tampilan/);
   });
 
-  it("names Anthropic's Claude, and what reaches it and when (gdgoc-bot #86)", () => {
+  it("names Anthropic's Claude, and what reaches it and when, for weighing and for answering (gdgoc-bot #86, #92)", () => {
     const text = gogoSection().textContent!;
-    expect(text).toMatch(/Jawaban Gogo dibuat oleh Claude, model bahasa dari Anthropic, perusahaan di Amerika Serikat/);
-    expect(text).toMatch(/Setiap kali Gogo menjawab, atau menimbang apakah pesan yang tidak me-mention-nya perlu dijawab, Gogo mengirim ke Anthropic pesan itu beserta konteksnya: instruksi Gogo, info publik dari website, dan obrolan terbaru/);
-    expect(text).toMatch(/beserta nama tampilan penulisnya: nickname di server, nama tampilan Discord, atau label seperti Orang 1/);
+    expect(text).toMatch(/Keputusan dan jawaban Gogo dibuat oleh Claude, model bahasa dari Anthropic, perusahaan di Amerika Serikat/);
+    expect(text).toMatch(/nama tampilan penulisnya: nickname di server, nama tampilan Discord, atau label seperti Orang 1/);
+    expect(text).toMatch(/Untuk menimbang pesan yang tidak me-mention-nya, Gogo mengirim ke Anthropic pesan itu beserta hingga 10 pesan sebelumnya di channel atau thread itu, tanpa info dari website/);
+    expect(text).toMatch(/pesan dari orang yang belum pernah mengobrol dengan Gogo juga ikut terkirim/);
+    expect(text).toMatch(/Untuk menjawab, Gogo mengirim pesan itu beserta instruksi Gogo, info publik dari website, dan obrolan terbaru/);
     expect(text).toMatch(/hingga 12 tanya jawab terakhir dengan Gogo, dan di channel yang dibacanya juga hingga 30 pesan terakhir, semuanya dari 24 jam terakhir/);
-    expect(text).toMatch(/Pesan dari orang yang belum pernah mengobrol dengan Gogo ikut terkirim/);
+    expect(text).toMatch(/Kalau pesanmu membalas pesan lain, pesan yang kamu balas itu juga ikut dikirim, berapa pun umurnya/);
+  });
+
+  it("describes Memori Gogo: opt-in modes, what a note holds and never holds, where it goes, retention and control (gdgoc-bot #100)", () => {
+    const section = gogoSection();
+    expect(within(section).getByRole("heading", { level: 3, name: "Memori Gogo" })).toBeTruthy();
+    const text = section.textContent!;
+    expect(text).toMatch(/Memori Gogo bersifat opsional dan secara bawaan mati/);
+    expect(text).toMatch(/mode manual, yaitu Gogo hanya mencatat kalau kamu minta/);
+    expect(text).toMatch(/mode otomatis, yaitu Gogo juga mencatat sendiri/);
+    expect(text).toMatch(/saat memori mati, memori langsung menyala dalam mode manual dan tetap begitu sampai kamu mematikannya/);
+    expect(text).toMatch(/paling panjang 600 karakter, berisi hal seperti track, proyek, nama tim Tech League/);
+    expect(text).toMatch(/Sebelum menyimpan, Gogo menyamarkan email, nomor telepon, angka panjang, kode Tech League, dan teks yang mirip flag, dan membuang baris yang memuatnya/);
+    expect(text).toMatch(/Gogo juga diarahkan untuk tidak mencatat alamat, lokasi, kesehatan, agama, politik, keuangan, nilai, jawaban tugas, atau apa pun tentang orang lain/);
+    expect(text).toMatch(/ikut dikirim ke Anthropic hanya saat Gogo menjawab pesanmu sendiri, tidak pernah saat Gogo menjawab atau menimbang pesan orang lain/);
+    expect(text).toMatch(/Hal yang kamu ceritakan lewat DM ditandai, dan tidak ikut dikirim saat Gogo menjawabmu di channel umum/);
+    expect(text).toMatch(/Catatan dihapus 90 hari setelah kamu terakhir mengobrol dengan Gogo, atau paling lambat sehari setelah kamu keluar dari server\. Tidak ada perintah pengurus yang bisa membacanya/);
+    expect(text).toMatch(/\/memori lihat, menghapusnya dengan \/memori hapus, atau mematikan memori sekaligus menghapus catatannya dengan \/memori mati/);
   });
 
   it("says how long Anthropic keeps messages, that it doesn't train on them by default, and the flagged exception", () => {

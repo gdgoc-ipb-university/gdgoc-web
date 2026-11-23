@@ -42,7 +42,7 @@ describe("/privasi: Bot Discord Gogo", () => {
 
   it("keeps the Discord user ID on Gogo's server only, never sends it, and never keeps usernames, roles or profiles", () => {
     const text = gogoSection().textContent!;
-    expect(text).toMatch(/ID pengguna Discord hanya disimpan di server Gogo sendiri, paling lama 24 jam, supaya Gogo tahu siapa mengatakan apa, dan tidak pernah dikirim ke Anthropic/);
+    expect(text).toMatch(/ID pengguna Discord hanya disimpan di server Gogo sendiri, paling lama 24 jam kecuali kamu menyalakan Memori Gogo, supaya Gogo tahu siapa mengatakan apa, dan tidak pernah dikirim ke Anthropic/);
     expect(text).not.toMatch(/tidak pernah menyimpan[^.]*ID pengguna/);
     expect(text).toMatch(/Nama tampilan diambil dari Discord setiap kali Gogo menjawab dan tidak disimpan/);
     expect(text).toMatch(/tidak pernah menyimpan atau mengirim username, peran, atau profil Discord/);
@@ -58,6 +58,23 @@ describe("/privasi: Bot Discord Gogo", () => {
     expect(text).toMatch(/Untuk menjawab, Gogo mengirim pesan itu beserta instruksi Gogo, info publik dari website, dan obrolan terbaru/);
     expect(text).toMatch(/hingga 12 tanya jawab terakhir dengan Gogo, dan di channel yang dibacanya juga hingga 30 pesan terakhir, semuanya dari 24 jam terakhir/);
     expect(text).toMatch(/Kalau pesanmu membalas pesan lain, pesan yang kamu balas itu juga ikut dikirim, berapa pun umurnya/);
+  });
+
+  it("describes Memori Gogo: opt-in modes, what a note holds and never holds, where it goes, retention and control (gdgoc-bot #100)", () => {
+    const section = gogoSection();
+    expect(within(section).getByRole("heading", { level: 3, name: "Memori Gogo" })).toBeTruthy();
+    const text = section.textContent!;
+    expect(text).toMatch(/Memori Gogo bersifat opsional dan secara bawaan mati/);
+    expect(text).toMatch(/mode manual, yaitu Gogo hanya mencatat kalau kamu minta/);
+    expect(text).toMatch(/mode otomatis, yaitu Gogo juga mencatat sendiri/);
+    expect(text).toMatch(/saat memori mati, memori langsung menyala dalam mode manual dan tetap begitu sampai kamu mematikannya/);
+    expect(text).toMatch(/paling panjang 600 karakter, berisi hal seperti track, proyek, nama tim Tech League/);
+    expect(text).toMatch(/Sebelum menyimpan, Gogo menyamarkan email, nomor telepon, angka panjang, kode Tech League, dan teks yang mirip flag, dan membuang baris yang memuatnya/);
+    expect(text).toMatch(/Gogo juga diarahkan untuk tidak mencatat alamat, lokasi, kesehatan, agama, politik, keuangan, nilai, jawaban tugas, atau apa pun tentang orang lain/);
+    expect(text).toMatch(/ikut dikirim ke Anthropic hanya saat Gogo menjawab pesanmu sendiri, tidak pernah saat Gogo menjawab atau menimbang pesan orang lain/);
+    expect(text).toMatch(/Hal yang kamu ceritakan lewat DM ditandai, dan tidak ikut dikirim saat Gogo menjawabmu di channel umum/);
+    expect(text).toMatch(/Catatan dihapus 90 hari setelah kamu terakhir mengobrol dengan Gogo, atau paling lambat sehari setelah kamu keluar dari server\. Tidak ada perintah pengurus yang bisa membacanya/);
+    expect(text).toMatch(/\/memori lihat, menghapusnya dengan \/memori hapus, atau mematikan memori sekaligus menghapus catatannya dengan \/memori mati/);
   });
 
   it("says how long Anthropic keeps messages, that it doesn't train on them by default, and the flagged exception", () => {

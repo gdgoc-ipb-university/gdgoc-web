@@ -25,6 +25,12 @@ describe("/privasi: Bot Discord Gogo", () => {
     expect(text).toMatch(/bisa mematikan fitur membaca channel ini/);
   });
 
+  it("says Gogo answers general questions too, and where those answers come from (gdgoc-bot #107)", () => {
+    const text = gogoSection().textContent!;
+    expect(text).toMatch(/siap bantu menjawab pertanyaan umum, misalnya soal belajar, teknologi, atau pemrograman, juga pertanyaan seputar program, acara, dan tugas GDGoC IPB/);
+    expect(text).toMatch(/jawaban di luar itu berasal dari pengetahuan Claude sendiri, tanpa membuka internet, jadi bisa keliru atau tidak terbaru/);
+  });
+
   it("says what it keeps, where and for how long", () => {
     const text = gogoSection().textContent!;
     expect(text).toMatch(/30 pesan terakhir dari 24 jam terakhir di setiap channel atau thread/);

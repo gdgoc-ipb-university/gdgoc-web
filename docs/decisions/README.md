@@ -34,3 +34,4 @@ Records are not edited after they are accepted, except to mark them superseded. 
 | [0011](0011-frontend-self-hosted-on-evergarden.md) | The frontend runs self-hosted on Evergarden, deployed from `release` by a timer, not by Vercel | 2026-11-18 |
 | [0012](0012-frontend-on-vercel-again-evergarden-standby.md) | The frontend runs on Vercel again, deployed from `release`, with Evergarden as a standby | 2026-11-22 |
 | [0013](0013-frontend-on-evergarden-vercel-not-used.md) | The frontend runs on Evergarden, deployed from `release` by a timer; Vercel is not used | 2026-11-22 |
+| [0014](0014-gogo-settings-on-the-site.md) | Gogo's community memory, trusted teachers and channel settings are kept on the site, and the bot syncs with them | 2026-11-23 |

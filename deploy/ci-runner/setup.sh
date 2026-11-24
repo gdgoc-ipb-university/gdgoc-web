@@ -112,7 +112,9 @@ cmd_install() {
   sed "s/@EPHEMERAL_LOW@/$low/g" "$here/firewall.nft" >"$LIB/firewall.nft"
   chmod 644 "$LIB/firewall.nft"
   install -m 644 "$here/ghrunners.slice" "$here/gh-runner@.service" "$here/gh-runner-firewall.service" \
-    "$here/gh-runner-prune.service" "$here/gh-runner-prune.timer" "$UNITS/"
+    "$here/gh-runner-prune.service" "$here/gh-runner-prune.timer" \
+    "$here/gh-runner-trash.service" "$here/gh-runner-trash.path" "$UNITS/"
+  as_runner mkdir -p "$HOME_DIR/.trash"
 
   # The service refuses private and link-local addresses. A resolver on loopback is
   # reached through firewall.nft's port 53 rule; one on a private address needs this.
@@ -127,9 +129,9 @@ cmd_install() {
   fi
 
   systemctl daemon-reload
-  systemctl enable gh-runner-firewall.service gh-runner-prune.timer
+  systemctl enable gh-runner-firewall.service gh-runner-prune.timer gh-runner-trash.path
   systemctl restart gh-runner-firewall.service
-  systemctl start gh-runner-prune.timer
+  systemctl start gh-runner-prune.timer gh-runner-trash.path
   for dir in "$HOME_DIR"/runner-*/; do
     local n=${dir%/}
     n=${n##*-}
@@ -172,9 +174,10 @@ cmd_remove() {
     local n=${dir%/}
     unregister "${n##*-}"
   done
-  systemctl disable --now gh-runner-prune.timer gh-runner-firewall.service 2>/dev/null || true
+  systemctl disable --now gh-runner-prune.timer gh-runner-trash.path gh-runner-firewall.service 2>/dev/null || true
   rm -f "$UNITS"/ghrunners.slice "$UNITS"/gh-runner@.service "$UNITS"/gh-runner-firewall.service \
-    "$UNITS"/gh-runner-prune.service "$UNITS"/gh-runner-prune.timer
+    "$UNITS"/gh-runner-prune.service "$UNITS"/gh-runner-prune.timer \
+    "$UNITS"/gh-runner-trash.service "$UNITS"/gh-runner-trash.path
   rm -rf "$UNITS/gh-runner@.service.d"
   systemctl daemon-reload
   if id "$USER_NAME" >/dev/null 2>&1; then userdel --remove "$USER_NAME" 2>/dev/null || true; fi
@@ -185,7 +188,7 @@ cmd_remove() {
 mb() { echo $(($(cat "$1") / 1048576)); }
 
 cmd_status() {
-  systemctl --no-pager --lines=0 status 'gh-runner@*.service' gh-runner-firewall.service gh-runner-prune.timer || true
+  systemctl --no-pager --lines=0 status 'gh-runner@*.service' gh-runner-firewall.service gh-runner-prune.timer gh-runner-trash.path || true
   local cg=/sys/fs/cgroup/ghrunners.slice unit
   if [ -d "$cg" ]; then
     echo "all runners: memory $(mb "$cg/memory.current") MB, peak $(mb "$cg/memory.peak") MB"

@@ -5,7 +5,7 @@ import { useMutation, useQuery } from "convex/react";
 import type { FunctionReturnType } from "convex/server";
 import { api } from "../../../../convex/_generated/api";
 import { readableError } from "@/lib/draft-session";
-import { FACT_LIMIT, FACT_TEXT_LIMIT, sourceLabels, TOPIC_LIMIT, TRIGGER_LIMIT } from "@/lib/gogo";
+import { FACT_LIMIT, FACT_TEXT_LIMIT, kindLabels, sourceLabels, TOPIC_LIMIT, TRIGGER_LENGTH, TRIGGER_LIMIT, type FactKind } from "@/lib/gogo";
 import { dateLabel, LoadingPanel } from "../../appreciation/shared";
 import { PixelIcon } from "../../pixel-icons";
 import { Select } from "../../select";
@@ -30,10 +30,16 @@ function sourceLine(fact: Fact) {
   return fact.source === "member" ? "Dipelajari dari obrolan member" : sourceLabels[fact.source];
 }
 
-/** Adds a fact, or edits one: text, topic, and triggers, which make it a rule. */
+const kindOptions = (["fact", "rule"] as const).map((value) => ({ value, label: kindLabels[value] }));
+
+/**
+ * Adds a fact or a rule, or edits one from the version it opened with: a change made since is refused, not overwritten.
+ * Only a rule has trigger words.
+ */
 function FactForm({ fact, onClose }: { fact: Fact | null; onClose: () => void }) {
   const add = useMutation(api.gogo.addFact);
   const edit = useMutation(api.gogo.editFact);
+  const [kind, setKind] = useState<FactKind>(fact?.kind ?? "fact");
   const [text, setText] = useState(fact?.text ?? "");
   const [topic, setTopic] = useState(fact?.topic ?? "");
   const [triggers, setTriggers] = useState(fact?.triggers.join(", ") ?? "");
@@ -43,9 +49,9 @@ function FactForm({ fact, onClose }: { fact: Fact | null; onClose: () => void })
   async function save(event: FormEvent) {
     event.preventDefault();
     setError(""); setBusy(true);
-    const values = { text, topic, triggers: triggers.split(",").map((trigger) => trigger.trim()).filter(Boolean) };
+    const values = { kind, text, topic, triggers: kind === "rule" ? triggers.split(",").map((trigger) => trigger.trim()).filter(Boolean) : [] };
     try {
-      if (fact) await edit({ id: fact.id, ...values });
+      if (fact) await edit({ id: fact.id, version: fact.version, ...values });
       else await add({ ...values, pinned });
       onClose();
     } catch (cause) { setError(readableError(cause)); } finally { setBusy(false); }
@@ -53,15 +59,17 @@ function FactForm({ fact, onClose }: { fact: Fact | null; onClose: () => void })
   return <form className="dash-dialog-form" onSubmit={(event) => void save(event)} noValidate>
     <DialogContent>
       <fieldset disabled={busy} className="dash-gogo-form">
+        <Select id="gogo-kind" label="Jenis" value={kind} onChange={setKind} options={kindOptions}
+          hint={kind === "rule" ? "Apa yang Gogo katakan atau lakukan, misalnya saat kata pemicu muncul." : "Sesuatu tentang komunitas, bukan cara Gogo bersikap."} />
         <div className="app-field"><label htmlFor="gogo-text">Isi <span className="field-required" aria-hidden="true">*</span></label>
           <textarea data-lenis-prevent id="gogo-text" rows={3} maxLength={FACT_TEXT_LIMIT} value={text} onChange={(event) => setText(event.target.value)} required aria-describedby="gogo-text-hint" />
-          <p className="field-hint" id="gogo-text-hint">Satu kalimat tentang komunitas, {text.length}/{FACT_TEXT_LIMIT} karakter. Tanpa email, nomor, kode, flag, atau hal tentang orang tertentu.</p></div>
+          <p className="field-hint" id="gogo-text-hint">Satu kalimat, {text.length}/{FACT_TEXT_LIMIT} karakter. Tanpa email, nomor, kode, flag, atau hal tentang orang tertentu.</p></div>
         <div className="app-field"><label htmlFor="gogo-topic">Topik</label>
           <input id="gogo-topic" maxLength={TOPIC_LIMIT} value={topic} onChange={(event) => setTopic(event.target.value)} placeholder="acara, kebiasaan, channel, lelucon" aria-describedby="gogo-topic-hint" />
           <p className="field-hint" id="gogo-topic-hint">Kosongkan untuk &quot;umum&quot;.</p></div>
-        <div className="app-field"><label htmlFor="gogo-triggers">Kata pemicu</label>
+        {kind === "rule" && <div className="app-field"><label htmlFor="gogo-triggers">Kata pemicu</label>
           <input id="gogo-triggers" value={triggers} onChange={(event) => setTriggers(event.target.value)} placeholder="imphnen, pala batu" aria-describedby="gogo-triggers-hint" />
-          <p className="field-hint" id="gogo-triggers-hint">Isi untuk menjadikannya aturan: apa yang Gogo katakan atau lakukan saat kata ini muncul. Pisahkan dengan koma, paling banyak {TRIGGER_LIMIT}.</p></div>
+          <p className="field-hint" id="gogo-triggers-hint">Boleh kosong. Pisahkan dengan koma, paling banyak {TRIGGER_LIMIT}, masing-masing {TRIGGER_LENGTH.min} sampai {TRIGGER_LENGTH.max} huruf; bukan kata umum seperti &quot;yang&quot;, dan bukan nama member.</p></div>}
         {!fact && <label className="dash-gogo-check"><input type="checkbox" checked={pinned} onChange={(event) => setPinned(event.target.checked)} /> Sematkan, supaya tidak kedaluwarsa setelah 90 hari tidak dipakai</label>}
       </fieldset>
       {error && <p className="field-error" role="alert">{error}</p>}
@@ -98,9 +106,9 @@ export function GogoMemory() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const rows = useMemo(() => (facts ?? []).filter((fact) => matchesSearch(fact, search) && (filter === "all"
-    || (filter === "facts" && !fact.triggers.length) || (filter === "rules" && fact.triggers.length > 0) || (filter === "pinned" && fact.pinned))), [facts, search, filter]);
+    || (filter === "facts" && fact.kind === "fact") || (filter === "rules" && fact.kind === "rule") || (filter === "pinned" && fact.pinned))), [facts, search, filter]);
   if (facts === undefined) return <LoadingPanel label="Memuat ingatan Gogo…" />;
-  const rules = facts.filter((fact) => fact.triggers.length).length;
+  const rules = facts.filter((fact) => fact.kind === "rule").length;
   async function confirmDelete() {
     if (!deleting) return;
     setBusy(true); setError("");
@@ -121,6 +129,7 @@ export function GogoMemory() {
         <tbody>{rows.map((fact) => <tr key={fact.id}>
           <td><p className="dash-gogo-text">{fact.text}</p>
             <span className="dash-badges"><span className="dash-role">{fact.topic}</span>
+              {fact.kind === "rule" && <span className="dash-role" data-role="reviewer">Aturan</span>}
               {fact.pinned && <span className="dash-role" data-role="owner">Disematkan</span>}
               {fact.triggers.map((trigger) => <span key={trigger} className="dash-role" data-role="admin">Pemicu: {trigger}</span>)}</span></td>
           <td>{sourceLine(fact)}</td>

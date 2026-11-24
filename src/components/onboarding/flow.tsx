@@ -214,7 +214,7 @@ export function OnboardingFlow({ viewer, profile, save, onComplete, invitation =
             {step === finalStep ? <p className="onboard-save-note">Tidak sedang ikut lomba? Pilih Nanti saja, lalu selesaikan perkenalan.</p> : step > instagramStep ? <p className="onboard-save-note">Belum ingin bergabung? Pilih Lanjut untuk melewati langkah ini.</p> : <p className="onboard-save-note">Data tersimpan setiap menekan Lanjut. Bisa diteruskan nanti.</p>}
           </form>
         </section>
-        <footer className="onboard-footer"><span>Masuk sebagai <strong>{viewer.email}</strong></span><MotionSwitch /><Link href="/privasi">Privasi</Link></footer>
+        <footer className="onboard-footer"><span>Masuk sebagai <strong>{viewer.email}</strong></span><MotionSwitch /><span className="onboard-footer-links"><Link href="/privasi">Privasi</Link><Link href="/ketentuan">Syarat</Link></span></footer>
       </div>
     </main>
   </div></I18nProvider>;

@@ -81,5 +81,5 @@ export function RecordDetails({ record }: { record: Doc<"appreciations"> }) {
 }
 
 export function AppreciationFooter({ label = "Informasi apresiasi" }: { label?: string }) {
-  return <footer className="app-footer section-width"><span>GDGoC IPB <span className="footer-color-dots" aria-hidden="true"><i /><i /><i /><i /></span></span><nav aria-label={label}><Link href="/">Beranda</Link><Link href="/privasi">Privasi</Link><a href={communityLinks.instagram} target="_blank" rel="noreferrer">@gdgoc.ipb <Arrow external /></a></nav></footer>;
+  return <footer className="app-footer section-width"><span>GDGoC IPB <span className="footer-color-dots" aria-hidden="true"><i /><i /><i /><i /></span></span><nav aria-label={label}><Link href="/">Beranda</Link><Link href="/privasi">Privasi</Link><Link href="/ketentuan">Syarat</Link><a href={communityLinks.instagram} target="_blank" rel="noreferrer">@gdgoc.ipb <Arrow external /></a></nav></footer>;
 }

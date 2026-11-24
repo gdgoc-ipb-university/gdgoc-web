@@ -85,6 +85,7 @@
 .onboard-footer { display: flex; align-items: end; justify-content: space-between; gap: 20px; margin-top: 38px; padding-top: 19px; border-top: 1px solid #dfe3db; font-size: 10px; line-height: 1.8; color: #526575; }
 .onboard-footer strong { display: block; color: var(--ink); font-weight: 400; overflow-wrap: anywhere; }.onboard-footer > span { min-width: 0; }
 .onboard-footer a { text-decoration: underline; text-underline-offset: 3px; padding: 12px 0 0 12px; }
+.onboard-footer-links { display: flex; flex-wrap: wrap; justify-content: flex-end; }
 .onboard-loading { max-width: 700px; padding: 80px 24px; margin: auto; font-size: 16px; line-height: 1.8; }.onboard-loading h1 { font: 500 42px var(--font-pixel), monospace; margin-bottom: 20px; }.onboard-loading .button { margin-top: 24px; }
 
 .onboard-art { position: relative; min-width: 0; display: flex; flex-direction: column; overflow: hidden; background: #e7edcf; padding: 30px; border-right: 1px solid #ced6c9; }

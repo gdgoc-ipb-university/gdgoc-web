@@ -12,26 +12,105 @@ concurrency:
 permissions:
   contents: read
 
+# The repository variable CI_RUNNER picks the runner for every job: "evergarden" for the
+# self-hosted runners on the production host, or unset for GitHub's. See
+# deploy/ci-runner/README.md. With two runners, lint and tests run at the same time.
+
 jobs:
-  check:
-    name: Lint, typecheck and test
-    runs-on: ubuntu-latest
+  lint:
+    name: Lint and typecheck
+    runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}
     timeout-minutes: 15
+    permissions:
+      contents: read
+      pull-requests: read
     steps:
-      - uses: actions/checkout@v5
+      # A change that only touches Markdown files and docs/ skips the rest: nothing in the
+      # app or the tests reads them. A rename counts both of its paths.
+      - &changes
+        name: Find what changed
+        id: changes
+        uses: actions/github-script@v9
+        with:
+          script: |
+            const docs = (path) => path.endsWith(".md") || path.startsWith("docs/");
+            const paths = (files) => files.flatMap((file) => [file.filename, file.previous_filename].filter(Boolean));
+            let files = null;
+            if (context.eventName === "pull_request") {
+              files = await github.paginate(
+                github.rest.pulls.listFiles,
+                { ...context.repo, pull_number: context.payload.pull_request.number, per_page: 100 },
+                (response) => paths(response.data),
+              );
+            } else if (context.payload.before && !/^0+$/.test(context.payload.before)) {
+              const { data } = await github.rest.repos.compareCommitsWithBasehead({ ...context.repo, basehead: `${context.payload.before}...${context.payload.after}` });
+              // The compare API lists at most 300 files; past that, run everything.
+              if (data.files.length < 300) files = paths(data.files);
+            }
+            const code = !files || files.length === 0 || files.some((path) => !docs(path));
+            core.info(files ? `${files.length} changed paths; ${code ? "running" : "docs only, skipping the rest"}.` : "Changed files unknown; running everything.");
+            core.setOutput("code", String(code));
 
-      # Version comes from "packageManager" in package.json.
-      - uses: pnpm/action-setup@v4
+      - &checkout
+        if: steps.changes.outputs.code == 'true'
+        uses: actions/checkout@v5
 
-      - uses: actions/setup-node@v5
+      # Version comes from "packageManager" in package.json. Installed into the job's temp
+      # directory, so two jobs on the same self-hosted host never share a copy.
+      - &pnpm
+        if: steps.changes.outputs.code == 'true'
+        uses: pnpm/action-setup@v4
+        with:
+          dest: ${{ runner.temp }}/setup-pnpm
+
+      # GitHub's runners restore the pnpm store from the Actions cache. A self-hosted runner
+      # keeps its store on disk between jobs, so it skips the upload and download.
+      - &node
+        if: steps.changes.outputs.code == 'true'
+        uses: actions/setup-node@v5
         with:
           node-version-file: package.json
-          cache: pnpm
+          cache: ${{ runner.environment == 'github-hosted' && 'pnpm' || '' }}
+          package-manager-cache: ${{ runner.environment == 'github-hosted' }}
 
-      - run: pnpm install --frozen-lockfile
+      - &install
+        if: steps.changes.outputs.code == 'true'
+        run: pnpm install --frozen-lockfile
 
-      # ESLint + Next route types + TypeScript. No Convex secrets are needed:
-      # the suite runs against convex-test, not a deployment.
-      - run: pnpm check
+      # ESLint + Next route types + TypeScript.
+      - if: steps.changes.outputs.code == 'true'
+        run: pnpm check
 
-      - run: pnpm test
+  test:
+    name: Test
+    runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      pull-requests: read
+    steps:
+      - *changes
+      - *checkout
+      - *pnpm
+      - *node
+      - *install
+
+      # No Convex secrets are needed: the suite runs against convex-test, not a deployment.
+      - if: steps.changes.outputs.code == 'true'
+        run: pnpm test
+
+  # The check that docs/CONTRIBUTING.md and the release ruleset name. Lint and Test pass
+  # when they ran green or skipped their steps for a docs-only change.
+  check:
+    name: Lint, typecheck and test
+    needs: [lint, test]
+    if: ${{ !cancelled() }}
+    runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}
+    timeout-minutes: 5
+    steps:
+      - env:
+          LINT: ${{ needs.lint.result }}
+          TEST: ${{ needs.test.result }}
+        run: |
+          echo "lint and typecheck: $LINT, test: $TEST"
+          [ "$LINT" = success ] && [ "$TEST" = success ]

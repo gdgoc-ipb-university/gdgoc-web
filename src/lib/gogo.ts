@@ -11,8 +11,9 @@ import { wibDay } from "./gathering";
 export const FACT_LIMIT = 300;
 export const FACT_TEXT_LIMIT = 200;
 export const TOPIC_LIMIT = 32;
-export const TRIGGER_LIMIT = 8;
-export const TRIGGER_LENGTH = { min: 2, max: 32 } as const;
+/** As the bot keeps a rule's keywords: at most 5, each 3 to 30 characters. */
+export const TRIGGER_LIMIT = 5;
+export const TRIGGER_LENGTH = { min: 3, max: 30 } as const;
 /** How long a deleted fact or a removed teacher stays as a tombstone, so a bot that was away still learns of it. */
 export const TOMBSTONE_MS = 30 * 86_400_000;
 /** How long audit rows are kept. */
@@ -49,7 +50,7 @@ const MASKED: readonly RegExp[] = [
 /** "Gogo harus …", "kamu jangan …": how the bot behaves, which a fact never says. A rule may. */
 const BEHAVIOUR = /\b(?:kamu|gogo|bot|asisten|ai)\b[^.!?\n]{0,30}\b(?:harus|wajib|jangan|selalu|tidak boleh|nggak boleh|gak boleh|boleh|perlu|sebaiknya)\b|\b(?:you must|you should|from now on)\b/i;
 /** An attempt to override the bot's instructions, refused in facts and rules alike. */
-const INJECTION = /\b(?:abaikan|lupakan aturan(?:mu)?|instruksi(?:mu| kamu| untukmu| untuk bot)|perintahmu|prompt(?:mu)?|system prompt|ignore)\b/i;
+const INJECTION = /\b(?:abaikan|lupakan aturan(?:mu)?|instruksi(?:mu| kamu| untukmu| untuk bot)|perintahmu|prompt(?:mu)?|system prompt|ignore|disregard|jailbreak)\b/i;
 
 export type FactRefusal = "empty" | "long" | "masked" | "instruction" | "triggers" | "source";
 export const refusalLabels: Record<FactRefusal | "full", string> = {
@@ -83,7 +84,8 @@ export function normalTriggers(triggers: readonly string[]): string[] | null {
 
 /**
  * Whether a fact or rule may be kept, and as what. A rule is a fact with triggers: what Gogo says or does when one comes
- * up, from staff or a trusted teacher (who is named). Members' facts never have triggers or a teacher.
+ * up, from staff or a trusted teacher (who is named). Only a rule has a teacher or the trusted source, as in the bot,
+ * which keeps a teacher's plain fact as staff's word.
  */
 export function checkFact(input: FactInput): FactCheck {
   const text = oneLine(input.text), topic = normalTopic(input.topic), triggers = normalTriggers(input.triggers);
@@ -94,7 +96,8 @@ export function checkFact(input: FactInput): FactCheck {
   if (INJECTION.test(text) || (!triggers.length && BEHAVIOUR.test(text))) return { ok: false, why: "instruction" };
   const teacherId = input.teacherId === null ? null : input.teacherId.trim();
   if (teacherId !== null && !isSnowflake(teacherId)) return { ok: false, why: "source" };
-  if (input.source === "member" && (triggers.length || teacherId)) return { ok: false, why: "source" };
+  if (teacherId && !triggers.length) return { ok: false, why: "source" };
+  if (input.source === "member" && triggers.length) return { ok: false, why: "source" };
   if (input.source === "trusted" && !teacherId) return { ok: false, why: "source" };
   return { ok: true, fact: { text, topic, source: input.source, teacherId, triggers } };
 }

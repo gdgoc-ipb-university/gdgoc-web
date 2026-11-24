@@ -354,8 +354,8 @@ export default defineSchema({
   // `storeId` is a random name for this store, sent with every sync answer, so a bot pointed at another deployment or a
   // restored backup knows to start over.
   gogoState: defineTable({ version: v.number(), floor: v.number(), channelsConfigured: v.boolean(), importedAt: v.optional(v.number()), storeId: v.optional(v.string()) }),
-  // The sync key's token bucket, and when the bot last called with it.
-  gogoRequests: defineTable({ tokens: v.number(), tokensAt: v.number(), lastSeenAt: v.number() }),
+  // The sync key's token bucket, and when the site last answered the bot with a 2xx.
+  gogoRequests: defineTable({ tokens: v.number(), tokensAt: v.number(), lastSeenAt: v.optional(v.number()) }),
   // One row per access change made in the dashboard (accessLog.ts). Account IDs only: names are looked up when owners read it.
   accessLog: defineTable({
     at: v.number(), actorId: v.string(), targetId: v.string(), change: accessChange,

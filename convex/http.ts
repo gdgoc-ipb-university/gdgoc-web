@@ -1,6 +1,7 @@
 import { httpRouter } from "convex/server";
 import { authComponent, createAuth } from "./auth";
 import { prefix, read } from "./botApi";
+import { prefix as gogoPrefix, sync } from "./gogoSync";
 import { withAuthAlerts } from "./incidents";
 
 const http = httpRouter();
@@ -8,4 +9,7 @@ const http = httpRouter();
 authComponent.registerRoutes(http, withAuthAlerts(createAuth));
 // The chapter bot's read-only API (#259, docs/BOT_API.md).
 http.route({ pathPrefix: prefix, method: "GET", handler: read });
+// Gogo's sync API (#401, docs/GOGO.md); the longer prefix wins over the read API's.
+http.route({ pathPrefix: gogoPrefix, method: "GET", handler: sync });
+http.route({ pathPrefix: gogoPrefix, method: "POST", handler: sync });
 export default http;

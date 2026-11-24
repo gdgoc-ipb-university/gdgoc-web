@@ -19,6 +19,7 @@ flowchart LR
     fns["Functions in convex/<br/>queries, mutations, crons<br/>on convex.gdgocipb.com"]
     auth["Better Auth component<br/>HTTP routes on convex-site.gdgocipb.com"]
     botapi["Bot API<br/>GET /bot/v1/* on convex-site.gdgocipb.com"]
+    gogosync["Gogo sync<br/>GET and POST /bot/v1/gogo/*"]
     db[("SQLite database and file storage")]
   end
   r2[("Cloudflare R2<br/>exports")]
@@ -39,6 +40,8 @@ flowchart LR
   fns -- "Add Guild Member, with the bot token" --> discord
   bot -- "read-only, BOT_READ_KEY" --> botapi
   botapi --> db
+  bot -- "Gogo sync, BOT_SYNC_KEY" --> gogosync
+  gogosync --> db
   auth --> db
   db -. "export every 6 h, then nightly" .-> r2
   browser -. "preview" .-> tunnel --> dev
@@ -59,6 +62,8 @@ The site's motion state lives in the browser only (#312). The root layout render
 Pages, layouts and the 3D scene live in `src/app/` and `src/components/`. Since 18 November 2026 production runs `next start` on Evergarden, the VM that also runs the Convex backend, as the `arisu` user; the Cloudflare tunnel publishes `www.gdgocipb.com`, `league.gdgocipb.com` and the apex to it ([ADR 0011](decisions/0011-frontend-self-hosted-on-evergarden.md)). Until then Vercel built it, and its Hobby limit ended that. On 22 November it went back to Vercel for a few hours, with this pipeline as a standby, until Vercel blocked the team over an unpaid invoice ([ADR 0012](decisions/0012-frontend-on-vercel-again-evergarden-standby.md)). Vercel is not used now: its project's builds are skipped, and only one of Vercel and the timer may deploy, since each pushes Convex functions ([ADR 0013](decisions/0013-frontend-on-evergarden-vercel-not-used.md)).
 
 Production deploys from the `release` branch, which takes only release pull requests from `main` ([ADR 0006](decisions/0006-production-deploys-from-release.md)); pushes to `main` do not deploy. A user timer runs `deploy/evergarden/deploy.sh` every minute. When `release` has moved, it builds the new commit in its own directory beside the live build, pushes the Convex functions to the backend when `convex/` or the lockfile changed (see [Convex production](#convex-production)), then switches a `current` link, restarts the server and checks both hosts, switching back if a check fails. The backend thus ships before the frontend that depends on it, as on Vercel, and a rollback is a link switch to one of the three kept builds ([`deploy/evergarden/README.md`](../deploy/evergarden/README.md)).
+
+The same VM runs the self-hosted GitHub Actions runner that CI for this repository and the bot's uses while its repository variable `CI_RUNNER` is `evergarden`. It runs as its own user in a capped cgroup slice, below production in CPU, memory and IO, cannot reach production's ports, files or Docker, and is the first thing the kernel kills when memory runs out ([`deploy/ci-runner/README.md`](../deploy/ci-runner/README.md)).
 
 The only HTTP route in the Next.js app is the Better Auth route handler at `src/app/api/auth/[...all]/route.ts`, which forwards to the Convex site URL. It drops `cf-connecting-ip` from the forwarded request, because Cloudflare refuses that header from a client that isn't Cloudflare (#353). The one other HTTP API is the bot's, on Convex (see [Bot API](#bot-api)).
 
@@ -84,6 +89,8 @@ The frontend's build compiles these two origins in as `NEXT_PUBLIC_CONVEX_URL` a
 ## Bot API
 
 The chapter's Discord bot runs from its own repository and host and reads the site through a read-only HTTP API: Convex HTTP actions under `/bot/v1/` on the deployment's site URL, registered in `convex/http.ts` and served by `convex/botApi.ts`. It sends `BOT_READ_KEY`, set on each Convex deployment and on the bot's host, as a bearer token; without that value every route answers 503. Responses are mapped field by field from an allowlist and never carry members' data. Paths, fields and limits are in [Bot API](BOT_API.md).
+
+Gogo's community memory, trusted teachers, channel settings and daily counts sync the other way too, under `/bot/v1/gogo/`, served by `convex/gogoSync.ts` with a key of its own, `BOT_SYNC_KEY`, so the read key stays read-only. Staff manage them on `/dashboard/gogo`. The bot keeps its own copy and works without the site; see [Gogo](GOGO.md) and [ADR 0014](decisions/0014-gogo-settings-on-the-site.md).
 
 One login covers both hosts. With `AUTH_COOKIE_DOMAIN` set, Better Auth writes its cookies, the OAuth state cookie included, on that parent domain, so a session started on either host is sent to both and signing out of one clears both. Sign-in started on the league asks Google to return to `SITE_URL` as usual, with an absolute league `callbackURL` that Better Auth accepts because `LEAGUE_URL` is trusted, and the callback then redirects there. The auth route also expires the host-only twin of each cookie it sets on the parent domain, left from before the change. Testing this locally needs two hosts under one parent domain, such as `www.lvh.me` and `league.lvh.me`; `localhost` subdomains cannot share a cookie.
 

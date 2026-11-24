@@ -43,7 +43,7 @@ pnpm build
 pnpm start
 ```
 
-Node 24 and pnpm 11.22.0 are used; `.node-version` pins the major for fnm, nvm, mise and similar tools, matching production. GitHub Actions runs `pnpm check` and `pnpm test` on every pull request and on pushes to `main` (`.github/workflows/ci.yml`); it needs no Convex secrets because the suite runs against `convex-test`. The landing renders without a backend; only the Bogor Run leaderboard, loaded once the game scrolls into view, talks to Convex. The Apresiasi workspace uses Convex and Google OAuth; configure the variables in `.env.example` and follow `docs/APRESIASI.md`. The leaderboard adds no environment variables: its run tokens are signed with a key derived from `BETTER_AUTH_SECRET`, and without that secret the game plays unranked.
+Node 24 and pnpm 11.22.0 are used; `.node-version` pins the major for fnm, nvm, mise and similar tools, matching production. GitHub Actions runs `pnpm check` and `pnpm test` as two parallel jobs on every pull request and on pushes to `main` (`.github/workflows/ci.yml`), and skips both when a change only touches Markdown files and `docs/`; the check "Lint, typecheck and test" reports either way. It runs on the self-hosted runner on Evergarden while the repository variable `CI_RUNNER` is `evergarden`, otherwise on GitHub's runners (`deploy/ci-runner/README.md`). It needs no Convex secrets because the suite runs against `convex-test`. The landing renders without a backend; only the Bogor Run leaderboard, loaded once the game scrolls into view, talks to Convex. The Apresiasi workspace uses Convex and Google OAuth; configure the variables in `.env.example` and follow `docs/APRESIASI.md`. The leaderboard adds no environment variables: its run tokens are signed with a key derived from `BETTER_AUTH_SECRET`, and without that secret the game plays unranked.
 
 Before you change anything, read `docs/CONTRIBUTING.md`: how work starts on an issue, commits, pull requests, and what never gets committed.
 
@@ -72,6 +72,7 @@ Before you change anything, read `docs/CONTRIBUTING.md`: how work starts on an i
 | `DISCORD_BOT_TOKEN` | Convex deployment | The application's bot, which adds linked members to the server | With the other Discord values |
 | `DISCORD_GUILD_ID` | Convex deployment | The chapter server's ID | With the other Discord values |
 | `BOT_READ_KEY` | Convex deployment, and the bot's host | Bearer key of the chapter bot's read-only API (`docs/BOT_API.md`) | Optional; until set, every `/bot/v1/` route answers 503 |
+| `BOT_SYNC_KEY` | Convex deployment, and the bot's host as `SITE_SYNC_KEY` | Bearer key of Gogo's sync API, which can write (`docs/GOGO.md`): at least 32 characters, never the same value as `BOT_READ_KEY` | Optional; until a usable key is set, every `/bot/v1/gogo/` route answers 503 and the Gogo page shows nothing from the bot |
 | `INCIDENT_WEBHOOK_URL` | Convex deployment, and `web.env` in production (server-only, never `NEXT_PUBLIC_`) | Discord webhook of the Core Team's private `#incident-report` channel; sign-in failures post there (`docs/ARCHITECTURE.md`) | Optional; until set, nothing is posted |
 
 Production's deploy also needs `CONVEX_SELF_HOSTED_URL` and `CONVEX_SELF_HOSTED_ADMIN_KEY` on the VM to push functions (see Deployment).
@@ -188,6 +189,7 @@ Each of `dashboard/` and `onboarding/` keeps its own `layout.tsx`, `error.tsx` a
 - `design/`: generated direction images (`environments/`, `footer-directions/`), reference material, prompts, and the `.mjs` scripts that capture the scene still and the Open Graph image.
 - `docs/`: `DASHBOARD.md` (roles and assignments), `APRESIASI.md` (backend, auth, release), `ONBOARDING.md`, `DISCORD.md` (linking Discord and its setup), `BOT_API.md` (the chapter bot's read-only API), `DESIGN.md` (art direction), `VERIFICATION.md` (checks and evidence), `PROJECT_BOARD.md` (roadmap workflow), `CONTRIBUTING.md` (issues, commits and pull requests), `ARCHITECTURE.md` (how the services connect), and `decisions/` (one record per settled decision).
 - `deploy/evergarden/`: the production deploy script and its systemd units (see Deployment).
+- `deploy/ci-runner/`: the self-hosted GitHub Actions runner on the production VM that CI can run on, capped below production, with its setup, fallback and removal.
 - `.github/`: `ci.yml` (lint, typecheck and test), `project-board.yml`, issue forms (bug, feature, task) and the pull request template.
 - Root config: `next.config.ts`, `tsconfig.json`, `eslint.config.mjs`, `vitest.config.mts` (two projects: `backend` and `interface`), `pnpm-workspace.yaml`, `.env.example`.
 

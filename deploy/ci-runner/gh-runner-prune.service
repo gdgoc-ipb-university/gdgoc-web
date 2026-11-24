@@ -1,0 +1,17 @@
+[Unit]
+Description=Keep the GitHub Actions runners' caches under their size limits
+Documentation=https://github.com/gdgoc-ipb-university/gdgoc-web/tree/main/deploy/ci-runner
+
+[Service]
+Type=oneshot
+User=gh-runner
+Group=gh-runner
+ExecStart=/usr/local/lib/gh-runner/prune.sh
+Slice=ghrunners.slice
+Nice=19
+IOSchedulingClass=idle
+ProtectSystem=strict
+ProtectHome=tmpfs
+BindPaths=/home/gh-runner
+PrivateTmp=yes
+NoNewPrivileges=yes

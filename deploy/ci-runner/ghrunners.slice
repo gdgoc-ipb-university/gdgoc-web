@@ -1,0 +1,24 @@
+# Holds every GitHub Actions runner on the host and caps them together, so production
+# (the website, Convex, the bot) keeps priority while CI runs. Each runner also has its
+# own caps in gh-runner@.service. The slice sits at the top of the cgroup tree, so its
+# low weights count against production's.
+[Unit]
+Description=GitHub Actions runners for gdgoc-ipb-university
+Documentation=https://github.com/gdgoc-ipb-university/gdgoc-web/tree/main/deploy/ci-runner
+Before=slices.target
+
+[Slice]
+# All runners together: 8 of the 16 cores at most, and only what production leaves idle.
+CPUQuota=800%
+CPUWeight=10
+# Throttled from 4.5 GB, killed at 5 GB, never swapped.
+MemoryHigh=4608M
+MemoryMax=5G
+MemorySwapMax=0
+# The disk uses mq-deadline, which ignores IO weights, so hard limits do the work.
+IOWeight=10
+IOReadBandwidthMax=/ 60M
+IOWriteBandwidthMax=/ 30M
+IOReadIOPSMax=/ 2000
+IOWriteIOPSMax=/ 1000
+TasksMax=4096

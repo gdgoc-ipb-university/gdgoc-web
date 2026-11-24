@@ -163,7 +163,7 @@ Changes the bot made locally, in order, at most 100:
 - **Who may do what.** The site doesn't take `by`, `source` or `pinned` on trust; a change outside these is `rejected` with `not_allowed`:
   - `chat` only creates, changes or deletes an unpinned member `fact` with no teacher;
   - `gogo` only deletes: `expired` an unpinned fact, `full` an unpinned member fact;
-  - `teacher` only creates, changes or deletes a `rule` with source `trusted` whose `teacherId` is `by.discordId`, while that teacher is allowed;
+  - `teacher` only creates, changes or deletes a `rule` with source `trusted` whose `teacherId` is `by.discordId`, while that teacher is allowed on the site, so their allow must be pushed first;
   - `staff` may change anything.
 - **`touch`** only moves `lastUsedAt` forward. It takes no version, so the bot doesn't pull its own touches back.
 
@@ -246,7 +246,7 @@ The answer is `{ "facts": [{ "ref", "status": "created", "id", "version" } or { 
 ### How the bot uses it
 
 1. **First run with a key:** `POST /import` and keep `storeId`, then pull from `since=0`. If the import's answer was lost, the retry's 409 maps each ref to its id; the pull's facts carry `ref` too.
-2. **Every minute or so:** push the outbox (facts, then teachers), then pull until `more` is false, and apply. Push channels when they change, and activity every 10 minutes.
+2. **Every minute or so:** push the outbox in the order the changes were made, across facts and teachers (or every teacher change first), then pull until `more` is false, and apply. Push channels when they change, and activity every 10 minutes. Order matters: a teacher's rule is `not_allowed` until the site has their allow, so pushing facts before a queued allow would lose a new teacher's first rule.
 3. **Another store:** when `storeId` differs from the stored one, pull from `since=0` and treat it as a reset.
 4. **When the site is down:** keep answering from the local copy, queue changes, and retry with a growing delay. A 401, a 404 or a 400 needs a person, not a retry; a 503 needs the key fixed.
 5. **Channels:** while `channelsConfigured` is true, the site's settings decide where and how Gogo reads; otherwise, or before the first pull, `CHAT_CHANNEL_IDS` and the defaults do. Keep the last pulled settings in the store, so a restart while the site is down keeps them.

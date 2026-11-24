@@ -142,7 +142,7 @@ export const changes = internalQuery({
 /** Lists change rarely; a minute's caching spares the bucket. Errors and changes are not cached. */
 const listCache = "private, max-age=60";
 
-function reply(status: number, body: object, cache = "no-store", headers: Record<string, string> = {}) {
+export function reply(status: number, body: object, cache = "no-store", headers: Record<string, string> = {}) {
   return new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json; charset=utf-8", "Cache-Control": cache, ...headers } });
 }
 

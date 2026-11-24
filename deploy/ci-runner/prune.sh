@@ -26,7 +26,6 @@ limit() {
 limit .local/share/pnpm 2048 # pnpm's content-addressed store
 limit .cache 1024            # ESLint, TypeScript and other caches kept by the workflows
 limit setup-pnpm 256         # pnpm itself, if a workflow installs it at the default place
-limit .trash 0               # old checkouts, if gh-runner-trash.service fell behind
 
 # Runner logs older than two weeks.
 find runner-*/_diag -type f -mtime +14 -delete 2>/dev/null || true

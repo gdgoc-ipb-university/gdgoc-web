@@ -1,9 +1,0 @@
-# Starts gh-runner-trash.service whenever job-hook.sh has moved checkouts into the trash.
-[Unit]
-Description=Delete the GitHub Actions runners' old checkouts
-
-[Path]
-DirectoryNotEmpty=/home/gh-runner/.trash
-
-[Install]
-WantedBy=multi-user.target

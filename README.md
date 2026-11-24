@@ -286,7 +286,7 @@ gdgoc-web-deploy deploy <commit> # deploy an older commit on release
   ```
 
   Environment variables apply at once, without a deploy. Never run `convex env list` to see which ones are set: it prints every value, and multi-line values such as `JWKS` slip past filters like `cut -d= -f1`. Check a variable by its effect instead.
-- **Backups.** The VM exports production with its file storage every 6 hours until 30 November 2026, then nightly at 02:30 WIB. Each export's zip is checked, the newest 14 stay on the VM, and each one is copied to Cloudflare R2.
+- **Backups.** The VM exports production with its file storage every 6 hours until 30 November 2026, then nightly at 02:30 WIB. Each export's zip is checked, the newest 14 stay on the VM, and each one is copied to Cloudflare R2. R2 deletes each copy 30 days after upload, by a lifecycle rule on the `gdgoc-convex-backup` bucket (#435), so data deleted from production leaves every backup within 30 days, as `/privasi` says.
 - **Upgrades.** The backend image changes only on purpose, with a backup taken first (#278 lists the steps). Upgrade production's backend before a `convex` npm upgrade on `main`: staging runs Convex Cloud's latest backend, so it can't catch what an older self-hosted backend rejects.
 
 ### Rolling back

@@ -8,6 +8,8 @@ export const communityLinks = {
   whatsapp: "https://chat.whatsapp.com/Co6tQWXfVLdHtq7MGaw1en",
   membership: "https://gdg.community.dev/gdg-on-campus-ipb-university-bogor-indonesia/",
   instagram: "https://www.instagram.com/gdgoc.ipb/",
+  /** The support email Google's sign-in screen shows, for questions and data requests (#435). */
+  email: "gdgocipbuniversity@gmail.com",
   /** The server's permanent invite: it never expires and opens the general channel. Member roles come from connecting Discord on Profil. */
   discord: "https://discord.gg/afBAmDXHd3",
 } as const;

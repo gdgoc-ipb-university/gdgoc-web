@@ -7,7 +7,7 @@ function origin(value: string | undefined) {
 
 /**
  * Tech League's own origin, such as https://league.gdgocipb.com, from NEXT_PUBLIC_LEAGUE_URL. It is null where the league
- * has no host yet (local development, staging until its tunnel exists, previews): the proxy then does nothing, the league
+ * has no host (local development, previews): the proxy then does nothing, the league
  * pages are previewed under /league on the main host, and /program/tech-league stays as it was.
  */
 export const leagueUrl = origin(process.env.NEXT_PUBLIC_LEAGUE_URL);

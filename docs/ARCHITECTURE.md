@@ -25,10 +25,11 @@ flowchart LR
   r2[("Cloudflare R2<br/>exports")]
 
   subgraph staging["Staging VM, following main"]
-    dev["next dev on 127.0.0.1:3104"]
+    dev["next start on 127.0.0.1:3104"]
   end
-  tunnel["Cloudflare tunnel<br/>gdgoc-ipb.yorhagarden.xyz<br/>and its league host"]
+  tunnel["Cloudflare tunnel<br/>www.gdgocipb.space<br/>and league.gdgocipb.space"]
   convexdev["Convex Cloud: development deployment"]
+  googledev["Google OAuth<br/>development project"]
 
   browser -- "pages, /api/auth" --> next
   next -- "forwards auth requests" --> auth
@@ -46,6 +47,7 @@ flowchart LR
   db -. "export every 6 h, then nightly" .-> r2
   browser -. "preview" .-> tunnel --> dev
   dev -.-> convexdev
+  convexdev -. "OAuth sign-in" .-> googledev
   deploy -. "fetch" .-> github
   deploy -. "build, switch, restart" .-> next
   deploy -. "push functions when convex/ changed" .-> fns
@@ -84,7 +86,7 @@ The frontend's build compiles these two origins in as `NEXT_PUBLIC_CONVEX_URL` a
 
 ## Better Auth with Google OAuth
 
-`convex/auth.ts` configures Better Auth as a Convex component, and `convex/http.ts` registers its routes on the deployment's site URL: `https://convex-site.gdgocipb.com` in production, and a `.convex.site` URL on a Convex Cloud development deployment. Google is the only sign-in method. A signed-in member can link a Discord account, which never signs anyone in; its callback also stays on `SITE_URL`, and the four `DISCORD_*` values live on the Convex deployment ([ADR 0009](decisions/0009-discord-linked-never-sign-in.md), [Discord](DISCORD.md)). The secrets (`BETTER_AUTH_SECRET`, `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`) and the trusted origins (`SITE_URL`, and `LEAGUE_URL` for Tech League) are set on each Convex deployment, never in the frontend's environment. `gdgocipb.com` redirects to `www.gdgocipb.com` so Google's callback always runs on that origin.
+`convex/auth.ts` configures Better Auth as a Convex component, and `convex/http.ts` registers its routes on the deployment's site URL: `https://convex-site.gdgocipb.com` in production, and a `.convex.site` URL on a Convex Cloud development deployment. Google is the only sign-in method. A signed-in member can link a Discord account, which never signs anyone in; its callback also stays on `SITE_URL`, and the four `DISCORD_*` values live on the Convex deployment ([ADR 0009](decisions/0009-discord-linked-never-sign-in.md), [Discord](DISCORD.md)). The secrets (`BETTER_AUTH_SECRET`, `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`) and the trusted origins (`SITE_URL`, and `LEAGUE_URL` for Tech League) are set on each Convex deployment, never in the frontend's environment. `gdgocipb.com` redirects to `www.gdgocipb.com` so Google's callback always runs on that origin. Production's Google client lives in a project of its own, which lists only that origin; staging and local development sign in through a second project ([Google authentication](APRESIASI.md#google-authentication), [ADR 0015](decisions/0015-separate-google-oauth-project-for-development.md)).
 
 ## Bot API
 
@@ -122,4 +124,6 @@ A paused run is kept in the tab's `sessionStorage` (seed, token, input log and t
 
 ## Staging VM and Cloudflare tunnel
 
-A preview runs `next dev` on another VM against the Convex development deployment, reached at `gdgoc-ipb.yorhagarden.xyz` through a Cloudflare tunnel, and at a second tunnel host for the league once `NEXT_PUBLIC_LEAGUE_URL`, `LEAGUE_URL` and `AUTH_COOKIE_DOMAIN` are set for it. `DEV_ALLOWED_ORIGINS` lets that hostname reach the dev server, and the tunnel's origin is set as `NEXT_PUBLIC_SITE_URL` and as `SITE_URL` on the development deployment, with its callback registered on the Google OAuth client. The VM follows `main`, so it previews the next release; production deploys from `release` only. It is also the place to check a branch before it merges.
+Staging runs on Tsukuru, another VM: the user unit `gdgoc-web.service` serves a `next start` build on 127.0.0.1:3104 against the Convex development deployment, and `~/dev/gdgoc-web-refresh.sh` rebuilds it. Since 24 November 2026 a Cloudflare tunnel publishes it at `www.gdgocipb.space` and the league at `league.gdgocipb.space`, two routes to the same server; `gdgocipb.space` is a zone in the Evergarden Cloudflare account. The build has `NEXT_PUBLIC_SITE_URL` and `NEXT_PUBLIC_LEAGUE_URL` set to those two origins, and `DEV_ALLOWED_ORIGINS` lists both hosts for when it runs `next dev` instead. The development deployment matches: `SITE_URL=https://www.gdgocipb.space`, `LEAGUE_URL=https://league.gdgocipb.space` and `AUTH_COOKIE_DOMAIN=gdgocipb.space`, so one login covers both hosts as in production. Google sign-in goes through the development OAuth project, and Discord linking through the same application as production with staging's own callback ([Google authentication](APRESIASI.md#google-authentication), [Discord](DISCORD.md#setup)).
+
+The old host, `gdgoc-ipb.yorhagarden.xyz`, still reaches the same server for now, but sign-in fails there: it isn't the development deployment's `SITE_URL`, and no OAuth client lists it. The VM follows `main`, so it previews the next release; production deploys from `release` only. It is also the place to check a branch before it merges.

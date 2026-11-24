@@ -11,11 +11,11 @@ The maintainer does this once; none of it is code.
 
    ```text
    https://www.gdgocipb.com/api/auth/callback/discord
-   https://gdgoc-ipb.yorhagarden.xyz/api/auth/callback/discord
+   https://www.gdgocipb.space/api/auth/callback/discord
    http://127.0.0.1:3104/api/auth/callback/discord
    ```
 
-   They are each deployment's `SITE_URL` plus `/api/auth/callback/discord`: production, staging (the development deployment), and a local backend. Like Google's, the callback stays on the main host; the league host never receives it. A new origin needs its callback here too.
+   They are each deployment's `SITE_URL` plus `/api/auth/callback/discord`: production, staging (the development deployment, at `www.gdgocipb.space` since 24 November 2026), and a local backend. Like Google's, the callback stays on the main host; the league host never receives it. A new origin needs its callback here too, and the callback of a host that's no longer used, such as staging's old `gdgoc-ipb.yorhagarden.xyz`, can come off. Unlike Google sign-in, which keeps production in a project of its own ([Google authentication](APRESIASI.md#google-authentication)), one Discord application serves every deployment.
 3. **Bot.** Under **Bot**, reset the token and copy it. Turn off **Public Bot**, so only the application's owners can add it to a server, and leave **Requires OAuth2 Code Grant** off. The site never connects to Discord's gateway, so no privileged intents are needed.
 4. **Add the bot to the server.** Open `https://discord.com/oauth2/authorize?client_id=<application ID>&scope=bot&permissions=268435473` and pick the chapter server. Add Guild Member needs **Create Instant Invite**; the same link also grants **Manage Channels** and **Manage Roles**, which the cohort channels (#244) and the role sync (#243) need. Then, in **Server Settings → Roles**, drag the bot's role above every role the site will manage.
 5. **Server ID.** Turn on **Developer Mode** in Discord (**User Settings → Advanced**), right-click the server, and choose **Copy Server ID**.

@@ -9,7 +9,7 @@ import { techLeague, techLeagueJsonLd } from "@/lib/tech-league";
 
 /**
  * The old Tech League page. Where the league has its own host, the proxy answers this path with a 301 to the league
- * root, so this page is only seen where NEXT_PUBLIC_LEAGUE_URL is unset (local development, staging, previews).
+ * root, so this page is only seen where NEXT_PUBLIC_LEAGUE_URL is unset (local development, previews).
  */
 export const metadata: Metadata = {
   title: "Tech League",

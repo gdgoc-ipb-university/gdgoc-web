@@ -67,7 +67,7 @@ jobs:
             echo
             echo "## Checklist"
             echo
-            echo "- [ ] Checked on staging at https://gdgoc-ipb.yorhagarden.xyz"
+            echo "- [ ] Checked on staging at https://www.gdgocipb.space"
             echo "- [ ] Convex schema changes, deleted or renamed functions, and new environment variables noted here (the deploy pushes Convex production first)"
             echo "- [ ] Merge with a merge commit, not squash"
             echo "- [ ] After release: checked on https://www.gdgocipb.com"

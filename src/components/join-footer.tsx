@@ -75,6 +75,7 @@ export function JoinFooter() {
                 Discord <Arrow external />
               </a>
               <Link href="/privasi">Privasi</Link>
+              <Link href="/ketentuan">Syarat Penggunaan</Link>
               <p className="footer-contact">Punya ide kolaborasi?<br />Hubungi @gdgoc.ipb</p>
             </nav>
           </div>

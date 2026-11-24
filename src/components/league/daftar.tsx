@@ -83,7 +83,7 @@ function SignIn({ invite }: { invite: string | null }) {
     <button className="google-button" onClick={signIn} disabled={busy || !config?.googleEnabled}><GoogleMark />{busy ? "Membuka Google…" : "Lanjutkan dengan Google"}<Arrow /></button>
     {config && !config.googleEnabled && <p className="app-notice" role="status">Login sedang disiapkan. Coba lagi nanti.</p>}
     {error && <p role="alert" className="field-error">{error}</p>}
-    <p className="app-small">Kami memakai nama dan email Google untuk mengelola akunmu. <a href={mainHref("/privasi")}>Lihat penggunaan data</a>.</p>
+    <p className="app-small">Kami memakai nama dan email Google untuk mengelola akunmu. <a href={mainHref("/privasi")}>Lihat penggunaan data</a> dan <a href={mainHref("/ketentuan")}>syarat penggunaan</a>.</p>
   </section>;
 }
 

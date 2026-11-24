@@ -151,7 +151,7 @@ function DashboardLogin() {
       <button className="google-button" onClick={signIn} disabled={busy || !config?.googleEnabled}><GoogleMark />{busy ? "Membuka Google…" : "Lanjutkan dengan Google"}<Arrow /></button>
       {config && !config.googleEnabled && <p className="app-notice" role="status">Login sedang disiapkan. Dashboard bisa dibuka setelah koneksi Google aktif.</p>}
       {error && <p role="alert" className="field-error">{error}</p>}
-      <p className="app-small">Kami memakai nama dan email Google untuk mengelola akun, tugas, dan kirimanmu. <Link href="/privasi">Lihat penggunaan data</Link>.</p>
+      <p className="app-small">Kami memakai nama dan email Google untuk mengelola akun, tugas, dan kirimanmu. <Link href="/privasi">Lihat penggunaan data</Link> dan <Link href="/ketentuan">syarat penggunaan</Link>.</p>
     </section>
     <aside className="app-how">
       <p className="eyebrow">YANG BISA KAMU LAKUKAN</p>

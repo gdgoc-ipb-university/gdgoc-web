@@ -36,6 +36,11 @@ IOSchedulingClass=best-effort
 IOSchedulingPriority=7
 
 Environment=RUNNER_TOOL_CACHE=/home/gh-runner/toolcache
+# pnpm keeps its store where prune.sh bounds it. Otherwise it follows PNPM_HOME, which
+# pnpm/action-setup puts in the job's temp directory, emptied after every job.
+Environment=pnpm_config_store_dir=/home/gh-runner/.local/share/pnpm/store
+# Vitest sizes its worker pool by the host's 16 cores; this runner has 4.
+Environment=VITEST_MAX_WORKERS=4
 Environment=ACTIONS_RUNNER_HOOK_JOB_STARTED=/usr/local/lib/gh-runner/job-started.sh
 Environment=ACTIONS_RUNNER_HOOK_JOB_COMPLETED=/usr/local/lib/gh-runner/job-completed.sh
 

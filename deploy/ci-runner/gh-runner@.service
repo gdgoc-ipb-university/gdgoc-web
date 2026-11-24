@@ -1,0 +1,75 @@
+# One GitHub Actions runner, /home/gh-runner/runner-%i, registered as <host>-%i.
+# Jobs run as gh-runner inside ghrunners.slice and see only that user's home: other
+# homes, /srv, the Docker, containerd and Tailscale sockets, private networks, the cloud
+# metadata service and the tailnet are out of reach, gh-runner-firewall.service keeps
+# them off this host's local ports, and the kernel kills them first when memory runs out.
+[Unit]
+Description=GitHub Actions runner %l-%i
+Documentation=https://github.com/gdgoc-ipb-university/gdgoc-web/tree/main/deploy/ci-runner
+Wants=network-online.target
+After=network-online.target gh-runner-firewall.service
+Requires=gh-runner-firewall.service
+ConditionPathExists=/home/gh-runner/runner-%i/.runner
+
+[Service]
+User=gh-runner
+Group=gh-runner
+WorkingDirectory=/home/gh-runner/runner-%i
+# runsvc.sh restarts the listener after the runner updates itself.
+ExecStart=/home/gh-runner/runner-%i/runsvc.sh
+KillMode=mixed
+KillSignal=SIGTERM
+TimeoutStopSec=5min
+Restart=on-failure
+RestartSec=30s
+LimitNOFILE=65536
+UMask=0077
+
+# This runner's own share; ghrunners.slice caps all runners together.
+Slice=ghrunners.slice
+CPUQuota=400%
+MemoryHigh=2560M
+MemoryMax=3G
+OOMScoreAdjust=1000
+Nice=10
+IOSchedulingClass=best-effort
+IOSchedulingPriority=7
+
+Environment=RUNNER_TOOL_CACHE=/home/gh-runner/toolcache
+# pnpm keeps its store where prune.sh bounds it. Otherwise it follows PNPM_HOME, which
+# pnpm/action-setup puts in the job's temp directory, emptied after every job.
+Environment=pnpm_config_store_dir=/home/gh-runner/.local/share/pnpm/store
+# Vitest sizes its worker pool by the host's 16 cores; this runner has 4.
+Environment=VITEST_MAX_WORKERS=4
+Environment=ACTIONS_RUNNER_HOOK_JOB_STARTED=/usr/local/lib/gh-runner/job-started.sh
+Environment=ACTIONS_RUNNER_HOOK_JOB_COMPLETED=/usr/local/lib/gh-runner/job-completed.sh
+
+# Files: only the runner's own home is writable or even visible under /home.
+ProtectSystem=strict
+ProtectHome=tmpfs
+BindPaths=/home/gh-runner
+PrivateTmp=yes
+PrivateDevices=yes
+InaccessiblePaths=-/srv -/etc/cloudflared -/run/docker.sock -/run/containerd -/run/tailscale -/var/lib/docker -/var/lib/containerd -/var/lib/tailscale
+
+# Privileges and kernel.
+NoNewPrivileges=yes
+RestrictSUIDSGID=yes
+ProtectProc=invisible
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictRealtime=yes
+LockPersonality=yes
+
+# Network: the internet, not the private networks, the tailnet or link-local addresses
+# (which include the cloud metadata service). DNS goes through the host's resolver; a
+# resolver on a private address is allowed in a drop-in written by setup.sh.
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6 AF_NETLINK
+IPAddressDeny=10.0.0.0/8 172.16.0.0/12 192.168.0.0/16 100.64.0.0/10 169.254.0.0/16 fc00::/7 fe80::/10
+
+[Install]
+WantedBy=multi-user.target

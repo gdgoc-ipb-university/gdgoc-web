@@ -1,0 +1,15 @@
+# Loads firewall.nft before any runner starts; the runners require it, so stopping
+# this stops them too.
+[Unit]
+Description=nftables table that keeps the GitHub Actions runners off local ports
+Documentation=https://github.com/gdgoc-ipb-university/gdgoc-web/tree/main/deploy/ci-runner
+After=firewalld.service docker.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/sbin/nft -f /usr/local/lib/gh-runner/firewall.nft
+ExecStop=/usr/sbin/nft delete table inet gh_runner
+
+[Install]
+WantedBy=multi-user.target

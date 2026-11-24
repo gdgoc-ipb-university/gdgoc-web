@@ -42,7 +42,7 @@ Not built yet: submissions (#180), the judging sheet (#181), finals, passes and 
 
 - Payment inside the platform; registration and payment stay on Program & Development's form (D7).
 - A judge portal; judges score on a Google Sheet (#33, decision 4).
-- Mentoring, office hours, progress meetings, written feedback for every team, a separate Discord server or LMS. The competition rules cut these on purpose (second brain, Tech League section 9).
+- Mentoring, office hours, progress meetings, written feedback for every team, a separate Discord server or LMS. Program & Development's operating rules for the committee cut these on purpose.
 - English-language pages. Participant pages are in Indonesian (D3).
 
 **Measures**
@@ -133,7 +133,8 @@ Member pages (`/dashboard`, `/onboarding`) stay on the main host, as ADR 0008 se
 - **P0** Per track: the one-paragraph challenge and what to submit (8.6), so a visitor sees the work before paying.
 - **P1** Prizes and judges sections, hidden until set.
 - **P1** How many teams have formed per track, shown only from 20 teams, so an early page never looks empty.
-- **P1** Track pages (`/kategori/<track>`) and the latest three announcements on the landing.
+- **P1** Track pages (`/kategori/<track>`) with the rubric written out on the page, not only in a PDF, and the latest three announcements on the landing.
+- **P1** A dated list of guidebook changes, posted as announcements, so a rule change is never silent.
 
 ### 8.2 Account and profile
 
@@ -191,7 +192,7 @@ Builds #180. What each track submits is this draft's proposal (D11); Program & D
 - **P0** Checks on upload, before anything is saved as final: file type by content, size, the deck's page count, the poster's dimensions, and the shape of each link (for example a `figma.com` link for the prototype). A failed check says what to fix ("Dek berisi 12 halaman. Maksimal 10.").
 - **P0** The draft saves as the team works. Files upload straight from the browser to storage with progress, and can be replaced.
 - **P0** "Pratinjau seperti juri" shows exactly what a judge receives: the files under their anonymous names and the fields, with no team name.
-- **P0** "Kumpulkan karya" opens a summary with one checkbox, "Dek tidak memuat nama tim, nama kampus, atau logo", then submits. The server checks the deadline on its own clock, the team's version and that every required item is there, in one transaction; a retry never submits twice.
+- **P0** "Kumpulkan karya" opens a summary with two checkboxes, "Dek tidak memuat nama tim, nama kampus, atau logo" and "Kami sudah membaca dan mengikuti guidebook", stored with the time, then submits. The server checks the deadline on its own clock, the team's version and that every required item is there, in one transaction; a retry never submits twice.
 - **P0** A team can submit again to replace its work until the deadline. The latest final submission counts, every version is kept, and each has its own receipt (D12).
 - **P0** The receipt: time in WIB, who submitted, each file's name, size and SHA-256, the links, and a receipt number, shown to every member and saved as a PDF.
 - **P0** The deadline is Wednesday 6 January 2027, 20.00 WIB (D9). Uploads started before it may finish and be submitted until 20.15; after that the page is read-only.
@@ -210,7 +211,9 @@ Builds #181. Judges never sign in.
 - **P0** "Impor nilai" reads the score tab, ranks each track, and shows the result with ties marked; staff confirm five finalists and the reserve order per track.
 - **P0** The rubric is public from the day registration opens.
 - **P0** While judging runs, the team home says "Karya sedang dinilai. Finalis diumumkan Rabu, 13 Januari."
-- **P1** After results, each team that passed screening can see its own average per criterion, if Program & Development switches it on. No written feedback (competition rules).
+- **P1** Early check: teams that submit by Wednesday 30 December are screened in the following days and see "Layak" or what to fix, while they can still replace their work.
+- **P1** The import can even out strict and lenient judges by ranking each judge's scores, if Program & Development chooses it. A judge who recognises a team marks the row, and it moves to the track's third judge.
+- **P1** After results, each team that passed screening can see its own average per criterion, if Program & Development switches it on. No written feedback (competition rules). None of the platforms studied shows teams their scores, so this would set Tech League apart.
 - **P2** A judge portal.
 
 The team code stays internal throughout: participants never see, type or write it (#192).
@@ -232,7 +235,7 @@ Builds #182, on the dates of section 6.
 The timeline has a favourite vote on the finalists' posters. This draft runs it on the league instead of Instagram likes (D15).
 
 - **P0** Open from Wednesday 13 January, 12.00 to Wednesday 20 January, 12.00, on `/finalis`.
-- **P0** Voting needs a Google sign-in, not onboarding, as Bogor Run scores do. One vote per account per track; a voter can move their vote until the close.
+- **P0** Voting needs a Google sign-in, not onboarding, as Bogor Run scores do. One vote per account per track; a voter can move their vote until the close. Members of a finalist team cannot vote in their own track.
 - **P0** Counts stay hidden until the vote closes, so early leads do not snowball.
 - **P0** Each poster has its own link with the poster as its preview image, for teams to share on Instagram Stories and WhatsApp.
 - **P0** Staff see votes by account age and burst, and can void votes they judge fraudulent before publishing; the rule is written in the guidebook in advance.
@@ -363,4 +366,21 @@ The platform reads these from config, so none blocks the build; each blocks the 
 
 ## 14. Platforms studied
 
-Patterns taken from: the status-driven call to action, team invites and gallery of Devpost; the step list and project submission of ETHGlobal's hacker dashboard; Kaggle's rules acceptance, team limits and submissions that can be replaced until the deadline; and the dashboards of Indonesian student competitions such as COMPFEST and Gemastik, including what to avoid (WhatsApp-only support, chasing payment proofs by hand, voting by Instagram likes).
+Read on 24 November 2026 from public pages and help centres. Devpost's event pages and Kaggle's docs could not be fetched directly, so those come from their help centre and rules pages.
+
+| Platform | What this document takes | Where |
+| --- | --- | --- |
+| [Devpost](https://help.devpost.com) | A main button that changes with the participant's state; submissions editable until the deadline with a history; a review notice for teams that submit early; one vote per account per project, counts never shown, likes not counted | 5, 8.1, 8.6, 8.7, 8.9 |
+| [ETHGlobal](https://ethglobal.com/showcase) | Published judging criteria; a dashboard that shows each finalist its pitch slot; deadlines stated with their time zone; videos checked for length at upload | 8.6, 8.7, 8.8 |
+| [Kaggle](https://www.kaggle.com/docs/competitions) | Rules accepted by every member; a dated team lock; the leader as the main contact | 8.3, 8.6 |
+| [MLH organiser guide](https://guide.mlh.com) | Minimal personal data at registration; at least three judges per entry and ranking to even out strict and lenient judges; a check of winners before announcing | 8.2, 8.7 |
+| Taikai, DoraHacks | No voting for your own team; an audit of votes before results | 8.9 |
+| [COMPFEST](https://compfest.id), [Hology](https://hology.ub.ac.id), [Arkavidia](https://arkavidia.com), Gemastik | A countdown to the next deadline in WIB, early bird and extended waves, create-or-join on one page, a showcase with login to vote; and what to avoid, below | 6, 8.1, 8.3 |
+
+What Indonesian student competitions often do, and what this document does instead:
+
+- **Personal WhatsApp numbers as the helpdesk.** One helpdesk form and the FAQ (8.11).
+- **No receipt**, so teams keep screenshots as proof of upload. A receipt per submission with each file's hash (8.6).
+- **Rules only in a Drive PDF, FAQ answers missing, dates "TBA".** Rules, rubric and FAQ on the page, with dated changes (8.1, 8.11).
+- **Finalists named only in a PDF letter or an Instagram post.** The team home changes, with a confirm button and its deadline (8.8).
+- **Votes by social media likes, or free entry for sharing posts.** A vote on the league with sign-in and audit (8.9).

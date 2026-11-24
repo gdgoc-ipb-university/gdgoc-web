@@ -1,0 +1,20 @@
+# Holds both GitHub Actions runners and caps them together, so the staging site and
+# the other services on Tsukuru stay responsive while CI runs. Staging wins any
+# contention through the low weights; the quotas stop CI from taking the whole host.
+[Unit]
+Description=GitHub Actions runners for gdgoc-ipb-university
+Documentation=https://github.com/gdgoc-ipb-university/gdgoc-web/tree/main/deploy/ci-runner
+Before=slices.target
+
+[Slice]
+# 3 of the 4 cores at most, and only what staging leaves idle.
+CPUQuota=300%
+CPUWeight=20
+# Reclaim and throttle from 2.5 GB, kill at 3 GB, with little swap.
+MemoryHigh=2560M
+MemoryMax=3G
+MemorySwapMax=512M
+IOWeight=10
+IOReadBandwidthMax=/home 80M
+IOWriteBandwidthMax=/home 40M
+TasksMax=4096

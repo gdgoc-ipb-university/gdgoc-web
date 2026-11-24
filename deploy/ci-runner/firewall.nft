@@ -1,0 +1,18 @@
+#!/usr/sbin/nft -f
+# Loaded by gh-runner-firewall.service. It touches only its own table, so Docker's,
+# firewalld's and Tailscale's rules are left alone.
+#
+# Connections to any of this host's own addresses (loopback, LAN, tailnet) leave through
+# lo. Staging's services listen on fixed ports below the ephemeral range, which starts at
+# 30000 on Tsukuru (net.ipv4.ip_local_port_range). A test's own server on port 0 gets a
+# port above it, so tests that talk to themselves keep working.
+table inet gh_runner
+delete table inet gh_runner
+
+table inet gh_runner {
+	chain output {
+		type filter hook output priority filter; policy accept;
+		meta skuid "gh-runner" oifname "lo" tcp dport < 30000 reject with tcp reset
+		meta skuid "gh-runner" oifname "lo" udp dport < 30000 reject
+	}
+}

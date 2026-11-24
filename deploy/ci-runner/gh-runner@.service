@@ -1,0 +1,60 @@
+# One GitHub Actions runner, /home/gh-runner/runner-%i, registered as tsukuru-%i.
+# Jobs run as gh-runner inside ghrunners.slice and see only that user's home: other
+# homes, the Docker and Tailscale sockets, private networks and the tailnet are out of
+# reach, and gh-runner-firewall.service keeps it off this host's local ports.
+[Unit]
+Description=GitHub Actions runner tsukuru-%i
+Documentation=https://github.com/gdgoc-ipb-university/gdgoc-web/tree/main/deploy/ci-runner
+Wants=network-online.target
+After=network-online.target gh-runner-firewall.service
+Requires=gh-runner-firewall.service
+ConditionPathExists=/home/gh-runner/runner-%i/.runner
+
+[Service]
+User=gh-runner
+Group=gh-runner
+WorkingDirectory=/home/gh-runner/runner-%i
+# runsvc.sh restarts the listener after the runner updates itself.
+ExecStart=/home/gh-runner/runner-%i/runsvc.sh
+KillMode=mixed
+KillSignal=SIGTERM
+TimeoutStopSec=5min
+Restart=on-failure
+RestartSec=30s
+Slice=ghrunners.slice
+Nice=10
+LimitNOFILE=65536
+UMask=0077
+
+Environment=RUNNER_TOOL_CACHE=/home/gh-runner/toolcache
+Environment=ACTIONS_RUNNER_HOOK_JOB_STARTED=/usr/local/lib/gh-runner/job-hook.sh
+Environment=ACTIONS_RUNNER_HOOK_JOB_COMPLETED=/usr/local/lib/gh-runner/job-hook.sh
+
+# Files: only the runner's own home is writable or even visible under /home.
+ProtectSystem=strict
+ProtectHome=tmpfs
+BindPaths=/home/gh-runner
+PrivateTmp=yes
+PrivateDevices=yes
+InaccessiblePaths=-/run/docker.sock -/run/containerd -/run/tailscale -/var/lib/docker -/var/lib/tailscale
+
+# Privileges and kernel.
+NoNewPrivileges=yes
+RestrictSUIDSGID=yes
+ProtectProc=invisible
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictRealtime=yes
+LockPersonality=yes
+
+# Network: the internet, not the private networks, the tailnet or link-local. The
+# host's DNS resolvers are allowed in a drop-in written by setup.sh.
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6 AF_NETLINK
+IPAddressDeny=10.0.0.0/8 172.16.0.0/12 192.168.0.0/16 100.64.0.0/10 169.254.0.0/16 fc00::/7 fe80::/10
+
+[Install]
+WantedBy=multi-user.target

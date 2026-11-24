@@ -43,6 +43,9 @@ describe("/privasi: Bot Discord Gogo", () => {
     expect(text).toMatch(/paling banyak 300 fakta, disimpan di server Gogo, dan ikut dikirim ke Anthropic setiap kali Gogo menjawab/);
     expect(text).toMatch(/Sebuah fakta dihapus 90 hari setelah terakhir dipakai Gogo, kecuali disematkan pengurus/);
     expect(text).toMatch(/Pengurus bisa melihat, menambah, menyematkan, dan menghapus fakta lewat \/ingatan/);
+    // The bot drops facts itself: after 90 days unused, and the stalest unpinned member fact when the memory is full (#419).
+    expect(text).not.toMatch(/Gogo sendiri tidak bisa menghapus fakta/);
+    expect(text).toMatch(/Gogo tidak menghapus fakta karena diminta di obrolan, tapi saat ingatannya penuh, Gogo menghapus sendiri fakta dari member yang paling lama tidak dipakai dan tidak disematkan, untuk memberi ruang bagi fakta baru/);
     expect(text).toMatch(/Pengurus, dan member yang diizinkan Administrator server lewat \/ingatan izinkan, juga bisa mengajari Gogo aturan dan candaan/);
     expect(text).toMatch(/Gogo menyimpan ID pengguna Discord member yang diizinkan, beserta ID Administrator yang mengizinkan dan kapan, sampai izinnya dicabut atau member itu keluar dari server/);
     expect(text).toMatch(/ID itu tetap ada di aturannya walau izinnya dicabut, sampai pengurus menghapus aturannya/);

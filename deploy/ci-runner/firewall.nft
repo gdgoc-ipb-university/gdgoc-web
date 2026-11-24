@@ -1,18 +1,20 @@
 #!/usr/sbin/nft -f
-# Loaded by gh-runner-firewall.service. It touches only its own table, so Docker's,
-# firewalld's and Tailscale's rules are left alone.
+# Template: setup.sh fills in @EPHEMERAL_LOW@ from net.ipv4.ip_local_port_range and
+# installs the result for gh-runner-firewall.service. It touches only its own table, so
+# Docker's and every other rule set stay as they are.
 #
-# Connections to any of this host's own addresses (loopback, LAN, tailnet) leave through
-# lo. Staging's services listen on fixed ports below the ephemeral range, which starts at
-# 30000 on Tsukuru (net.ipv4.ip_local_port_range). A test's own server on port 0 gets a
-# port above it, so tests that talk to themselves keep working.
+# Connections to any of this host's own addresses (loopback, private, public) leave
+# through lo. Services listen there on fixed ports below the ephemeral range; a test's own
+# server on port 0 gets a port inside it, so tests that talk to themselves keep working.
+# DNS to the local stub resolver (systemd-resolved on 127.0.0.53) stays open.
 table inet gh_runner
 delete table inet gh_runner
 
 table inet gh_runner {
 	chain output {
 		type filter hook output priority filter; policy accept;
-		meta skuid "gh-runner" oifname "lo" tcp dport < 30000 reject with tcp reset
-		meta skuid "gh-runner" oifname "lo" udp dport < 30000 reject
+		meta skuid "gh-runner" oifname "lo" meta l4proto { tcp, udp } th dport 53 accept
+		meta skuid "gh-runner" oifname "lo" tcp dport < @EPHEMERAL_LOW@ reject with tcp reset
+		meta skuid "gh-runner" oifname "lo" udp dport < @EPHEMERAL_LOW@ reject
 	}
 }

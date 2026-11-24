@@ -123,7 +123,7 @@ export function cleanKeywords(keywords: readonly string[], names: readonly strin
 
 /**
  * A topic as kept: `umum` when empty, else 1 to 32 lowercase letters, digits, spaces or hyphens, nothing masked and no
- * injection; null when it isn't one. The bot's `cleanTopic` turns that into `umum` and doesn't check for an injection.
+ * injection; null when it isn't one. The bot's `cleanTopic` runs the same checks and turns a topic that fails into `umum`.
  */
 export function cleanTopic(topic: string): string | null {
   const line = oneLine(topic).toLowerCase();

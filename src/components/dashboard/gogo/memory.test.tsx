@@ -8,10 +8,10 @@ import { GogoFrame } from "./frame";
 import { ViewerContext, type DashboardViewer } from "../viewer";
 
 const teacherId = "123456789012345678";
-const base = { topic: "acara", triggers: [] as string[], pinned: false, createdAt: 1, lastUsedAt: Date.parse("2026-11-20T10:00:00+07:00"), teacher: null, addedBy: null };
+const base = { kind: "fact", version: 3, topic: "acara", triggers: [] as string[], pinned: false, createdAt: 1, lastUsedAt: Date.parse("2026-11-20T10:00:00+07:00"), teacher: null, addedBy: null };
 const facts = [
   { ...base, id: "f1", text: "Nongkrong rutin tiap Jumat sore di Kantin Sapta", source: "member", pinned: true },
-  { ...base, id: "f2", text: "Kalau ada yang bilang imphnen, jawab: ingin menjadi programmer handal namun enggan ngoding", topic: "lelucon", source: "trusted", triggers: ["imphnen"], teacher: { discordId: teacherId, name: "Raka" } },
+  { ...base, id: "f2", kind: "rule", text: "Kalau ada yang bilang imphnen, jawab: ingin menjadi programmer handal namun enggan ngoding", topic: "lelucon", source: "trusted", triggers: ["imphnen"], teacher: { discordId: teacherId, name: "Raka" } },
   { ...base, id: "f3", text: "Channel #proyek untuk pamer karya", topic: "channel", source: "staff", addedBy: "Admin Satu" },
 ];
 let results: Record<string, unknown> = {};
@@ -58,6 +58,7 @@ describe("Ingatan", () => {
     const rows = within(screen.getByRole("region", { name: "Ingatan Gogo" })).getAllByRole("row").slice(1);
     expect(rows[0].textContent).toContain("Disematkan");
     expect(rows[0].textContent).toContain("Dipelajari dari obrolan member");
+    expect(rows[1].textContent).toContain("Aturan");
     expect(rows[1].textContent).toContain("Pemicu: imphnen");
     expect(rows[1].textContent).toContain("Pengajar · diajarkan Raka");
     expect(rows[2].textContent).toContain("Pengurus · ditambahkan Admin Satu");
@@ -74,17 +75,20 @@ describe("Ingatan", () => {
     expect(within(screen.getByRole("region", { name: "Ingatan Gogo" })).getAllByRole("row")).toHaveLength(2);
   });
 
-  it("adds a rule with triggers split on commas", async () => {
+  it("adds a rule with triggers split on commas, showing triggers only for a rule", async () => {
     results = { "gogo:facts": facts, "gogo:overview": { lastSeenAt: null } };
     show();
     await userEvent.click(screen.getByRole("button", { name: "Tambah" }));
     const dialog = await screen.findByRole("dialog", { name: "Tambah ingatan" });
+    expect(within(dialog).queryByLabelText("Kata pemicu")).toBeNull();
+    await userEvent.click(within(dialog).getByRole("button", { name: /Jenis/ }));
+    await userEvent.click(await screen.findByRole("option", { name: "Aturan" }));
     await userEvent.type(within(dialog).getByLabelText(/^Isi/), "Kalau ada yang bilang pala batu, jawab: keras kepala tapi baik hati");
     await userEvent.type(within(dialog).getByLabelText("Topik"), "lelucon");
     await userEvent.type(within(dialog).getByLabelText("Kata pemicu"), "pala batu, palabatu ,");
     await userEvent.click(within(dialog).getByRole("checkbox"));
     await userEvent.click(within(dialog).getByRole("button", { name: "Simpan" }));
-    expect(mutations["gogo:addFact"]).toHaveBeenCalledWith({ text: "Kalau ada yang bilang pala batu, jawab: keras kepala tapi baik hati", topic: "lelucon", triggers: ["pala batu", "palabatu"], pinned: true });
+    expect(mutations["gogo:addFact"]).toHaveBeenCalledWith({ kind: "rule", text: "Kalau ada yang bilang pala batu, jawab: keras kepala tapi baik hati", topic: "lelucon", triggers: ["pala batu", "palabatu"], pinned: true });
   });
 
   it("shows the server's reason when a fact is refused", async () => {
@@ -105,7 +109,7 @@ describe("Ingatan", () => {
     const dialog = await screen.findByRole("dialog", { name: "Ubah ingatan" });
     expect(within(dialog).queryByRole("checkbox")).toBeNull();
     await userEvent.click(within(dialog).getByRole("button", { name: "Simpan" }));
-    expect(mutations["gogo:editFact"]).toHaveBeenCalledWith({ id: "f3", text: facts[2].text, topic: "channel", triggers: [] });
+    expect(mutations["gogo:editFact"]).toHaveBeenCalledWith({ id: "f3", version: 3, kind: "fact", text: facts[2].text, topic: "channel", triggers: [] });
 
     await userEvent.click(screen.getByRole("button", { name: `Lepas sematan: ${facts[0].text}` }));
     expect(mutations["gogo:pinFact"]).toHaveBeenCalledWith({ id: "f1", pinned: false });

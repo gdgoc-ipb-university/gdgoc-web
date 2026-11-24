@@ -13,6 +13,8 @@ export const gogoTabs = [
   { href: "/dashboard/gogo", label: "Ingatan" },
   { href: "/dashboard/gogo/pengajar", label: "Pengajar" },
   { href: "/dashboard/gogo/channel", label: "Channel" },
+  { href: "/dashboard/gogo/aktivitas", label: "Aktivitas" },
+  { href: "/dashboard/gogo/riwayat", label: "Riwayat" },
 ] as const;
 
 /** When Gogo last called the sync API, or that it never has. */

@@ -12,11 +12,52 @@ concurrency:
 permissions:
   contents: read
 
+# The repository variable CI_RUNNER picks the runner for every job: "evergarden" for the
+# self-hosted runners on the production host, or unset for GitHub's. See
+# deploy/ci-runner/README.md. With two runners, lint and tests run at the same time.
+
 jobs:
-  check:
-    name: Lint, typecheck and test
-    # The org variable CI_RUNNER picks the runner: "tsukuru" for the self-hosted runners on
-    # the staging VM, or unset for GitHub's. See deploy/ci-runner/README.md.
+  changes:
+    name: Changed files
+    runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: read
+    outputs:
+      code: ${{ steps.files.outputs.code }}
+    steps:
+      # Lint and tests skip a change that only touches Markdown files and docs/: nothing
+      # in the app or the tests reads them. A rename counts both of its paths.
+      - id: files
+        uses: actions/github-script@v9
+        with:
+          script: |
+            const docs = (path) => path.endsWith(".md") || path.startsWith("docs/");
+            let files;
+            if (context.eventName === "pull_request") {
+              files = await github.paginate(
+                github.rest.pulls.listFiles,
+                { ...context.repo, pull_number: context.payload.pull_request.number, per_page: 100 },
+                (response) => response.data.flatMap((file) => [file.filename, file.previous_filename].filter(Boolean)),
+              );
+            } else {
+              const { before, after } = context.payload;
+              if (!before || /^0+$/.test(before)) files = null;
+              else {
+                const { data } = await github.rest.repos.compareCommitsWithBasehead({ ...context.repo, basehead: `${before}...${after}` });
+                // The compare API lists at most 300 files; past that, run everything.
+                files = data.files.length >= 300 ? null : data.files.flatMap((file) => [file.filename, file.previous_filename].filter(Boolean));
+              }
+            }
+            const code = !files || files.length === 0 || files.some((path) => !docs(path));
+            core.info(files ? `${files.length} changed paths; ${code ? "code changed" : "docs only"}.` : "Changed files unknown; running everything.");
+            core.setOutput("code", String(code));
+
+  lint:
+    name: Lint and typecheck
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
     runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}
     timeout-minutes: 15
     steps:
@@ -38,8 +79,51 @@ jobs:
 
       - run: pnpm install --frozen-lockfile
 
-      # ESLint + Next route types + TypeScript. No Convex secrets are needed:
-      # the suite runs against convex-test, not a deployment.
+      # ESLint + Next route types + TypeScript.
       - run: pnpm check
 
+  test:
+    name: Test
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
+    runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: pnpm/action-setup@v4
+        with:
+          dest: ${{ runner.temp }}/setup-pnpm
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version-file: package.json
+          cache: ${{ runner.environment == 'github-hosted' && 'pnpm' || '' }}
+          package-manager-cache: ${{ runner.environment == 'github-hosted' }}
+
+      - run: pnpm install --frozen-lockfile
+
+      # No Convex secrets are needed: the suite runs against convex-test, not a deployment.
       - run: pnpm test
+
+  # The check that docs/CONTRIBUTING.md and the release ruleset name. It passes when lint
+  # and tests passed, or when the change is docs-only and they were skipped.
+  check:
+    name: Lint, typecheck and test
+    needs: [changes, lint, test]
+    if: ${{ !cancelled() }}
+    runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}
+    timeout-minutes: 5
+    steps:
+      - env:
+          CHANGES: ${{ needs.changes.result }}
+          CODE: ${{ needs.changes.outputs.code }}
+          LINT: ${{ needs.lint.result }}
+          TEST: ${{ needs.test.result }}
+        run: |
+          echo "changed files: $CHANGES, lint and typecheck: $LINT, test: $TEST"
+          if [ "$CHANGES" = success ] && [ "$CODE" = false ]; then
+            echo "Docs-only change: lint and tests skipped."
+            exit 0
+          fi
+          [ "$LINT" = success ] && [ "$TEST" = success ]

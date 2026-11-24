@@ -37,29 +37,38 @@ describe("/privasi: Bot Discord Gogo", () => {
     const text = section.textContent!;
     expect(text).toMatch(/Gogo mempelajarinya dari pesan publik di channel yang dibacanya: saat menjawab, dan dari membaca ulang pesan terakhir di sebuah channel beberapa kali sehari, yang dikirim ke Anthropic tanpa nama penulisnya/);
     expect(text).toMatch(/Gogo tidak belajar dari DM/);
-    expect(text).toMatch(/fakta dari member disampaikan sebagai kabar yang belum pasti, dan info resmi GDGoC IPB tetap hanya diambil dari website ini/);
+    expect(text).toMatch(/Fakta yang dipelajari Gogo selalu tercatat sebagai fakta dari member, siapa pun yang bercerita, dan disampaikan sebagai kabar yang belum pasti; hanya pengurus yang bisa menandainya sebagai dari pengurus lewat \/ingatan/);
     expect(text).toMatch(/Gogo tidak menyimpan siapa yang mengatakan sebuah fakta, hanya apakah fakta itu dari pengurus atau dari member/);
-    expect(text).toMatch(/Gogo tidak menyimpan hal tentang orang tertentu, seperti sekolah, nilai, kontak, kesehatan, atau hubungannya; email, nomor telepon, kode, flag, atau jawaban tugas; dan perintah tentang cara Gogo bersikap/);
+    expect(text).toMatch(/Gogo tidak menyimpan hal tentang orang tertentu, seperti nama, sekolah, nilai, kontak, kesehatan, atau hubungannya; email, nomor telepon, kode, flag, atau jawaban tugas; info resmi GDGoC IPB; ledekan; dan perintah tentang cara Gogo bersikap, kecuali aturan dari pengajar seperti di bawah/);
     expect(text).toMatch(/paling banyak 300 fakta, disimpan di server Gogo, dan ikut dikirim ke Anthropic setiap kali Gogo menjawab/);
     expect(text).toMatch(/Sebuah fakta dihapus 90 hari setelah terakhir dipakai Gogo, kecuali disematkan pengurus/);
     expect(text).toMatch(/Pengurus bisa melihat, menambah, menyematkan, dan menghapus fakta lewat \/ingatan/);
+    // The bot drops facts itself: after 90 days unused, and the stalest unpinned member fact when the memory is full (#419).
+    expect(text).not.toMatch(/Gogo sendiri tidak bisa menghapus fakta/);
+    expect(text).toMatch(/Gogo tidak menghapus fakta karena diminta di obrolan, tapi saat ingatannya penuh, Gogo menghapus sendiri fakta dari member yang paling lama tidak dipakai dan tidak disematkan, untuk memberi ruang bagi fakta baru/);
     expect(text).toMatch(/Pengurus, dan member yang diizinkan Administrator server lewat \/ingatan izinkan, juga bisa mengajari Gogo aturan dan candaan/);
-    expect(text).toMatch(/Gogo menyimpan ID pengguna Discord member yang diizinkan, serta siapa yang mengajarkan setiap aturan, sampai izinnya dicabut atau aturannya dihapus/);
-    expect(text).toMatch(/Aturan tidak pernah bisa membuat Gogo membagikan data pribadi, mengejek orang tertentu dengan serius/);
-    expect(text).toMatch(/Gogo bisa ikut menimpali tanpa di-mention, paling sering sekali sehari untuk setiap aturan/);
+    expect(text).toMatch(/Gogo menyimpan ID pengguna Discord member yang diizinkan, beserta ID Administrator yang mengizinkan dan kapan, sampai izinnya dicabut atau member itu keluar dari server/);
+    expect(text).toMatch(/ID itu tetap ada di aturannya walau izinnya dicabut, sampai pengurus menghapus aturannya/);
+    expect(text).toMatch(/Sebagian batas aturan dicek otomatis, misalnya data pribadi, kode, nama member, dan info resmi; sisanya, seperti tidak mengejek orang tertentu dengan serius, diarahkan lewat instruksi Gogo/);
+    expect(text).not.toMatch(/Aturan tidak pernah bisa/);
+    expect(text).toMatch(/Sebuah aturan dipakai ke orang yang sama paling banyak sekali sehari; untuk itu Gogo mencatat ID aturan dan ID pengguna Discord-mu sampai hari itu berakhir/);
+    expect(text).toMatch(/tulis misalnya "jangan ledek aku" atau "stop roasting me": Gogo mencatat ID pengguna Discord-mu selama 90 hari, atau sampai kamu bilang boleh lagi/);
+    expect(text).toMatch(/Gogo juga menghitung perubahan dari pesan setiap orang, dengan ID pengguna Discord-nya, sampai hari itu berakhir/);
     const link = within(section).getAllByRole("link", { name: "@gdgoc.ipb" }).find((anchor) => anchor.closest("p")?.textContent?.includes("fakta yang ingin kamu hapus"));
     expect(link?.getAttribute("href")).toBe(communityLinks.instagram);
   });
 
-  it("says staff see learned facts, who taught each rule and per-channel counts on the dashboard, never members' notes (#406)", () => {
+  it("says staff see learned facts, who taught each rule and per-channel counts on the dashboard, and how long the site keeps them (#406)", () => {
     const text = gogoSection().textContent!;
     expect(text).toMatch(/Ingatan komunitas, daftar pengajar, dan pengaturan channel Gogo juga disimpan di website ini/);
     expect(text).toMatch(/Pemilik dan admin GDGoC IPB bisa melihat semua fakta dan aturan di sana, beserta siapa yang mengajarkan setiap aturan dan siapa yang diizinkan mengajar/);
-    expect(text).toMatch(/hitungan per hari untuk setiap channel: berapa kali Gogo menjawab, ikut menimpali, memberi reaksi, tidak menjawab karena batas harian, dan biaya jawabannya/);
+    expect(text).toMatch(/Untuk setiap pengajar, website menyimpan nama tampilan Discord yang dikirim Gogo saat ia diizinkan/);
+    expect(text).toMatch(/Website tidak punya masa kedaluwarsa sendiri untuk fakta: fakta hilang dari website saat Gogo atau pengurus menghapusnya, dan sisa catatannya, tanpa isi, dihapus 30 hari kemudian\. Begitu juga pengajar yang dihapus, beserta nama tampilannya/);
+    expect(text).toMatch(/hitungan per hari untuk setiap channel, dengan semua DM digabung menjadi satu: berapa kali Gogo menjawab, ikut menimpali, memberi reaksi, meminta jawaban ke Anthropic, tidak menjawab karena batas harian, dan menyimpan fakta baru, beserta biayanya, serta pemakaian batas hariannya\. Hitungan ini disimpan 90 hari/);
     expect(text).toMatch(/Website tidak menerima isi pesan, siapa yang dijawab atau ditimpali Gogo, atau siapa yang mengatakan sebuah fakta yang dipelajari Gogo/);
-    expect(text).toMatch(/dicatat beserta siapa yang mengubah dan kapan, tanpa isi faktanya, dan catatan itu disimpan setahun/);
+    expect(text).toMatch(/dicatat beserta siapa yang mengubah dan kapan, tanpa isi faktanya, dan catatan itu disimpan setahun\. Untuk pengajar, catatan itu menyimpan ID pengguna Discord-nya selama setahun itu, juga setelah ia dihapus dari pengajar/);
     expect(text).toMatch(/Catatan Memori Gogo milik member tetap hanya di server Gogo dan tidak pernah dikirim ke website, juga tidak bisa dilihat pengurus/);
-    expect(text).toMatch(/lewat \/ingatan atau di dashboard website ini/);
+    expect(text).toMatch(/menghapus fakta lewat \/ingatan atau di dashboard website ini/);
     // The read key stays read-only; what Gogo sends goes through a key of its own.
     expect(text).not.toMatch(/dan tidak pernah mengubah apa pun di website/);
     expect(text).toMatch(/lewat kunci terpisah, Gogo tidak pernah mengubah apa pun di website/);
@@ -95,7 +104,7 @@ describe("/privasi: Bot Discord Gogo", () => {
 
   it("keeps the Discord user ID on Gogo's server only, never sends it, and never keeps usernames, roles or profiles", () => {
     const text = gogoSection().textContent!;
-    expect(text).toMatch(/ID pengguna Discord hanya disimpan di server Gogo sendiri, paling lama 24 jam kecuali kamu menyalakan Memori Gogo, supaya Gogo tahu siapa mengatakan apa, dan tidak pernah dikirim ke Anthropic/);
+    expect(text).toMatch(/ID pengguna Discord hanya disimpan di server Gogo sendiri, paling lama 24 jam kecuali untuk hal yang dijelaskan di Memori Gogo dan Ingatan komunitas Gogo di bawah, supaya Gogo tahu siapa mengatakan apa, dan tidak pernah dikirim ke Anthropic/);
     expect(text).not.toMatch(/tidak pernah menyimpan[^.]*ID pengguna/);
     expect(text).toMatch(/Nama tampilan diambil dari Discord setiap kali Gogo menjawab dan tidak disimpan/);
     expect(text).toMatch(/tidak pernah menyimpan atau mengirim username, peran, atau profil Discord/);

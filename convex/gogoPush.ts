@@ -60,7 +60,12 @@ async function permitted(ctx: MutationCtx, batch: Batch, by: By, before: Shape |
 /** Creates a fact the bot kept, unless its ref was seen: a retry gets the same id. Shared with the import. */
 export async function createFromBot(ctx: MutationCtx, change: Extract<FactChange, { op: "create" }>, batch: Batch): Promise<FactResult> {
   const seen = await ctx.db.query("gogoFacts").withIndex("by_ref", (q) => q.eq("ref", change.ref)).first();
-  if (seen) return seen.deletedAt === undefined ? { status: "created", ref: change.ref, id: seen._id, version: seen.version } : { status: "gone", ref: change.ref, id: seen._id };
+  if (seen && seen.deletedAt !== undefined) return { status: "gone", ref: change.ref, id: seen._id };
+  if (seen) {
+    // A retry of a create the site already applied: the fact is the bot's own for the rest of this push.
+    batch.written.add(seen._id);
+    return { status: "created", ref: change.ref, id: seen._id, version: seen.version };
+  }
   if (!(await permitted(ctx, batch, change.by, null, change.fact))) return { status: "rejected", ref: change.ref, reason: "not_allowed" };
   const checked = checkFact(change.fact);
   if (!checked.ok) return { status: "rejected", ref: change.ref, reason: checked.why };

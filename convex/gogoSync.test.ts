@@ -286,6 +286,16 @@ describe("POST facts", () => {
     ]);
   });
 
+  it("treats a retried create as the bot's own write, so a delete after it in the same push applies", async () => {
+    const t = setup();
+    const create = { op: "create", ref: "aaaaaaaa", fact: dated, by: chat };
+    const first = await post(t, "facts", { changes: [create] });
+    const { id } = first.body.results[0];
+    // The answer was lost: the bot sends the create again, then the delete it queued after it.
+    const retried = await post(t, "facts", { changes: [create, { op: "delete", ref: "aaaaaaaa", baseVersion: 0, reason: "removed", by: staff }] });
+    expect(retried.body.results).toEqual([{ status: "created", ref: "aaaaaaaa", id, version: 1 }, { status: "deleted", ref: "aaaaaaaa", id, version: 2 }]);
+  });
+
   it("updates, pins, touches and deletes from the version the bot had, and yields to a newer change on the site", async () => {
     const t = setup();
     const { body } = await post(t, "facts", { changes: [{ op: "create", ref: "aaaaaaaa", fact: dated, by: chat }] });

@@ -76,6 +76,7 @@ function AppFrame({ viewer, children }: { viewer: DashboardViewer; children: Rea
       ...(isStaff(viewer) ? [{ href: "/dashboard/program", label: "Program", icon: "teach" as const, current: at("/dashboard/program") }] : []),
       ...(isStaff(viewer) ? [{ href: "/dashboard/tech-league", label: "Tech League", icon: "code" as const, current: at("/dashboard/tech-league") }] : []),
       ...(isStaff(viewer) || viewer.doorHelper ? [{ href: "/dashboard/kehadiran", label: "Kehadiran", icon: "check-double" as const, current: at("/dashboard/kehadiran") }] : []),
+      ...(isStaff(viewer) ? [{ href: "/dashboard/gogo", label: "Gogo", icon: "discord" as const, current: at("/dashboard/gogo") }] : []),
     ] }] : []),
     { title: "Akun", items: [
       { href: "/dashboard/kartu", label: "Kartu anggota", icon: "id-card", current: at("/dashboard/kartu") },

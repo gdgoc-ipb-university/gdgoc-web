@@ -41,7 +41,7 @@ A fact typed on the page, pushed by the bot or imported goes through `checkFact`
 - **A member's fact** touches no official GDGoC IPB matter (Tech League, Catalyst, Study Jam, DevFest, registration, prizes, fees, deadlines, certificates, open recruitment) and names no member the bot knows.
 - **Topic.** Empty means `umum`; otherwise 1 to 32 letters, digits, spaces or hyphens, lower-cased, nothing masked, no injection. The site refuses any other topic; the bot turns it into `umum`.
 - **Triggers.** Only a rule has them, 0 to 5. Each is 4 to 30 letters, digits, spaces or hyphens, starting and ending with a letter or digit, lower-cased, not a common Indonesian or English word ("yang", "the"; the bot's `language.ts` lists them), not a member's name, and nothing masked. The bot drops a trigger that fails; the site refuses the whole fact, so staff see why.
-- **Source.** A fact is `staff` or `member`, with no teacher. A rule is `staff` or `trusted`; a trusted rule names its teacher. A trusted teacher's plain fact is staff's word, as the bot keeps it.
+- **Source.** A fact is `staff` or `member`, with no teacher. A rule is `staff` or `trusted`; a trusted rule names its teacher. Every fact the chat learns is a member's, a teacher's included, pushed with `by.kind` `chat`; only staff's `/ingatan tambah` and `percaya` make a fact staff's.
 - **At most 300** live facts and rules.
 
 ## Sync API
@@ -103,7 +103,7 @@ Times are epoch milliseconds; days are WIB calendar days, `YYYY-MM-DD`; Discord 
 | Site | From the bot | Back to the bot |
 | --- | --- | --- |
 | `kind` | `kind` | `kind` |
-| `source` | `kind === "rule" ? taught_as : source` | a rule: `source` `staff`, `taught_as` = `source`; a fact: `source` |
+| `source` | `kind === "rule" ? taught_as : source` | a rule: the bot keeps its own `source` (`member`) and the trust in `taught_as` = `source` and `taught_by`, so a teacher can still change the rules they taught; a fact: `source` |
 | `teacherId` | `taught_by` | `taught_by`; null for a rule staff added on the page, so `taught_as` `staff` with `taught_by` null |
 | `triggers` | `keywords` | `keywords` |
 

@@ -42,6 +42,7 @@ export const cohortRole = v.object({ key: v.string(), name: v.string() });
 export const leagueTrack = v.union(v.literal("software"), v.literal("uiux"), v.literal("business"));
 export const discordJoinStatus = v.union(v.literal("pending"), v.literal("joined"), v.literal("failed"));
 export const gogoSource = v.union(v.literal("staff"), v.literal("trusted"), v.literal("member"));
+export const gogoKind = v.union(v.literal("fact"), v.literal("rule"));
 export const gogoLiveliness = v.union(v.literal("quiet"), v.literal("normal"), v.literal("lively"));
 // Where a Gogo change came from: the staff page (an account), Discord (a staff member, teacher or Administrator's id),
 // the chat learning from members (no one is named), or the bot itself (expiry, the cap).
@@ -302,12 +303,13 @@ export default defineSchema({
   // is how /bot/v1/changes tells a new or moved one from an old one. `content` is its dates and text; `updatedAt` is 0
   // for the events already there when the API first ran.
   botEventVersions: defineTable({ eventId: v.string(), content: v.string(), updatedAt: v.number() }).index("by_event", ["eventId"]),
-  // Gogo's community memory (#401, docs/GOGO.md): facts, and rules (facts with triggers) a teacher or staff taught, kept in
+  // Gogo's community memory (#401, docs/GOGO.md): facts, and rules (what Gogo says or does, maybe on trigger words) staff or
+  // a teacher taught, kept in
   // step with the bot. `version` comes from gogoState's counter. A deleted fact keeps its row for 30 days with its text
   // emptied, so the bot learns of it. `ref` is the bot's UUID for a fact it created; `addedBy` the account that added
   // one on the staff page; `teacherId` the Discord id of who taught a rule.
   gogoFacts: defineTable({
-    text: v.string(), topic: v.string(), source: gogoSource, teacherId: v.optional(v.string()), triggers: v.array(v.string()),
+    kind: gogoKind, text: v.string(), topic: v.string(), source: gogoSource, teacherId: v.optional(v.string()), triggers: v.array(v.string()),
     pinned: v.boolean(), createdAt: v.number(), lastUsedAt: v.number(), version: v.number(),
     ref: v.optional(v.string()), addedBy: v.optional(v.string()), deletedAt: v.optional(v.number()),
   })
@@ -324,9 +326,9 @@ export default defineSchema({
     .index("by_version", ["version"])
     .index("by_removed", ["removedAt"]),
   // The server's public text channels as the bot reports them (name, category, position, whether CHAT_CHANNEL_IDS lists
-  // it, `gone` once it no longer does), with staff's settings for each.
+  // it, `gone` and since when once it no longer does: forgotten 90 days later), with staff's settings for each.
   gogoChannels: defineTable({
-    channelId: v.string(), name: v.string(), category: v.optional(v.string()), position: v.number(), envChat: v.boolean(), gone: v.boolean(),
+    channelId: v.string(), name: v.string(), category: v.optional(v.string()), position: v.number(), envChat: v.boolean(), gone: v.boolean(), goneAt: v.optional(v.number()),
     reads: v.boolean(), chimes: v.boolean(), liveliness: gogoLiveliness, paused: v.boolean(), pausedUntil: v.optional(v.number()),
     version: v.number(), updatedAt: v.number(),
   })
@@ -349,7 +351,9 @@ export default defineSchema({
   }).index("by_at", ["at"]),
   // One row: the version counter every Gogo change takes the next number from, the highest version purged with the
   // tombstones (`floor`), whether staff's channel settings decide (`channelsConfigured`), and when the bot imported.
-  gogoState: defineTable({ version: v.number(), floor: v.number(), channelsConfigured: v.boolean(), importedAt: v.optional(v.number()) }),
+  // `storeId` is a random name for this store, sent with every sync answer, so a bot pointed at another deployment or a
+  // restored backup knows to start over.
+  gogoState: defineTable({ version: v.number(), floor: v.number(), channelsConfigured: v.boolean(), importedAt: v.optional(v.number()), storeId: v.optional(v.string()) }),
   // The sync key's token bucket, and when the bot last called with it.
   gogoRequests: defineTable({ tokens: v.number(), tokensAt: v.number(), lastSeenAt: v.number() }),
   // One row per access change made in the dashboard (accessLog.ts). Account IDs only: names are looked up when owners read it.

@@ -1,6 +1,6 @@
 # CI runners on Evergarden
 
-CI for gdgoc-web and gdgoc-bot runs on a self-hosted GitHub Actions runner on Evergarden, the production host (#422). The organization is on GitHub's Free plan, whose 2,000 Actions minutes a month for private repositories ran short in November 2026; a self-hosted runner's minutes are not counted. Each workflow picks its runner from the org variable `CI_RUNNER`: `evergarden` sends CI here, and deleting it sends CI back to GitHub's `ubuntu-latest`.
+CI for gdgoc-web and gdgoc-bot runs on a self-hosted GitHub Actions runner on Evergarden, the production host (#422). The organization is on GitHub's Free plan, whose 2,000 Actions minutes a month for private repositories ran short in November 2026; a self-hosted runner's minutes are not counted. Each repository's CI picks its runner from its repository variable `CI_RUNNER`: `evergarden` sends CI here, and deleting it sends CI back to GitHub's `ubuntu-latest`. It is a variable per repository because GitHub Free does not pass organization variables to private repositories.
 
 Production (the website, Convex, the bot) shares the host, so the runner is capped below it, sandboxed away from it, and the first thing the kernel kills when memory runs out. It was first set up on Tsukuru, the staging VM, which reset under CI's load twice on 24 November 2026 and was given up the same day.
 
@@ -32,13 +32,13 @@ Production (the website, Convex, the bot) shares the host, so the runner is capp
 Do this when Evergarden is down or busy, when production needs the whole host, or before removing the runners. CI then counts against the free minutes again: about 4 to 5 minutes per gdgoc-web run and 1 per gdgoc-bot run.
 
 ```bash
-gh variable delete CI_RUNNER --org gdgoc-ipb-university
+for repo in gdgoc-web gdgoc-bot; do gh variable delete CI_RUNNER --repo gdgoc-ipb-university/$repo; done
 ```
 
 Runs already queued for `evergarden` keep waiting for it (up to a day); cancel and re-run them. To return:
 
 ```bash
-gh variable set CI_RUNNER --org gdgoc-ipb-university --visibility selected --repos gdgoc-web,gdgoc-bot --body evergarden
+for repo in gdgoc-web gdgoc-bot; do gh variable set CI_RUNNER --repo gdgoc-ipb-university/$repo --body evergarden; done
 ```
 
 ## Day to day
@@ -80,7 +80,7 @@ gh api -X POST orgs/gdgoc-ipb-university/actions/runners/registration-token --jq
   | ssh evergarden-oci 'sudo /usr/local/lib/gh-runner/setup.sh register 1'
 ```
 
-Finally set `CI_RUNNER` as above.
+Finally set `CI_RUNNER` in both repositories as above.
 
 ## Removing
 

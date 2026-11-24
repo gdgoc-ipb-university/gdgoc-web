@@ -3,8 +3,9 @@ import { paginationOptsValidator } from "convex/server";
 import { mutation, query, type MutationCtx } from "./_generated/server";
 import type { Id } from "./_generated/dataModel";
 import { requireStaff } from "./access";
-import { accountNames, audit, deleteFact, discordNames, gogoState, insertFact, liveFacts, updateFact } from "./gogoStore";
-import { checkFact, FACT_LIMIT, normalTriggers, refusalLabels, type FactInput } from "../src/lib/gogo";
+import { gogoKind } from "./schema";
+import { accountNames, audit, deleteFact, discordNames, gogoState, insertFact, knownNames, liveFacts, updateFact } from "./gogoStore";
+import { checkFact, FACT_LIMIT, refusalLabels, type FactInput } from "../src/lib/gogo";
 
 // Gogo's staff page (#401, docs/GOGO.md): staff (owners and active admins) manage the memory and the channels and see the
 // activity; only owners change the trusted teachers. Members' /memori notes are never here.
@@ -17,7 +18,7 @@ export const overview = query({
     const [state, requests, facts] = await Promise.all([gogoState(ctx), ctx.db.query("gogoRequests").first(), liveFacts(ctx)]);
     return {
       lastSeenAt: requests?.lastSeenAt ?? null, importedAt: state.importedAt ?? null, channelsConfigured: state.channelsConfigured,
-      facts: facts.filter((fact) => !fact.triggers.length).length, rules: facts.filter((fact) => fact.triggers.length).length, limit: FACT_LIMIT,
+      facts: facts.filter((fact) => fact.kind === "fact").length, rules: facts.filter((fact) => fact.kind === "rule").length, limit: FACT_LIMIT,
       canManageTeachers: access.role === "owner",
     };
   },
@@ -31,8 +32,8 @@ export const facts = query({
     const discordName = discordNames(ctx), accountName = accountNames(ctx);
     const rows = (await liveFacts(ctx)).sort((a, b) => Number(b.pinned) - Number(a.pinned) || b.lastUsedAt - a.lastUsedAt);
     return Promise.all(rows.map(async (fact) => ({
-      id: fact._id, text: fact.text, topic: fact.topic, source: fact.source, triggers: fact.triggers, pinned: fact.pinned,
-      createdAt: fact.createdAt, lastUsedAt: fact.lastUsedAt,
+      id: fact._id, kind: fact.kind, text: fact.text, topic: fact.topic, source: fact.source, triggers: fact.triggers, pinned: fact.pinned,
+      createdAt: fact.createdAt, lastUsedAt: fact.lastUsedAt, version: fact.version,
       teacher: fact.teacherId ? { discordId: fact.teacherId, name: await discordName(fact.teacherId) } : null,
       addedBy: fact.addedBy ? await accountName(fact.addedBy) : null,
     })));
@@ -41,8 +42,9 @@ export const facts = query({
 
 const invalid = (message: string) => new ConvexError({ code: "INVALID", message });
 
-function checked(input: FactInput) {
-  const result = checkFact(input);
+/** Checks a fact typed on the page; a rule's triggers are also checked against the names the site knows. */
+async function checked(ctx: MutationCtx, input: FactInput) {
+  const result = checkFact(input, { names: input.kind === "rule" ? await knownNames(ctx) : [] });
   if (!result.ok) throw invalid(refusalLabels[result.why]);
   return result.fact;
 }
@@ -53,34 +55,35 @@ async function liveFact(ctx: MutationCtx, id: Id<"gogoFacts">) {
   return row;
 }
 
-const factFields = { text: v.string(), topic: v.string(), triggers: v.array(v.string()) };
+const factFields = { kind: gogoKind, text: v.string(), topic: v.string(), triggers: v.array(v.string()) };
 
-/** Adds a fact, or a rule when it has triggers, as staff's word. */
+/** Adds a fact or a rule as staff's word. */
 export const addFact = mutation({
   args: { ...factFields, pinned: v.boolean() },
-  handler: async (ctx, { text, topic, triggers, pinned }) => {
+  handler: async (ctx, { kind, text, topic, triggers, pinned }) => {
     const actor = await requireStaff(ctx);
-    const fact = checked({ text, topic, triggers, source: "staff", teacherId: null });
+    const fact = await checked(ctx, { kind, text, topic, triggers, source: "staff", teacherId: null });
     if ((await liveFacts(ctx)).length >= FACT_LIMIT) throw invalid(refusalLabels.full);
     const now = Date.now();
     const { id } = await insertFact(ctx, fact, { pinned, createdAt: now, lastUsedAt: now, addedBy: actor.user._id });
-    await audit(ctx, { via: "dashboard", actorId: actor.user._id, action: "factAdded", target: id, detail: fact.triggers.length ? "rule" : "fact" });
+    await audit(ctx, { via: "dashboard", actorId: actor.user._id, action: "factAdded", target: id, detail: pinned ? `${kind},pinned` : kind });
     return id;
   },
 });
 
 /**
- * Edits a fact's text, topic and triggers. Staff vouch for what they edit, so it becomes staff's word; a taught rule keeps
- * its teacher while it stays a rule. Nothing is logged when nothing changed.
+ * Edits a fact's kind, text, topic and triggers, from the `version` the form opened with: a change made since, here or by
+ * Gogo, is refused rather than overwritten. Staff vouch for what they edit, so it becomes staff's word; a taught rule
+ * keeps its teacher while it stays a rule. Nothing is logged when nothing changed.
  */
 export const editFact = mutation({
-  args: { id: v.id("gogoFacts"), ...factFields },
-  handler: async (ctx, { id, text, topic, triggers }) => {
+  args: { id: v.id("gogoFacts"), version: v.number(), ...factFields },
+  handler: async (ctx, { id, version, kind, text, topic, triggers }) => {
     const actor = await requireStaff(ctx);
     const row = await liveFact(ctx, id);
+    if (row.version !== version) throw new ConvexError({ code: "CHANGED", message: "Ingatan ini berubah sejak dibuka. Tutup, lalu buka lagi untuk melihat isinya sekarang." });
     // A rule keeps who taught it; one edited into a plain fact has no teacher, as the bot keeps it.
-    const teacherId = normalTriggers(triggers)?.length ? row.teacherId ?? null : null;
-    const fact = checked({ text, topic, triggers, source: "staff", teacherId });
+    const fact = await checked(ctx, { kind, text, topic, triggers, source: "staff", teacherId: kind === "rule" ? row.teacherId ?? null : null });
     const result = await updateFact(ctx, row, fact, row.pinned);
     if (result) await audit(ctx, { via: "dashboard", actorId: actor.user._id, action: "factEdited", target: id, detail: result.changed });
   },
@@ -92,8 +95,8 @@ export const pinFact = mutation({
   handler: async (ctx, { id, pinned }) => {
     const actor = await requireStaff(ctx);
     const row = await liveFact(ctx, id);
-    const { text, topic, source, triggers } = row;
-    if (!(await updateFact(ctx, row, { text, topic, source, triggers, teacherId: row.teacherId ?? null }, pinned))) return;
+    const { kind, text, topic, source, triggers } = row;
+    if (!(await updateFact(ctx, row, { kind, text, topic, source, triggers, teacherId: row.teacherId ?? null }, pinned))) return;
     await audit(ctx, { via: "dashboard", actorId: actor.user._id, action: pinned ? "factPinned" : "factUnpinned", target: id });
   },
 });

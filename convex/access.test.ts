@@ -108,7 +108,7 @@ async function fixture() {
       ownerId: member.id, ownerName: "Rania Putri", ownerEmail: "member@example.com", clientId: "c1", values, status: "submitted", revision: 1, updatedAt: Date.now(), submittedAt: Date.now(),
     });
     const entry = await ctx.db.insert("gameBests", { ownerId: member.id, period: "all", score: 100, name: "Rania P.", achievedAt: Date.now(), hidden: false });
-    const gogoFact = await ctx.db.insert("gogoFacts", { text: "Nongkrong tiap Jumat sore", topic: "acara", source: "member", triggers: [], pinned: false, createdAt: 1, lastUsedAt: 1, version: 1 });
+    const gogoFact = await ctx.db.insert("gogoFacts", { kind: "fact", text: "Nongkrong tiap Jumat sore", topic: "acara", source: "member", triggers: [], pinned: false, createdAt: 1, lastUsedAt: 1, version: 1 });
     return { submission, appreciation, entry, gogoFact, draftRevision: (await ctx.db.get(draft))!.revision };
   });
   const callers: Record<Role, Caller> = { guest: t, fresh, inactive, member, mediaSelf, media, apresiasi, grader, participant, mentor, handler, admin, owner };
@@ -196,8 +196,8 @@ const mutations: [string, Any, Role[], (ids: Ids) => object][] = [
   ["assignments.requestRevision", api.assignments.requestRevision, GRADERS, (ids) => ({ submissionId: ids.submission, submissionRevision: ids.submissionRevision, note: "Perbaiki bagian dua." })],
   ["assignments.cancelRevision", api.assignments.cancelRevision, GRADERS, (ids) => ({ submissionId: ids.submission })],
   ["appreciations.review", api.appreciations.review, APRESIASI, (ids) => ({ id: ids.appreciation, revision: 1, status: "reviewing", note: "", postUrl: "" })],
-  ["gogo.addFact", api.gogo.addFact, STAFF, () => ({ text: "Rapat Core Team tiap Senin malam", topic: "acara", triggers: [], pinned: false })],
-  ["gogo.editFact", api.gogo.editFact, STAFF, (ids) => ({ id: ids.gogoFact, text: "Nongkrong tiap Jumat malam", topic: "acara", triggers: [] })],
+  ["gogo.addFact", api.gogo.addFact, STAFF, () => ({ kind: "fact", text: "Rapat Core Team tiap Senin malam", topic: "acara", triggers: [], pinned: false })],
+  ["gogo.editFact", api.gogo.editFact, STAFF, (ids) => ({ id: ids.gogoFact, version: 1, kind: "fact", text: "Nongkrong tiap Jumat malam", topic: "acara", triggers: [] })],
   ["gogo.pinFact", api.gogo.pinFact, STAFF, (ids) => ({ id: ids.gogoFact, pinned: true })],
   ["gogo.removeFact", api.gogo.removeFact, STAFF, (ids) => ({ id: ids.gogoFact })],
   ["league.importRegistrations", api.league.importRegistrations, STAFF, () => ({ rows: [{ email: "kapten@example.com", paid: true }] })],

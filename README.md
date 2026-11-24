@@ -100,3 +100,4 @@ Never force-push this branch, and never open a pull request from it.
 | `issue-405/activity` | #405 Gogo staff page, Aktivitas and Riwayat: seven days of counts with limit use and per channel at 1280 and 390, and the audit trail at 1280 and 390 (`next dev` with made-up data in place of Convex) | #416 |
 | `issue-406/dashboard` | #406 /privasi: staff see Gogo's facts, teachers and counts on the dashboard, the new paragraph at 1440 and 390 (`next dev`) | #417 |
 | `issue-426/ketentuan` | #426 Syarat Penggunaan at /ketentuan, at 1440 and 390, and the signed-out dashboard with Syarat in its sign-in note and footer at 1280 (`next dev`) | #427 |
+| `issue-435/google-data` | #435 the Google data section on /privasi (Indonesian and English) and the footer's sign-in line, at 1280 and 375 | #436 |

@@ -21,6 +21,13 @@ describe("community links in the footers", () => {
     expect(external(within(channels).getByRole("link", { name: "Discord" }))).toEqual([communityLinks.discord, "_blank", "noreferrer"]);
   });
 
+  it("the site footer says what Google sign-in is for, linking to the Google data section of /privasi (#435)", () => {
+    render(<JoinFooter />);
+    const note = screen.getByText(/Login Google hanya dipakai untuk akun member/);
+    expect(note.textContent).toMatch(/Kami hanya menerima nama, email, foto profil, dan ID akun Google-mu/);
+    expect(within(note).getByRole("link", { name: "Data dari akun Google" }).getAttribute("href")).toBe("/privasi#data-google");
+  });
+
   it("the Tech League footer lists Discord beside @gdgoc.ipb", () => {
     render(<LeagueFooter />);
     const links = screen.getByRole("navigation", { name: "Tautan GDGoC IPB" });

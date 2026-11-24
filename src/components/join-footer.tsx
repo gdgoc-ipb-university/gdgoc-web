@@ -54,7 +54,11 @@ export function JoinFooter() {
             <div className="footer-identity">
               <p className="eyebrow">DARI KAMPUS, BUAT BOGOR</p>
               <p className="footer-wordmark">GDGoC <span>IPB</span></p>
-              <p>Google Developer Group on Campus<br />IPB University</p>
+              <p className="footer-chapter">Google Developer Group on Campus<br />IPB University</p>
+              <p className="footer-signin">
+                Login Google hanya dipakai untuk akun member: dashboard, Apresiasi, dan papan skor. Kami hanya menerima nama, email, foto
+                profil, dan ID akun Google-mu. <Link href="/privasi#data-google">Data dari akun Google</Link>
+              </p>
             </div>
             <nav aria-label="Jelajahi komunitas">
               <p className="eyebrow">KENALI KAMI</p>

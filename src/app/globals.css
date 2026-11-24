@@ -659,6 +659,10 @@ body:has(.osd) .footer-bottom {
 .privacy-page section li + li { margin-top: 6px; }
 .privacy-page section ul + p { margin-top: 12px; }
 .privacy-page > .button { margin-top: 40px; }
+/* The English version of the Google data section (#435), set apart from the Indonesian above it. */
+.privacy-page section > [lang="en"] { margin-top: 24px; padding-top: 20px; border-top: 1px solid #d9dfd0; }
+.privacy-page section > [lang="en"] h3 { font-size: 20px; margin-bottom: 12px; }
+.privacy-page code { font-family: var(--font-mono), monospace; font-size: .92em; }
 .brand {
   display: flex;
   width: 250px;
@@ -1025,7 +1029,8 @@ body:has(.osd) .footer-bottom {
   margin-bottom: 13px;
 }
 .footer-wordmark span { color: var(--blue); }
-.footer-identity > p:last-child,
+.footer-chapter,
+.footer-signin,
 .footer-contact {
   color: #596775;
   font-size: 13px;
@@ -1052,6 +1057,8 @@ body:has(.osd) .footer-bottom {
 .footer-directory a:hover { color: var(--blue); }
 .footer-directory a > svg { width: 18px; height: 18px; }
 .footer-contact { margin-top: 8px; }
+.footer-signin { margin-top: 14px; max-width: 46ch; }
+.footer-signin a { color: var(--blue); text-decoration: underline; text-underline-offset: 3px; }
 @media (min-width: 761px) and (max-width: 1100px) {
   .footer-directory { grid-template-columns: minmax(0, 1.2fr) repeat(2, minmax(0, 1fr)); gap: 28px; }
 }

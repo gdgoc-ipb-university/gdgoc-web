@@ -3,9 +3,10 @@ import { paginationOptsValidator } from "convex/server";
 import { internalMutation, mutation, query, type MutationCtx, type QueryCtx } from "./_generated/server";
 import type { Id } from "./_generated/dataModel";
 import { requireStaff } from "./access";
-import { gogoLiveliness } from "./schema";
-import { accountNames, audit, deleteFact, discordNames, gogoState, insertFact, liveFacts, nextVersion, patchState, updateFact } from "./gogoStore";
-import { AUDIT_MS, checkFact, FACT_LIMIT, isSnowflake, normalTriggers, recentDays, refusalLabels, TOMBSTONE_MS, validPauseEnd, type FactInput } from "../src/lib/gogo";
+import { gogoKind, gogoLiveliness } from "./schema";
+import { accountNames, audit, deleteFact, discordNames, gogoState, insertFact, knownNames, liveFacts, nextVersion, patchState, updateFact } from "./gogoStore";
+import { wibDay } from "../src/lib/gathering";
+import { ACTIVITY_MS, AUDIT_MS, checkFact, FACT_LIMIT, isSnowflake, recentDays, refusalLabels, TOMBSTONE_MS, validPauseEnd, type FactInput } from "../src/lib/gogo";
 
 // Gogo's staff page (#401, docs/GOGO.md): staff (owners and active admins) manage the memory and the channels and see the
 // activity; only owners change the trusted teachers. Members' /memori notes are never here.
@@ -18,7 +19,7 @@ export const overview = query({
     const [state, requests, facts] = await Promise.all([gogoState(ctx), ctx.db.query("gogoRequests").first(), liveFacts(ctx)]);
     return {
       lastSeenAt: requests?.lastSeenAt ?? null, importedAt: state.importedAt ?? null, channelsConfigured: state.channelsConfigured,
-      facts: facts.filter((fact) => !fact.triggers.length).length, rules: facts.filter((fact) => fact.triggers.length).length, limit: FACT_LIMIT,
+      facts: facts.filter((fact) => fact.kind === "fact").length, rules: facts.filter((fact) => fact.kind === "rule").length, limit: FACT_LIMIT,
       canManageTeachers: access.role === "owner",
     };
   },
@@ -32,8 +33,8 @@ export const facts = query({
     const discordName = discordNames(ctx), accountName = accountNames(ctx);
     const rows = (await liveFacts(ctx)).sort((a, b) => Number(b.pinned) - Number(a.pinned) || b.lastUsedAt - a.lastUsedAt);
     return Promise.all(rows.map(async (fact) => ({
-      id: fact._id, text: fact.text, topic: fact.topic, source: fact.source, triggers: fact.triggers, pinned: fact.pinned,
-      createdAt: fact.createdAt, lastUsedAt: fact.lastUsedAt,
+      id: fact._id, kind: fact.kind, text: fact.text, topic: fact.topic, source: fact.source, triggers: fact.triggers, pinned: fact.pinned,
+      createdAt: fact.createdAt, lastUsedAt: fact.lastUsedAt, version: fact.version,
       teacher: fact.teacherId ? { discordId: fact.teacherId, name: await discordName(fact.teacherId) } : null,
       addedBy: fact.addedBy ? await accountName(fact.addedBy) : null,
     })));
@@ -42,8 +43,9 @@ export const facts = query({
 
 const invalid = (message: string) => new ConvexError({ code: "INVALID", message });
 
-function checked(input: FactInput) {
-  const result = checkFact(input);
+/** Checks a fact typed on the page; a rule's triggers are also checked against the names the site knows. */
+async function checked(ctx: MutationCtx, input: FactInput) {
+  const result = checkFact(input, { names: input.kind === "rule" ? await knownNames(ctx) : [] });
   if (!result.ok) throw invalid(refusalLabels[result.why]);
   return result.fact;
 }
@@ -54,34 +56,35 @@ async function liveFact(ctx: MutationCtx, id: Id<"gogoFacts">) {
   return row;
 }
 
-const factFields = { text: v.string(), topic: v.string(), triggers: v.array(v.string()) };
+const factFields = { kind: gogoKind, text: v.string(), topic: v.string(), triggers: v.array(v.string()) };
 
-/** Adds a fact, or a rule when it has triggers, as staff's word. */
+/** Adds a fact or a rule as staff's word. */
 export const addFact = mutation({
   args: { ...factFields, pinned: v.boolean() },
-  handler: async (ctx, { text, topic, triggers, pinned }) => {
+  handler: async (ctx, { kind, text, topic, triggers, pinned }) => {
     const actor = await requireStaff(ctx);
-    const fact = checked({ text, topic, triggers, source: "staff", teacherId: null });
+    const fact = await checked(ctx, { kind, text, topic, triggers, source: "staff", teacherId: null });
     if ((await liveFacts(ctx)).length >= FACT_LIMIT) throw invalid(refusalLabels.full);
     const now = Date.now();
     const { id } = await insertFact(ctx, fact, { pinned, createdAt: now, lastUsedAt: now, addedBy: actor.user._id });
-    await audit(ctx, { via: "dashboard", actorId: actor.user._id, action: "factAdded", target: id, detail: fact.triggers.length ? "rule" : "fact" });
+    await audit(ctx, { via: "dashboard", actorId: actor.user._id, action: "factAdded", target: id, detail: pinned ? `${kind},pinned` : kind });
     return id;
   },
 });
 
 /**
- * Edits a fact's text, topic and triggers. Staff vouch for what they edit, so it becomes staff's word; a taught rule keeps
- * its teacher while it stays a rule. Nothing is logged when nothing changed.
+ * Edits a fact's kind, text, topic and triggers, from the `version` the form opened with: a change made since, here or by
+ * Gogo, is refused rather than overwritten. Staff vouch for what they edit, so it becomes staff's word; a taught rule
+ * keeps its teacher while it stays a rule. Nothing is logged when nothing changed.
  */
 export const editFact = mutation({
-  args: { id: v.id("gogoFacts"), ...factFields },
-  handler: async (ctx, { id, text, topic, triggers }) => {
+  args: { id: v.id("gogoFacts"), version: v.number(), ...factFields },
+  handler: async (ctx, { id, version, kind, text, topic, triggers }) => {
     const actor = await requireStaff(ctx);
     const row = await liveFact(ctx, id);
+    if (row.version !== version) throw new ConvexError({ code: "CHANGED", message: "Ingatan ini berubah sejak dibuka. Tutup, lalu buka lagi untuk melihat isinya sekarang." });
     // A rule keeps who taught it; one edited into a plain fact has no teacher, as the bot keeps it.
-    const teacherId = normalTriggers(triggers)?.length ? row.teacherId ?? null : null;
-    const fact = checked({ text, topic, triggers, source: "staff", teacherId });
+    const fact = await checked(ctx, { kind, text, topic, triggers, source: "staff", teacherId: kind === "rule" ? row.teacherId ?? null : null });
     const result = await updateFact(ctx, row, fact, row.pinned);
     if (result) await audit(ctx, { via: "dashboard", actorId: actor.user._id, action: "factEdited", target: id, detail: result.changed });
   },
@@ -93,8 +96,8 @@ export const pinFact = mutation({
   handler: async (ctx, { id, pinned }) => {
     const actor = await requireStaff(ctx);
     const row = await liveFact(ctx, id);
-    const { text, topic, source, triggers } = row;
-    if (!(await updateFact(ctx, row, { text, topic, source, triggers, teacherId: row.teacherId ?? null }, pinned))) return;
+    const { kind, text, topic, source, triggers } = row;
+    if (!(await updateFact(ctx, row, { kind, text, topic, source, triggers, teacherId: row.teacherId ?? null }, pinned))) return;
     await audit(ctx, { via: "dashboard", actorId: actor.user._id, action: pinned ? "factPinned" : "factUnpinned", target: id });
   },
 });
@@ -145,14 +148,11 @@ async function requireOwner(ctx: QueryCtx | MutationCtx) {
   return actor;
 }
 
-/**
- * The trusted teachers, newest first, with who allowed each (an account on the page, or an Administrator in Discord).
- * Owners also get the members who linked Discord and aren't teachers yet, to pick from.
- */
+/** The trusted teachers, newest first, with who allowed each (an account on the page, or an Administrator in Discord). */
 export const teachers = query({
   args: {},
   handler: async (ctx) => {
-    const access = await requireStaff(ctx);
+    await requireStaff(ctx);
     const discordName = discordNames(ctx), accountName = accountNames(ctx);
     const rows = (await ctx.db.query("gogoTeachers").withIndex("by_removed", (q) => q.eq("removedAt", undefined)).collect()).sort((a, b) => b.allowedAt - a.allowedAt);
     const teachers = await Promise.all(rows.map(async (row) => {
@@ -162,12 +162,30 @@ export const teachers = query({
         allowedBy: admin ? { via: "discord" as const, name: (await discordName(admin)) ?? admin } : { via: "dashboard" as const, name: await accountName(row.allowedBy) },
       };
     }));
-    const taken = new Set(rows.map((row) => row.discordId));
-    const candidates = access.role !== "owner" ? [] : (await Promise.all((await ctx.db.query("discordLinks").collect())
-      .filter((link) => !taken.has(link.discordId))
-      .map(async (link) => ({ discordId: link.discordId, name: (await accountName(link.ownerId)) ?? link.username ?? link.discordId }))))
-      .sort((a, b) => a.name.localeCompare(b.name, "id"));
-    return { teachers, candidates };
+    return { teachers };
+  },
+});
+
+/**
+ * Owners only: members found by name who linked Discord, joined the server and aren't teachers yet, at most 10, for the
+ * allow form. A search of a few profiles rather than every Discord link.
+ */
+export const teacherCandidates = query({
+  args: { search: v.string() },
+  handler: async (ctx, { search }) => {
+    await requireOwner(ctx);
+    const term = search.trim();
+    if (term.length < 2) return [];
+    const found: { discordId: string; name: string; username: string | null }[] = [];
+    for (const profile of await ctx.db.query("memberProfiles").withSearchIndex("search_name", (q) => q.search("fullName", term)).take(25)) {
+      const link = await ctx.db.query("discordLinks").withIndex("by_owner", (q) => q.eq("ownerId", profile.ownerId)).first();
+      if (!link || link.joinStatus !== "joined") continue;
+      const teacher = await ctx.db.query("gogoTeachers").withIndex("by_discord", (q) => q.eq("discordId", link.discordId)).first();
+      if (teacher && teacher.removedAt === undefined) continue;
+      found.push({ discordId: link.discordId, name: profile.fullName, username: link.username ?? null });
+      if (found.length === 10) break;
+    }
+    return found;
   },
 });
 
@@ -284,8 +302,9 @@ export const activity = query({
 });
 
 /**
- * Daily: drops tombstones older than 30 days, raising the floor below which a pull starts over, and audit rows older than
- * a year. A few hundred at a time; the next run takes the rest.
+ * Daily: drops tombstones older than 30 days, raising the floor below which a pull starts over; audit rows older than a
+ * year; and daily counts, limit use and channels gone from the server for more than 90 days. A few hundred at a time; the
+ * next run takes the rest.
  */
 export const purge = internalMutation({
   args: {},
@@ -302,5 +321,9 @@ export const purge = internalMutation({
     }
     if (floor !== (await gogoState(ctx)).floor) await patchState(ctx, { floor });
     for (const row of await ctx.db.query("gogoAudit").withIndex("by_at", (q) => q.lt("at", now - AUDIT_MS)).take(500)) await ctx.db.delete(row._id);
+    const oldDay = wibDay(now - ACTIVITY_MS);
+    for (const row of await ctx.db.query("gogoActivity").withIndex("by_day", (q) => q.lt("day", oldDay)).take(500)) await ctx.db.delete(row._id);
+    for (const row of await ctx.db.query("gogoDays").withIndex("by_day", (q) => q.lt("day", oldDay)).take(500)) await ctx.db.delete(row._id);
+    for (const row of await ctx.db.query("gogoChannels").collect()) if (row.gone && row.goneAt !== undefined && row.goneAt < now - ACTIVITY_MS) await ctx.db.delete(row._id);
   },
 });

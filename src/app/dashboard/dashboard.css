@@ -907,6 +907,7 @@ th[aria-sort="ascending"] .dash-sort, th[aria-sort="descending"] .dash-sort { co
 .dash-gogo-allow h2 { margin: 0; font-size: 16px; }
 .dash-gogo-allow-fields { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin: 0; padding: 0; border: 0; min-width: 0; }
 .dash-gogo-allow .button { justify-self: start; }
+.dash-gogo-candidates { display: grid; gap: 8px; margin: 10px 0 0; padding: 0; border: 0; min-width: 0; }
 .dash-gogo-mode { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px 20px; margin-bottom: 14px; }
 .dash-gogo-mode p { flex: 1 1 420px; margin: 0; font-size: 14px; }
 .dash-gogo-mode[data-configured="false"] { border-left: 4px solid #c98a12; }

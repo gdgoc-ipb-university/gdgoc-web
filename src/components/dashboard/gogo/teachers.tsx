@@ -7,21 +7,21 @@ import { api } from "../../../../convex/_generated/api";
 import { readableError } from "@/lib/draft-session";
 import { isSnowflake } from "@/lib/gogo";
 import { dateLabel, LoadingPanel } from "../../appreciation/shared";
-import { Select } from "../../select";
 import { ConfirmDialog, IconButton } from "../data-table";
 import { useDashboardViewer } from "../viewer";
 
 type Teacher = FunctionReturnType<typeof api.gogo.teachers>["teachers"][number];
-type Candidate = FunctionReturnType<typeof api.gogo.teachers>["candidates"][number];
 
 function allowedByLine(teacher: Teacher) {
   if (teacher.allowedBy.via === "discord") return `di Discord${teacher.allowedBy.name ? ` oleh ${teacher.allowedBy.name}` : ""}`;
   return `di dashboard${teacher.allowedBy.name ? ` oleh ${teacher.allowedBy.name}` : ""}`;
 }
 
-/** Owners only: allow a member who linked Discord, or anyone by their Discord id. */
-function AllowForm({ candidates }: { candidates: Candidate[] }) {
+/** Owners only: allow a member found by name who linked Discord and joined the server, or anyone by their Discord id. */
+function AllowForm() {
   const allow = useMutation(api.gogo.allowTeacher);
+  const [search, setSearch] = useState("");
+  const candidates = useQuery(api.gogo.teacherCandidates, search.trim().length >= 2 ? { search } : "skip");
   const [picked, setPicked] = useState("");
   const [typed, setTyped] = useState("");
   const [error, setError] = useState("");
@@ -32,13 +32,20 @@ function AllowForm({ candidates }: { candidates: Candidate[] }) {
     setError("");
     if (!isSnowflake(discordId)) { setError("Pilih anggota atau tulis ID Discord: 17 sampai 20 angka."); return; }
     setBusy(true);
-    try { await allow({ discordId }); setPicked(""); setTyped(""); } catch (cause) { setError(readableError(cause)); } finally { setBusy(false); }
+    try { await allow({ discordId }); setPicked(""); setTyped(""); setSearch(""); } catch (cause) { setError(readableError(cause)); } finally { setBusy(false); }
   }
   return <form className="app-panel dash-gogo-allow" onSubmit={(event) => void submit(event)} noValidate>
     <h2>Izinkan pengajar</h2>
     <fieldset disabled={busy} className="dash-gogo-allow-fields">
-      <Select id="gogo-teacher-pick" label="Anggota yang menautkan Discord" value={picked} onChange={(value) => { setPicked(value); setTyped(""); }}
-        options={candidates.map((candidate) => ({ value: candidate.discordId, label: candidate.name }))} placeholder={candidates.length ? "Pilih anggota" : "Belum ada yang bisa dipilih"} disabled={!candidates.length} />
+      <div className="app-field"><label htmlFor="gogo-teacher-search">Cari anggota</label>
+        <input id="gogo-teacher-search" type="search" value={search} onChange={(event) => { setSearch(event.target.value); setPicked(""); }} placeholder="Nama anggota" autoComplete="off" aria-describedby="gogo-teacher-search-hint" />
+        <p className="field-hint" id="gogo-teacher-search-hint">Anggota yang sudah menautkan Discord dan bergabung ke server.</p>
+        {candidates !== undefined && <fieldset className="dash-gogo-candidates"><legend className="sr-only">Hasil pencarian</legend>
+          {candidates.length ? candidates.map((candidate) => <label key={candidate.discordId} className="dash-gogo-check">
+            <input type="radio" name="gogo-teacher" checked={picked === candidate.discordId} onChange={() => { setPicked(candidate.discordId); setTyped(""); }} />
+            {candidate.name}{candidate.username && <span className="app-small"> · {candidate.username}</span>}
+          </label>) : <p className="app-small" role="status">Tidak ada anggota yang cocok.</p>}
+        </fieldset>}</div>
       <div className="app-field"><label htmlFor="gogo-teacher-id">Atau ID Discord</label>
         <input id="gogo-teacher-id" inputMode="numeric" value={typed} onChange={(event) => setTyped(event.target.value)} placeholder="123456789012345678" aria-describedby="gogo-teacher-id-hint" />
         <p className="field-hint" id="gogo-teacher-id-hint">Untuk anggota server yang belum menautkan Discord di situs.</p></div>
@@ -65,7 +72,7 @@ export function GogoTeachers() {
   }
   return <>
     <p className="dash-gogo-lead">Pengajar boleh mengajari Gogo aturan dan lelucon dengan kata pemicu, seperti &quot;imphnen&quot;, lewat Discord. Aturan yang sudah diajarkan tetap ada setelah pengajarnya dihapus; hapus aturannya di Ingatan. {owner ? "Administrator server juga bisa mengizinkan lewat /ingatan izinkan di Discord." : "Hanya pemilik yang bisa mengizinkan atau menghapus pengajar di sini."}</p>
-    {owner && <AllowForm candidates={data.candidates} />}
+    {owner && <AllowForm />}
     {!data.teachers.length ? <div className="app-empty"><h2>Belum ada pengajar.</h2><p>{owner ? "Izinkan anggota di atas, atau lewat Discord." : "Pemilik atau Administrator server bisa mengizinkan anggota."}</p></div>
       : <div className="dash-table-wrap" tabIndex={0} role="region" aria-label="Pengajar Gogo"><table className="dash-table dash-gogo-table">
         <thead><tr><th scope="col">Pengajar</th><th scope="col">ID Discord</th><th scope="col">Diizinkan</th>{owner && <th scope="col"><span className="sr-only">Aksi</span></th>}</tr></thead>

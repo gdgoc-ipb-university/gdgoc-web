@@ -14,7 +14,7 @@ const mutations: Record<string, ReturnType<typeof vi.fn>> = {
   "gogo:saveChannel": vi.fn(async () => null), "gogo:resetChannels": vi.fn(async () => null),
 };
 vi.mock("convex/react", () => ({
-  useQuery: (ref: FunctionReference<"query">) => results[getFunctionName(ref)],
+  useQuery: (ref: FunctionReference<"query">, args: unknown) => (args === "skip" ? undefined : results[getFunctionName(ref)]),
   useMutation: (ref: FunctionReference<"mutation">) => mutations[getFunctionName(ref)],
 }));
 
@@ -32,7 +32,6 @@ const teachers = {
     { discordId: teacherId, name: "Raka Wibisono", allowedAt: 1, allowedBy: { via: "discord", name: "Admin Server" } },
     { discordId: "223456789012345678", name: null, allowedAt: 2, allowedBy: { via: "dashboard", name: "Nadia" } },
   ],
-  candidates: [{ discordId: "323456789012345678", name: "Sari Lestari" }],
 };
 
 describe("Pengajar", () => {
@@ -44,6 +43,16 @@ describe("Pengajar", () => {
     expect(rows[1].textContent).toContain("Tanpa nama");
     expect(rows[1].textContent).toContain("di dashboard oleh Nadia");
     await accessible(container);
+  });
+
+  it("lets owners search members who linked Discord and allow one", async () => {
+    results = { "gogo:teachers": teachers, "gogo:teacherCandidates": [{ discordId: "323456789012345678", name: "Sari Lestari", username: "sari.dev" }] };
+    show(<GogoTeachers />);
+    expect(screen.queryByRole("radio")).toBeNull();
+    await userEvent.type(screen.getByRole("searchbox", { name: "Cari anggota" }), "Sari");
+    await userEvent.click(screen.getByRole("radio", { name: /Sari Lestari/ }));
+    await userEvent.click(screen.getByRole("button", { name: "Izinkan" }));
+    expect(mutations["gogo:allowTeacher"]).toHaveBeenCalledWith({ discordId: "323456789012345678" });
   });
 
   it("lets owners allow by Discord id and remove after a confirmation", async () => {
@@ -64,7 +73,7 @@ describe("Pengajar", () => {
   });
 
   it("shows admins the list without the controls", () => {
-    results = { "gogo:teachers": { ...teachers, candidates: [] } };
+    results = { "gogo:teachers": teachers };
     show(<GogoTeachers />, { role: "admin" });
     expect(screen.queryByRole("button", { name: "Izinkan" })).toBeNull();
     expect(screen.queryByRole("button", { name: /Hapus pengajar/ })).toBeNull();

@@ -9,7 +9,7 @@ import { dateLabel, LoadingPanel } from "../../appreciation/shared";
 type Entry = FunctionReturnType<typeof api.gogo.auditLog>["page"][number];
 type AuditEntry = Pick<Entry, "via" | "action" | "target" | "detail" | "subject" | "actor" | "discord">;
 
-const fieldLabels: Record<string, string> = { text: "isi", topic: "topik", source: "sumber", teacherId: "pengajar", triggers: "kata pemicu", pinned: "sematan" };
+const fieldLabels: Record<string, string> = { kind: "jenis", text: "isi", topic: "topik", source: "sumber", teacherId: "pengajar", triggers: "kata pemicu", pinned: "sematan" };
 
 /** Who made a change: an account on the page, someone in Discord, or Gogo itself. Learned facts name no one. */
 export function auditActor(entry: Pick<AuditEntry, "via" | "actor" | "discord">) {
@@ -31,20 +31,21 @@ function channelChange(part: string) {
 
 /** What changed, in a sentence after the actor. A fact's text shows only while the fact exists; the log never kept it. */
 export function auditSentence(entry: AuditEntry) {
-  // A fact deleted since keeps no text, here or in the log.
-  const fact = entry.subject ? `"${entry.subject}"` : "sebuah ingatan yang kini sudah dihapus";
-  const removed = entry.subject ? fact : "sebuah ingatan";
+  // The log keeps which fact, not its text: the text shown is the fact's now, and a fact deleted since has none.
+  const now = entry.subject ? ` (isi sekarang: "${entry.subject}")` : " yang kini sudah dihapus";
+  const [kind, flag] = (entry.detail ?? "").split(",");
+  const noun = kind === "rule" ? "aturan" : kind === "fact" ? "fakta" : "ingatan";
   switch (entry.action) {
-    case "factAdded": return entry.via === "chat" ? `mempelajari ${fact}` : `menambahkan ${entry.detail === "rule" ? "aturan" : "fakta"} ${fact}`;
-    case "factEdited": return `mengubah ${(entry.detail ?? "").split(",").filter(Boolean).map((field) => fieldLabels[field] ?? field).join(", ") || "ingatan"} ${fact}`;
-    case "factPinned": return `menyematkan ${fact}`;
-    case "factUnpinned": return `melepas sematan ${fact}`;
+    case "factAdded": return `${entry.via === "chat" ? "mempelajari" : "menambahkan"} ${noun}${flag === "pinned" ? " yang disematkan" : ""}${now}`;
+    case "factEdited": return `mengubah ${(entry.detail ?? "").split(",").filter(Boolean).map((field) => fieldLabels[field] ?? field).join(", ") || "isi"} sebuah ingatan${now}`;
+    case "factPinned": return `menyematkan sebuah ingatan${now}`;
+    case "factUnpinned": return `melepas sematan sebuah ingatan${now}`;
     case "factDeleted":
-      if (entry.detail === "expired") return `melupakan ${removed} yang 90 hari tidak dipakai`;
-      if (entry.detail === "full") return `melupakan ${removed} untuk memberi ruang`;
-      return `menghapus ${removed}`;
+      if (entry.detail === "expired") return "melupakan sebuah ingatan yang 90 hari tidak dipakai";
+      if (entry.detail === "full") return "melupakan sebuah ingatan dari member untuk memberi ruang";
+      return "menghapus sebuah ingatan";
     case "teacherAllowed": return `mengizinkan ${entry.subject ?? `ID Discord ${entry.target}`} mengajari Gogo`;
-    case "teacherRemoved": return `menghapus ${entry.subject ?? `ID Discord ${entry.target}`} dari pengajar`;
+    case "teacherRemoved": return `menghapus ${entry.subject ?? `ID Discord ${entry.target}`} dari pengajar${entry.detail === "left" ? " karena keluar dari server" : ""}`;
     case "channelChanged": return `mengubah #${entry.subject ?? entry.target}: ${(entry.detail ?? "").split(",").filter(Boolean).map(channelChange).join(", ")}`;
     case "channelsReset": return "mengembalikan pilihan channel ke CHAT_CHANNEL_IDS";
     case "imported": {
@@ -59,7 +60,7 @@ export function GogoAudit({ pageSize = 25 }: { pageSize?: number }) {
   const log = usePaginatedQuery(api.gogo.auditLog, {}, { initialNumItems: pageSize });
   if (log.status === "LoadingFirstPage") return <LoadingPanel label="Memuat riwayat Gogo…" />;
   return <>
-    <p className="dash-gogo-lead">Riwayat menyimpan apa yang diubah dan oleh siapa, bukan isi ingatannya: isi tampil selama ingatannya masih ada. Fakta yang dipelajari dari obrolan tidak mencatat siapa yang mengatakannya. Riwayat disimpan setahun.</p>
+    <p className="dash-gogo-lead">Riwayat menyimpan apa yang diubah dan oleh siapa, bukan isi ingatannya: yang tampil adalah isinya sekarang, selama ingatannya masih ada. Fakta yang dipelajari dari obrolan tidak mencatat siapa yang mengatakannya. Riwayat disimpan setahun.</p>
     {!log.results.length ? <div className="app-empty"><h2>Belum ada perubahan.</h2><p>Setiap perubahan dari dashboard, dari Discord, atau yang dipelajari Gogo tercatat di sini.</p></div> : <>
       <ul className="dash-member-activity dash-access-log">{log.results.map((entry) => <li key={entry._id}>
         <div><span><strong>{auditActor(entry)}</strong> {auditSentence(entry)}</span><span className="app-small">{dateLabel(entry.at)}</span></div>

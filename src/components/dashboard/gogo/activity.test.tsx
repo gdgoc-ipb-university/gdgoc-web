@@ -73,12 +73,14 @@ describe("Riwayat", () => {
   });
 
   it("says what changed, without a deleted fact's text", () => {
-    expect(auditSentence({ ...entry, via: "chat" })).toBe('mempelajari "Nongkrong tiap Jumat"');
-    expect(auditSentence({ ...entry, detail: "rule" })).toBe('menambahkan aturan "Nongkrong tiap Jumat"');
-    expect(auditSentence({ ...entry, action: "factEdited", detail: "text,triggers" })).toBe('mengubah isi, kata pemicu "Nongkrong tiap Jumat"');
+    expect(auditSentence({ ...entry, via: "chat" })).toBe('mempelajari fakta (isi sekarang: "Nongkrong tiap Jumat")');
+    expect(auditSentence({ ...entry, detail: "rule,pinned" })).toBe('menambahkan aturan yang disematkan (isi sekarang: "Nongkrong tiap Jumat")');
+    expect(auditSentence({ ...entry, action: "factEdited", detail: "text,triggers" })).toBe('mengubah isi, kata pemicu sebuah ingatan (isi sekarang: "Nongkrong tiap Jumat")');
     expect(auditSentence({ ...entry, action: "factDeleted", detail: "expired", subject: null })).toBe("melupakan sebuah ingatan yang 90 hari tidak dipakai");
+    expect(auditSentence({ ...entry, action: "factDeleted", detail: "full", subject: null })).toBe("melupakan sebuah ingatan dari member untuk memberi ruang");
     expect(auditSentence({ ...entry, action: "factPinned", subject: null })).toBe("menyematkan sebuah ingatan yang kini sudah dihapus");
     expect(auditSentence({ ...entry, action: "teacherAllowed", target: "123456789012345678", subject: null })).toBe("mengizinkan ID Discord 123456789012345678 mengajari Gogo");
+    expect(auditSentence({ ...entry, via: "gogo", action: "teacherRemoved", target: "123456789012345678", subject: "Raka", detail: "left" })).toBe("menghapus Raka dari pengajar karena keluar dari server");
     expect(auditSentence({ ...entry, action: "channelChanged", target: "1", subject: "ngobrol", detail: "configured,reads=off,liveliness=lively,paused=on" }))
       .toBe("mengubah #ngobrol: pengaturan situs mulai berlaku, tidak dibaca, keramaian ramai, dijeda sampai dilanjutkan");
     expect(auditSentence({ ...entry, action: "imported", detail: "facts=12,teachers=2" })).toBe("mengimpor 12 ingatan dan 2 pengajar yang sudah dimilikinya");
@@ -88,7 +90,7 @@ describe("Riwayat", () => {
     results = { "gogo:auditLog": [{ ...entry, _id: "a1", at: Date.parse("2026-11-23T10:00:00+07:00") }, { ...entry, _id: "a2", at: 1, action: "channelsReset", target: "all", detail: null, subject: null }] };
     const { container } = render(<GogoAudit />);
     const items = container.querySelectorAll("li");
-    expect(items[0].textContent).toContain('Nadia menambahkan fakta "Nongkrong tiap Jumat"');
+    expect(items[0].textContent).toContain('Nadia menambahkan fakta (isi sekarang: "Nongkrong tiap Jumat")');
     expect(items[1].textContent).toContain("mengembalikan pilihan channel ke CHAT_CHANNEL_IDS");
     await accessible(container);
   });

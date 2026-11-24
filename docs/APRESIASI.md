@@ -7,6 +7,7 @@ The Convex Cloud project `lisafronaldio123/gdgoc-ipb-web` holds the development 
 | Environment | Deployment | Frontend |
 | --- | --- | --- |
 | Development | One personal dev deployment per member | `http://127.0.0.1:3104` |
+| Staging | The development deployment `proficient-bandicoot-256`, following `main` | `https://www.gdgocipb.space`, with the league at `https://league.gdgocipb.space` |
 | Production | Self-hosted at `https://convex.gdgocipb.com`, since 13 November 2026; before that, Convex Cloud's `adamant-lobster-969` | `https://www.gdgocipb.com` |
 
 Each team member gets their own dev deployment. Run `pnpm exec convex dev`, choose the existing `gdgoc-ipb-web` project, and Convex writes `CONVEX_DEPLOYMENT`, `NEXT_PUBLIC_CONVEX_URL`, and `NEXT_PUBLIC_CONVEX_SITE_URL` to `.env.local`. Never put production backend URLs into the development environment. Convex generates the typed API in `convex/_generated`.
@@ -24,16 +25,18 @@ Those set your development deployment. For production, run the same commands wit
 
 ## Google authentication
 
-Use a Google OAuth web client with these exact redirects:
+Sign-in uses two Google Cloud projects, each with its own OAuth web client ([ADR 0015](decisions/0015-separate-google-oauth-project-for-development.md)):
 
-```text
-https://www.gdgocipb.com/api/auth/callback/google
-http://127.0.0.1:3104/api/auth/callback/google
-```
+| Project | Status | Used by | Authorized JavaScript origins | Redirects |
+| --- | --- | --- | --- | --- |
+| GDGoC Web (`gdgoc-web-510006`) | In production | Production only | `https://www.gdgocipb.com` | `https://www.gdgocipb.com/api/auth/callback/google` |
+| GDGoC Web Dev (`gdgoc-web-dev`) | Testing | Staging and local development | `https://www.gdgocipb.space`, `http://127.0.0.1:3104` | `https://www.gdgocipb.space/api/auth/callback/google`, `http://127.0.0.1:3104/api/auth/callback/google` |
 
-Add `https://www.gdgocipb.com` and `http://127.0.0.1:3104` as authorized JavaScript origins. A development deployment reached through a tunnel also needs that tunnel's origin and callback. Store the client's ID and secret on each Convex deployment that should allow sign-in. Until both are set, the `auth:configuration` query reports `googleEnabled: false` and the sign-in button is disabled.
+Production's project has one authorized domain, `gdgocipb.com`, verified in Search Console, and its branding links the home page, `/privasi` and `/ketentuan`. It is going through Google's brand verification, which accepts only HTTPS origins and redirects on verified domains. Never add a staging, tunnel or local URL to it again: a new origin for testing goes on the development project. While that project is in Testing, Google lets only the test users listed on it sign in, so add a tester there before they try staging.
 
-The normal local URL is `127.0.0.1:3104`; Convex development `SITE_URL` must match it. To use localhost instead, change the development `SITE_URL` and the frontend origin together. There are no production previews, and no preview origin is registered for Google login.
+Store each client's ID and secret on the Convex deployments that use it: production's on the self-hosted backend, the development project's on the development deployment behind staging and on personal dev deployments. Until both are set, the `auth:configuration` query reports `googleEnabled: false` and the sign-in button is disabled.
+
+The normal local URL is `127.0.0.1:3104`; Convex development `SITE_URL` must match it. To use localhost instead, change the development `SITE_URL` and the frontend origin together, and add that origin and its callback to the development project. There are no production previews, and no preview origin is registered for Google login. Staging's old host, `gdgoc-ipb.yorhagarden.xyz`, is on neither project, so sign-in doesn't work there.
 
 Production auth runs only on `https://www.gdgocipb.com`: Better Auth uses `SITE_URL` as its base URL and only trusted origin. A Cloudflare redirect rule sends `gdgocipb.com` to it, so the apex can't start a sign-in on an untrusted origin. Change `SITE_URL`, `NEXT_PUBLIC_SITE_URL`, the Google client, and these redirects together if the canonical domain ever changes.
 

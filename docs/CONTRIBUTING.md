@@ -51,7 +51,7 @@ Screenshots, recordings and other images for a pull request go on one shared bra
 
 ## Releasing
 
-Production deploys from `release`, not `main` ([ADR 0006](decisions/0006-production-deploys-from-release.md)). A merge to `main` reaches the staging VM at https://gdgoc-ipb.yorhagarden.xyz and waits there for the next release.
+Production deploys from `release`, not `main` ([ADR 0006](decisions/0006-production-deploys-from-release.md)). A merge to `main` reaches staging at https://www.gdgocipb.space (the league at https://league.gdgocipb.space) and waits there for the next release.
 
 1. The maintainer runs **Actions → Release → Run workflow**. It opens a `main` → `release` pull request, `chore(release): YYYY-MM-DD WIB`, listing every commit, pull request and closed issue it ships.
 2. Check those changes on staging, and note in the release pull request any Convex schema change, deleted or renamed function, or new environment variable: the deploy pushes Convex production before the frontend goes live, and a new frontend variable goes in `web.env` on the VM first.

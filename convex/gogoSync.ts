@@ -3,6 +3,7 @@ import { httpAction, internalMutation, internalQuery, type ActionCtx } from "./_
 import { internal } from "./_generated/api";
 import type { Doc } from "./_generated/dataModel";
 import { reply } from "./botApi";
+import { parseFactPush, parseTeacherPush, type Parsed } from "../src/lib/gogo-sync";
 import { factView, gogoState, liveFacts, type FactView } from "./gogoStore";
 import { bearerKey, botRateLimit, keyMatches, parseSince, requestsAvailable } from "../src/lib/bot-api";
 
@@ -103,8 +104,20 @@ export const changes = internalQuery({
 /** A push endpoint: checks the parsed body, then applies it in one mutation, and says what to answer. */
 type Answer = { status: number; body: object };
 type Push = (ctx: ActionCtx, body: unknown) => Promise<Answer>;
+/** A push that parses its body into a whole request or a 400, and answers with what the mutation returns. */
+function push<T>(parse: (body: unknown) => Parsed<T>, apply: (ctx: ActionCtx, value: T) => Promise<object>): Push {
+  return async (ctx, body) => {
+    const parsed = parse(body);
+    if (!parsed.ok) return { status: 400, body: { error: "bad_request", message: parsed.message } };
+    return { status: 200, body: await apply(ctx, parsed.value) };
+  };
+}
+
 /** The push endpoints, by path. */
-const pushes: Record<string, Push> = {};
+const pushes: Record<string, Push> = {
+  facts: push(parseFactPush, (ctx, changes) => ctx.runMutation(internal.gogoPush.facts, { changes })),
+  teachers: push(parseTeacherPush, (ctx, changes) => ctx.runMutation(internal.gogoPush.teachers, { changes })),
+};
 
 /**
  * Every sync route. Without a usable BOT_SYNC_KEY (set, at least 32 characters, not the read key) every route answers

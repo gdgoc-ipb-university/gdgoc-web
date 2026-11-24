@@ -159,7 +159,8 @@ export const teachers = query({
       const admin = row.allowedBy.startsWith("discord:") ? row.allowedBy.slice("discord:".length) : null;
       return {
         discordId: row.discordId, name: await discordName(row.discordId), allowedAt: row.allowedAt,
-        allowedBy: admin ? { via: "discord" as const, name: (await discordName(admin)) ?? admin } : { via: "dashboard" as const, name: await accountName(row.allowedBy) },
+        // An import may not know who allowed a teacher: "discord:" without an id.
+        allowedBy: admin !== null ? { via: "discord" as const, name: admin ? (await discordName(admin)) ?? admin : null } : { via: "dashboard" as const, name: await accountName(row.allowedBy) },
       };
     }));
     return { teachers };

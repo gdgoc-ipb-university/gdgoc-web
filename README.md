@@ -72,6 +72,7 @@ Before you change anything, read `docs/CONTRIBUTING.md`: how work starts on an i
 | `DISCORD_BOT_TOKEN` | Convex deployment | The application's bot, which adds linked members to the server | With the other Discord values |
 | `DISCORD_GUILD_ID` | Convex deployment | The chapter server's ID | With the other Discord values |
 | `BOT_READ_KEY` | Convex deployment, and the bot's host | Bearer key of the chapter bot's read-only API (`docs/BOT_API.md`) | Optional; until set, every `/bot/v1/` route answers 503 |
+| `BOT_SYNC_KEY` | Convex deployment, and the bot's host as `SITE_SYNC_KEY` | Bearer key of Gogo's sync API, which can write (`docs/GOGO.md`): at least 32 characters, never the same value as `BOT_READ_KEY` | Optional; until a usable key is set, every `/bot/v1/gogo/` route answers 503 and the Gogo page shows nothing from the bot |
 | `INCIDENT_WEBHOOK_URL` | Convex deployment, and `web.env` in production (server-only, never `NEXT_PUBLIC_`) | Discord webhook of the Core Team's private `#incident-report` channel; sign-in failures post there (`docs/ARCHITECTURE.md`) | Optional; until set, nothing is posted |
 
 Production's deploy also needs `CONVEX_SELF_HOSTED_URL` and `CONVEX_SELF_HOSTED_ADMIN_KEY` on the VM to push functions (see Deployment).

@@ -1,81 +1,83 @@
-# CI runners on Tsukuru
+# CI runners on Evergarden
 
-CI for gdgoc-web and gdgoc-bot runs on two self-hosted GitHub Actions runners on Tsukuru, the staging VM (#422). The organization is on GitHub's Free plan, whose 2,000 Actions minutes a month for private repositories ran short in November 2026; a self-hosted runner's minutes are not counted. Each workflow picks its runner from the org variable `CI_RUNNER`: `tsukuru` sends CI here, and deleting it sends CI back to GitHub's `ubuntu-latest`.
+CI for gdgoc-web and gdgoc-bot runs on a self-hosted GitHub Actions runner on Evergarden, the production host (#422). The organization is on GitHub's Free plan, whose 2,000 Actions minutes a month for private repositories ran short in November 2026; a self-hosted runner's minutes are not counted. Each workflow picks its runner from the org variable `CI_RUNNER`: `evergarden` sends CI here, and deleting it sends CI back to GitHub's `ubuntu-latest`.
+
+Production (the website, Convex, the bot) shares the host, so the runner is capped below it, sandboxed away from it, and the first thing the kernel kills when memory runs out. It was first set up on Tsukuru, the staging VM, which reset under CI's load twice on 24 November 2026 and was given up the same day.
 
 | File | Installed as | Does |
 | --- | --- | --- |
 | `setup.sh` | `/usr/local/lib/gh-runner/setup.sh` | Installs, registers, reports on and removes the runners |
-| `gh-runner@.service` | `/etc/systemd/system/` | Runner N from `/home/gh-runner/runner-N`, sandboxed |
-| `ghrunners.slice` | `/etc/systemd/system/` | CPU, memory and IO caps for both runners together |
+| `gh-runner@.service` | `/etc/systemd/system/` | Runner N from `/home/gh-runner/runner-N`, capped and sandboxed |
+| `ghrunners.slice` | `/etc/systemd/system/` | CPU, memory and IO caps for all runners together |
 | `firewall.nft`, `gh-runner-firewall.service` | `/usr/local/lib/gh-runner/`, `/etc/systemd/system/` | Keeps jobs off this host's local ports |
-| `job-hook.sh` | `/usr/local/lib/gh-runner/` | Empties the checkouts before and after every job |
+| `job-hook.sh` | `/usr/local/lib/gh-runner/job-started.sh`, `job-completed.sh` | Empties the checkouts around every job; refuses a job when the disk is nearly full |
 | `prune.sh`, `gh-runner-prune.service`, `.timer` | `/usr/local/lib/gh-runner/`, `/etc/systemd/system/` | Keeps the pnpm store and caches under their limits, daily |
 
 ## How it is set up
 
-- **Runners.** `tsukuru-1` and `tsukuru-2`, org-level, with the labels `self-hosted`, `linux`, `x64` and `tsukuru`. Two jobs run at once; a third waits.
-- **Runner group.** `tsukuru` lets only gdgoc-web and gdgoc-bot use them, and no public repository. The org does not run workflows from forks' pull requests in private repositories (Settings → Actions → General); keep it that way, or a fork's code would run here.
-- **User.** `gh-runner`, a system user in no other group (not `sudo`, not `docker`), with a 0700 home. Jobs run as this user.
-- **Caps.** `ghrunners.slice` holds both runners: at most 3 of the 4 cores, throttled from 2.5 GB and killed at 3 GB of memory with 512 MB of swap, IO capped at 80 MB/s read and 40 MB/s write on `/home`, and low CPU and IO weights, so staging wins any contention.
-- **Sandbox.** In `gh-runner@.service`: `/home` and `/root` show only the runner's own home, the rest of the file system is read-only, `/tmp` is private, the Docker and Tailscale sockets are hidden, other users' processes are invisible, and `sudo` cannot gain privileges. Jobs reach the internet, but not the private networks, the tailnet or link-local addresses; the host's DNS resolvers are the exception, written into `gh-runner@.service.d/dns.conf` from `/etc/resolv.conf` at install.
-- **Local ports.** `firewall.nft` refuses the runner user's connections to any of this host's own addresses on ports below 30000, where staging's services listen. Tests that start their own server on port 0 get a port above it and work. The runners require `gh-runner-firewall.service`, so stopping it stops them.
-- **Cleaning.** `job-hook.sh` empties every checkout under the runner's `_work` before and after each job; the runner empties its temp directory itself. The pnpm store (`~/.local/share/pnpm`) and `~/.cache` stay between jobs, so installs are warm. At 03:30 `prune.sh` empties the store past 2 GB, the caches past 1 GB, and deletes runner logs older than two weeks; it skips the day while a job runs.
+- **Runners.** `evergarden-1` (and `evergarden-2` once registered), org-level, with the labels `self-hosted`, `linux`, `x64` and `evergarden`. Each runs one job at a time.
+- **Runner group.** `ci` lets only gdgoc-web and gdgoc-bot use them, and no public repository. The org does not run workflows from forks' pull requests in private repositories (Settings → Actions → General); keep it that way, or a fork's code would run on the production host.
+- **User.** `gh-runner`, a system user in no other group (not `sudo`, `docker` or `adm`), with a 0700 home. Jobs run as this user.
+- **Caps per runner** (`gh-runner@.service`): 4 cores, throttled from 2.5 GB and killed at 3 GB of memory, nice 10, the lowest best-effort IO priority, and an OOM score adjustment of 1000, so the kernel kills a CI job before anything in production.
+- **Caps for all runners** (`ghrunners.slice`): 6 of the 16 cores, throttled from 3.5 GB and killed at 4 GB, no swap, and CPU weight 10 against production's 100. The disk's scheduler (mq-deadline) ignores IO weights, so IO has hard limits on `/`: 60 MB/s and 2,000 IOPS reading, 30 MB/s and 1,000 IOPS writing.
+- **Disk.** Before each job, the hook refuses it when less than 8 GB is free on `/`, so a job can't fill the disk production builds on.
+- **Sandbox.** `/home` and `/root` show only the runner's own home, the rest of the file system is read-only, `/tmp` is private, `/srv`, `/etc/cloudflared` and the Docker and containerd sockets are hidden, other users' processes are invisible, and `sudo` cannot gain privileges. Jobs reach the internet, but not private networks, Docker's bridges or link-local addresses, which include the cloud's metadata service.
+- **Local ports.** `firewall.nft` refuses the runner user's connections to this host's own addresses below the ephemeral range (32768), where production listens: the website, Convex, the databases, nginx. DNS to systemd-resolved on 127.0.0.53 stays open. Tests that start their own server on port 0 get a port in the ephemeral range and work. Listeners other users open in that range (an editor's remote server, containerd's streaming port) stay reachable as they are for any local user; they require their own tokens. The runners require `gh-runner-firewall.service`, so stopping it stops them.
+- **Cleaning.** The hooks empty every checkout under the runner's `_work` before and after each job; the runner empties its temp directory itself. The pnpm store (`~/.local/share/pnpm`) and `~/.cache` stay between jobs, so installs are warm. At 03:30 `prune.sh` empties the store past 2 GB and the caches past 1 GB, and deletes runner logs older than two weeks; it skips the day while a job runs.
 - **Node.** `actions/setup-node` reads `engines.node` (24.x in both repositories) and finds Node in the tool cache, `~/toolcache`, seeded at install. It downloads only when a workflow asks for a version the cache does not hold.
 - **Workflows.** CI in both repositories uses `runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}` and skips the Actions cache for the pnpm store on a self-hosted runner. The Release workflows and Project board stay on `ubuntu-latest`: they hold write tokens, which should not share a long-lived host with pull request code, and together they use about 45 minutes a month.
 
 ## Moving CI back to GitHub's runners
 
-Do this when Tsukuru is down for more than a few minutes, when staging needs the whole host, or before removing the runners. CI then counts against the free minutes again: about 4 to 5 minutes per gdgoc-web run and 1 per gdgoc-bot run.
+Do this when Evergarden is down or busy, when production needs the whole host, or before removing the runners. CI then counts against the free minutes again: about 4 to 5 minutes per gdgoc-web run and 1 per gdgoc-bot run.
 
 ```bash
 gh variable delete CI_RUNNER --org gdgoc-ipb-university
 ```
 
-Runs already queued for `tsukuru` keep waiting for it (up to a day); cancel and re-run them. To return to Tsukuru:
+Runs already queued for `evergarden` keep waiting for it (up to a day); cancel and re-run them. To return:
 
 ```bash
-gh variable set CI_RUNNER --org gdgoc-ipb-university --visibility selected --repos gdgoc-web,gdgoc-bot --body tsukuru
+gh variable set CI_RUNNER --org gdgoc-ipb-university --visibility selected --repos gdgoc-web,gdgoc-bot --body evergarden
 ```
 
 ## Day to day
 
-On Tsukuru:
+On Evergarden:
 
 ```bash
-sudo /usr/local/lib/gh-runner/setup.sh status   # units, the slice's memory and CPU, disk use
+sudo /usr/local/lib/gh-runner/setup.sh status   # units, memory and CPU, disk use
 journalctl -u gh-runner@1 -f                     # a runner's log; jobs log on GitHub
-sudo systemctl restart gh-runner@2               # waits up to 5 minutes for a running job
+sudo systemctl restart gh-runner@1               # waits up to 5 minutes for a running job
 ```
 
 On GitHub, **Org settings → Actions → Runners** shows each runner idle, active or offline. The runners update themselves when GitHub releases a new version.
 
-- **After a reset of Tsukuru** the runners start with the host. A job that was running fails with a lost runner; re-run it.
+- **A second runner** lets two jobs run at once. Register it as below with `register 2`; the slice's 4 GB keeps both inside one budget.
 - **New Node major** in `engines.node`: change `NODE_MAJOR` in `setup.sh` and run `install` again, or let `setup-node` download it on the first job.
 - **New caps or units:** edit the files here, then run `install` again from a checkout while no job runs. It copies the units, reloads systemd and restarts the registered runners.
-- **DNS resolvers changed:** run `install` again to rewrite `dns.conf`.
+- **DNS resolvers changed:** run `install` again; a resolver on a private address gets its own `IPAddressAllow` drop-in.
 
 ## Install
 
-Once per organization, as an owner, create the runner group (it exists since 24 November 2026; its id is in `gh api orgs/gdgoc-ipb-university/actions/runner-groups`):
+The runner group exists since 24 November 2026; its id is in `gh api orgs/gdgoc-ipb-university/actions/runner-groups`. To create it again, as an org owner:
 
 ```bash
-gh api -X POST orgs/gdgoc-ipb-university/actions/runner-groups -f name=tsukuru -f visibility=selected \
+gh api -X POST orgs/gdgoc-ipb-university/actions/runner-groups -f name=ci -f visibility=selected \
   -F 'selected_repository_ids[]=1382070556' -F 'selected_repository_ids[]=1454649414' -F allows_public_repositories=false
 ```
 
-On the host, from a checkout of this directory (staging's `~/dev/gdgoc-web` follows `main`):
+On the host, from a copy of this directory:
 
 ```bash
 sudo deploy/ci-runner/setup.sh install
 ```
 
-It needs `nftables`, ICU (`libicu76` on Debian 13), `curl` and `git`. Then register each runner from a machine where `gh` is signed in as an org owner. The registration token travels through the pipe and is never printed:
+It needs `nftables`, ICU (`libicu74` on Ubuntu 24.04), `curl` and `git`. Then register each runner from a machine where `gh` is signed in as an org owner. The registration token travels through the pipe and is never printed; the runner is named after the host's short name:
 
 ```bash
 gh api -X POST orgs/gdgoc-ipb-university/actions/runners/registration-token --jq .token \
-  | ssh tsukuru 'sudo /usr/local/lib/gh-runner/setup.sh register 1'
-gh api -X POST orgs/gdgoc-ipb-university/actions/runners/registration-token --jq .token \
-  | ssh tsukuru 'sudo /usr/local/lib/gh-runner/setup.sh register 2'
+  | ssh evergarden-oci 'sudo /usr/local/lib/gh-runner/setup.sh register 1'
 ```
 
 Finally set `CI_RUNNER` as above.
@@ -87,7 +89,7 @@ Finally set `CI_RUNNER` as above.
 
    ```bash
    gh api -X POST orgs/gdgoc-ipb-university/actions/runners/remove-token --jq .token \
-     | ssh tsukuru 'sudo /usr/local/lib/gh-runner/setup.sh remove'
+     | ssh evergarden-oci 'sudo /usr/local/lib/gh-runner/setup.sh remove'
    ```
 
 3. Delete the runner group: `gh api -X DELETE orgs/gdgoc-ipb-university/actions/runner-groups/<id>`.
@@ -95,7 +97,7 @@ Finally set `CI_RUNNER` as above.
 
 ## Limits
 
-- **Tsukuru resets** now and then without a kernel error, from the hypervisor: six times between 7 and 24 November 2026, mostly during builds. The caps keep CI well below a staging build, but a reset during a job fails it.
 - **No Docker.** Workflows with `container:`, `services:` or Docker-based actions need GitHub's runners.
-- **No private network access.** A job cannot reach staging's services, Evergarden or anything on the tailnet, and a test cannot connect to its own server on a fixed port below 30000.
+- **No private network access.** A job cannot reach production's services, Docker's networks or other hosts on the private network, and a test cannot connect to its own server on a fixed port below 32768.
 - **Shared between jobs.** Jobs run as one user, so a job can leave files in the home (the store, the caches) for later jobs. Only members with write access start jobs, and they can already read the repositories' secrets, so this widens nobody's access; it is why workflows with write tokens stay on GitHub's runners.
+- **Production first.** Under memory pressure CI is throttled, then killed; a killed job fails and needs a re-run.

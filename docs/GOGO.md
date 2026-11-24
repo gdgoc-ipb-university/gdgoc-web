@@ -57,7 +57,7 @@ A fact typed on the page, pushed by the bot or imported goes through `checkFact`
 
   For production, run `pnpm exec convex env set BOT_SYNC_KEY` with the self-hosted variables loaded, as the README's [Convex production](../README.md#convex-production) section shows. The bot keeps the same value as `SITE_SYNC_KEY`. A leaked read key can't write.
 - **Bodies.** `POST` bodies are JSON, at most 256 KiB. Responses are JSON with `Cache-Control: no-store`. Every answer of 200 carries `storeId` and `serverTime` (epoch milliseconds).
-- **Store id.** `storeId` names the site's store. If it isn't the one the bot stored, the bot is talking to another deployment or to a restored backup: it pulls from `since=0` and treats the answer as a reset.
+- **Store id.** `storeId` names the site's store. If it isn't the one the bot stored, the bot is talking to another deployment or to a restored backup, which may not have Gogo's memory: it keeps its own facts and teachers, forgets the old store's site ids and versions, imports them all into this store, and pulls from `since=0`.
 - **Last seen.** The page's "Gogo terakhir tersambung" is the last call the site answered with a 2xx, so it goes stale while pushes fail.
 
 ### Responses outside 200
@@ -247,6 +247,6 @@ The answer is `{ "facts": [{ "ref", "status": "created", "id", "version" } or { 
 
 1. **First run with a key:** `POST /import` and keep `storeId`, then pull from `since=0`. If the import's answer was lost, the retry's 409 maps each ref to its id; the pull's facts carry `ref` too.
 2. **Every minute or so:** push the outbox in the order the changes were made, across facts and teachers (or every teacher change first), then pull until `more` is false, and apply. Push channels when they change, and activity every 10 minutes. Order matters: a teacher's rule is `not_allowed` until the site has their allow, so pushing facts before a queued allow would lose a new teacher's first rule.
-3. **Another store:** when `storeId` differs from the stored one, pull from `since=0` and treat it as a reset.
+3. **Another store:** when `storeId` differs from the stored one, keep every local fact and teacher, forget their site ids and versions, `POST /import` again, and pull from `since=0`. A 409 means this store already has them; the pull's refs match them up.
 4. **When the site is down:** keep answering from the local copy, queue changes, and retry with a growing delay. A 401, a 404 or a 400 needs a person, not a retry; a 503 needs the key fixed.
 5. **Channels:** while `channelsConfigured` is true, the site's settings decide where and how Gogo reads; otherwise, or before the first pull, `CHAT_CHANNEL_IDS` and the defaults do. Keep the last pulled settings in the store, so a restart while the site is down keeps them.

@@ -3,7 +3,7 @@ import { httpAction, internalMutation, internalQuery, type ActionCtx } from "./_
 import { internal } from "./_generated/api";
 import type { Doc } from "./_generated/dataModel";
 import { reply } from "./botApi";
-import { parseFactPush, parseTeacherPush, type Parsed } from "../src/lib/gogo-sync";
+import { parseActivityPush, parseChannelPush, parseFactPush, parseImport, parseTeacherPush, type Parsed } from "../src/lib/gogo-sync";
 import { factView, gogoState, liveFacts, type FactView } from "./gogoStore";
 import { bearerKey, botRateLimit, keyMatches, parseSince, requestsAvailable } from "../src/lib/bot-api";
 
@@ -117,6 +117,15 @@ function push<T>(parse: (body: unknown) => Parsed<T>, apply: (ctx: ActionCtx, va
 const pushes: Record<string, Push> = {
   facts: push(parseFactPush, (ctx, changes) => ctx.runMutation(internal.gogoPush.facts, { changes })),
   teachers: push(parseTeacherPush, (ctx, changes) => ctx.runMutation(internal.gogoPush.teachers, { changes })),
+  channels: push(parseChannelPush, (ctx, channels) => ctx.runMutation(internal.gogoPush.channels, { channels })),
+  activity: push((body) => parseActivityPush(body, Date.now()), (ctx, { days, skipped }) => ctx.runMutation(internal.gogoPush.activity, { days, skipped })),
+  import: async (ctx, body) => {
+    const parsed = parseImport(body);
+    if (!parsed.ok) return bad(parsed.message);
+    const result = await ctx.runMutation(internal.gogoPush.importAll, { body: parsed.value });
+    if (!result.imported) return { status: 409, body: { error: "already_imported", facts: result.facts } };
+    return { status: 200, body: { facts: result.facts, teachers: result.teachers } };
+  },
 };
 
 /**

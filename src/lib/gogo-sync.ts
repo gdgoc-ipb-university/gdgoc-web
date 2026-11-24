@@ -1,4 +1,4 @@
-import { factKinds, factSources, isSnowflake, type FactKind, type FactSource } from "./gogo";
+import { factKinds, factSources, isDay, isSnowflake, recentDays, type FactKind, type FactSource } from "./gogo";
 
 /**
  * The bodies Gogo's sync API accepts (docs/GOGO.md), parsed field by field into exactly what the mutations apply, or
@@ -140,4 +140,91 @@ export function parseTeacherPush(body: unknown): Parsed<TeacherChange[]> {
     if (change.reason !== "left") wrong(`${path}.by`, "may be null only with reason left");
     return { op, discordId, by: null, baseVersion };
   }));
+}
+
+export type ChannelReport = { id: string; name: string; category: string | null; position: number; envChat: boolean };
+
+/** `POST channels`: the server's public text channels now, at most 500, each once. */
+export function parseChannelPush(body: unknown): Parsed<ChannelReport[]> {
+  return parsing(() => {
+    const seen = new Set<string>();
+    return list(record(body, "body").channels, "channels", 500).map((value, index) => {
+      const path = `channels[${index}]`, channel = record(value, path);
+      const id = snowflake(channel.id, `${path}.id`);
+      if (seen.has(id)) wrong(`${path}.id`, "is listed twice");
+      seen.add(id);
+      const name = text(channel.name, `${path}.name`, 100).trim();
+      if (!name) wrong(`${path}.name`, "is empty");
+      const category = channel.category === null ? null : text(channel.category, `${path}.category`, 100).trim() || null;
+      return { id, name, category, position: whole(channel.position, `${path}.position`, 10_000), envChat: flag(channel.envChat, `${path}.envChat`) };
+    });
+  });
+}
+
+export const counters = ["answers", "chimeIns", "reactions", "requests", "limited", "learned", "costMicroUsd"] as const;
+export const limitKinds = ["answers", "chimeIns", "digests", "triage"] as const;
+export type ChannelCounts = { channelId: string } & Record<(typeof counters)[number], number>;
+export type DayLimits = Record<(typeof limitKinds)[number], { used: number; cap: number }>;
+/** A day's counts, and its limit use when the bot still has it (it keeps only today's): null keeps what the site had. */
+export type ActivityDay = { day: string; channels: ChannelCounts[]; limits: DayLimits | null };
+const countMax = 1_000_000_000;
+
+/**
+ * `POST activity`: each WIB day's totals, each day and channel once. A real day outside today and the seven before it is
+ * skipped and listed, not refused, so one old day doesn't hold back the rest.
+ */
+export function parseActivityPush(body: unknown, now: number): Parsed<{ days: ActivityDay[]; skipped: string[] }> {
+  const window = recentDays(now, 8);
+  return parsing(() => {
+    const seenDays = new Set<string>(), skipped: string[] = [];
+    const days = list(record(body, "body").days, "days", 8).flatMap((value, index) => {
+      const path = `days[${index}]`, entry = record(value, path);
+      const day = text(entry.day, `${path}.day`, 10);
+      if (!isDay(day)) wrong(`${path}.day`, "must be a WIB day, YYYY-MM-DD");
+      if (seenDays.has(day)) wrong(`${path}.day`, "is listed twice");
+      seenDays.add(day);
+      const seen = new Set<string>();
+      const channels = list(entry.channels, `${path}.channels`, 200).map((item, at) => {
+        const where = `${path}.channels[${at}]`, row = record(item, where);
+        const channelId = row.channelId === "dm" ? "dm" : snowflake(row.channelId, `${where}.channelId`);
+        if (seen.has(channelId)) wrong(`${where}.channelId`, "is listed twice");
+        seen.add(channelId);
+        return { channelId, ...Object.fromEntries(counters.map((name) => [name, whole(row[name], `${where}.${name}`, countMax)])) } as ChannelCounts;
+      });
+      const given = entry.limits === undefined || entry.limits === null ? null : record(entry.limits, `${path}.limits`);
+      const limits = given && Object.fromEntries(limitKinds.map((kind) => {
+        const limit = record(given[kind], `${path}.limits.${kind}`);
+        return [kind, { used: whole(limit.used, `${path}.limits.${kind}.used`, countMax), cap: whole(limit.cap, `${path}.limits.${kind}.cap`, countMax) }];
+      })) as DayLimits | null;
+      if (!window.includes(day)) return (skipped.push(day), []);
+      return [{ day, channels, limits }];
+    });
+    return { days, skipped };
+  });
+}
+
+export type ImportBody = {
+  facts: { ref: string; fact: DatedFactBody }[];
+  teachers: { discordId: string; name: string | null; allowedAt: number; by: string | null }[];
+};
+
+/** `POST import`: the facts (at most 300) and teachers (at most 100) the bot already has. */
+export function parseImport(body: unknown): Parsed<ImportBody> {
+  return parsing(() => {
+    const request = record(body, "body");
+    return {
+      facts: list(request.facts, "facts", 300).map((value, index) => {
+        const entry = record(value, `facts[${index}]`);
+        return { ref: ref(entry.ref, `facts[${index}].ref`), fact: datedFact(entry.fact, `facts[${index}].fact`) };
+      }),
+      teachers: list(request.teachers, "teachers", 100).map((value, index) => {
+        const path = `teachers[${index}]`, entry = record(value, path);
+        // A name and who allowed them are optional: missing or null means not known.
+        return {
+          discordId: snowflake(entry.discordId, `${path}.discordId`), name: optionalName(entry.name, `${path}.name`), allowedAt: whole(entry.allowedAt, `${path}.allowedAt`),
+          by: entry.by === undefined ? null : snowflakeOrNull(entry.by, `${path}.by`),
+        };
+      }),
+    };
+  });
 }

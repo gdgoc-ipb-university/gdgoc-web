@@ -1,9 +1,9 @@
 import { v } from "convex/values";
 import { internalMutation, type MutationCtx } from "./_generated/server";
 import type { Doc } from "./_generated/dataModel";
-import { audit, deleteFact, factView, insertFact, liveFacts, nextVersion, updateFact, type FactView, type GogoVia } from "./gogoStore";
+import { audit, deleteFact, factView, gogoState, insertFact, liveFacts, nextVersion, patchState, updateFact, type FactView, type GogoVia } from "./gogoStore";
 import { checkFact, FACT_LIMIT, type FactRefusal } from "../src/lib/gogo";
-import type { By, FactChange, FactName, TeacherChange } from "../src/lib/gogo-sync";
+import type { ActivityDay, By, ChannelReport, FactChange, FactName, ImportBody, TeacherChange } from "../src/lib/gogo-sync";
 
 // What the bot pushes to Gogo's sync API (#401, docs/GOGO.md), applied in order in one transaction per request. The
 // bodies were parsed by src/lib/gogo-sync.ts, so the arguments are typed here rather than validated again.
@@ -57,8 +57,11 @@ async function permitted(ctx: MutationCtx, batch: Batch, by: By, before: Shape |
   return (await isTeacher(ctx, batch, by.discordId!)) && (!before || own(before)) && (!after || own(after));
 }
 
-/** Creates a fact the bot kept, unless its ref was seen: a retry gets the same id. Shared with the import. */
-export async function createFromBot(ctx: MutationCtx, change: Extract<FactChange, { op: "create" }>, batch: Batch): Promise<FactResult> {
+/**
+ * Creates a fact the bot kept, unless its ref was seen: a retry gets the same id. Shared with the import, whose facts the
+ * bot already had, so they're only checked, and logged as Gogo's.
+ */
+export async function createFromBot(ctx: MutationCtx, change: Extract<FactChange, { op: "create" }>, batch: Batch, imported = false): Promise<FactResult> {
   const seen = await ctx.db.query("gogoFacts").withIndex("by_ref", (q) => q.eq("ref", change.ref)).first();
   if (seen && seen.deletedAt !== undefined) return { status: "gone", ref: change.ref, id: seen._id };
   if (seen) {
@@ -66,7 +69,7 @@ export async function createFromBot(ctx: MutationCtx, change: Extract<FactChange
     batch.written.add(seen._id);
     return { status: "created", ref: change.ref, id: seen._id, version: seen.version };
   }
-  if (!(await permitted(ctx, batch, change.by, null, change.fact))) return { status: "rejected", ref: change.ref, reason: "not_allowed" };
+  if (!imported && !(await permitted(ctx, batch, change.by, null, change.fact))) return { status: "rejected", ref: change.ref, reason: "not_allowed" };
   const checked = checkFact(change.fact);
   if (!checked.ok) return { status: "rejected", ref: change.ref, reason: checked.why };
   if (batch.live >= FACT_LIMIT) return { status: "rejected", ref: change.ref, reason: "full" };
@@ -163,5 +166,78 @@ export const teachers = internalMutation({
       results.push({ discordId: change.discordId, status: "removed", version });
     }
     return { results };
+  },
+});
+
+/**
+ * The server's public channels as Gogo sees them now. New ones read where the environment says while it decides, and
+ * not at all once staff's settings do; a channel missing from the list is hidden and keeps its settings. Names and
+ * order take no version: the bot sent them.
+ */
+export const channels = internalMutation({
+  args: { channels: v.any() },
+  handler: async (ctx, args): Promise<{ known: number }> => {
+    const reported = args.channels as ChannelReport[];
+    const configured = (await gogoState(ctx)).channelsConfigured, now = Date.now();
+    const rows = new Map((await ctx.db.query("gogoChannels").collect()).map((row) => [row.channelId, row]));
+    for (const { id, name, category, position, envChat } of reported) {
+      const row = rows.get(id), details = { name, category: category ?? undefined, position, envChat, gone: false, goneAt: undefined };
+      if (!row) {
+        await ctx.db.insert("gogoChannels", { channelId: id, ...details, reads: !configured && envChat, chimes: true, liveliness: "normal", paused: false, version: await nextVersion(ctx), updatedAt: now });
+      } else await ctx.db.patch(row._id, { ...details, ...(configured ? {} : { reads: envChat }) });
+    }
+    const listed = new Set(reported.map((channel) => channel.id));
+    for (const row of rows.values()) if (!listed.has(row.channelId) && !row.gone) await ctx.db.patch(row._id, { gone: true, goneAt: now });
+    return { known: reported.length };
+  },
+});
+
+/** Each day's totals replace what the site had for that day, so a resend is safe; a day without limits keeps the old. */
+export const activity = internalMutation({
+  args: { days: v.any(), skipped: v.array(v.string()) },
+  handler: async (ctx, args): Promise<{ days: number; skipped: string[] }> => {
+    const days = args.days as ActivityDay[], now = Date.now();
+    for (const { day, channels, limits } of days) {
+      const kept = new Map((await ctx.db.query("gogoActivity").withIndex("by_day", (q) => q.eq("day", day)).collect()).map((row) => [row.channelId, row]));
+      for (const counts of channels) {
+        const row = kept.get(counts.channelId);
+        if (row) await ctx.db.patch(row._id, { ...counts, updatedAt: now });
+        else await ctx.db.insert("gogoActivity", { day, ...counts, updatedAt: now });
+        kept.delete(counts.channelId);
+      }
+      for (const row of kept.values()) await ctx.db.delete(row._id);
+      if (!limits) continue;
+      const limitRow = await ctx.db.query("gogoDays").withIndex("by_day", (q) => q.eq("day", day)).first();
+      if (limitRow) await ctx.db.patch(limitRow._id, { limits, updatedAt: now });
+      else await ctx.db.insert("gogoDays", { day, limits, updatedAt: now });
+    }
+    return { days: days.length, skipped: args.skipped };
+  },
+});
+
+/**
+ * Once: the facts and teachers the bot already had, keeping their dates. After the first, it says so with the ids of the
+ * request's facts the site has, by ref, so a bot whose answer was lost can link them.
+ */
+export const importAll = internalMutation({
+  args: { body: v.any() },
+  handler: async (ctx, args): Promise<{ imported: true; facts: FactResult[]; teachers: number } | { imported: false; facts: { ref: string; id: string }[] }> => {
+    const body = args.body as ImportBody;
+    if ((await gogoState(ctx)).importedAt !== undefined) {
+      const known: { ref: string; id: string }[] = [];
+      for (const { ref } of body.facts) {
+        const row = await ctx.db.query("gogoFacts").withIndex("by_ref", (q) => q.eq("ref", ref)).first();
+        if (row && row.deletedAt === undefined) known.push({ ref, id: row._id });
+      }
+      return { imported: false, facts: known };
+    }
+    const batch = await newBatch(ctx);
+    const facts: FactResult[] = [];
+    for (const { ref, fact } of body.facts) facts.push(await createFromBot(ctx, { op: "create", ref, fact, by: { kind: "gogo", discordId: null } }, batch, true));
+    let teachers = 0;
+    for (const teacher of body.teachers) if ((await allowFromBot(ctx, teacher.discordId, teacher.name, teacher.by, teacher.allowedAt)).status === "allowed") teachers++;
+    await patchState(ctx, { importedAt: Date.now() });
+    await audit(ctx, { via: "gogo", action: "imported", target: "all", detail: `facts=${facts.filter((result) => result.status === "created").length},teachers=${teachers}` });
+    return { imported: true, facts, teachers };
   },
 });

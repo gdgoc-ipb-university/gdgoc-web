@@ -44,10 +44,10 @@ export async function liveFacts(ctx: QueryCtx) {
   return ctx.db.query("gogoFacts").withIndex("by_deleted", (q) => q.eq("deletedAt", undefined)).collect();
 }
 
-/** A fact as the bot gets it, field by field. */
+/** A fact as the bot gets it, field by field. `ref` is the bot's own name for a fact it made, so it can match a pull. */
 export function factView(fact: Doc<"gogoFacts">) {
   return {
-    id: fact._id as string, text: fact.text, topic: fact.topic, source: fact.source, teacherId: fact.teacherId ?? null, triggers: [...fact.triggers],
+    id: fact._id as string, ref: fact.ref ?? null, kind: fact.kind, text: fact.text, topic: fact.topic, source: fact.source, teacherId: fact.teacherId ?? null, triggers: [...fact.triggers],
     pinned: fact.pinned, createdAt: fact.createdAt, lastUsedAt: fact.lastUsedAt, version: fact.version,
   };
 }
@@ -62,12 +62,12 @@ export async function insertFact(ctx: MutationCtx, fact: Fact, extra: { pinned: 
 
 /** Replaces a live fact's content and pin; says which fields changed, or null when none did (no version is taken). */
 export async function updateFact(ctx: MutationCtx, row: Doc<"gogoFacts">, fact: Fact, pinned: boolean) {
-  const before = { text: row.text, topic: row.topic, source: row.source, teacherId: row.teacherId ?? null, triggers: row.triggers, pinned: row.pinned };
+  const before = { kind: row.kind, text: row.text, topic: row.topic, source: row.source, teacherId: row.teacherId ?? null, triggers: row.triggers, pinned: row.pinned };
   const after = { ...fact, pinned };
   const changed = (Object.keys(before) as (keyof typeof before)[]).filter((field) => JSON.stringify(before[field]) !== JSON.stringify(after[field]));
   if (!changed.length) return null;
   const version = await nextVersion(ctx);
-  await ctx.db.patch(row._id, { text: fact.text, topic: fact.topic, source: fact.source, teacherId: fact.teacherId ?? undefined, triggers: fact.triggers, pinned, version });
+  await ctx.db.patch(row._id, { kind: fact.kind, text: fact.text, topic: fact.topic, source: fact.source, teacherId: fact.teacherId ?? undefined, triggers: fact.triggers, pinned, version });
   return { changed: changed.join(","), version };
 }
 
@@ -104,3 +104,19 @@ export function accountNames(ctx: QueryCtx) {
   };
 }
 
+
+/**
+ * Names a trigger on the page may not be: the members who linked Discord (their Discord username and the words of their
+ * name) and the teachers' names the bot sent. The bot checks against the display names it saw; this is the site's
+ * nearest match.
+ */
+export async function knownNames(ctx: QueryCtx) {
+  const names = new Set<string>();
+  for (const link of await ctx.db.query("discordLinks").collect()) {
+    if (link.username) names.add(link.username);
+    const profile = await ctx.db.query("memberProfiles").withIndex("by_owner", (q) => q.eq("ownerId", link.ownerId)).unique();
+    for (const word of profile?.fullName.split(/\s+/) ?? []) names.add(word);
+  }
+  for (const teacher of await ctx.db.query("gogoTeachers").collect()) if (teacher.name) names.add(teacher.name);
+  return [...names];
+}

@@ -4,7 +4,7 @@ import { mutation, query, type MutationCtx } from "./_generated/server";
 import type { Id } from "./_generated/dataModel";
 import { requireStaff } from "./access";
 import { accountNames, audit, deleteFact, discordNames, gogoState, insertFact, liveFacts, updateFact } from "./gogoStore";
-import { checkFact, FACT_LIMIT, refusalLabels, type FactInput } from "../src/lib/gogo";
+import { checkFact, FACT_LIMIT, normalTriggers, refusalLabels, type FactInput } from "../src/lib/gogo";
 
 // Gogo's staff page (#401, docs/GOGO.md): staff (owners and active admins) manage the memory and the channels and see the
 // activity; only owners change the trusted teachers. Members' /memori notes are never here.
@@ -71,14 +71,16 @@ export const addFact = mutation({
 
 /**
  * Edits a fact's text, topic and triggers. Staff vouch for what they edit, so it becomes staff's word; a taught rule keeps
- * its teacher. Nothing is logged when nothing changed.
+ * its teacher while it stays a rule. Nothing is logged when nothing changed.
  */
 export const editFact = mutation({
   args: { id: v.id("gogoFacts"), ...factFields },
   handler: async (ctx, { id, text, topic, triggers }) => {
     const actor = await requireStaff(ctx);
     const row = await liveFact(ctx, id);
-    const fact = checked({ text, topic, triggers, source: "staff", teacherId: row.teacherId ?? null });
+    // A rule keeps who taught it; one edited into a plain fact has no teacher, as the bot keeps it.
+    const teacherId = normalTriggers(triggers)?.length ? row.teacherId ?? null : null;
+    const fact = checked({ text, topic, triggers, source: "staff", teacherId });
     const result = await updateFact(ctx, row, fact, row.pinned);
     if (result) await audit(ctx, { via: "dashboard", actorId: actor.user._id, action: "factEdited", target: id, detail: result.changed });
   },

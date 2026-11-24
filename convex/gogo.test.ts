@@ -110,6 +110,10 @@ describe("the memory", () => {
     expect((await state(t))?.version).toBe(1);
     await admin.mutation(api.gogo.editFact, { id, text: "Kalau ada yang bilang imphnen, jawab: ingin jadi programmer handal namun enggan ngoding", topic: "lelucon", triggers: ["imphnen"] });
     expect((await auditRows(t)).map((row) => [row.action, row.detail])).toEqual([["factEdited", "text,source"]]);
+    // Without its triggers it becomes a plain fact, which has no teacher.
+    await admin.mutation(api.gogo.editFact, { id, text: "Imphnen itu komunitas programmer santai", topic: "lelucon", triggers: [] });
+    expect(await t.run((ctx) => ctx.db.get(id))).toMatchObject({ source: "staff", triggers: [] });
+    expect((await t.run((ctx) => ctx.db.get(id)))?.teacherId).toBeUndefined();
   });
 
   it("pins, unpins and deletes, leaving a tombstone without the text", async () => {

@@ -110,7 +110,7 @@ async function fixture() {
     const entry = await ctx.db.insert("gameBests", { ownerId: member.id, period: "all", score: 100, name: "Rania P.", achievedAt: Date.now(), hidden: false });
     await ctx.db.insert("gogoTeachers", { discordId: "123456789012345678", allowedAt: 1, allowedBy: "test", version: 1 });
     await ctx.db.insert("gogoChannels", { channelId: "1571107405788618853", name: "ngobrol", position: 1, envChat: true, gone: false, reads: true, chimes: true, liveliness: "normal", paused: false, version: 1, updatedAt: 1 });
-    const gogoFact = await ctx.db.insert("gogoFacts", { text: "Nongkrong tiap Jumat sore", topic: "acara", source: "member", triggers: [], pinned: false, createdAt: 1, lastUsedAt: 1, version: 1 });
+    const gogoFact = await ctx.db.insert("gogoFacts", { kind: "fact", text: "Nongkrong tiap Jumat sore", topic: "acara", source: "member", triggers: [], pinned: false, createdAt: 1, lastUsedAt: 1, version: 1 });
     return { submission, appreciation, entry, gogoFact, draftRevision: (await ctx.db.get(draft))!.revision };
   });
   const callers: Record<Role, Caller> = { guest: t, fresh, inactive, member, mediaSelf, media, apresiasi, grader, participant, mentor, handler, admin, owner };
@@ -142,6 +142,7 @@ const queries: [string, Any, Role[], (ids: Ids) => object][] = [
   ["gogo.facts", api.gogo.facts, STAFF, () => ({})],
   ["gogo.auditLog", api.gogo.auditLog, STAFF, () => ({ paginationOpts: page })],
   ["gogo.teachers", api.gogo.teachers, STAFF, () => ({})],
+  ["gogo.teacherCandidates", api.gogo.teacherCandidates, OWNER, () => ({ search: "Rania" })],
   ["gogo.channels", api.gogo.channels, STAFF, () => ({})],
   ["gogo.activity", api.gogo.activity, STAFF, () => ({ days: 7 })],
   ["assignments.submissions", api.assignments.submissions, GRADERS, (ids) => ({ id: ids.assignment, paginationOpts: page })],
@@ -201,8 +202,8 @@ const mutations: [string, Any, Role[], (ids: Ids) => object][] = [
   ["assignments.requestRevision", api.assignments.requestRevision, GRADERS, (ids) => ({ submissionId: ids.submission, submissionRevision: ids.submissionRevision, note: "Perbaiki bagian dua." })],
   ["assignments.cancelRevision", api.assignments.cancelRevision, GRADERS, (ids) => ({ submissionId: ids.submission })],
   ["appreciations.review", api.appreciations.review, APRESIASI, (ids) => ({ id: ids.appreciation, revision: 1, status: "reviewing", note: "", postUrl: "" })],
-  ["gogo.addFact", api.gogo.addFact, STAFF, () => ({ text: "Rapat Core Team tiap Senin malam", topic: "acara", triggers: [], pinned: false })],
-  ["gogo.editFact", api.gogo.editFact, STAFF, (ids) => ({ id: ids.gogoFact, text: "Nongkrong tiap Jumat malam", topic: "acara", triggers: [] })],
+  ["gogo.addFact", api.gogo.addFact, STAFF, () => ({ kind: "fact", text: "Rapat Core Team tiap Senin malam", topic: "acara", triggers: [], pinned: false })],
+  ["gogo.editFact", api.gogo.editFact, STAFF, (ids) => ({ id: ids.gogoFact, version: 1, kind: "fact", text: "Nongkrong tiap Jumat malam", topic: "acara", triggers: [] })],
   ["gogo.pinFact", api.gogo.pinFact, STAFF, (ids) => ({ id: ids.gogoFact, pinned: true })],
   ["gogo.removeFact", api.gogo.removeFact, STAFF, (ids) => ({ id: ids.gogoFact })],
   ["gogo.allowTeacher", api.gogo.allowTeacher, OWNER, () => ({ discordId: "223456789012345678" })],

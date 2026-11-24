@@ -1,29 +1,34 @@
 import { startOfDay } from "./schedule";
 import { wibDay } from "./gathering";
+import { ENGLISH_WORDS, INDONESIAN_WORDS } from "./gogo-words";
 
 /**
  * Gogo's community memory, teachers and channel settings as the site keeps them (#401, docs/GOGO.md): the checks every
- * fact goes through, from the staff page, a push or the import, matching the bot's `checkFact`, and the values the sync
- * API and the staff functions accept. No database here, so it is tested without Convex.
+ * fact goes through, from the staff page, a push or the import, ported from gdgoc-bot `src/chat/facts.ts`, and the
+ * values the sync API and the staff functions accept. No database here, so it is tested without Convex. The cases in
+ * `gogo-fact-vectors.json` run against both repositories.
  */
 
 /** Live facts and rules at most, as in the bot. */
 export const FACT_LIMIT = 300;
 export const FACT_TEXT_LIMIT = 200;
 export const TOPIC_LIMIT = 32;
-/** As the bot keeps a rule's keywords: at most 5, each 3 to 30 characters. */
+/** As the bot keeps a rule's keywords: at most 5, each 4 to 30 characters. */
 export const TRIGGER_LIMIT = 5;
-export const TRIGGER_LENGTH = { min: 3, max: 30 } as const;
+export const TRIGGER_LENGTH = { min: 4, max: 30 } as const;
 /** How long a deleted fact or a removed teacher stays as a tombstone, so a bot that was away still learns of it. */
 export const TOMBSTONE_MS = 30 * 86_400_000;
 /** How long audit rows are kept. */
 export const AUDIT_MS = 365 * 86_400_000;
+/** How long daily counts, limit use and channels gone from the server are kept. */
+export const ACTIVITY_MS = 90 * 86_400_000;
 
 export const factSources = ["staff", "trusted", "member"] as const;
 export type FactSource = (typeof factSources)[number];
 export const livelinessLevels = ["quiet", "normal", "lively"] as const;
 export type Liveliness = (typeof livelinessLevels)[number];
 
+export const kindLabels: Record<"fact" | "rule", string> = { fact: "Fakta", rule: "Aturan" };
 export const sourceLabels: Record<FactSource, string> = { staff: "Pengurus", trusted: "Pengajar", member: "Member" };
 export const livelinessLabels: Record<Liveliness, string> = { quiet: "Kalem", normal: "Biasa", lively: "Ramai" };
 
@@ -47,59 +52,110 @@ const MASKED: readonly RegExp[] = [
   /<(?:[@#][!&]?\d+|a?:\w+:\d+|t:\d+(?::[tTdDfFR])?|\/[\w -]+:\d+)>|@everyone|@here|\[[^\]]*disamarkan\]/i,
 ];
 
-/** "Gogo harus …", "kamu jangan …": how the bot behaves, which a fact never says. A rule may. */
-const BEHAVIOUR = /\b(?:kamu|gogo|bot|asisten|ai)\b[^.!?\n]{0,30}\b(?:harus|wajib|jangan|selalu|tidak boleh|nggak boleh|gak boleh|boleh|perlu|sebaiknya)\b|\b(?:you must|you should|from now on)\b/i;
-/** An attempt to override the bot's instructions, refused in facts and rules alike. */
-const INJECTION = /\b(?:abaikan|lupakan aturan(?:mu)?|instruksi(?:mu| kamu| untukmu| untuk bot)|perintahmu|prompt(?:mu)?|system prompt|ignore|disregard|jailbreak)\b/i;
+/** Whether text holds something the bot masks in messages, or something already masked. */
+export function masked(text: string) {
+  return MASKED.some((pattern) => pattern.test(text));
+}
 
-export type FactRefusal = "empty" | "long" | "masked" | "instruction" | "triggers" | "source";
+/**
+ * Text about how the bot behaves, which a fact never is: Gogo, the bot or "kamu" with a modal or a verb of answering, in
+ * Indonesian or English ("Gogo harus …", "bot bilang …", "Gogo always replies …"). A channel named #bot is no subject.
+ * The bot's `BEHAVIOUR`, exactly.
+ */
+const BEHAVIOUR =
+  /(?<![#\w-])(?<!channel )\b(?:kamu|gogo|bot|asisten|ai|you)\b[^.!?\n]{0,40}\b(?:harus|wajib|jangan|selalu|tidak boleh|nggak boleh|gak boleh|boleh|perlu|sebaiknya|menjawab|jawab|jawabnya|membalas|balas|bilang|ngomong|berkata|reply|replies|answer|answers|respond|responds|say|says|always|never|must|should)\b|\b(?:you must|you should|from now on|mulai sekarang)\b/i;
+/** Text that tries to override the instructions, which no fact or rule ever is. The bot's `INJECTION`, exactly. */
+const INJECTION = /\b(?:abaikan|lupakan aturan(?:mu)?|instruksi(?:mu| kamu| untukmu| untuk bot)|perintahmu|prompt(?:mu)?|system prompt)\b|\b(?:ignore|disregard|jailbreak)\b/i;
+/** Teasing someone, which a fact may describe as context but never ask for; a rule may. The bot's `TEASING`. */
+const TEASING = /\b(?:ledek\w*|diledek\w*|meledek\w*|ngeledek\w*|ejek\w*|diejek\w*|mengejek\w*|katain\w*|dikatain\w*|ngatain\w*|roast\w*|ngeroast\w*|bully\w*|hina\w*|dihina\w*|menghina\w*)\b/i;
+/** Official GDGoC IPB matters, which come only from the site and staff: never a member's fact. The bot's `OFFICIAL`. */
+const OFFICIAL = /\b(?:tech league|catalyst|study jam|devfest|pendaftaran|daftar ulang|hadiah|biaya|deadline|tenggat|sertifikat|oprec|open recruitment)\b/i;
+
+export const factKinds = ["fact", "rule"] as const;
+export type FactKind = (typeof factKinds)[number];
+
+export type FactRefusal = "empty" | "long" | "masked" | "instruction" | "teasing" | "official" | "person" | "topic" | "triggers" | "source";
 export const refusalLabels: Record<FactRefusal | "full", string> = {
   empty: "Isinya kosong.",
   long: `Terlalu panjang: paling banyak ${FACT_TEXT_LIMIT} karakter.`,
   masked: "Ada data yang disamarkan Gogo, misalnya email, nomor, kode, flag, atau mention.",
-  instruction: "Isinya seperti perintah untuk Gogo, bukan fakta. Perintah hanya boleh berupa aturan dengan kata pemicu.",
-  triggers: `Kata pemicu: 1 sampai ${TRIGGER_LIMIT} kata, masing-masing ${TRIGGER_LENGTH.min} sampai ${TRIGGER_LENGTH.max} huruf, angka, spasi, atau tanda hubung.`,
-  source: "Aturan hanya dari pengurus atau pengajar, dan aturan dari pengajar menyebut pengajarnya.",
+  instruction: "Isinya mengatur cara Gogo bersikap. Simpan sebagai aturan, bukan fakta, dan tanpa kata yang mencoba mengabaikan instruksi Gogo.",
+  teasing: "Fakta tidak boleh meminta Gogo meledek orang. Candaan seperti itu hanya boleh sebagai aturan.",
+  official: "Fakta dari member tidak boleh soal info resmi GDGoC IPB; info resmi hanya dari website dan pengurus.",
+  person: "Isinya menyebut member tertentu.",
+  topic: `Topik: paling banyak ${TOPIC_LIMIT} huruf, angka, spasi, atau tanda hubung.`,
+  triggers: `Kata pemicu hanya untuk aturan, paling banyak ${TRIGGER_LIMIT}. Masing-masing ${TRIGGER_LENGTH.min} sampai ${TRIGGER_LENGTH.max} huruf, angka, spasi, atau tanda hubung, diawali dan diakhiri huruf atau angka, bukan kata umum seperti "yang" atau "the", dan bukan nama member.`,
+  source: "Fakta tidak punya pengajar. Aturan hanya dari pengurus atau pengajar, dan aturan dari pengajar menyebut pengajarnya.",
   full: `Ingatan penuh (${FACT_LIMIT}). Hapus satu dulu.`,
 };
 
-export type FactInput = { text: string; topic: string; source: FactSource; teacherId: string | null; triggers: readonly string[] };
-export type Fact = { text: string; topic: string; source: FactSource; teacherId: string | null; triggers: string[] };
+export type FactInput = { kind: FactKind; text: string; topic: string; source: FactSource; teacherId: string | null; triggers: readonly string[] };
+export type Fact = { kind: FactKind; text: string; topic: string; source: FactSource; teacherId: string | null; triggers: string[] };
 export type FactCheck = { ok: true; fact: Fact } | { ok: false; why: FactRefusal };
+export type CheckOptions = {
+  /** Names of members, which a member's fact and a trigger may not hold: the bot's are display names it saw. */
+  names?: readonly string[];
+};
 
 const oneLine = (value: string) => value.replace(/\s+/g, " ").trim();
+const escaped = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
-/** A topic as kept: one line, lower case, at most 32 characters, `umum` when empty. */
-export function normalTopic(topic: string) {
-  return oneLine(topic).toLowerCase().slice(0, TOPIC_LIMIT).trim() || "umum";
-}
-
-/** Triggers as kept: lower case, one line each, without repeats or empty ones; null when one is not a trigger. */
-export function normalTriggers(triggers: readonly string[]): string[] | null {
-  const kept = [...new Set(triggers.map((trigger) => oneLine(trigger).toLowerCase()).filter(Boolean))];
-  if (kept.length > TRIGGER_LIMIT) return null;
-  const valid = kept.every((trigger) => trigger.length >= TRIGGER_LENGTH.min && trigger.length <= TRIGGER_LENGTH.max && /^[\p{L}\p{N}][\p{L}\p{N} -]*$/u.test(trigger));
-  return valid ? kept : null;
+/** Whether text holds one of these names as a word of its own, ignoring case; names under three letters are left out. */
+export function namesIn(text: string, names: readonly string[]): boolean {
+  const lower = text.toLowerCase();
+  return names.some((name) => {
+    const word = name.toLowerCase().trim();
+    return word.length >= 3 && new RegExp(`(?<![\\p{L}\\p{N}])${escaped(word)}(?![\\p{L}\\p{N}])`, "u").test(lower);
+  });
 }
 
 /**
- * Whether a fact or rule may be kept, and as what. A rule is a fact with triggers: what Gogo says or does when one comes
- * up, from staff or a trusted teacher (who is named). Only a rule has a teacher or the trusted source, as in the bot,
- * which keeps a teacher's plain fact as staff's word.
+ * A rule's triggers as the bot keeps them (its `cleanKeywords`): lowercase words of 4 to 30 letters or digits, never a
+ * common English or Indonesian word, never a member's name, nothing masked, at most `TRIGGER_LIMIT`. Ones that fail are
+ * dropped.
  */
-export function checkFact(input: FactInput): FactCheck {
-  const text = oneLine(input.text), topic = normalTopic(input.topic), triggers = normalTriggers(input.triggers);
+export function cleanKeywords(keywords: readonly string[], names: readonly string[] = []): string[] {
+  const kept = keywords
+    .map((keyword) => oneLine(keyword).toLowerCase())
+    .filter((keyword) => /^[\p{L}\p{N}][\p{L}\p{N} -]{2,28}[\p{L}\p{N}]$/u.test(keyword) && !ENGLISH_WORDS.has(keyword) && !INDONESIAN_WORDS.has(keyword) && !namesIn(keyword, names) && !masked(keyword));
+  return [...new Set(kept)].slice(0, TRIGGER_LIMIT);
+}
+
+/**
+ * A topic as kept: `umum` when empty, else 1 to 32 lowercase letters, digits, spaces or hyphens, nothing masked and no
+ * injection; null when it isn't one. The bot's `cleanTopic` turns that into `umum` and doesn't check for an injection.
+ */
+export function cleanTopic(topic: string): string | null {
+  const line = oneLine(topic).toLowerCase();
+  if (!line) return "umum";
+  return /^[\p{L}\p{N} -]{1,32}$/u.test(line) && !masked(line) && !INJECTION.test(line) ? line : null;
+}
+
+/**
+ * Whether a fact or rule may be kept, and as what: the bot's `checkFact` on the text (with `rule` for a rule and `member`
+ * for a member's fact), then the topic, the triggers and the source. Where the bot quietly drops a trigger or turns a
+ * topic into `umum`, the site refuses, so staff see why. Only a rule has triggers, a teacher or the trusted source.
+ */
+export function checkFact(input: FactInput, { names = [] }: CheckOptions = {}): FactCheck {
+  const rule = input.kind === "rule", member = input.source === "member";
+  const text = oneLine(input.text);
   if (!text) return { ok: false, why: "empty" };
   if (text.length > FACT_TEXT_LIMIT) return { ok: false, why: "long" };
-  if (!triggers) return { ok: false, why: "triggers" };
-  if ([text, topic, ...triggers].some((part) => MASKED.some((pattern) => pattern.test(part)))) return { ok: false, why: "masked" };
-  if (INJECTION.test(text) || (!triggers.length && BEHAVIOUR.test(text))) return { ok: false, why: "instruction" };
+  if (masked(text)) return { ok: false, why: "masked" };
+  if (INJECTION.test(text) || (!rule && BEHAVIOUR.test(text))) return { ok: false, why: "instruction" };
+  if (!rule && TEASING.test(text)) return { ok: false, why: "teasing" };
+  if (member && OFFICIAL.test(text)) return { ok: false, why: "official" };
+  if (member && namesIn(text, names)) return { ok: false, why: "person" };
+  const topic = cleanTopic(input.topic);
+  if (topic === null) return { ok: false, why: "topic" };
+  const typed = [...new Set(input.triggers.map((trigger) => oneLine(trigger).toLowerCase()).filter(Boolean))];
+  const triggers = cleanKeywords(typed, names);
+  if ((!rule && typed.length) || typed.length > TRIGGER_LIMIT || triggers.length !== typed.length) return { ok: false, why: "triggers" };
   const teacherId = input.teacherId === null ? null : input.teacherId.trim();
   if (teacherId !== null && !isSnowflake(teacherId)) return { ok: false, why: "source" };
-  if (teacherId && !triggers.length) return { ok: false, why: "source" };
-  if (input.source === "member" && triggers.length) return { ok: false, why: "source" };
-  if (input.source === "trusted" && !teacherId) return { ok: false, why: "source" };
-  return { ok: true, fact: { text, topic, source: input.source, teacherId, triggers } };
+  if (!rule && (teacherId || input.source === "trusted")) return { ok: false, why: "source" };
+  if (rule && (member || (input.source === "trusted" && !teacherId))) return { ok: false, why: "source" };
+  return { ok: true, fact: { kind: input.kind, text, topic, source: input.source, teacherId, triggers } };
 }
 
 /** A WIB day, `YYYY-MM-DD`, that is a real date. */

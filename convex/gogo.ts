@@ -1,11 +1,12 @@
 import { ConvexError, v } from "convex/values";
 import { paginationOptsValidator } from "convex/server";
-import { mutation, query, type MutationCtx } from "./_generated/server";
+import { internalMutation, mutation, query, type MutationCtx, type QueryCtx } from "./_generated/server";
 import type { Id } from "./_generated/dataModel";
 import { requireStaff } from "./access";
-import { gogoKind } from "./schema";
-import { accountNames, audit, deleteFact, discordNames, gogoState, insertFact, knownNames, liveFacts, updateFact } from "./gogoStore";
-import { checkFact, FACT_LIMIT, refusalLabels, type FactInput } from "../src/lib/gogo";
+import { gogoKind, gogoLiveliness } from "./schema";
+import { accountNames, audit, deleteFact, discordNames, gogoState, insertFact, knownNames, liveFacts, nextVersion, patchState, updateFact } from "./gogoStore";
+import { wibDay } from "../src/lib/gathering";
+import { ACTIVITY_MS, AUDIT_MS, checkFact, FACT_LIMIT, isSnowflake, recentDays, refusalLabels, TOMBSTONE_MS, validPauseEnd, type FactInput } from "../src/lib/gogo";
 
 // Gogo's staff page (#401, docs/GOGO.md): staff (owners and active admins) manage the memory and the channels and see the
 // activity; only owners change the trusted teachers. Members' /memori notes are never here.
@@ -138,5 +139,191 @@ export const auditLog = query({
         };
       })),
     };
+  },
+});
+
+async function requireOwner(ctx: QueryCtx | MutationCtx) {
+  const actor = await requireStaff(ctx);
+  if (actor.role !== "owner") throw new ConvexError({ code: "FORBIDDEN", message: "Hanya pemilik yang bisa mengubah pengajar Gogo." });
+  return actor;
+}
+
+/** The trusted teachers, newest first, with who allowed each (an account on the page, or an Administrator in Discord). */
+export const teachers = query({
+  args: {},
+  handler: async (ctx) => {
+    await requireStaff(ctx);
+    const discordName = discordNames(ctx), accountName = accountNames(ctx);
+    const rows = (await ctx.db.query("gogoTeachers").withIndex("by_removed", (q) => q.eq("removedAt", undefined)).collect()).sort((a, b) => b.allowedAt - a.allowedAt);
+    const teachers = await Promise.all(rows.map(async (row) => {
+      const admin = row.allowedBy.startsWith("discord:") ? row.allowedBy.slice("discord:".length) : null;
+      return {
+        discordId: row.discordId, name: await discordName(row.discordId), allowedAt: row.allowedAt,
+        allowedBy: admin ? { via: "discord" as const, name: (await discordName(admin)) ?? admin } : { via: "dashboard" as const, name: await accountName(row.allowedBy) },
+      };
+    }));
+    return { teachers };
+  },
+});
+
+/**
+ * Owners only: members found by name who linked Discord, joined the server and aren't teachers yet, at most 10, for the
+ * allow form. A search of a few profiles rather than every Discord link.
+ */
+export const teacherCandidates = query({
+  args: { search: v.string() },
+  handler: async (ctx, { search }) => {
+    await requireOwner(ctx);
+    const term = search.trim();
+    if (term.length < 2) return [];
+    const found: { discordId: string; name: string; username: string | null }[] = [];
+    for (const profile of await ctx.db.query("memberProfiles").withSearchIndex("search_name", (q) => q.search("fullName", term)).take(25)) {
+      const link = await ctx.db.query("discordLinks").withIndex("by_owner", (q) => q.eq("ownerId", profile.ownerId)).first();
+      if (!link || link.joinStatus !== "joined") continue;
+      const teacher = await ctx.db.query("gogoTeachers").withIndex("by_discord", (q) => q.eq("discordId", link.discordId)).first();
+      if (teacher && teacher.removedAt === undefined) continue;
+      found.push({ discordId: link.discordId, name: profile.fullName, username: link.username ?? null });
+      if (found.length === 10) break;
+    }
+    return found;
+  },
+});
+
+/** Lets a Discord member teach Gogo rules. Owners only, as only a server Administrator can in Discord. */
+export const allowTeacher = mutation({
+  args: { discordId: v.string() },
+  handler: async (ctx, args) => {
+    const actor = await requireOwner(ctx);
+    const discordId = args.discordId.trim();
+    if (!isSnowflake(discordId)) throw invalid("Itu bukan ID Discord: 17 sampai 20 angka.");
+    const row = await ctx.db.query("gogoTeachers").withIndex("by_discord", (q) => q.eq("discordId", discordId)).first();
+    if (row && row.removedAt === undefined) return;
+    const version = await nextVersion(ctx), now = Date.now();
+    if (row) await ctx.db.patch(row._id, { removedAt: undefined, allowedAt: now, allowedBy: actor.user._id, version });
+    else await ctx.db.insert("gogoTeachers", { discordId, allowedAt: now, allowedBy: actor.user._id, version });
+    await audit(ctx, { via: "dashboard", actorId: actor.user._id, action: "teacherAllowed", target: discordId });
+  },
+});
+
+/** Stops a teacher from teaching; the rules they taught stay until staff delete them. Owners only. */
+export const removeTeacher = mutation({
+  args: { discordId: v.string() },
+  handler: async (ctx, { discordId }) => {
+    const actor = await requireOwner(ctx);
+    const row = await ctx.db.query("gogoTeachers").withIndex("by_discord", (q) => q.eq("discordId", discordId)).first();
+    if (!row || row.removedAt !== undefined) throw new ConvexError({ code: "NOT_FOUND", message: "Pengajar ini sudah tidak ada." });
+    await ctx.db.patch(row._id, { removedAt: Date.now(), version: await nextVersion(ctx) });
+    await audit(ctx, { via: "dashboard", actorId: actor.user._id, action: "teacherRemoved", target: discordId });
+  },
+});
+
+/** The public channels Gogo last reported, by category and position, with their settings, and whether those decide. */
+export const channels = query({
+  args: {},
+  handler: async (ctx) => {
+    await requireStaff(ctx);
+    const state = await gogoState(ctx);
+    const rows = (await ctx.db.query("gogoChannels").collect()).filter((row) => !row.gone)
+      .sort((a, b) => (a.category ?? "").localeCompare(b.category ?? "", "id") || a.position - b.position);
+    return {
+      configured: state.channelsConfigured,
+      channels: rows.map((row) => ({
+        channelId: row.channelId, name: row.name, category: row.category ?? null, envChat: row.envChat,
+        reads: row.reads, chimes: row.chimes, liveliness: row.liveliness, paused: row.paused, pausedUntil: row.pausedUntil ?? null,
+      })),
+    };
+  },
+});
+
+const onOff = (value: boolean) => (value ? "on" : "off");
+
+/**
+ * Saves one channel's settings. The first save makes the site's settings decide where Gogo reads, over CHAT_CHANNEL_IDS,
+ * so every channel takes a new version and the bot gets the whole set.
+ */
+export const saveChannel = mutation({
+  args: { channelId: v.string(), reads: v.boolean(), chimes: v.boolean(), liveliness: gogoLiveliness, paused: v.boolean(), pausedUntil: v.union(v.number(), v.null()) },
+  handler: async (ctx, { channelId, reads, chimes, liveliness, paused, pausedUntil }) => {
+    const actor = await requireStaff(ctx);
+    const row = await ctx.db.query("gogoChannels").withIndex("by_channel", (q) => q.eq("channelId", channelId)).first();
+    if (!row || row.gone) throw new ConvexError({ code: "NOT_FOUND", message: "Channel ini belum dilaporkan Gogo." });
+    const now = Date.now(), until = paused ? pausedUntil : null;
+    if (paused && !validPauseEnd(until, now)) throw invalid("Jeda berakhir dalam setahun ke depan, atau sampai dilanjutkan.");
+    const changes = [
+      row.reads !== reads && `reads=${onOff(reads)}`, row.chimes !== chimes && `chimes=${onOff(chimes)}`,
+      row.liveliness !== liveliness && `liveliness=${liveliness}`,
+      (row.paused !== paused || (row.pausedUntil ?? null) !== until) && `paused=${paused ? until ?? "on" : "off"}`,
+    ].filter((change): change is string => Boolean(change));
+    const configured = (await gogoState(ctx)).channelsConfigured;
+    if (!changes.length && configured) return;
+    if (!configured) {
+      await patchState(ctx, { channelsConfigured: true });
+      for (const other of await ctx.db.query("gogoChannels").collect()) if (other._id !== row._id) await ctx.db.patch(other._id, { version: await nextVersion(ctx) });
+    }
+    await ctx.db.patch(row._id, { reads, chimes, liveliness, paused, pausedUntil: until ?? undefined, version: await nextVersion(ctx), updatedAt: now });
+    await audit(ctx, { via: "dashboard", actorId: actor.user._id, action: "channelChanged", target: channelId, detail: [...(configured ? [] : ["configured"]), ...changes].join(",") });
+  },
+});
+
+/** Hands the choice of channels back to CHAT_CHANNEL_IDS, and sets every channel back to it. */
+export const resetChannels = mutation({
+  args: {},
+  handler: async (ctx) => {
+    const actor = await requireStaff(ctx);
+    if (!(await gogoState(ctx)).channelsConfigured) return;
+    await patchState(ctx, { channelsConfigured: false });
+    for (const row of await ctx.db.query("gogoChannels").collect()) {
+      await ctx.db.patch(row._id, { reads: row.envChat, chimes: true, liveliness: "normal", paused: false, pausedUntil: undefined, updatedAt: Date.now() });
+    }
+    await audit(ctx, { via: "dashboard", actorId: actor.user._id, action: "channelsReset", target: "all" });
+  },
+});
+
+/** The last 7, 14 or 30 WIB days: each day's counts per channel and its limit use, with the channels' names. */
+export const activity = query({
+  args: { days: v.union(v.literal(7), v.literal(14), v.literal(30)) },
+  handler: async (ctx, { days }) => {
+    await requireStaff(ctx);
+    const list = recentDays(Date.now(), days);
+    const [rows, limits] = await Promise.all([
+      Promise.all(list.map((day) => ctx.db.query("gogoActivity").withIndex("by_day", (q) => q.eq("day", day)).collect())),
+      Promise.all(list.map((day) => ctx.db.query("gogoDays").withIndex("by_day", (q) => q.eq("day", day)).first())),
+    ]);
+    const names = new Map((await ctx.db.query("gogoChannels").collect()).map((row) => [row.channelId, row.name]));
+    const ids = [...new Set(rows.flat().map((row) => row.channelId))];
+    return {
+      days: list.map((day, index) => ({
+        day, limits: limits[index]?.limits ?? null,
+        channels: rows[index].map(({ channelId, answers, chimeIns, reactions, requests, limited, learned, costMicroUsd }) => ({ channelId, answers, chimeIns, reactions, requests, limited, learned, costMicroUsd })),
+      })),
+      channels: ids.map((channelId) => ({ channelId, name: channelId === "dm" ? null : names.get(channelId) ?? null })),
+    };
+  },
+});
+
+/**
+ * Daily: drops tombstones older than 30 days, raising the floor below which a pull starts over; audit rows older than a
+ * year; and daily counts, limit use and channels gone from the server for more than 90 days. A few hundred at a time; the
+ * next run takes the rest.
+ */
+export const purge = internalMutation({
+  args: {},
+  handler: async (ctx) => {
+    const now = Date.now(), cutoff = now - TOMBSTONE_MS;
+    let floor = (await gogoState(ctx)).floor;
+    for (const row of await ctx.db.query("gogoFacts").withIndex("by_deleted", (q) => q.gte("deletedAt", 0).lt("deletedAt", cutoff)).take(500)) {
+      floor = Math.max(floor, row.version);
+      await ctx.db.delete(row._id);
+    }
+    for (const row of await ctx.db.query("gogoTeachers").withIndex("by_removed", (q) => q.gte("removedAt", 0).lt("removedAt", cutoff)).take(500)) {
+      floor = Math.max(floor, row.version);
+      await ctx.db.delete(row._id);
+    }
+    if (floor !== (await gogoState(ctx)).floor) await patchState(ctx, { floor });
+    for (const row of await ctx.db.query("gogoAudit").withIndex("by_at", (q) => q.lt("at", now - AUDIT_MS)).take(500)) await ctx.db.delete(row._id);
+    const oldDay = wibDay(now - ACTIVITY_MS);
+    for (const row of await ctx.db.query("gogoActivity").withIndex("by_day", (q) => q.lt("day", oldDay)).take(500)) await ctx.db.delete(row._id);
+    for (const row of await ctx.db.query("gogoDays").withIndex("by_day", (q) => q.lt("day", oldDay)).take(500)) await ctx.db.delete(row._id);
+    for (const row of await ctx.db.query("gogoChannels").collect()) if (row.gone && row.goneAt !== undefined && row.goneAt < now - ACTIVITY_MS) await ctx.db.delete(row._id);
   },
 });

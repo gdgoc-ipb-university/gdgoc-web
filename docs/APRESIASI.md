@@ -36,7 +36,7 @@ Production's project has one authorized domain, `gdgocipb.com`, verified in Sear
 
 Store each client's ID and secret on the Convex deployments that use it: production's on the self-hosted backend, the development project's on the development deployment behind staging and on personal dev deployments. Until both are set, the `auth:configuration` query reports `googleEnabled: false` and the sign-in button is disabled.
 
-The normal local URL is `127.0.0.1:3104`; Convex development `SITE_URL` must match it. To use localhost instead, change the development `SITE_URL` and the frontend origin together, and add that origin and its callback to the development project. There are no production previews, and no preview origin is registered for Google login. Staging's old host, `gdgoc-ipb.yorhagarden.xyz`, is on neither project, so sign-in doesn't work there.
+The normal local URL is `127.0.0.1:3104`; Convex development `SITE_URL` must match it. To use localhost instead, change the development `SITE_URL` and the frontend origin together, and add that origin and its callback to the development project. There are no production previews, and no preview origin is registered for Google login. Staging's old host, `gdgoc-ipb.yorhagarden.xyz`, was removed on 25 November 2026 and is on neither project.
 
 Production auth runs only on `https://www.gdgocipb.com`: Better Auth uses `SITE_URL` as its base URL and only trusted origin. A Cloudflare redirect rule sends `gdgocipb.com` to it, so the apex can't start a sign-in on an untrusted origin. Change `SITE_URL`, `NEXT_PUBLIC_SITE_URL`, the Google client, and these redirects together if the canonical domain ever changes.
 

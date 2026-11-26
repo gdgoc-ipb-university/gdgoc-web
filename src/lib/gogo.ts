@@ -100,12 +100,16 @@ export type CheckOptions = {
 const oneLine = (value: string) => value.replace(/\s+/g, " ").trim();
 const escaped = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
-/** Whether text holds one of these names as a word of its own, ignoring case; names under three letters are left out. */
+/**
+ * Whether text holds one of these names as a word of its own, ignoring case; names under three letters are left out.
+ * Only a name the text contains gets the word-boundary check: a rule is checked against every member's name, and
+ * compiling a pattern for each of them took over Convex's 1 s limit for a mutation (#442).
+ */
 export function namesIn(text: string, names: readonly string[]): boolean {
   const lower = text.toLowerCase();
   return names.some((name) => {
     const word = name.toLowerCase().trim();
-    return word.length >= 3 && new RegExp(`(?<![\\p{L}\\p{N}])${escaped(word)}(?![\\p{L}\\p{N}])`, "u").test(lower);
+    return word.length >= 3 && lower.includes(word) && new RegExp(`(?<![\\p{L}\\p{N}])${escaped(word)}(?![\\p{L}\\p{N}])`, "u").test(lower);
   });
 }
 

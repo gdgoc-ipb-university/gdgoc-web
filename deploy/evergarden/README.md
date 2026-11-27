@@ -17,7 +17,7 @@ Every minute the timer fetches `release`. When its tip differs from the live bui
 
 1. Unpacks the commit into `~/gdgoc-web-prod/builds/<UTC time>-<commit>/` and links `~/credentials/gdgoc-web/web.env` there as `.env.production.local`. The live build keeps serving.
 2. Runs `pnpm install --frozen-lockfile` and `next build` under a scope capped at 3500M with no swap.
-3. Pushes Convex functions with `convex deploy` and the self-hosted pair from `~/credentials/convex/gdgoc-web-prod.env`, only when `convex/` or `pnpm-lock.yaml` changed since the last push (`~/.local/state/gdgoc-web/functions`). Every push makes each open tab rerun its queries, so a release without backend changes skips it.
+3. Pushes Convex functions with `convex deploy` and the self-hosted pair from `~/credentials/convex/gdgoc-web-prod.env`, only when `convex/`, `src/lib/` (the shared code the functions import) or `pnpm-lock.yaml` changed since the last push (`~/.local/state/gdgoc-web/functions`; the list is `FUNCTION_PATHS`, and `convex/function-sources.test.ts` fails when a function imports from outside it, #445). Every push makes each open tab rerun its queries, so a release without backend changes skips it.
 4. Switches `~/gdgoc-web-prod/current` to the new build, restarts `gdgoc-web.service` (a few seconds), and checks `www.gdgocipb.com/`, `www.gdgocipb.com/api/auth/get-session` and `league.gdgocipb.com/` on 127.0.0.1:3320. If any fails within 90 seconds, it switches back and restarts the previous build.
 5. Keeps the newest three builds (and the live one) and deletes the rest.
 

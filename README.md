@@ -260,7 +260,7 @@ Production runs on Evergarden, the maintainer's VM, as the `arisu` user: the fro
 A user timer on the VM checks `release` every minute and deploys a new tip with [`deploy/evergarden/deploy.sh`](deploy/evergarden/README.md):
 
 1. Unpack the commit into its own build directory, beside the live one, and run `pnpm install --frozen-lockfile` and `next build` there.
-2. Push the Convex functions with `convex deploy`, only when `convex/` or `pnpm-lock.yaml` changed since the last push. A push makes every open tab rerun its queries, so a release without backend changes skips it.
+2. Push the Convex functions with `convex deploy`, only when something they are built from changed since the last push: `convex/`, the shared code it imports from `src/lib/`, or `pnpm-lock.yaml` (`FUNCTION_PATHS` in the script, kept honest by `convex/function-sources.test.ts`, #445). A push makes every open tab rerun its queries, so a release without backend changes skips it.
 3. Switch the `current` link to the new build, restart the server (about a second), and check `www.gdgocipb.com`, its `/api/auth/get-session` and `league.gdgocipb.com`. If a check fails, switch back to the previous build.
 
 The backend therefore ships before the frontend that depends on it, as it did on Vercel. A failed install, build or push stops before anything goes live. Any failure posts one line to the Core Team's `#incident-report` channel, and the timer leaves that commit alone until `release` moves. Deploys show in `journalctl --user -u gdgoc-web-deploy` as `arisu`.

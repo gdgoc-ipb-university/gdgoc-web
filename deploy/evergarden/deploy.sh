@@ -9,8 +9,8 @@
 #   gdgoc-web-deploy status           what is live, what is kept, what is held or failed
 #
 # A deploy unpacks the commit into its own directory under builds/, installs and builds it
-# there while the live build keeps serving, pushes the Convex functions when convex/ or the
-# lockfile changed since the last push, switches the `current` link, restarts
+# there while the live build keeps serving, pushes the Convex functions when anything they are
+# built from (FUNCTION_PATHS) changed since the last push, switches the `current` link, restarts
 # gdgoc-web.service and checks both hosts. A failed check switches back. This is the order
 # `convex deploy --cmd 'pnpm build'` used on Vercel: build, push, go live.
 #
@@ -35,6 +35,10 @@ SITE_HOST=www.gdgocipb.com
 LEAGUE_HOST=league.gdgocipb.com
 KEEP=3
 HEALTH_TIMEOUT=90
+# What the Convex functions are built from: convex/, the shared code it imports from src/lib/, and the
+# lockfile. A change to any of them pushes the functions. convex/function-sources.test.ts fails when a
+# function imports from a path not listed here (#445).
+FUNCTION_PATHS=(convex src/lib pnpm-lock.yaml)
 export npm_config_update_notifier=false
 
 git_() { git --git-dir="$ROOT/repo.git" "$@"; }
@@ -220,7 +224,7 @@ needs_functions_push() {
   local pushed
   pushed=$(cat "$STATE/functions" 2>/dev/null || true)
   [[ -n $pushed ]] && git_ cat-file -e "$pushed^{commit}" 2>/dev/null || return 0
-  ! git_ diff --quiet "$pushed" "$1" -- convex pnpm-lock.yaml
+  ! git_ diff --quiet "$pushed" "$1" -- "${FUNCTION_PATHS[@]}"
 }
 
 push_functions() {
@@ -259,11 +263,11 @@ deploy() {
     fail "$commit" "$name" "next build"
 
   if needs_functions_push "$commit"; then
-    echo "convex/ or the lockfile changed since $(cut -c1-7 "$STATE/functions" 2>/dev/null || echo 'an unknown push'); pushing functions"
+    echo "${FUNCTION_PATHS[*]} changed since $(cut -c1-7 "$STATE/functions" 2>/dev/null || echo 'an unknown push'); pushing functions"
     push_functions "$commit" || fail "$commit" "$name" "Convex functions push"
     echo "$commit" >"$STATE/functions"
   else
-    echo "no change in convex/ or the lockfile; functions stay as they are"
+    echo "no change in ${FUNCTION_PATHS[*]}; functions stay as they are"
   fi
   cd "$ROOT"
 

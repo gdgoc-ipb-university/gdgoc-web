@@ -1,6 +1,6 @@
-# Production deploys on Evergarden
+# Production deploys
 
-Production's frontend runs on Evergarden, beside the self-hosted Convex backend, as the `arisu` user ([ADR 0011](../../docs/decisions/0011-frontend-self-hosted-on-evergarden.md), [ADR 0013](../../docs/decisions/0013-frontend-on-evergarden-vercel-not-used.md)). These files deploy it from the `release` branch:
+Production's frontend runs on Mitya as the `arisu` user, since 26 November 2026 ([ADR 0016](../../docs/decisions/0016-production-on-mitya-and-aws.md)). From 18 November it ran on Evergarden, beside the Convex backend, which gave this directory its name ([ADR 0011](../../docs/decisions/0011-frontend-self-hosted-on-evergarden.md), [ADR 0013](../../docs/decisions/0013-frontend-on-evergarden-vercel-not-used.md)). The backend now runs on `aws-dev`, so the deploy pushes functions to it through `https://convex.gdgocipb.com`. These files deploy the frontend from the `release` branch:
 
 | File | Installed as | Does |
 | --- | --- | --- |
@@ -9,7 +9,7 @@ Production's frontend runs on Evergarden, beside the self-hosted Convex backend,
 | `gdgoc-web-deploy.service` | `~/.config/systemd/user/` | Runs `gdgoc-web-deploy` once |
 | `gdgoc-web-deploy.timer` | `~/.config/systemd/user/` | Starts the deploy service every minute |
 
-The Cloudflare tunnel publishes `www.gdgocipb.com`, `league.gdgocipb.com` and the apex to 127.0.0.1:3320.
+The Cloudflare tunnel "Fatir Mitya" publishes `www.gdgocipb.com`, `league.gdgocipb.com` and the apex to 127.0.0.1:3320.
 
 ## How a deploy works
 
@@ -54,12 +54,12 @@ The repository is private, so the script fetches `release` over SSH with a read-
 
 ```bash
 install -d -m 700 ~/credentials ~/credentials/gdgoc-web
-ssh-keygen -t ed25519 -N "" -C "evergarden gdgoc-web read-only" -f ~/credentials/gdgoc-web/deploy-key
+ssh-keygen -t ed25519 -N "" -C "$(uname -n) gdgoc-web read-only" -f ~/credentials/gdgoc-web/deploy-key
 cat ~/credentials/gdgoc-web/deploy-key.pub
 ssh-keyscan github.com >> ~/.ssh/known_hosts   # skip if github.com is already known; compare with GitHub's published fingerprints
 ```
 
-Add the public key under **Settings → Deploy keys → Add deploy key** in `gdgoc-ipb-university/gdgoc-web`, titled "Evergarden production deploy (arisu, read-only)", with **Allow write access** off. Never give it write access: the key sits on a shared host, and a deploy never pushes. Each host gets its own key. The script's first run creates `~/gdgoc-web-prod/repo.git` with the SSH remote and points its `core.sshCommand` at the key, so the key must exist before then.
+Add the public key under **Settings → Deploy keys → Add deploy key** in `gdgoc-ipb-university/gdgoc-web`, titled after the host, like "Mitya production deploy (arisu, read-only)", with **Allow write access** off. Never give it write access: the key sits on a shared host, and a deploy never pushes. Each host should get its own key. Mitya still uses the key made on Evergarden, copied over on 26 November 2026 and titled "Evergarden production deploy (arisu, read-only)" on GitHub, and Evergarden still holds a copy: give Mitya a key of its own, then delete the old one on GitHub and on Evergarden. The script's first run creates `~/gdgoc-web-prod/repo.git` with the SSH remote and points its `core.sshCommand` at the key, so the key must exist before then.
 
 Then, from a checkout of this repository:
 

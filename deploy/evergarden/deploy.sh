@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Deploys production on Evergarden from the release branch (ADR 0011). Installed for the
+# Deploys production's frontend from the release branch, on Mitya since 26 November 2026
+# (ADR 0011, ADR 0016; the directory keeps the first host's name). Installed for the
 # arisu user as ~/.local/bin/gdgoc-web-deploy; see README.md beside this file.
 #
 #   gdgoc-web-deploy                  deploy release's tip if it moved (the timer runs this every minute)
@@ -33,6 +34,8 @@ SERVICE=${GDGOC_WEB_SERVICE:-gdgoc-web.service}
 PORT=${GDGOC_WEB_PORT:-3320}
 SITE_HOST=www.gdgocipb.com
 LEAGUE_HOST=league.gdgocipb.com
+# The host's name, for incident messages and GitHub deployments, so they name the machine to look at (#447).
+HOST_LABEL=${GDGOC_WEB_HOST_LABEL:-$(uname -n)}
 KEEP=3
 HEALTH_TIMEOUT=90
 # What the Convex functions are built from: convex/, the shared code it imports from src/lib/, and the
@@ -212,9 +215,9 @@ fail() {
   record failed "$commit" "$step"
   gh_status failure "Failed at $step"
   if [[ $step == "health check, and the previous build did not come back" ]]; then
-    notify "Production deploy of \`${commit:0:7}\` failed its health check and the previous build did not come back: www.gdgocipb.com may be down. \`journalctl --user -u gdgoc-web-deploy\` as arisu on Evergarden."
+    notify "Production deploy of \`${commit:0:7}\` failed its health check and the previous build did not come back: www.gdgocipb.com may be down. \`journalctl --user -u gdgoc-web-deploy\` as arisu on ${HOST_LABEL}."
   else
-    notify "Production deploy of \`${commit:0:7}\` failed at $step; the site still serves \`${live:0:7}\`. \`journalctl --user -u gdgoc-web-deploy\` as arisu on Evergarden."
+    notify "Production deploy of \`${commit:0:7}\` failed at $step; the site still serves \`${live:0:7}\`. \`journalctl --user -u gdgoc-web-deploy\` as arisu on ${HOST_LABEL}."
   fi
   echo "deploy of ${commit:0:7} failed at $step" >&2
   exit 1
@@ -243,7 +246,7 @@ deploy() {
   name=$(date -u +%Y%m%dT%H%M%SZ)-${commit:0:12}
   dir=$ROOT/builds/$name
   echo "deploying $(short "$commit") (live: ${live:0:7})"
-  gh_start "$commit" "Evergarden, ${commit:0:7}"
+  gh_start "$commit" "${HOST_LABEL}, ${commit:0:7}"
 
   mkdir -p "$dir"
   git_ archive --format=tar "$commit" | tar -x -C "$dir"
@@ -280,7 +283,7 @@ deploy() {
 
   [[ $(cat "$STATE/failed" 2>/dev/null) == "$commit" ]] && rm -f "$STATE/failed"
   record deployed "$commit" "$name"
-  gh_status success "Live on Evergarden"
+  gh_status success "Live on ${HOST_LABEL}"
   update_hold
   prune
   echo "deployed $(short "$commit") as builds/$name"
@@ -300,16 +303,16 @@ step() {
   [[ -n $target ]] || { echo "no finished build $([[ $offset == -1 ]] && echo before || echo after) $live; kept: ${builds[*]:-none}" >&2; exit 1; }
   commit=$(cat "$ROOT/builds/$target/.deploy-commit")
   echo "switching from $live to $target ($(short "$commit"))"
-  gh_start "$commit" "Evergarden, ${commit:0:7} ($2)"
+  gh_start "$commit" "${HOST_LABEL}, ${commit:0:7} ($2)"
   activate "$target" || status=$?
   if ((status)); then
     record "$2-failed" "$commit" "$target"
     gh_status failure "$2 failed its health check"
-    notify "Production $2 to \`${commit:0:7}\` failed its health check$([[ $status == 2 ]] && echo ', and the previous build did not come back: www.gdgocipb.com may be down'). \`journalctl --user -u gdgoc-web-deploy\` as arisu on Evergarden."
+    notify "Production $2 to \`${commit:0:7}\` failed its health check$([[ $status == 2 ]] && echo ', and the previous build did not come back: www.gdgocipb.com may be down'). \`journalctl --user -u gdgoc-web-deploy\` as arisu on ${HOST_LABEL}."
     exit 1
   fi
   record "$2" "$commit" "$target"
-  gh_status success "Live on Evergarden ($2)"
+  gh_status success "Live on ${HOST_LABEL} ($2)"
   update_hold
   echo "live: $(short "$commit") (functions stay at $(cut -c1-7 "$STATE/functions" 2>/dev/null || echo unknown))"
 }

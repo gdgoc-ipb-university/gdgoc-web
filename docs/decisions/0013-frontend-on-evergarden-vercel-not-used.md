@@ -1,6 +1,6 @@
 # 0013. The frontend runs on Evergarden; Vercel is not used
 
-- Status: Accepted
+- Status: Accepted; the host superseded by [0016](0016-production-on-mitya-and-aws.md)
 - Date: 2026-11-22
 - Links: #383; release #382, which never built on Vercel. Supersedes [ADR 0012](0012-frontend-on-vercel-again-evergarden-standby.md) and puts [ADR 0011](0011-frontend-self-hosted-on-evergarden.md)'s pipeline back in charge. [ADR 0006](0006-production-deploys-from-release.md) and [ADR 0010](0010-convex-production-self-hosted.md) hold as written.
 

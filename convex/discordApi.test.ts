@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { addGuildMember, currentUser, isRetryable } from "./discordApi";
+import { addGuildMember, currentUser, isRetryable, memberRoles, retryAfter, retryDelays, setMemberRole } from "./discordApi";
 
 const member = { guildId: "900000000000000001", userId: "111", accessToken: "user-token", botToken: "bot-token" };
 const answer = (response: Response | Error) => vi.stubGlobal("fetch", vi.fn(async () => { if (response instanceof Error) throw response; return response; }));
@@ -46,5 +46,36 @@ describe("Discord REST calls", () => {
     answer(new Response(null, { status: 204 }));
     expect(await addGuildMember({ ...member, userId: "../../users/@me" })).toMatchObject({ ok: false, status: 400 });
     expect(vi.mocked(fetch)).not.toHaveBeenCalled();
+  });
+
+  it("reads a member's roles with the bot's token", async () => {
+    answer(Response.json({ user: { id: "111" }, roles: ["1570125291073048617"], nick: null }));
+    expect(await memberRoles({ guildId: member.guildId, userId: "111", botToken: "bot-token" })).toEqual({ ok: true, status: 200, data: ["1570125291073048617"] });
+    expect(vi.mocked(fetch)).toHaveBeenCalledWith("https://discord.com/api/v10/guilds/900000000000000001/members/111", expect.objectContaining({
+      method: "GET", headers: expect.objectContaining({ authorization: "Bot bot-token" }),
+    }));
+    answer(Response.json({ message: "Unknown Member", code: 10007 }, { status: 404 }));
+    expect(await memberRoles({ guildId: member.guildId, userId: "111", botToken: "bot-token" })).toEqual({ ok: false, status: 404, code: 10007, message: "Unknown Member" });
+  });
+
+  it("gives and takes one role, with the reason in the server's audit log", async () => {
+    answer(new Response(null, { status: 204 }));
+    const role = { guildId: member.guildId, userId: "111", roleId: "1570125291073048617", botToken: "bot-token" };
+    expect(await setMemberRole({ ...role, give: true })).toEqual({ ok: true, status: 204, data: null });
+    expect(await setMemberRole({ ...role, give: false })).toEqual({ ok: true, status: 204, data: null });
+    const [[givenUrl, given], [, taken]] = vi.mocked(fetch).mock.calls as [string, RequestInit][];
+    expect(givenUrl).toBe("https://discord.com/api/v10/guilds/900000000000000001/members/111/roles/1570125291073048617");
+    expect([given.method, taken.method]).toEqual(["PUT", "DELETE"]);
+    expect(decodeURIComponent((given.headers as Record<string, string>)["x-audit-log-reason"])).toBe("Sinkronisasi peran dari website GDGoC IPB");
+    expect(await setMemberRole({ ...role, roleId: "../../..", give: true })).toMatchObject({ ok: false, status: 400 });
+    expect(vi.mocked(fetch)).toHaveBeenCalledTimes(2);
+  });
+
+  it("waits as a 429 asks, backs off after other passing failures, and gives up on the rest", () => {
+    expect(retryAfter({ ok: false, status: 429, message: "", retryAfterMs: 2500 }, 0)).toBe(2500);
+    expect(retryAfter({ ok: false, status: 429, message: "" }, 0)).toBe(1000);
+    expect(retryAfter({ ok: false, status: 502, message: "" }, 1)).toBe(retryDelays[1]);
+    expect(retryAfter({ ok: false, status: 0, message: "" }, retryDelays.length)).toBeNull();
+    expect(retryAfter({ ok: false, status: 403, message: "", code: 50013 }, 0)).toBeNull();
   });
 });

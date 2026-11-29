@@ -5,7 +5,7 @@ import { createFunctionHandle } from "convex/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { api, components, internal } from "./_generated/api";
 import schema from "./schema";
-import { retryDelays } from "./discord";
+import { retryDelays } from "./discordApi";
 
 const modules = import.meta.glob("./**/*.ts");
 const guild = "900000000000000001";

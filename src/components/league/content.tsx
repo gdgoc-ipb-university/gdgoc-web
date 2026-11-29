@@ -34,7 +34,7 @@ function RegistrationStatus() {
   }[state];
   return <div className="league-status" role="status">
     <p>{message}</p>
-    {state !== "closed" && <p className="league-status-note">Masuk sebagai member GDGoC IPB, lalu bentuk timmu di sini. Pengumpulan karya segera dibuka.</p>}
+    {state !== "closed" && <p className="league-status-note">{state === "upcoming" ? "Masuk sebagai member GDGoC IPB dari sekarang, lalu bentuk timmu di sini saat pendaftaran dibuka." : "Masuk sebagai member GDGoC IPB, lalu bentuk timmu di sini."} Pengumpulan karya segera dibuka.</p>}
     <div className="league-actions">
       {state !== "closed" && <Link className="button button-blue" href={leagueHref("/daftar")}>Daftar <Arrow /></Link>}
       {state === "open" && techLeague.registrationUrl && <a className="button button-quiet" href={techLeague.registrationUrl} target="_blank" rel="noreferrer">Form pendaftaran tim <Arrow external /></a>}

@@ -74,6 +74,7 @@ Before you change anything, read `docs/CONTRIBUTING.md`: how work starts on an i
 | `BOT_READ_KEY` | Convex deployment, and the bot's host | Bearer key of the chapter bot's read-only API (`docs/BOT_API.md`) | Optional; until set, every `/bot/v1/` route answers 503 |
 | `BOT_SYNC_KEY` | Convex deployment, and the bot's host as `SITE_SYNC_KEY` | Bearer key of Gogo's sync API, which can write (`docs/GOGO.md`): at least 32 characters, never the same value as `BOT_READ_KEY` | Optional; until a usable key is set, every `/bot/v1/gogo/` route answers 503 and the Gogo page shows nothing from the bot |
 | `INCIDENT_WEBHOOK_URL` | Convex deployment, and `web.env` in production (server-only, never `NEXT_PUBLIC_`) | Discord webhook of the Core Team's private `#incident-report` channel; sign-in failures post there (`docs/ARCHITECTURE.md`) | Optional; until set, nothing is posted |
+| `LEAGUE_TEAMS_OPEN` | The Convex development deployment behind staging only; never production | `true` lets members form and join Tech League teams outside the registration window in `techLeague.registration`, to test team forming on staging (#455). Any other value, or unset, follows the window | Optional; leave unset everywhere but staging |
 
 Production's deploy also needs `CONVEX_SELF_HOSTED_URL` and `CONVEX_SELF_HOSTED_ADMIN_KEY` on the VM to push functions (see Deployment).
 
@@ -219,7 +220,7 @@ Each of `dashboard/` and `onboarding/` keeps its own `layout.tsx`, `error.tsx` a
 - `src/lib/team.ts` and `src/app/tim/page.tsx`: the Lead, Co-Lead and divisions, `Person` JSON-LD, and the team page.
 - `src/lib/catalyst.ts` and `src/app/program/catalyst/page.tsx`: Catalyst roles, schedule and the switch that holds it (`scheduleOnHold`), oprec state, Course and Event JSON-LD, and the public page.
 - `src/lib/schedule.ts`: Indonesian date and range labels, and the WIB sign-up window the program pages and member intake use.
-- `src/lib/tech-league.ts`, `src/lib/league.ts`, `src/components/league/` and `src/app/league/`: Tech League categories, schedule, registration state, Event JSON-LD, the league host's URLs (`leagueHref`, `mainHref`), its landing, and Daftar with the team page (`src/components/league/team.tsx`); `convex/league.ts` holds the teams; `src/app/program/tech-league/page.tsx` is the old page.
+- `src/lib/tech-league.ts`, `src/lib/league.ts`, `src/components/league/` and `src/app/league/`: Tech League categories, schedule, registration state, Event JSON-LD, the league host's URLs (`leagueHref`, `mainHref`), its landing, and Daftar with the team page (`src/components/league/team.tsx`), which forms and joins teams only while registration is open (`teamRegistrationState`, #455); `convex/league.ts` holds the teams; `src/app/program/tech-league/page.tsx` is the old page.
 - `src/lib/tech-support.ts` and `src/app/program/tech-support/page.tsx`: the Tech Support steps, kinds of help, mentors, FAQ, request link, Service JSON-LD, and the public page.
 - `src/lib/faq.ts`, `src/components/faq.tsx`, and `src/components/json-ld.tsx`: FAQ items rendered on a page and as `FAQPage` JSON-LD from one source, and the escaped JSON-LD script tag.
 - `src/lib/site.ts`: the canonical origin, shared Open Graph fields, and the per-page canonical helper.

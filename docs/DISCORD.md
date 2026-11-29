@@ -110,6 +110,8 @@ A tag a member chose themselves before #156, never confirmed, gives Member only.
 
 **Daily reconcile.** At 04:07 WIB, `discordRoles.reconcile` tries every pending removal again, then syncs every linked member who is in the server, one a second, so a missed call or a managed role changed by hand in Discord heals within a day. A change on the site moves a member's waiting run up.
 
+**Turning it on.** A member's first sync, and the first reconcile, make Discord match the site: a managed role given by hand stays only where the site agrees. Before setting `DISCORD_ROLE_IDS` on production, confirm the tag of everyone who holds Core Team, BoD or a division role in Discord, or they lose it, and expect a linked account that hasn't finished onboarding to lose Member. A gentle start is `member=…` alone, then the other roles once tags are confirmed.
+
 **Changing the map.** A new `DISCORD_ROLE_IDS` applies at once, and each member's roles follow at their next sync, at the latest the next reconcile. A role taken out of the map stays on the members who hold it, since the site no longer touches it: remove it in Discord by hand if it should go. A malformed value turns the whole sync off rather than managing some roles by a guess.
 
 ## Data

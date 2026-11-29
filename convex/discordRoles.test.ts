@@ -194,6 +194,19 @@ describe("Discord roles from the site", () => {
     expect(discord.rolesOf("111")).toEqual(roles("member"));
   });
 
+  it("stops calling Discord in a run once it is rate-limited, also after the last retry", async () => {
+    const t = setup();
+    const discord = fakeDiscord();
+    const member = await account(t, "core@example.com", { memberType: "core", division: "Technical", confirmed: true });
+    discord.onCall = (call) => call.method === "PUT" && call.path.includes("/roles/") ? { status: 429, body: { message: "You are being rate limited.", retry_after: 1 } } : undefined;
+    await linkDiscord(t, member.id, "111");
+    await runDue(t);
+    for (let retry = 0; retry < retryDelays.length; retry++) await wait(t, 1000);
+    // One role call per run, the first, and no more after the run that gave up.
+    expect(discord.roleCalls()).toHaveLength(retryDelays.length + 1);
+    expect(await linkRow(t, member.id)).toMatchObject({ roleError: "Discord sedang bermasalah. Peran dicoba lagi pada sinkronisasi berikutnya.", roleJobId: undefined, roles: [] });
+  });
+
   it("keeps a refusal for staff, still makes the other changes, and clears it once a sync succeeds", async () => {
     const t = setup();
     const discord = fakeDiscord();

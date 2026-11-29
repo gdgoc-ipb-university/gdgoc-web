@@ -118,8 +118,11 @@ async function applyRoles(settings: RoleSettings, userId: string, wanted: Discor
   for (const [key, give] of [...remove.map((key) => [key, false] as const), ...add.map((key) => [key, true] as const)]) {
     const result = await setMemberRole({ guildId, userId, roleId: map[key]!, botToken, give });
     if (result.ok) { if (give) held.add(key); else held.delete(key); continue; }
-    const delayMs = retryAfter(result, attempt);
-    if (delayMs !== null) return { kind: "retry", delayMs, error: busy, roles: roles() };
+    if (isRetryable(result)) {
+      // Discord is limiting us or failing: no more calls this run, whether it tries again later or has run out of tries.
+      const delayMs = retryAfter(result, attempt);
+      return delayMs === null ? { kind: "failed", error: roleFailure(result), roles: roles() } : { kind: "retry", delayMs, error: busy, roles: roles() };
+    }
     error ??= roleFailure(result, key);
   }
   return error ? { kind: "failed", error, roles: roles() } : { kind: "synced", roles: roles() };

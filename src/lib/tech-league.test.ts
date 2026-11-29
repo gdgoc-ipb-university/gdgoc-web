@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { indexablePaths, siteUrl } from "./site";
-import { registrationState, techLeague, techLeagueJsonLd } from "./tech-league";
+import { registrationState, teamRegistrationClosed, teamRegistrationState, techLeague, techLeagueJsonLd } from "./tech-league";
 
 const at = (iso: string) => Date.parse(iso);
 const end = (step: { start: string; end?: string }) => step.end ?? step.start;
@@ -13,6 +13,20 @@ describe("Tech League schedule", () => {
     expect(registrationState(at("2027-01-04T23:59:59+07:00"))).toBe("open");
     expect(registrationState(at("2027-01-06T23:59:59+07:00"))).toBe("open");
     expect(registrationState(at("2027-01-06T17:00:00Z"))).toBe("closed");
+  });
+
+  it("lets members form and join teams only inside the registration window, WIB, unless a deployment opens it early", () => {
+    expect(teamRegistrationState(at("2026-11-29T12:00:00+07:00"))).toBe("upcoming");
+    expect(teamRegistrationState(at("2026-12-06T23:59:59.999+07:00"))).toBe("upcoming");
+    expect(teamRegistrationState(at("2026-12-07T00:00:00+07:00"))).toBe("open");
+    expect(teamRegistrationState(at("2027-01-06T23:59:59.999+07:00"))).toBe("open");
+    expect(teamRegistrationState(at("2027-01-07T00:00:00+07:00"))).toBe("closed");
+    // Early opening (staging's development deployment only) holds before, during and after the window.
+    for (const iso of ["2026-11-29T12:00:00+07:00", "2026-12-20T12:00:00+07:00", "2027-02-01T12:00:00+07:00"]) expect(teamRegistrationState(at(iso), true)).toBe("open");
+    expect(teamRegistrationClosed).toEqual({
+      upcoming: "Pendaftaran tim Tech League dibuka 7 Desember 2026.",
+      closed: "Pendaftaran tim Tech League sudah ditutup pada 6 Januari 2027.",
+    });
   });
 
   it("runs registration from the early wave to the end of the extension", () => {

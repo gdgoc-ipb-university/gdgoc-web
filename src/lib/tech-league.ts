@@ -1,5 +1,5 @@
 import { leagueHome } from "./league";
-import { windowState } from "./schedule";
+import { dayLabel, windowState } from "./schedule";
 import { organizationId, siteUrl } from "./site";
 
 /**
@@ -65,6 +65,22 @@ export function currentRegistrationState() {
 export function registrationState(now: number) {
   return windowState(now, techLeague.registration);
 }
+
+/**
+ * Whether members can form or join a team at `now` (#455): "open" inside `registration`, from 00:00 WIB on its first
+ * day to the end of its last day, WIB, otherwise "upcoming" or "closed". `early` opens it at any time, and is only ever
+ * true on the Convex development deployment behind staging (`LEAGUE_TEAMS_OPEN`, see the README); production never
+ * sets it. `league.create` and `league.join` refuse with the same state that Daftar shows.
+ */
+export function teamRegistrationState(now: number, early = false) {
+  return early ? "open" as const : registrationState(now);
+}
+
+/** What the server and Daftar say while members cannot form or join a team, naming the day. */
+export const teamRegistrationClosed = {
+  upcoming: `Pendaftaran tim Tech League dibuka ${dayLabel(techLeague.registration.opensAt)}.`,
+  closed: `Pendaftaran tim Tech League sudah ditutup pada ${dayLabel(techLeague.registration.closesAt)}.`,
+} as const;
 
 /** The competition as one `Event`, from registration opening to the awarding, the last timeline item. */
 export function techLeagueJsonLd() {

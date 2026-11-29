@@ -19,7 +19,7 @@ describe("program schedules", () => {
     const at = (iso: string) => Date.parse(iso);
     expect(windowState(at("2026-11-01T23:59:59+07:00"), window)).toBe("upcoming");
     expect(windowState(at("2026-11-02T00:00:00+07:00"), window)).toBe("open");
-    expect(windowState(at("2026-11-22T23:59:59+07:00"), window)).toBe("open");
+    expect(windowState(at("2026-11-22T23:59:59.999+07:00"), window)).toBe("open");
     expect(windowState(at("2026-11-23T00:00:00+07:00"), window)).toBe("closed");
   });
 });

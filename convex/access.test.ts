@@ -248,7 +248,11 @@ const OPEN: Record<string, string> = {
   "discord.retryJoin": "own Discord link, active accounts (discord.test.ts)",
 };
 
-beforeEach(() => vi.stubEnv("APPRECIATION_ADMIN_EMAILS", "owner@example.com"));
+beforeEach(() => {
+  vi.stubEnv("APPRECIATION_ADMIN_EMAILS", "owner@example.com");
+  // The matrix checks roles, not Tech League's registration window (#455, league.test.ts), so team forming stays open.
+  vi.stubEnv("LEAGUE_TEAMS_OPEN", "true");
+});
 afterEach(() => vi.unstubAllEnvs());
 
 describe("access matrix", () => {

@@ -105,6 +105,8 @@ A tag a member chose themselves before #156, never confirmed, gives Member only.
 
 **Rate limits and failures.** A 429 waits as long as Discord's `retry_after` asks; a 5xx or a network failure retries after 5 s, 30 s, 2 min, 10 min and 30 min, as the join does. Any other refusal is kept in Indonesian on the link while the other changes still run: for example a bot without Manage Roles or below a managed role (403), a role ID the server doesn't have (10011), or a member who has left the server (10007). The link keeps the managed roles the member held after the last sync, when it finished, and its error, which the next successful sync clears.
 
+**Turning it on.** A member's first sync, and the first reconcile, make Discord match the site: a managed role given by hand stays only where the site agrees. Before setting `DISCORD_ROLE_IDS` on production, confirm the tag of everyone who holds Core Team, BoD or a division role in Discord, or they lose it, and expect a linked account that hasn't finished onboarding to lose Member. A gentle start is `member=…` alone, then the other roles once tags are confirmed.
+
 **Changing the map.** A new `DISCORD_ROLE_IDS` applies at once, and each member's roles follow at their next sync. A role taken out of the map stays on the members who hold it, since the site no longer touches it: remove it in Discord by hand if it should go. A malformed value turns the whole sync off rather than managing some roles by a guess.
 
 ## Data

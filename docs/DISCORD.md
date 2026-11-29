@@ -38,7 +38,7 @@ The maintainer does this once; none of it is code.
 
    Leave a key out to keep that role unmanaged. Role IDs aren't secret. Discord's onboarding must not hand out the Member role: only the site grants it.
 
-   **One deployment per server.** Set  only on the deployment whose members the server should follow, production for the chapter server. A development deployment whose  is the chapter server must never have it: it would sync the same Discord accounts from its own data and undo production's roles, for example taking Member from someone who hasn't onboarded on staging. Staging gets roles only with a test server of its own, and that server's role IDs.
+   **One deployment per server.** Set `DISCORD_ROLE_IDS` only on the deployment whose members the server should follow, production for the chapter server. A development deployment whose `DISCORD_GUILD_ID` is the chapter server must never have it: it would sync the same Discord accounts from its own data and undo production's roles, for example taking Member from someone who hasn't onboarded on staging. Staging gets roles only with a test server of its own, and that server's role IDs.
 
 Until all four values are set, Profil and onboarding say Discord isn't set up yet, Better Auth has no Discord provider, and nothing else changes. Until `DISCORD_ROLE_IDS` is set too, the site manages no roles. Convex applies environment changes at once, without a redeploy.
 

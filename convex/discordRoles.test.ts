@@ -477,3 +477,73 @@ describe("the daily reconcile", () => {
     expect(await removals(t)).toEqual([]);
   });
 });
+
+describe("Discord roles for staff", () => {
+  async function staff(t: T) {
+    const owner = await account(t, "owner@example.com");
+    const admin = await account(t, "admin@example.com");
+    await owner.mutation(api.dashboard.setRole, { ownerId: admin.id, role: "admin" });
+    return { owner, admin };
+  }
+
+  it("shows staff each member's roles, last sync and error, and lets owners sync again", async () => {
+    const t = setup();
+    const discord = fakeDiscord();
+    const { owner, admin } = await staff(t);
+    const member = await account(t, "core@example.com", { memberType: "core", division: "Technical", confirmed: true });
+    let refuse = true;
+    discord.onCall = (call) => refuse && call.method === "PUT" && call.path.endsWith(ids.technical) ? { status: 404, body: { message: "Unknown Role", code: 10011 } } : undefined;
+    await linkDiscord(t, member.id, "111");
+    await runDue(t);
+    const page = await admin.query(api.dashboard.member, { ownerId: member.id });
+    expect(page?.discordRoleSync).toEqual({ configured: true, problem: null });
+    expect(page?.discord).toMatchObject({ roles: ["member", "core"], rolesSyncedAt: Date.now(), roleError: "Peran Technical tidak ada di server Discord. Periksa DISCORD_ROLE_IDS." });
+    expect(await admin.query(api.discordRoles.health, {})).toEqual({ configured: true, problem: null, failing: 1, failingMembers: [{ ownerId: member.id, name: "core" }], removals: 0, removalError: null });
+
+    await expect(admin.mutation(api.discordRoles.resync, { ownerId: member.id })).rejects.toThrow("Hanya pemilik");
+    refuse = false;
+    expect(await owner.mutation(api.discordRoles.resync, { ownerId: member.id })).toEqual({ started: true, message: "Sinkronisasi dimulai. Hasilnya muncul di sini dalam beberapa detik." });
+    await runDue(t);
+    expect(discord.rolesOf("111")).toEqual(roles("member", "core", "technical"));
+    expect(await admin.query(api.dashboard.member, { ownerId: member.id })).toMatchObject({ discord: { roles: ["member", "core", "technical"], roleError: null } });
+    expect(await admin.query(api.discordRoles.health, {})).toMatchObject({ failing: 0, failingMembers: [] });
+
+    // A member who can't be synced yet gets a message, not an error.
+    const other = await account(t, "lain@example.com");
+    expect(await owner.mutation(api.discordRoles.resync, { ownerId: other.id })).toEqual({ started: false, message: "Anggota ini belum menghubungkan Discord." });
+  });
+
+  it("runs a sync waiting on Discord's backoff at once when an owner asks", async () => {
+    const t = setup();
+    const discord = fakeDiscord();
+    const { owner } = await staff(t);
+    const member = await account(t, "anggota@example.com");
+    let down = true;
+    discord.onCall = (call) => down && call.method === "GET" ? { status: 503 } : undefined;
+    await linkDiscord(t, member.id, "111");
+    await runDue(t);
+    expect(await linkRow(t, member.id)).toMatchObject({ roleError: busy });
+    down = false;
+    await owner.mutation(api.discordRoles.resync, { ownerId: member.id });
+    await runDue(t);
+    expect(discord.rolesOf("111")).toEqual(roles("member"));
+  });
+
+  it("tells staff about removals Discord keeps refusing, and about a malformed DISCORD_ROLE_IDS", async () => {
+    const t = setup();
+    const discord = fakeDiscord();
+    const { owner, admin } = await staff(t);
+    const member = await account(t, "anggota@example.com");
+    await linkDiscord(t, member.id, "111");
+    await runDue(t);
+    discord.onCall = (call) => call.method === "DELETE" ? { status: 403, body: { message: "Missing Permissions", code: 50013 } } : undefined;
+    await member.mutation(api.discord.unlink, {});
+    await runDue(t);
+    expect(await admin.query(api.discordRoles.health, {})).toMatchObject({ failing: 0, removals: 1, removalError: expect.stringContaining("Bot belum boleh mengatur peran Member") });
+
+    vi.stubEnv("DISCORD_ROLE_IDS", "member=1570000000000000001,admin=1570000000000000009");
+    const problem = 'DISCORD_ROLE_IDS tidak valid: peran "admin" tidak dikenal. Pilihannya: member, core, bod, program-development, media-creative, technical, community-external, secretary-treasurer.';
+    expect(await admin.query(api.discordRoles.health, {})).toEqual({ configured: false, problem, failing: 0, failingMembers: [], removals: 0, removalError: null });
+    expect(await owner.mutation(api.discordRoles.resync, { ownerId: member.id })).toEqual({ started: false, message: problem });
+  });
+});

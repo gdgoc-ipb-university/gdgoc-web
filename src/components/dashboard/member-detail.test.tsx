@@ -5,6 +5,7 @@ import axe from "axe-core";
 import { getFunctionName, type FunctionReference, type FunctionReturnType } from "convex/server";
 import type { api } from "../../../convex/_generated/api";
 import { instagramChangedLabel } from "@/lib/profile-edit";
+import { dateLabel } from "../appreciation/shared";
 import { MemberDetail } from "./member-detail";
 import { ViewerContext, type DashboardViewer } from "./viewer";
 
@@ -14,17 +15,19 @@ const member: Member = {
   ownerId: "u1", fullName: "Rania Putri", campus: "IPB University", studyProgram: "Ilmu Komputer", instagram: "rania", instagramChangedAt, institutionKind: "campus", revision: 4,
   email: "rania@example.com", role: "member", active: true, joinedAt: Date.UTC(2026, 8, 1), memberType: "member", division: null, reviewer: false, techSupportHandler: false,
   tagConfirmed: false, reviewsByTag: false, card: null, photo: null, photoUploaded: false, accessUpdatedBy: null, submissions: [], appreciations: [], drafts: 0, reviewing: [], discord: null,
+  discordRoleSync: { configured: true, problem: null },
 };
-const mocks = vi.hoisted(() => ({ member: null as unknown, correct: vi.fn() }));
+const mocks = vi.hoisted(() => ({ member: null as unknown, correct: vi.fn(), resync: vi.fn() }));
 vi.mock("convex/react", () => ({
   useQuery: (query: FunctionReference<"query">) => getFunctionName(query) === "dashboard:member" ? mocks.member : undefined,
-  useMutation: (mutation: FunctionReference<"mutation">) => getFunctionName(mutation) === "dashboard:correctProfile" ? mocks.correct : vi.fn(async () => null),
+  useMutation: (mutation: FunctionReference<"mutation">) => ({ "dashboard:correctProfile": mocks.correct, "discordRoles:resync": mocks.resync })[getFunctionName(mutation)] ?? vi.fn(async () => null),
   usePaginatedQuery: () => ({ status: "Exhausted", results: [], loadMore: vi.fn() }),
 }));
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn() }), usePathname: () => "/dashboard/anggota/u1", useSearchParams: () => new URLSearchParams() }));
 beforeEach(() => {
   mocks.member = member;
   mocks.correct = vi.fn(async ({ revision }: { revision: number }) => ({ revision: revision + 1 }));
+  mocks.resync = vi.fn(async () => ({ started: true, message: "Sinkronisasi dimulai. Hasilnya muncul di sini dalam beberapa detik." }));
   vi.stubGlobal("ResizeObserver", class { observe() {} unobserve() {} disconnect() {} });
 });
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
@@ -108,11 +111,59 @@ describe("Discord on the member page (#242)", () => {
   });
 
   it("shows the username, the link date and the server join, with why it failed", () => {
-    mocks.member = { ...member, discord: { username: "raniaputri", linkedAt: Date.UTC(2026, 10, 12, 3), joinStatus: "failed", lastError: "Akun Discord ini diblokir dari server GDGoC IPB. Hubungi pengurus." } };
+    mocks.member = { ...member, discord: { username: "raniaputri", linkedAt: Date.UTC(2026, 10, 12, 3), joinStatus: "failed", lastError: "Akun Discord ini diblokir dari server GDGoC IPB. Hubungi pengurus.", roles: null, rolesSyncedAt: null, roleError: null } };
     show();
     expect(within(fact()).getByText("raniaputri")).toBeTruthy();
     expect(within(fact()).getByText("Terhubung 12 November 2026")).toBeTruthy();
     expect(within(fact()).getByText("Belum masuk server")).toBeTruthy();
     expect(within(fact()).getByText(/diblokir dari server/)).toBeTruthy();
+  });
+});
+
+describe("Discord roles on the member page (#243)", () => {
+  const fact = () => screen.getByText("Discord", { selector: "dt" }).parentElement!;
+  const syncedAt = Date.UTC(2026, 10, 29, 7, 5);
+  const linked = { username: "raniaputri", linkedAt: Date.UTC(2026, 10, 12, 3), joinStatus: "joined" as const, lastError: null, roles: ["member", "core", "technical"], rolesSyncedAt: syncedAt, roleError: null };
+
+  it("shows the managed roles, the last sync and why it failed, with no button for admins", () => {
+    mocks.member = { ...member, discord: { ...linked, roleError: "Peran Technical tidak ada di server Discord. Periksa DISCORD_ROLE_IDS." } };
+    show();
+    expect(within(fact()).getByText(/^Peran:/).textContent).toBe(`Peran: Member · Core Team · Technical · sinkron ${dateLabel(syncedAt)}`);
+    expect(within(fact()).getByText(/Peran Technical tidak ada/)).toBeTruthy();
+    expect(within(fact()).queryByRole("button")).toBeNull();
+  });
+
+  it("says when a member holds no managed role yet, or was never synced", () => {
+    mocks.member = { ...member, discord: { ...linked, roles: [] } };
+    show();
+    expect(within(fact()).getByText(/^Peran:/).textContent).toBe(`Peran: tidak ada · sinkron ${dateLabel(syncedAt)}`);
+    cleanup();
+    mocks.member = { ...member, discord: { ...linked, roles: null, rolesSyncedAt: null } };
+    show();
+    expect(within(fact()).getByText(/^Peran:/).textContent).toBe("Peran: belum disinkronkan");
+  });
+
+  it("gives owners Sinkronkan ulang and says what happened", async () => {
+    mocks.member = { ...member, discord: linked };
+    show("owner");
+    await userEvent.click(within(fact()).getByRole("button", { name: "Sinkronkan ulang" }));
+    expect(mocks.resync).toHaveBeenCalledWith({ ownerId: "u1" });
+    expect(await within(fact()).findByText("Sinkronisasi dimulai. Hasilnya muncul di sini dalam beberapa detik.")).toBeTruthy();
+    expect((await axe.run(fact())).violations).toEqual([]);
+  });
+
+  it("shows nothing about roles before the member is in the server, or while the sync is off, except why it is off", () => {
+    mocks.member = { ...member, discord: { ...linked, joinStatus: "pending" as const, roles: null, rolesSyncedAt: null } };
+    show("owner");
+    expect(within(fact()).queryByText(/^Peran:/)).toBeNull();
+    expect(within(fact()).queryByRole("button")).toBeNull();
+    cleanup();
+    mocks.member = { ...member, discordRoleSync: { configured: false, problem: null }, discord: linked };
+    show("owner");
+    expect(within(fact()).queryByText(/^Peran:/)).toBeNull();
+    cleanup();
+    mocks.member = { ...member, discordRoleSync: { configured: false, problem: "DISCORD_ROLE_IDS tidak valid: peran core disebut dua kali." }, discord: linked };
+    show();
+    expect(within(fact()).getByText("DISCORD_ROLE_IDS tidak valid: peran core disebut dua kali.")).toBeTruthy();
   });
 });

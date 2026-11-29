@@ -1,7 +1,8 @@
 import { ConvexError } from "convex/values";
 import type { MutationCtx, QueryCtx } from "./_generated/server";
-import type { Doc } from "./_generated/dataModel";
 import { internal } from "./_generated/api";
+import { discordSettings } from "../src/lib/discord";
+import { discordRoleMap } from "../src/lib/discord-roles";
 
 /**
  * The site's record of a member's Discord account (#242), kept in step with Better Auth's `discord` account row: the
@@ -34,16 +35,32 @@ export async function recordLink(ctx: MutationCtx, account: { userId: string; ac
 }
 
 /**
- * What runs once a link is gone, on every path that removes one. Unlinking never kicks the member from the server; the
- * role sync (#243) adds the removal of the roles the site manages here, by `link.discordId`.
+ * Removes a member's link, if any, and returns how many rows went, on every path that removes one: unlink, account
+ * deletion and Better Auth's own unlink. A join or role sync still scheduled finds no link and stops. The member stays
+ * in the server, but the roles the site manages come off (#243).
  */
-const afterUnlink: ((ctx: MutationCtx, link: Doc<"discordLinks">) => Promise<void>)[] = [];
-
-/** Removes a member's link, if any, and returns how many rows went. A join still scheduled finds no link and stops. */
 export async function removeLink(ctx: MutationCtx, ownerId: string) {
   const link = await linkOf(ctx, ownerId);
   if (!link) return 0;
   await ctx.db.delete(link._id);
-  for (const hook of afterUnlink) await hook(ctx, link);
+  await scheduleRoleRemoval(ctx, link.discordId);
   return 1;
+}
+
+/**
+ * Takes the managed roles off a Discord account whose link is gone (discordRoles.removeRoles), by its ID alone, which a
+ * `discordRoleRemovals` row keeps until they are off. A new request replaces a run still waiting; one already running
+ * finishes, but only the newest records. Nothing while the site manages no roles; while `DISCORD_ROLE_IDS` is malformed,
+ * the row waits with the reason, and the reconcile does it once the value is fixed.
+ */
+export async function scheduleRoleRemoval(ctx: MutationCtx, discordId: string) {
+  const { map, problem } = discordRoleMap(process.env);
+  if (!discordSettings(process.env) || (!map && !problem)) return;
+  const requestedAt = Date.now();
+  const pending = await ctx.db.query("discordRoleRemovals").withIndex("by_discord", (q) => q.eq("discordId", discordId)).unique();
+  const removalId = pending?._id ?? await ctx.db.insert("discordRoleRemovals", { discordId, requestedAt, attempts: 0 });
+  const job = pending?.jobId ? await ctx.db.system.get(pending.jobId) : null;
+  if (job?.state.kind === "pending") await ctx.scheduler.cancel(job._id);
+  const jobId = map ? await ctx.scheduler.runAfter(0, internal.discordRoles.removeRoles, { removalId, requestedAt, attempt: 0 }) : undefined;
+  await ctx.db.patch(removalId, { requestedAt, jobId, ...(problem ? { lastError: problem } : {}) });
 }

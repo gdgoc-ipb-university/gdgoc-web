@@ -308,7 +308,8 @@ export const deleteAccount = mutation({
     }
     if (await clearPhoto(ctx, profile)) counts.photos++;
     Object.assign(counts, await deleteFlagRows(ctx, ownerId));
-    // The member stays in the Discord server; the site's link goes, and the Discord account row with the others below.
+    // The member stays in the Discord server without the roles the site manages; the site's link goes, and the Discord
+    // account row with the others below.
     counts.discordLinks = await removeLink(ctx, ownerId);
     await ctx.db.delete(profile._id);
     counts.sessions = await deleteAuthRows(ctx, "session", ownerId);

@@ -279,3 +279,201 @@ describe("Discord roles from the site", () => {
     }
   });
 });
+
+const removals = (t: T) => t.run((ctx) => ctx.db.query("discordRoleRemovals").collect());
+
+describe("Discord roles after a link goes", () => {
+  it("takes the managed roles off when a member unlinks, and leaves a role given by hand", async () => {
+    const t = setup();
+    const discord = fakeDiscord();
+    const member = await account(t, "core@example.com", { memberType: "core", division: "Technical", confirmed: true });
+    await linkDiscord(t, member.id, "111");
+    await runDue(t);
+    discord.members.get("111")!.add(handGiven);
+    await member.mutation(api.discord.unlink, {});
+    expect(await removals(t)).toMatchObject([{ discordId: "111", attempts: 0 }]);
+    await runDue(t);
+    expect(discord.rolesOf("111")).toEqual([handGiven]);
+    expect(discord.members.has("111")).toBe(true);
+    expect(await removals(t)).toEqual([]);
+  });
+
+  it("takes them off when an owner deletes the account", async () => {
+    const t = setup();
+    const discord = fakeDiscord();
+    const owner = await account(t, "owner@example.com");
+    const member = await account(t, "core@example.com", { memberType: "core", division: "Technical", confirmed: true });
+    await linkDiscord(t, member.id, "111");
+    await runDue(t);
+    await owner.mutation(api.dashboard.deleteAccount, { ownerId: member.id, confirmName: "core" });
+    await runDue(t);
+    expect(discord.rolesOf("111")).toEqual([]);
+    expect(await removals(t)).toEqual([]);
+  });
+
+  it("has nothing to take off from someone who left the server", async () => {
+    const t = setup();
+    const discord = fakeDiscord();
+    const member = await account(t, "anggota@example.com");
+    await linkDiscord(t, member.id, "111");
+    await runDue(t);
+    discord.members.delete("111");
+    await member.mutation(api.discord.unlink, {});
+    await runDue(t);
+    expect(await removals(t)).toEqual([]);
+  });
+
+  it("keeps a failed removal with its reason, and the daily reconcile tries it again", async () => {
+    const t = setup();
+    const discord = fakeDiscord();
+    const member = await account(t, "anggota@example.com");
+    await linkDiscord(t, member.id, "111");
+    await runDue(t);
+    let refuse = true;
+    discord.onCall = (call) => refuse && call.method === "DELETE" ? { status: 403, body: { message: "Missing Permissions", code: 50013 } } : undefined;
+    await member.mutation(api.discord.unlink, {});
+    await wait(t, retryDelays.at(-1)!);
+    expect(await removals(t)).toMatchObject([{ discordId: "111", attempts: 1, lastError: expect.stringContaining("Bot belum boleh mengatur peran Member") }]);
+    expect(discord.rolesOf("111")).toEqual(roles("member"));
+    refuse = false;
+    await t.mutation(internal.discordRoles.reconcile, {});
+    await runDue(t);
+    expect(discord.rolesOf("111")).toEqual([]);
+    expect(await removals(t)).toEqual([]);
+  });
+
+  it("syncs the new link instead when the same Discord account is linked again before the removal runs", async () => {
+    const t = setup();
+    const discord = fakeDiscord();
+    const member = await account(t, "core@example.com", { memberType: "core", division: "Technical", confirmed: true });
+    await linkDiscord(t, member.id, "111");
+    await runDue(t);
+    await member.mutation(api.discord.unlink, {});
+    await linkDiscord(t, member.id, "111");
+    await runDue(t);
+    expect(discord.rolesOf("111")).toEqual(roles("member", "core", "technical"));
+    expect(await removals(t)).toEqual([]);
+    expect(await linkRow(t, member.id)).toMatchObject({ roles: ["member", "core", "technical"] });
+  });
+
+  it("keeps a removal while DISCORD_ROLE_IDS is malformed, with the reason, and does it once the value is fixed", async () => {
+    const t = setup();
+    const discord = fakeDiscord();
+    const member = await account(t, "anggota@example.com");
+    await linkDiscord(t, member.id, "111");
+    await runDue(t);
+    vi.stubEnv("DISCORD_ROLE_IDS", "member = 1570000000000000001");
+    await member.mutation(api.discord.unlink, {});
+    await runDue(t);
+    expect(await removals(t)).toMatchObject([{ discordId: "111", lastError: "DISCORD_ROLE_IDS tidak valid: isian ke-1 bukan pasangan peran=ID." }]);
+    expect(discord.rolesOf("111")).toEqual(roles("member"));
+    vi.stubEnv("DISCORD_ROLE_IDS", settings.DISCORD_ROLE_IDS);
+    await t.mutation(internal.discordRoles.reconcile, {});
+    await runDue(t);
+    expect(discord.rolesOf("111")).toEqual([]);
+    expect(await removals(t)).toEqual([]);
+  });
+
+  it("still takes the old roles off when the account is linked again but never joins", async () => {
+    const t = setup();
+    const discord = fakeDiscord();
+    const owner = await account(t, "owner@example.com");
+    const member = await account(t, "core@example.com", { memberType: "core", division: "Technical", confirmed: true });
+    await linkDiscord(t, member.id, "111");
+    await runDue(t);
+    let refuse = true;
+    discord.onCall = (call) => refuse && call.method === "DELETE" ? { status: 403, body: { message: "Missing Permissions", code: 50013 } } : undefined;
+    await member.mutation(api.discord.unlink, {});
+    await runDue(t);
+    expect(await removals(t)).toHaveLength(1);
+    // Deactivated, then linked again: the join refuses, so the new link never syncs.
+    await owner.mutation(api.dashboard.setActive, { ownerId: member.id, active: false });
+    await linkDiscord(t, member.id, "111");
+    await runDue(t);
+    expect(await linkRow(t, member.id)).toMatchObject({ joinStatus: "failed" });
+    refuse = false;
+    await t.mutation(internal.discordRoles.reconcile, {});
+    await runDue(t);
+    expect(discord.rolesOf("111")).toEqual([]);
+    expect(await removals(t)).toEqual([]);
+  });
+
+  it("takes roles off again when a sync gave them while the member was unlinking", async () => {
+    const t = setup();
+    const discord = fakeDiscord();
+    const member = await account(t, "anggota@example.com");
+    let unlinked = false;
+    discord.onCall = async (call) => {
+      if (call.method !== "GET" || unlinked) return;
+      unlinked = true;
+      // The member unlinks while the first sync reads their roles; its removal runs before the sync gives Member.
+      await member.mutation(api.discord.unlink, {});
+      return undefined;
+    };
+    await linkDiscord(t, member.id, "111");
+    await runDue(t);
+    expect(unlinked).toBe(true);
+    expect(discord.rolesOf("111")).toEqual([]);
+    expect(await removals(t)).toEqual([]);
+  });
+});
+
+describe("the daily reconcile", () => {
+  it("heals managed roles changed by hand in Discord, one member a second, and skips links not in the server", async () => {
+    const t = setup();
+    const discord = fakeDiscord();
+    const first = await account(t, "satu@example.com");
+    const second = await account(t, "dua@example.com", { memberType: "core", division: "Technical", confirmed: true });
+    const outside = await account(t, "luar@example.com");
+    await linkDiscord(t, first.id, "111");
+    await linkDiscord(t, second.id, "222");
+    await runDue(t);
+    discord.onCall = (call) => call.method === "PUT" && !call.path.includes("/roles/") ? { status: 403, body: { message: "Missing Access", code: 50001 } } : undefined;
+    await linkDiscord(t, outside.id, "333");
+    await runDue(t);
+    discord.onCall = undefined;
+    // By hand in Discord: Member taken from one, Core Team given to the other and Technical taken.
+    discord.members.get("111")!.delete(ids.member);
+    discord.members.get("111")!.add(ids.core);
+    discord.members.get("222")!.delete(ids.technical);
+    discord.members.get("222")!.add(handGiven);
+    discord.calls.length = 0;
+
+    await t.mutation(internal.discordRoles.reconcile, {});
+    await runDue(t);
+    expect(discord.rolesOf("111")).toEqual(roles("member"));
+    expect(discord.rolesOf("222")).toEqual([...roles("member", "core"), handGiven].sort());
+    await wait(t, 1000);
+    expect(discord.rolesOf("222")).toEqual([...roles("member", "core", "technical"), handGiven].sort());
+    expect(discord.calls.filter((call) => call.method === "GET").map((call) => call.path.split("/").pop())).toEqual(["111", "222"]);
+  });
+
+  it("moves a member's waiting run up when the site changes them", async () => {
+    const t = setup();
+    const discord = fakeDiscord();
+    const owner = await account(t, "owner@example.com");
+    const first = await account(t, "satu@example.com");
+    const second = await account(t, "dua@example.com");
+    await linkDiscord(t, first.id, "111");
+    await linkDiscord(t, second.id, "222");
+    await runDue(t);
+    await t.mutation(internal.discordRoles.reconcile, {});
+    await owner.mutation(api.dashboard.setMemberType, { ownerId: second.id, memberType: "bod", division: "" });
+    await runDue(t);
+    expect(discord.rolesOf("222")).toEqual(roles("member", "bod"));
+  });
+
+  it("does nothing until DISCORD_ROLE_IDS is set", async () => {
+    vi.stubEnv("DISCORD_ROLE_IDS", "");
+    const t = setup();
+    const discord = fakeDiscord();
+    const member = await account(t, "anggota@example.com");
+    await linkDiscord(t, member.id, "111");
+    await runDue(t);
+    await member.mutation(api.discord.unlink, {});
+    await t.mutation(internal.discordRoles.reconcile, {});
+    await runDue(t);
+    expect(discord.calls.filter((call) => call.method !== "PUT" || call.path.includes("/roles/"))).toEqual([]);
+    expect(await removals(t)).toEqual([]);
+  });
+});

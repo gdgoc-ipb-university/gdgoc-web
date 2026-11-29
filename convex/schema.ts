@@ -302,6 +302,12 @@ export default defineSchema({
   })
     .index("by_owner", ["ownerId"])
     .index("by_discord", ["discordId"]),
+  // A Discord account whose managed roles still have to come off after an unlink or an account deletion (#243). Only the
+  // Discord ID, until they are off (discordRoles.removeRoles); the daily reconcile retries what is left. `requestedAt`
+  // names the latest request, so an older run that ends later records nothing.
+  discordRoleRemovals: defineTable({
+    discordId: v.string(), requestedAt: v.number(), attempts: v.number(), lastError: v.optional(v.string()), jobId: v.optional(v.id("_scheduled_functions")),
+  }).index("by_discord", ["discordId"]),
   // The chapter bot's read API (#259, botApi.ts): one token bucket for its one key, so a loop in the bot is slowed down.
   botRequests: defineTable({ tokens: v.number(), tokensAt: v.number() }),
   // When the bot API first served each program event as it is now. Events live in code (src/lib/bot-api.ts), so this

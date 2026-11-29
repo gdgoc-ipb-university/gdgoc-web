@@ -5,7 +5,7 @@ import type { Doc } from "./_generated/dataModel";
 import { authComponent } from "./auth";
 import { isActive, roleOf } from "./access";
 import { isRetryable, memberRoles, retryAfter, setMemberRole, type DiscordFailure } from "./discordApi";
-import { linkOf } from "./discordLinks";
+import { linkOf, scheduleRoleRemoval } from "./discordLinks";
 import { discordSettings, type DiscordEnv } from "../src/lib/discord";
 import { discordRoleKeys, discordRoleLabels, discordRoleMap, managedRoleKeys, roleChanges, wantedRoleKeys, type DiscordRoleKey, type DiscordRoleMap } from "../src/lib/discord-roles";
 
@@ -13,7 +13,8 @@ import { discordRoleKeys, discordRoleLabels, discordRoleMap, managedRoleKeys, ro
  * The role sync (#243): the site gives each linked member the Discord roles their account calls for (src/lib/discord-roles.ts)
  * and takes away the managed roles it doesn't, through Discord's REST API with the bot's token (discordApi.ts). Changes on
  * the site ask for a sync of that member; every run reads the member as they are when it starts, so runs never overlap
- * and a change during a run gets one more run after it.
+ * and a change during a run gets one more run after it. A link that goes takes its roles with it (`removeRoles`), and a
+ * daily reconcile heals whatever a missed call or a hand in Discord changed.
  */
 
 /** Discord's settings and a usable role map, or null: then nothing here calls Discord. */
@@ -74,11 +75,13 @@ export const syncTarget = internalQuery({
   },
 });
 
+const notInServer = "Akun Discord ini tidak ada di server, jadi perannya tidak bisa diatur.";
+
 /** A short reason for staff, in Indonesian, naming the role when one call failed. */
 export function roleFailure(failure: DiscordFailure, key?: DiscordRoleKey) {
   const role = key ? ` ${discordRoleLabels[key]}` : "";
   if (isRetryable(failure)) return "Discord sedang bermasalah. Peran dicoba lagi pada sinkronisasi berikutnya.";
-  if (failure.code === 10007) return "Akun Discord ini tidak ada di server, jadi perannya tidak bisa diatur.";
+  if (failure.code === 10007) return notInServer;
   if (failure.code === 10011) return `Peran${role} tidak ada di server Discord. Periksa DISCORD_ROLE_IDS.`;
   if (failure.code === 10004) return "Server Discord tidak ditemukan. Periksa DISCORD_GUILD_ID.";
   if (failure.status === 401) return "Token bot Discord tidak berlaku. Periksa DISCORD_BOT_TOKEN.";
@@ -127,10 +130,14 @@ async function applyRoles(settings: RoleSettings, userId: string, wanted: Discor
 
 /** Records one run on the link and schedules what follows it: a retry Discord asked for, or the rerun a change asked for. */
 export const recordSync = internalMutation({
-  args: { linkId: v.id("discordLinks"), attempt: v.number(), outcome },
-  handler: async (ctx, { linkId, attempt, outcome }) => {
+  args: { linkId: v.id("discordLinks"), discordId: v.string(), attempt: v.number(), outcome },
+  handler: async (ctx, { linkId, discordId, attempt, outcome }) => {
     const link = await ctx.db.get(linkId);
-    if (!link) return;
+    if (!link) {
+      // Unlinked while this run gave roles, perhaps after the unlink's removal ran: take them off again.
+      if ("roles" in outcome && outcome.roles?.length) await scheduleRoleRemoval(ctx, discordId);
+      return;
+    }
     const roles = "roles" in outcome && outcome.roles ? { roles: outcome.roles } : {};
     if (outcome.kind === "retry") {
       const roleJobId = await ctx.scheduler.runAfter(outcome.delayMs, internal.discordRoles.sync, { linkId, attempt: attempt + 1 });
@@ -154,6 +161,91 @@ export const sync = internalAction({
     if (!target) return;
     const settings = roleSettings(process.env);
     const result: Outcome = settings ? await applyRoles(settings, target.discordId, target.wanted, attempt) : { kind: "off" };
-    await ctx.runMutation(internal.discordRoles.recordSync, { linkId, attempt, outcome: result });
+    await ctx.runMutation(internal.discordRoles.recordSync, { linkId, discordId: target.discordId, attempt, outcome: result });
+  },
+});
+
+export const removalTarget = internalQuery({
+  args: { removalId: v.id("discordRoleRemovals"), requestedAt: v.number() },
+  handler: async (ctx, { removalId, requestedAt }) => {
+    const removal = await ctx.db.get(removalId);
+    if (removal?.requestedAt !== requestedAt) return null;
+    // Linked again and in the server: the new link's sync decides. A new link not in the server yet still has the old roles taken off.
+    const link = await ctx.db.query("discordLinks").withIndex("by_discord", (q) => q.eq("discordId", removal.discordId)).unique();
+    return { discordId: removal.discordId, relinked: link?.joinStatus === "joined" };
+  },
+});
+
+/**
+ * Records one removal run. Only the newest request records. A Discord account linked again and in the server meanwhile
+ * gets a sync of the new link instead, which gives back what it should hold; otherwise the row goes once the roles are
+ * off, or keeps the failure for staff and the reconcile. While `DISCORD_ROLE_IDS` is malformed it waits for the fix; once
+ * the variable is unset, the site manages no roles and the row goes.
+ */
+export const recordRemoval = internalMutation({
+  args: { removalId: v.id("discordRoleRemovals"), requestedAt: v.number(), attempt: v.number(), outcome },
+  handler: async (ctx, { removalId, requestedAt, attempt, outcome }) => {
+    const removal = await ctx.db.get(removalId);
+    if (removal?.requestedAt !== requestedAt) return;
+    const link = await ctx.db.query("discordLinks").withIndex("by_discord", (q) => q.eq("discordId", removal.discordId)).unique();
+    const relinked = link?.joinStatus === "joined" ? link : null;
+    if (relinked || outcome.kind === "synced" || (outcome.kind === "failed" && outcome.error === notInServer)) {
+      await ctx.db.delete(removalId);
+      if (relinked) await requestRoleSync(ctx, relinked);
+      return;
+    }
+    if (outcome.kind === "off") {
+      const { problem } = discordRoleMap(process.env);
+      if (problem) await ctx.db.patch(removalId, { lastError: problem, jobId: undefined });
+      else await ctx.db.delete(removalId);
+      return;
+    }
+    const jobId = outcome.kind === "retry" ? await ctx.scheduler.runAfter(outcome.delayMs, internal.discordRoles.removeRoles, { removalId, requestedAt, attempt: attempt + 1 }) : undefined;
+    await ctx.db.patch(removalId, { attempts: removal.attempts + 1, lastError: outcome.error, jobId });
+  },
+});
+
+/**
+ * Takes every managed role off a Discord account whose link is gone, leaving the rest. A member no longer in the server
+ * has nothing to take off. Scheduled by `discordLinks.scheduleRoleRemoval` and the reconcile, and by itself to retry.
+ */
+export const removeRoles = internalAction({
+  args: { removalId: v.id("discordRoleRemovals"), requestedAt: v.number(), attempt: v.number() },
+  handler: async (ctx, { removalId, requestedAt, attempt }): Promise<void> => {
+    const target = await ctx.runQuery(internal.discordRoles.removalTarget, { removalId, requestedAt });
+    if (!target) return;
+    const settings = roleSettings(process.env);
+    const result: Outcome = target.relinked ? { kind: "synced", roles: [] } : settings ? await applyRoles(settings, target.discordId, [], attempt) : { kind: "off" };
+    await ctx.runMutation(internal.discordRoles.recordRemoval, { removalId, requestedAt, attempt, outcome: result });
+  },
+});
+
+/** The reconcile's spacing between runs, so a day's sync of every member stays far below Discord's rate limits. */
+export const reconcileSpacingMs = 1_000;
+const reconcilePage = 100;
+/** Removals one reconcile retries, so a pile of them can't push the run past Convex's limit on scheduled calls. */
+const reconcileRemovals = 200;
+
+/**
+ * The daily reconcile: another try at every removal still pending, then a sync of every member in the server, one a
+ * second, so a missed call or a managed role changed by hand in Discord heals on its own. It pages through the links,
+ * scheduling itself for the next page when this page's runs are due.
+ */
+export const reconcile = internalMutation({
+  args: { cursor: v.optional(v.union(v.string(), v.null())) },
+  handler: async (ctx, { cursor = null }) => {
+    if (!roleSettings(process.env)) return;
+    let delayMs = 0;
+    if (cursor === null) for (const removal of await ctx.db.query("discordRoleRemovals").collect()) {
+      if (delayMs >= reconcileRemovals * reconcileSpacingMs) break;
+      const job = removal.jobId ? await ctx.db.system.get(removal.jobId) : null;
+      if (job?.state.kind === "pending" || job?.state.kind === "inProgress") continue;
+      const jobId = await ctx.scheduler.runAfter(delayMs, internal.discordRoles.removeRoles, { removalId: removal._id, requestedAt: removal.requestedAt, attempt: 0 });
+      await ctx.db.patch(removal._id, { jobId });
+      delayMs += reconcileSpacingMs;
+    }
+    const page = await ctx.db.query("discordLinks").paginate({ numItems: reconcilePage, cursor });
+    for (const link of page.page) if (await requestRoleSync(ctx, link, { delayMs })) delayMs += reconcileSpacingMs;
+    if (!page.isDone) await ctx.scheduler.runAfter(delayMs, internal.discordRoles.reconcile, { cursor: page.continueCursor });
   },
 });

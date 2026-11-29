@@ -4,6 +4,7 @@ import { mutation, query, type MutationCtx } from "./_generated/server";
 import type { Doc } from "./_generated/dataModel";
 import { institutionKind } from "./schema";
 import { requireMember } from "./access";
+import { syncRolesOf } from "./discordRoles";
 import { finalStep, instagramStep, normalizeOnboarding, resumeStep, stepAfter, validateOnboarding, type OnboardingStep } from "../src/lib/onboarding";
 import { changedProfileFields, normalizeProfile, validateProfile, type ProfileValues } from "../src/lib/profile-edit";
 
@@ -60,6 +61,8 @@ export const saveStep = mutation({
     const changes = { ...data, nextStep, revision: revision + 1, updatedAt: Date.now(), ...completion };
     const id = existing ? existing._id : await ctx.db.insert("memberProfiles", { ownerId: user._id, ...changes });
     if (existing) await ctx.db.patch(id, changes);
+    // Discord linked on the community screen: finishing brings the Member role (#243).
+    if (step === finalStep) await syncRolesOf(ctx, user._id);
     return (await ctx.db.get(id))!;
   },
 });

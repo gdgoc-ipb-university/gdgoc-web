@@ -12,6 +12,7 @@ import { clearPhoto, photoUrl } from "./photos";
 import { removeRow } from "./league";
 import { deleteFlagRows } from "./flags";
 import { linkOf, removeLink } from "./discordLinks";
+import { syncRolesOf } from "./discordRoles";
 import { editProfile, profileValues } from "./members";
 import { divisions, validateStaffRole } from "../src/lib/onboarding";
 import { normalizeEmail } from "../src/lib/cohort";
@@ -405,6 +406,8 @@ export const setActive = mutation({
     await logAccess(ctx, { actorId: actor.user._id, targetId: args.ownerId, change: "active", from: args.active ? "deactivated" : "active", to: args.active ? "active" : "deactivated" });
     // Deactivation also takes the member off the Bogor Run boards; reactivation brings them back unless staff hid them.
     await syncBoardVisibility(ctx, args.ownerId, !args.active);
+    // And takes every Discord role the site manages away, or gives them back (#243).
+    await syncRolesOf(ctx, args.ownerId);
   },
 });
 
@@ -422,6 +425,8 @@ export const setMemberType = mutation({
     await ctx.db.patch(profile._id, { memberType: args.memberType, division: division || undefined, tagConfirmedAt: Date.now(), tagConfirmedBy: actor.user._id });
     if (from !== to) await logAccess(ctx, { actorId: actor.user._id, targetId: args.ownerId, change: "memberType", from, to });
     else if (!profile.tagConfirmedAt) await logAccess(ctx, { actorId: actor.user._id, targetId: args.ownerId, change: "tagConfirmed", from: "unconfirmed", to });
+    // A confirmed tag brings its Discord roles (#243).
+    await syncRolesOf(ctx, args.ownerId);
   },
 });
 

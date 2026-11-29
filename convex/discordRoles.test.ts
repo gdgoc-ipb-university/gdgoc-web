@@ -356,6 +356,48 @@ describe("Discord roles after a link goes", () => {
     expect(await linkRow(t, member.id)).toMatchObject({ roles: ["member", "core", "technical"] });
   });
 
+  it("keeps a removal while DISCORD_ROLE_IDS is malformed, with the reason, and does it once the value is fixed", async () => {
+    const t = setup();
+    const discord = fakeDiscord();
+    const member = await account(t, "anggota@example.com");
+    await linkDiscord(t, member.id, "111");
+    await runDue(t);
+    vi.stubEnv("DISCORD_ROLE_IDS", "member = 1570000000000000001");
+    await member.mutation(api.discord.unlink, {});
+    await runDue(t);
+    expect(await removals(t)).toMatchObject([{ discordId: "111", lastError: "DISCORD_ROLE_IDS tidak valid: isian ke-1 bukan pasangan peran=ID." }]);
+    expect(discord.rolesOf("111")).toEqual(roles("member"));
+    vi.stubEnv("DISCORD_ROLE_IDS", settings.DISCORD_ROLE_IDS);
+    await t.mutation(internal.discordRoles.reconcile, {});
+    await runDue(t);
+    expect(discord.rolesOf("111")).toEqual([]);
+    expect(await removals(t)).toEqual([]);
+  });
+
+  it("still takes the old roles off when the account is linked again but never joins", async () => {
+    const t = setup();
+    const discord = fakeDiscord();
+    const owner = await account(t, "owner@example.com");
+    const member = await account(t, "core@example.com", { memberType: "core", division: "Technical", confirmed: true });
+    await linkDiscord(t, member.id, "111");
+    await runDue(t);
+    let refuse = true;
+    discord.onCall = (call) => refuse && call.method === "DELETE" ? { status: 403, body: { message: "Missing Permissions", code: 50013 } } : undefined;
+    await member.mutation(api.discord.unlink, {});
+    await runDue(t);
+    expect(await removals(t)).toHaveLength(1);
+    // Deactivated, then linked again: the join refuses, so the new link never syncs.
+    await owner.mutation(api.dashboard.setActive, { ownerId: member.id, active: false });
+    await linkDiscord(t, member.id, "111");
+    await runDue(t);
+    expect(await linkRow(t, member.id)).toMatchObject({ joinStatus: "failed" });
+    refuse = false;
+    await t.mutation(internal.discordRoles.reconcile, {});
+    await runDue(t);
+    expect(discord.rolesOf("111")).toEqual([]);
+    expect(await removals(t)).toEqual([]);
+  });
+
   it("takes roles off again when a sync gave them while the member was unlinking", async () => {
     const t = setup();
     const discord = fakeDiscord();

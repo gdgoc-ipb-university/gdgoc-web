@@ -50,15 +50,17 @@ export async function removeLink(ctx: MutationCtx, ownerId: string) {
 /**
  * Takes the managed roles off a Discord account whose link is gone (discordRoles.removeRoles), by its ID alone, which a
  * `discordRoleRemovals` row keeps until they are off. A new request replaces a run still waiting; one already running
- * finishes, but only the newest records. Nothing until the role sync is set up.
+ * finishes, but only the newest records. Nothing while the site manages no roles; while `DISCORD_ROLE_IDS` is malformed,
+ * the row waits with the reason, and the reconcile does it once the value is fixed.
  */
 export async function scheduleRoleRemoval(ctx: MutationCtx, discordId: string) {
-  if (!discordSettings(process.env) || !discordRoleMap(process.env).map) return;
+  const { map, problem } = discordRoleMap(process.env);
+  if (!discordSettings(process.env) || (!map && !problem)) return;
   const requestedAt = Date.now();
   const pending = await ctx.db.query("discordRoleRemovals").withIndex("by_discord", (q) => q.eq("discordId", discordId)).unique();
   const removalId = pending?._id ?? await ctx.db.insert("discordRoleRemovals", { discordId, requestedAt, attempts: 0 });
   const job = pending?.jobId ? await ctx.db.system.get(pending.jobId) : null;
   if (job?.state.kind === "pending") await ctx.scheduler.cancel(job._id);
-  const jobId = await ctx.scheduler.runAfter(0, internal.discordRoles.removeRoles, { removalId, requestedAt, attempt: 0 });
-  await ctx.db.patch(removalId, { requestedAt, jobId });
+  const jobId = map ? await ctx.scheduler.runAfter(0, internal.discordRoles.removeRoles, { removalId, requestedAt, attempt: 0 }) : undefined;
+  await ctx.db.patch(removalId, { requestedAt, jobId, ...(problem ? { lastError: problem } : {}) });
 }

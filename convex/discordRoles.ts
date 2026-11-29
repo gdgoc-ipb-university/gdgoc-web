@@ -124,8 +124,11 @@ async function applyRoles(settings: RoleSettings, userId: string, wanted: Discor
   for (const [key, give] of [...remove.map((key) => [key, false] as const), ...add.map((key) => [key, true] as const)]) {
     const result = await setMemberRole({ guildId, userId, roleId: map[key]!, botToken, give });
     if (result.ok) { if (give) held.add(key); else held.delete(key); continue; }
-    const delayMs = retryAfter(result, attempt);
-    if (delayMs !== null) return { kind: "retry", delayMs, error: busy, roles: roles() };
+    if (isRetryable(result)) {
+      // Discord is limiting us or failing: no more calls this run, whether it tries again later or has run out of tries.
+      const delayMs = retryAfter(result, attempt);
+      return delayMs === null ? { kind: "failed", error: roleFailure(result), roles: roles() } : { kind: "retry", delayMs, error: busy, roles: roles() };
+    }
     error ??= roleFailure(result, key);
   }
   return error ? { kind: "failed", error, roles: roles() } : { kind: "synced", roles: roles() };
@@ -173,15 +176,17 @@ export const removalTarget = internalQuery({
   handler: async (ctx, { removalId, requestedAt }) => {
     const removal = await ctx.db.get(removalId);
     if (removal?.requestedAt !== requestedAt) return null;
-    const relinked = await ctx.db.query("discordLinks").withIndex("by_discord", (q) => q.eq("discordId", removal.discordId)).unique();
-    return { discordId: removal.discordId, relinked: Boolean(relinked) };
+    // Linked again and in the server: the new link's sync decides. A new link not in the server yet still has the old roles taken off.
+    const link = await ctx.db.query("discordLinks").withIndex("by_discord", (q) => q.eq("discordId", removal.discordId)).unique();
+    return { discordId: removal.discordId, relinked: link?.joinStatus === "joined" };
   },
 });
 
 /**
- * Records one removal run. Only the newest request records. A Discord account linked again meanwhile gets a sync of the
- * new link instead, which gives back what it should hold; otherwise the row goes once the roles are off, or keeps the
- * failure for staff and the reconcile.
+ * Records one removal run. Only the newest request records. A Discord account linked again and in the server meanwhile
+ * gets a sync of the new link instead, which gives back what it should hold; otherwise the row goes once the roles are
+ * off, or keeps the failure for staff and the reconcile. While `DISCORD_ROLE_IDS` is malformed it waits for the fix; once
+ * the variable is unset, the site manages no roles and the row goes.
  */
 export const recordRemoval = internalMutation({
   args: { removalId: v.id("discordRoleRemovals"), requestedAt: v.number(), attempt: v.number(), outcome },
@@ -189,9 +194,16 @@ export const recordRemoval = internalMutation({
     const removal = await ctx.db.get(removalId);
     if (removal?.requestedAt !== requestedAt) return;
     const link = await ctx.db.query("discordLinks").withIndex("by_discord", (q) => q.eq("discordId", removal.discordId)).unique();
-    if (link || outcome.kind === "synced" || outcome.kind === "off" || (outcome.kind === "failed" && outcome.error === notInServer)) {
+    const relinked = link?.joinStatus === "joined" ? link : null;
+    if (relinked || outcome.kind === "synced" || (outcome.kind === "failed" && outcome.error === notInServer)) {
       await ctx.db.delete(removalId);
-      if (link) await requestRoleSync(ctx, link, { now: true });
+      if (relinked) await requestRoleSync(ctx, relinked);
+      return;
+    }
+    if (outcome.kind === "off") {
+      const { problem } = discordRoleMap(process.env);
+      if (problem) await ctx.db.patch(removalId, { lastError: problem, jobId: undefined });
+      else await ctx.db.delete(removalId);
       return;
     }
     const jobId = outcome.kind === "retry" ? await ctx.scheduler.runAfter(outcome.delayMs, internal.discordRoles.removeRoles, { removalId, requestedAt, attempt: attempt + 1 }) : undefined;
@@ -217,6 +229,8 @@ export const removeRoles = internalAction({
 /** The reconcile's spacing between runs, so a day's sync of every member stays far below Discord's rate limits. */
 export const reconcileSpacingMs = 1_000;
 const reconcilePage = 100;
+/** Removals one reconcile retries, so a pile of them can't push the run past Convex's limit on scheduled calls. */
+const reconcileRemovals = 200;
 
 /**
  * The daily reconcile: another try at every removal still pending, then a sync of every member in the server, one a
@@ -229,6 +243,7 @@ export const reconcile = internalMutation({
     if (!roleSettings(process.env)) return;
     let delayMs = 0;
     if (cursor === null) for (const removal of await ctx.db.query("discordRoleRemovals").collect()) {
+      if (delayMs >= reconcileRemovals * reconcileSpacingMs) break;
       const job = removal.jobId ? await ctx.db.system.get(removal.jobId) : null;
       if (job?.state.kind === "pending" || job?.state.kind === "inProgress") continue;
       const jobId = await ctx.scheduler.runAfter(delayMs, internal.discordRoles.removeRoles, { removalId: removal._id, requestedAt: removal.requestedAt, attempt: 0 });

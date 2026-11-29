@@ -1,9 +1,9 @@
-import { v, type Infer } from "convex/values";
-import { internalAction, internalMutation, internalQuery, type MutationCtx, type QueryCtx } from "./_generated/server";
+import { ConvexError, v, type Infer } from "convex/values";
+import { internalAction, internalMutation, internalQuery, mutation, query, type MutationCtx, type QueryCtx } from "./_generated/server";
 import { internal } from "./_generated/api";
 import type { Doc } from "./_generated/dataModel";
 import { authComponent } from "./auth";
-import { isActive, roleOf } from "./access";
+import { isActive, requireMember, requireStaff, roleOf } from "./access";
 import { isRetryable, memberRoles, retryAfter, setMemberRole, type DiscordFailure } from "./discordApi";
 import { linkOf, scheduleRoleRemoval } from "./discordLinks";
 import { discordSettings, type DiscordEnv } from "../src/lib/discord";
@@ -24,6 +24,12 @@ export function roleSettings(env: DiscordEnv) {
   return discord && map ? { guildId: discord.guildId, botToken: discord.botToken, map } : null;
 }
 type RoleSettings = { guildId: string; botToken: string; map: DiscordRoleMap };
+
+/** For staff views: whether the role sync is on, and why not when `DISCORD_ROLE_IDS` is malformed. */
+export function roleSetup(env: DiscordEnv) {
+  const { map, problem } = discordRoleMap(env);
+  return { configured: Boolean(discordSettings(env) && map), problem };
+}
 
 /**
  * Asks for one sync of a member's roles, `delayMs` from now. Nothing until DISCORD_ROLE_IDS is set, or for a link that
@@ -232,5 +238,49 @@ export const reconcile = internalMutation({
     const page = await ctx.db.query("discordLinks").paginate({ numItems: reconcilePage, cursor });
     for (const link of page.page) if (await requestRoleSync(ctx, link, { delayMs })) delayMs += reconcileSpacingMs;
     if (!page.isDone) await ctx.scheduler.runAfter(delayMs, internal.discordRoles.reconcile, { cursor: page.continueCursor });
+  },
+});
+
+/**
+ * "Sinkronkan ulang" on a member's page: an owner runs that member's role sync now, even while a retry waits. Returns a
+ * message for the page; a member who can't be synced yet is told apart from an error.
+ */
+export const resync = mutation({
+  args: { ownerId: v.string() },
+  handler: async (ctx, { ownerId }) => {
+    const actor = await requireMember(ctx);
+    if (actor.role !== "owner") throw new ConvexError({ code: "FORBIDDEN", message: "Hanya pemilik yang bisa menyinkronkan ulang peran Discord." });
+    const setup = roleSetup(process.env);
+    if (!setup.configured) return { started: false, message: setup.problem ?? "Sinkronisasi peran Discord belum disiapkan." };
+    const link = await linkOf(ctx, ownerId);
+    if (!link) return { started: false, message: "Anggota ini belum menghubungkan Discord." };
+    if (link.joinStatus !== "joined") return { started: false, message: "Anggota ini belum masuk server Discord, jadi perannya belum bisa diatur." };
+    await requestRoleSync(ctx, link, { now: true });
+    return { started: true, message: "Sinkronisasi dimulai. Hasilnya muncul di sini dalam beberapa detik." };
+  },
+});
+
+/**
+ * For the members list: whether the role sync is on, the members whose last sync failed or is being retried (the first
+ * five by name, and how many), and removals Discord keeps refusing, with the latest reason. Staff only.
+ */
+export const health = query({
+  args: {},
+  handler: async (ctx) => {
+    await requireStaff(ctx);
+    const setup = roleSetup(process.env);
+    if (!setup.configured) return { ...setup, failing: 0, failingMembers: [], removals: 0, removalError: null };
+    const [failing, removals] = await Promise.all([
+      ctx.db.query("discordLinks").collect().then((links) => links.filter((link) => link.roleError)),
+      ctx.db.query("discordRoleRemovals").collect().then((rows) => rows.filter((row) => row.lastError).sort((a, b) => a.requestedAt - b.requestedAt)),
+    ]);
+    const members = await Promise.all(failing.map(async (link) => ({
+      ownerId: link.ownerId,
+      name: (await ctx.db.query("memberProfiles").withIndex("by_owner", (q) => q.eq("ownerId", link.ownerId)).unique())?.fullName ?? "Member",
+    })));
+    return {
+      ...setup, failing: failing.length, failingMembers: members.sort((a, b) => a.name.localeCompare(b.name, "id")).slice(0, 5),
+      removals: removals.length, removalError: removals.at(-1)?.lastError ?? null,
+    };
   },
 });

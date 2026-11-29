@@ -99,6 +99,7 @@ function Members({ viewer }: { viewer: DashboardViewer }) {
       <p>Member yang sudah menyelesaikan perkenalan. {viewer.role === "owner" ? "Sebagai pemilik, kamu bisa menjadikan member sebagai admin atau peninjau apresiasi." : "Pemilik dapat mengubah peran admin dan peninjau apresiasi."} Member nonaktif tidak bisa membuka tugas. Pemilik diatur lewat konfigurasi server.</p></div>
       {viewer.role === "owner" && <OwnerTools />}
     </div>
+    <DiscordRoleHealth />
 
     <div className="dash-toolbar" role="search" aria-label="Cari dan saring anggota">
       <div className="dash-search-control"><PixelIcon name="search" size={18} />
@@ -154,6 +155,25 @@ function MemberTableRow({ row, viewer, pick }: { row: Row; viewer: DashboardView
       <MemberActions row={row} viewer={viewer} />
     </div></td>
   </tr>;
+}
+
+/**
+ * A notice for staff while Discord role syncs fail (#243): the members whose last sync failed or is being retried, the
+ * removals Discord keeps refusing, or why the sync is off. Nothing while all is well or the sync isn't set up.
+ */
+function DiscordRoleHealth() {
+  const health = useQuery(api.discordRoles.health);
+  if (!health) return null;
+  if (!health.configured) return health.problem ? <p className="app-notice">Sinkronisasi peran Discord mati. {health.problem}</p> : null;
+  if (!health.failing && !health.removals) return null;
+  const more = health.failing - health.failingMembers.length;
+  return <div className="app-notice">
+    {health.failing > 0 && <p>Peran Discord {health.failing} anggota belum tersinkron:{" "}
+      {health.failingMembers.map((member, index) => <span key={member.ownerId}>{index > 0 && ", "}<Link href={memberPath(member.ownerId)}>{member.name}</Link></span>)}
+      {more > 0 && ` dan ${more} lainnya`}. Alasannya ada di halaman masing-masing.</p>}
+    {health.removals > 0 && <p>Peran yang diatur website belum tercabut dari {health.removals} akun Discord yang sudah diputus atau dihapus. {health.removalError}</p>}
+    <p>Website mencoba lagi sendiri, dan menyinkronkan semua anggota setiap hari pukul 04.07 WIB.</p>
+  </div>;
 }
 
 export function AccessBadges({ row }: { row: Pick<Row, "role" | "reviewer" | "reviewsByTag" | "techSupportHandler"> }) {

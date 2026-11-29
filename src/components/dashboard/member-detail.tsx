@@ -10,6 +10,7 @@ import { assignmentPath } from "@/lib/assignment";
 import { readableError } from "@/lib/draft-session";
 import { profileDraft } from "@/lib/profile-edit";
 import { discordJoinLabels, discordLinkedDate } from "@/lib/discord";
+import { discordRolesLabel } from "@/lib/discord-roles";
 import { LoadingPanel, StatusBadge, dateLabel } from "../appreciation/shared";
 import { Arrow } from "../icons";
 import { PixelIcon } from "../pixel-icons";
@@ -51,6 +52,7 @@ export function MemberDetail({ ownerId }: { ownerId: string }) {
         <span className="dash-fact-row">{member.discord.username ?? "Menunggu nama dari Discord"}<span className="dash-discord-status" data-status={member.discord.joinStatus}>{discordJoinLabels[member.discord.joinStatus]}</span></span>
         <span className="app-small">Terhubung {discordLinkedDate(member.discord.linkedAt)}</span>
         {member.discord.joinStatus !== "joined" && member.discord.lastError && <small>{member.discord.lastError}</small>}
+        <DiscordRoles member={member} owner={viewer.role === "owner"} />
       </span> : "Belum terhubung"}</dd></div>
       <div><dt>Kartu anggota</dt><dd>{member.card ? `${member.card.number}${member.card.revoked ? " · Diblokir" : ""}` : "Belum dibuka"}</dd></div>
       <div><dt>Perubahan akses terakhir</dt><dd>{member.accessUpdatedBy ?? "Belum pernah diubah"}</dd></div>
@@ -87,8 +89,39 @@ export function MemberDetail({ ownerId }: { ownerId: string }) {
   </>;
 }
 
+type Member = NonNullable<FunctionReturnType<typeof api.dashboard.member>>;
+
+/**
+ * The Discord roles the site manages on this member (#243): which they held after the last sync and when it ran, the
+ * error if it failed, and "Sinkronkan ulang" for owners. Nothing while the role sync isn't set up, except why when
+ * `DISCORD_ROLE_IDS` is malformed, and nothing before the member is in the server.
+ */
+function DiscordRoles({ member, owner }: { member: Member; owner: boolean }) {
+  const resync = useMutation(api.discordRoles.resync);
+  const [busy, setBusy] = useState(false);
+  const [note, setNote] = useState("");
+  const { discord, discordRoleSync: setup } = member;
+  if (!setup.configured) return setup.problem ? <small>{setup.problem}</small> : null;
+  if (discord?.joinStatus !== "joined") return null;
+  async function run() {
+    setBusy(true); setNote("");
+    try { setNote((await resync({ ownerId: member.ownerId })).message); }
+    catch (cause) { setNote(readableError(cause)); }
+    finally { setBusy(false); }
+  }
+  const roles = discord.roles === null ? "belum disinkronkan" : discord.roles.length ? discordRolesLabel(discord.roles) : "tidak ada";
+  return <>
+    <span className="app-small">Peran: {roles}{discord.rolesSyncedAt !== null && ` · sinkron ${dateLabel(discord.rolesSyncedAt)}`}</span>
+    {discord.roleError && <small>{discord.roleError}</small>}
+    {owner && <>
+      <button type="button" className="text-button" disabled={busy} onClick={() => void run()}>{busy ? "Menyinkronkan…" : "Sinkronkan ulang"}</button>
+      <span className="app-small" role="status">{note}</span>
+    </>}
+  </>;
+}
+
 /** Staff correct a member's name, school or campus, study program or Instagram (#235); each correction is logged for owners. */
-function CorrectProfile({ member }: { member: NonNullable<FunctionReturnType<typeof api.dashboard.member>> }) {
+function CorrectProfile({ member }: { member: Member }) {
   const correctProfile = useMutation(api.dashboard.correctProfile);
   const [open, setOpen] = useState(false);
   const [done, setDone] = useState(false);

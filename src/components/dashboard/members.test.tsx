@@ -41,7 +41,10 @@ vi.mock("convex/react", () => ({
   useConvex: () => ({ query: vi.fn() }),
 }));
 type Args = { search: string; filters: Partial<MemberFilters>; sort?: MemberSort; page: number; pageSize: number };
+const healthy = { configured: true, problem: null as string | null, failing: 0, failingMembers: [] as { ownerId: string; name: string }[], removals: 0, removalError: null as string | null };
+let health = healthy;
 function list(name: string, args: Args) {
+  if (name === "discordRoles:health") return health;
   if (name === "dashboard:stats") return { members: 30, owners: 0, admins: 0, reviewers: 0, core: 1, bod: 0, deactivated: 1, unconfirmed: 1, divisions: { Technical: 1 } };
   const filters = { ...noFilters, ...args.filters };
   const matching = rows.filter((row) => matchesFilters({ ...row, access: row.role }, filters) && row.fullName.toLowerCase().includes(args.search.toLowerCase()));
@@ -69,6 +72,8 @@ const bodyRows = () => within(screen.getByRole("table")).getAllByRole("row").sli
 const search = () => window.location.search;
 
 beforeEach(() => {
+  health = healthy;
+  results.clear();
   window.history.replaceState(null, "", "/dashboard/anggota");
   for (const method of ["pushState", "replaceState"] as const) {
     const original = window.history[method].bind(window.history);
@@ -246,6 +251,24 @@ describe("members table", () => {
     expect(handle.textContent).toBe("Discord: agus.dev");
     expect(handle.getAttribute("title")).toBe("Discord: agus.dev");
     expect(bodyRows().filter((row) => within(row).queryByTitle(/^Discord/))).toHaveLength(1);
+  });
+
+  it("tells staff whose Discord roles aren't in sync, and why the sync is off (#243)", () => {
+    show("admin");
+    expect(screen.queryByText(/Peran Discord/)).toBeNull();
+    cleanup();
+    health = { ...healthy, failing: 7, failingMembers: ["Adi", "Bima", "Citra", "Dewi", "Eka"].map((name, index) => ({ ownerId: `u${index}`, name })), removals: 1, removalError: "Bot belum boleh mengatur peran Member." };
+    results.clear();
+    show("admin");
+    const notice = screen.getByText(/^Peran Discord 7 anggota belum tersinkron/).closest(".app-notice")! as HTMLElement;
+    expect(within(notice).getByText(/^Peran Discord 7 anggota/).textContent).toBe("Peran Discord 7 anggota belum tersinkron: Adi, Bima, Citra, Dewi, Eka dan 2 lainnya. Alasannya ada di halaman masing-masing.");
+    expect(within(notice).getByRole("link", { name: "Bima" }).getAttribute("href")).toBe("/dashboard/anggota/u1");
+    expect(within(notice).getByText(/belum tercabut dari 1 akun Discord/).textContent).toContain("Bot belum boleh mengatur peran Member.");
+    cleanup();
+    health = { ...healthy, configured: false, problem: "DISCORD_ROLE_IDS tidak valid: peran core disebut dua kali." };
+    results.clear();
+    show("admin");
+    expect(screen.getByText(/^Sinkronisasi peran Discord mati\./).textContent).toBe("Sinkronisasi peran Discord mati. DISCORD_ROLE_IDS tidak valid: peran core disebut dua kali.");
   });
 
   it("offers admins no access changes, and links every row to the member's page", async () => {

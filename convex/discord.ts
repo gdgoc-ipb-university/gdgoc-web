@@ -5,6 +5,7 @@ import { authComponent, createAuth } from "./auth";
 import { dashboardAccess, isActive, roleOf } from "./access";
 import { addGuildMember, currentUser, isRetryable, retryAfter, type DiscordFailure } from "./discordApi";
 import { linkOf, removeLink } from "./discordLinks";
+import { requestRoleSync } from "./discordRoles";
 import { discordServerUrl, discordSettings } from "../src/lib/discord";
 
 const signInAgain = () => new ConvexError({ code: "UNAUTHENTICATED", message: "Masuk kembali dengan akun Google untuk melanjutkan." });
@@ -123,6 +124,8 @@ export const recordJoin = internalMutation({
     const base = { username: outcome.username ?? link.username, attempts: link.attempts + 1 };
     if (outcome.kind === "joined") {
       await ctx.db.patch(linkId, { ...base, joinStatus: "joined", lastSyncedAt: Date.now(), lastError: undefined });
+      // In the server now, so the member can get their roles (#243).
+      await requestRoleSync(ctx, (await ctx.db.get(linkId))!);
       return;
     }
     await ctx.db.patch(linkId, { ...base, joinStatus: outcome.kind === "retry" ? "pending" : "failed", lastError: outcome.error });

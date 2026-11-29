@@ -30,7 +30,17 @@ The maintainer does this once; none of it is code.
 
    Run them for production with the self-hosted variables loaded, as the README's [Convex production](../README.md#convex-production) section shows, never with `--prod`, which names the retired Convex Cloud deployment. Repeat with `--deployment dev` for the development deployment, which backs staging. One application serves every deployment. To keep staging testers out of the chapter server, point the development deployment's `DISCORD_GUILD_ID` at a test server with the same bot in it.
 
-Until all four values are set, Profil and onboarding say Discord isn't set up yet, Better Auth has no Discord provider, and nothing else changes. Convex applies environment changes at once, without a redeploy.
+7. **Roles.** In **Server Settings → Roles**, check that each role the site will manage exists below the bot's role ("Member Team" is the Member role), and copy each ID: with Developer Mode on, right-click the role and choose **Copy Role ID**. Set them as one value on each deployment, `key=ID` pairs separated by commas:
+
+   ```sh
+   pnpm exec convex env set DISCORD_ROLE_IDS 'member=<ID>,core=<ID>,bod=<ID>,program-development=<ID>,media-creative=<ID>,technical=<ID>,community-external=<ID>,secretary-treasurer=<ID>'
+   ```
+
+   Leave a key out to keep that role unmanaged. Role IDs aren't secret. Discord's onboarding must not hand out the Member role: only the site grants it.
+
+   **One deployment per server.** Set `DISCORD_ROLE_IDS` only on the deployment whose members the server should follow, production for the chapter server. A development deployment whose `DISCORD_GUILD_ID` is the chapter server must never have it: it would sync the same Discord accounts from its own data and undo production's roles, for example taking Member from someone who hasn't onboarded on staging. Staging gets roles only with a test server of its own, and that server's role IDs.
+
+Until all four values are set, Profil and onboarding say Discord isn't set up yet, Better Auth has no Discord provider, and nothing else changes. Until `DISCORD_ROLE_IDS` is set too, the site manages no roles. Convex applies environment changes at once, without a redeploy.
 
 ## Where members see it
 
@@ -69,11 +79,39 @@ Recording a link schedules `discord.join`, a Convex action:
 
 "Coba lagi" on Profil and on onboarding's card (`discord.retryJoin`) starts a new round after a failure. A join scheduled for a link that has since gone finds nothing and stops.
 
-Every Discord REST call goes through `convex/discordApi.ts`, which returns the status, Discord's error code and the wait for a 429 instead of throwing. Tests stub `fetch` there (`convex/discordApi.test.ts`, `convex/discord.test.ts`). The role sync (#243) adds its calls to that module.
+Every Discord REST call, the join's and the role sync's, goes through `convex/discordApi.ts`, which returns the status, Discord's error code and the wait for a 429 instead of throwing, and holds the retry schedule both use. Tests stub `fetch` (`convex/discordApi.test.ts`, `convex/discord.test.ts`, `convex/discordRoles.test.ts`).
+
+## Roles
+
+The site gives linked members Discord roles from what it knows about them and keeps them in step (#243). It manages only the roles named in `DISCORD_ROLE_IDS` ([ADR 0017](decisions/0017-discord-role-ids-in-env.md)): a role staff give by hand, and any role outside the map, is never touched.
+
+| Role | Key | Who holds it |
+| --- | --- | --- |
+| Member | `member` | Every active member who finished onboarding |
+| Core Team | `core` | A Core Team tag staff set or confirmed (`tagConfirmedAt`) |
+| BoD | `bod` | A BoD tag staff set or confirmed |
+| A division | `program-development`, `media-creative`, `technical`, `community-external`, `secretary-treasurer` | A confirmed Core Team or BoD tag with that division |
+
+A tag a member chose themselves before #156, never confirmed, gives Member only. A deactivated account holds no managed role. The rules are `wantedRoleKeys` in `src/lib/discord-roles.ts`.
+
+**When.** Each of these asks for a sync of that member, which starts at once:
+
+- the server join succeeds, so a member who links Discord gets their roles as they land in the server;
+- onboarding finishes, for a member who linked Discord on the community screen;
+- staff set or confirm the community tag (`dashboard.setMemberType`);
+- staff deactivate the account, which takes every managed role away, or reactivate it, which gives them back (`dashboard.setActive`).
+
+**How.** `discordRoles.sync`, a Convex action, reads the member's roles with [Get Guild Member](https://discord.com/developers/docs/resources/guild#get-guild-member), then gives or takes away only the managed roles that differ, removals first, one [Add](https://discord.com/developers/docs/resources/guild#add-guild-member-role) or [Remove Guild Member Role](https://discord.com/developers/docs/resources/guild#remove-guild-member-role) call each. It never sends the whole role list, so a role staff give by hand during a sync survives. The server's audit log shows each change with the reason "Sinkronisasi peran dari website GDGoC IPB". A run reads the member as they are when it starts, so two runs for one member never overlap: a change while one runs asks for one more run after it.
+
+**Rate limits and failures.** A 429 waits as long as Discord's `retry_after` asks; a 5xx or a network failure retries after 5 s, 30 s, 2 min, 10 min and 30 min, as the join does. Any other refusal is kept in Indonesian on the link while the other changes still run: for example a bot without Manage Roles or below a managed role (403), a role ID the server doesn't have (10011), or a member who has left the server (10007). The link keeps the managed roles the member held after the last sync, when it finished, and its error, which the next successful sync clears.
+
+**Turning it on.** A member's first sync, and the first reconcile, make Discord match the site: a managed role given by hand stays only where the site agrees. Before setting `DISCORD_ROLE_IDS` on production, confirm the tag of everyone who holds Core Team, BoD or a division role in Discord, or they lose it, and expect a linked account that hasn't finished onboarding to lose Member. A gentle start is `member=…` alone, then the other roles once tags are confirmed.
+
+**Changing the map.** A new `DISCORD_ROLE_IDS` applies at once, and each member's roles follow at their next sync. A role taken out of the map stays on the members who hold it, since the site no longer touches it: remove it in Discord by hand if it should go. A malformed value turns the whole sync off rather than managing some roles by a guess.
 
 ## Data
 
-`discordLinks` holds one row per linked member: the Discord user ID, the username (from Discord on the first sync), when it was linked, the server join status, how many join attempts were made, the last successful sync, and the last error. Account triggers in `convex/auth.ts` write and remove it in the same transaction as Better Auth's account row, so the two never disagree. Staff views and the role sync (#243 to #245) read this table, never Better Auth's.
+`discordLinks` holds one row per linked member: the Discord user ID, the username (from Discord on the first sync), when it was linked, the server join status, how many join attempts were made, the last successful sync, and the last error. For the role sync it also keeps the managed roles the member held after the last sync, when that sync finished, its last error, and the run scheduled or running. Account triggers in `convex/auth.ts` write and remove it in the same transaction as Better Auth's account row, so the two never disagree. Staff views and the role sync (#243 to #245) read this table, never Better Auth's.
 
 - **Unlink.** "Putuskan" (`discord.unlink`) removes the row and Better Auth's Discord account together. The member stays in the server; `afterUnlink` in `convex/discordLinks.ts` is where #243 removes the roles the site manages.
 - **Deletion.** `dashboard.deleteAccount` removes the row (counted as `discordLinks`) and the Discord account with the other Better Auth accounts.

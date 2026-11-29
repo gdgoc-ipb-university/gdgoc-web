@@ -291,9 +291,14 @@ export default defineSchema({
   // as Better Auth's account row (discordLinks.ts); the dashboard, staff and the role sync (#243) read this, never Better
   // Auth's table. `username` comes from Discord on the first sync. `joinStatus` is the server join; `lastError` the last
   // failure, in Indonesian, kept while retrying. `lastSyncedAt` is the last call to Discord that succeeded.
+  // The role sync (#243, discordRoles.ts): `roles`, the managed roles the member held after the last sync, by key
+  // (src/lib/discord-roles.ts); `rolesSyncedAt`, when a sync last finished; `roleError`, its last failure in Indonesian,
+  // kept while retrying; `roleJobId`, the run scheduled or running; `roleRerun`, a change came in while it ran.
   discordLinks: defineTable({
     ownerId: v.string(), discordId: v.string(), username: v.optional(v.string()), linkedAt: v.number(),
     joinStatus: discordJoinStatus, attempts: v.number(), lastSyncedAt: v.optional(v.number()), lastError: v.optional(v.string()),
+    roles: v.optional(v.array(v.string())), rolesSyncedAt: v.optional(v.number()), roleError: v.optional(v.string()),
+    roleJobId: v.optional(v.id("_scheduled_functions")), roleRerun: v.optional(v.boolean()),
   })
     .index("by_owner", ["ownerId"])
     .index("by_discord", ["discordId"]),

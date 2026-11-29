@@ -1,0 +1,281 @@
+/// <reference types="vite/client" />
+import { convexTest } from "convex-test";
+import betterAuthTest from "@convex-dev/better-auth/test";
+import { createFunctionHandle } from "convex/server";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { api, components, internal } from "./_generated/api";
+import schema from "./schema";
+import { retryDelays } from "./discordApi";
+
+const modules = import.meta.glob("./**/*.ts");
+const guild = "900000000000000001";
+const ids = { member: "1570000000000000001", core: "1570000000000000002", bod: "1570000000000000003", technical: "1570000000000000004", "media-creative": "1570000000000000005" };
+const handGiven = "1579999999999999999";
+const settings = {
+  DISCORD_CLIENT_ID: "discord-client", DISCORD_CLIENT_SECRET: "discord-secret", DISCORD_BOT_TOKEN: "bot-token", DISCORD_GUILD_ID: guild,
+  DISCORD_ROLE_IDS: Object.entries(ids).map(([key, id]) => `${key}=${id}`).join(","), APPRECIATION_ADMIN_EMAILS: "owner@example.com",
+};
+const busy = "Discord sedang sibuk. Sinkronisasi dicoba lagi otomatis.";
+
+function setup() { const t = convexTest(schema, modules); betterAuthTest.register(t); return t; }
+type T = ReturnType<typeof setup>;
+
+type Profile = { onboarded?: boolean; memberType?: "member" | "core" | "bod"; division?: string; confirmed?: boolean };
+async function account(t: T, email: string, { onboarded = true, memberType = "member", division, confirmed = false }: Profile = {}) {
+  const user = await t.mutation(components.betterAuth.adapter.create, {
+    input: { model: "user", data: { name: email.split("@")[0], email, emailVerified: true, createdAt: Date.now(), updatedAt: Date.now() } },
+  });
+  const session = await t.mutation(components.betterAuth.adapter.create, {
+    input: { model: "session", data: { userId: user._id, token: crypto.randomUUID(), expiresAt: Date.now() + 3600000, createdAt: Date.now(), updatedAt: Date.now() } },
+  });
+  await t.run((ctx) => ctx.db.insert("memberProfiles", {
+    ownerId: user._id, fullName: email.split("@")[0], campus: "IPB University", studyProgram: "Ilmu Komputer", institutionKind: "campus", instagram: "teman.uji",
+    nextStep: onboarded ? 6 : 4, revision: onboarded ? 6 : 3, updatedAt: Date.now(), memberType, division,
+    ...(onboarded ? { completedAt: Date.now() } : {}), ...(confirmed ? { tagConfirmedAt: Date.now() } : {}),
+  }));
+  return Object.assign(t.withIdentity({ subject: user._id, sessionId: session._id, email }), { id: user._id as string });
+}
+
+/** Better Auth's insert of a Discord account row at the end of a link, which runs the account trigger. */
+function linkDiscord(t: T, userId: string, discordId: string) {
+  return t.run(async (ctx) => ctx.runMutation(components.betterAuth.adapter.create, {
+    input: { model: "account", data: { userId, providerId: "discord", accountId: discordId, accessToken: `token-${discordId}`, scope: "identify,guilds.join", createdAt: Date.now(), updatedAt: Date.now() } },
+    onCreateHandle: await createFunctionHandle(internal.auth.onCreate),
+  }));
+}
+/** The member's link, with the role fields an unset value leaves out of the row present as undefined, for `toMatchObject`. */
+const linkRow = (t: T, ownerId: string) => t.run((ctx) => ctx.db.query("discordLinks").withIndex("by_owner", (q) => q.eq("ownerId", ownerId)).unique())
+  .then((row) => row && { roles: undefined, rolesSyncedAt: undefined, roleError: undefined, roleJobId: undefined, roleRerun: undefined, ...row });
+
+type Reply = { status: number; body?: unknown };
+type Call = { method: string; path: string };
+/**
+ * A server in Discord: members by user ID with their role IDs. The join adds a member; each role call changes them.
+ * `onCall` may answer a call itself (a failure) or do something while it runs.
+ */
+function fakeDiscord() {
+  const server = { members: new Map<string, Set<string>>(), calls: [] as Call[], onCall: undefined as undefined | ((call: Call) => Promise<Reply | void> | Reply | void) };
+  const json = (reply: Reply) => reply.body === undefined ? new Response(null, { status: reply.status }) : Response.json(reply.body, { status: reply.status });
+  vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL, init: RequestInit = {}) => {
+    const url = new URL(String(input));
+    const call = { method: init.method ?? "GET", path: url.pathname.replace("/api/v10", "") };
+    if (call.path === "/users/@me") {
+      const id = new Headers(init.headers).get("authorization")!.replace("Bearer token-", "");
+      return Response.json({ id, username: `user${id}` });
+    }
+    server.calls.push(call);
+    const injected = await server.onCall?.(call);
+    if (injected) return json(injected);
+    const [, user, role] = /^\/guilds\/\d+\/members\/(\d+)(?:\/roles\/(\d+))?$/.exec(call.path) ?? [];
+    const roles = server.members.get(user);
+    if (!role && call.method === "PUT") {
+      if (!roles) server.members.set(user, new Set());
+      return json({ status: roles ? 204 : 201, body: roles ? undefined : {} });
+    }
+    if (!roles) return json({ status: 404, body: { message: "Unknown Member", code: 10007 } });
+    if (!role) return Response.json({ user: { id: user }, roles: [...roles] });
+    if (call.method === "PUT") roles.add(role); else roles.delete(role);
+    return json({ status: 204 });
+  }));
+  return Object.assign(server, {
+    rolesOf: (user: string) => [...(server.members.get(user) ?? [])].sort(),
+    roleCalls: () => server.calls.filter((call) => call.path.includes("/roles/")),
+  });
+}
+const roles = (...keys: (keyof typeof ids)[]) => keys.map((key) => ids[key]).sort();
+
+/** Runs the scheduled functions that are due now, and the ones they schedule to run at once. */
+async function runDue(t: T) { for (let round = 0; round < 6; round++) { vi.advanceTimersByTime(0); await t.finishInProgressScheduledFunctions(); } }
+async function wait(t: T, ms: number) { vi.advanceTimersByTime(ms); await runDue(t); }
+
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
+  vi.stubEnv("SITE_URL", "http://localhost:3104");
+  vi.stubEnv("BETTER_AUTH_SECRET", "test-secret-that-is-long-enough-for-better-auth");
+  for (const [name, value] of Object.entries(settings)) vi.stubEnv(name, value);
+});
+afterEach(() => { vi.useRealTimers(); vi.unstubAllEnvs(); vi.unstubAllGlobals(); });
+
+describe("Discord roles from the site", () => {
+  it("gives a linked member the roles their confirmed tag calls for once they are in the server", async () => {
+    const t = setup();
+    const discord = fakeDiscord();
+    discord.members.set("111", new Set([handGiven]));
+    const member = await account(t, "core@example.com", { memberType: "core", division: "Technical", confirmed: true });
+    await linkDiscord(t, member.id, "111");
+    await runDue(t);
+    expect(discord.rolesOf("111")).toEqual([...roles("member", "core", "technical"), handGiven].sort());
+    expect(await linkRow(t, member.id)).toMatchObject({ joinStatus: "joined", roles: ["member", "core", "technical"], rolesSyncedAt: Date.now(), roleError: undefined, roleJobId: undefined });
+  });
+
+  it("follows staff setting and confirming a tag, and never touches a role given by hand", async () => {
+    const t = setup();
+    const discord = fakeDiscord();
+    const owner = await account(t, "owner@example.com");
+    const member = await account(t, "anggota@example.com", { memberType: "core", division: "Technical" });
+    await linkDiscord(t, member.id, "111");
+    await runDue(t);
+    // A Core Team tag the member chose before #156 is not confirmed, so only Member.
+    expect(discord.rolesOf("111")).toEqual(roles("member"));
+    discord.members.get("111")!.add(handGiven);
+
+    await owner.mutation(api.dashboard.setMemberType, { ownerId: member.id, memberType: "core", division: "Technical" });
+    await runDue(t);
+    expect(discord.rolesOf("111")).toEqual([...roles("member", "core", "technical"), handGiven].sort());
+
+    discord.calls.length = 0;
+    await owner.mutation(api.dashboard.setMemberType, { ownerId: member.id, memberType: "bod", division: "Media & Creative" });
+    await runDue(t);
+    expect(discord.rolesOf("111")).toEqual([...roles("member", "bod", "media-creative"), handGiven].sort());
+    expect(discord.roleCalls().map((call) => `${call.method} ${call.path.split("/").pop()}`)).toEqual([`DELETE ${ids.core}`, `DELETE ${ids.technical}`, `PUT ${ids.bod}`, `PUT ${ids["media-creative"]}`]);
+
+    await owner.mutation(api.dashboard.setMemberType, { ownerId: member.id, memberType: "member", division: "" });
+    await runDue(t);
+    expect(discord.rolesOf("111")).toEqual([...roles("member"), handGiven].sort());
+    expect(await linkRow(t, member.id)).toMatchObject({ roles: ["member"] });
+  });
+
+  it("takes every managed role away on deactivation and gives them back on reactivation", async () => {
+    const t = setup();
+    const discord = fakeDiscord();
+    const owner = await account(t, "owner@example.com");
+    const member = await account(t, "core@example.com", { memberType: "core", division: "Technical", confirmed: true });
+    await linkDiscord(t, member.id, "111");
+    await runDue(t);
+    discord.members.get("111")!.add(handGiven);
+    await owner.mutation(api.dashboard.setActive, { ownerId: member.id, active: false });
+    await runDue(t);
+    expect(discord.rolesOf("111")).toEqual([handGiven]);
+    expect(await linkRow(t, member.id)).toMatchObject({ roles: [] });
+    await owner.mutation(api.dashboard.setActive, { ownerId: member.id, active: true });
+    await runDue(t);
+    expect(discord.rolesOf("111")).toEqual([...roles("member", "core", "technical"), handGiven].sort());
+  });
+
+  it("gives Member once onboarding finishes, for a member who linked Discord on the community screen", async () => {
+    const t = setup();
+    const discord = fakeDiscord();
+    const member = await account(t, "baru@example.com", { onboarded: false });
+    await linkDiscord(t, member.id, "111");
+    await runDue(t);
+    expect(discord.members.has("111")).toBe(true);
+    expect(discord.rolesOf("111")).toEqual([]);
+    const values = { fullName: "baru", campus: "IPB University", studyProgram: "Ilmu Komputer", institutionKind: "campus" as const, instagram: "teman.uji" };
+    for (const [revision, step] of ([[3, 4], [4, 5], [5, 6]] as const)) await member.mutation(api.members.saveStep, { step, revision, values });
+    await runDue(t);
+    expect(discord.rolesOf("111")).toEqual(roles("member"));
+  });
+
+  it("waits as long as a 429 asks, backs off after Discord's own errors, and keeps the reason for staff meanwhile", async () => {
+    const t = setup();
+    const discord = fakeDiscord();
+    const member = await account(t, "anggota@example.com");
+    let failures: Reply[] = [{ status: 429, body: { message: "You are being rate limited.", retry_after: 2.5 } }];
+    discord.onCall = (call) => call.path.includes("/roles/") || call.method === "GET" ? failures.shift() : undefined;
+    await linkDiscord(t, member.id, "111");
+    await runDue(t);
+    expect(await linkRow(t, member.id)).toMatchObject({ roleError: busy, roles: undefined });
+    await wait(t, 2499);
+    expect(discord.rolesOf("111")).toEqual([]);
+    await wait(t, 1);
+    expect(discord.rolesOf("111")).toEqual(roles("member"));
+    expect(await linkRow(t, member.id)).toMatchObject({ roleError: undefined, roles: ["member"] });
+
+    // Discord down for good: each retry after the next delay, then the reason Discord gave.
+    failures = Array.from({ length: retryDelays.length + 1 }, () => ({ status: 502 }));
+    const owner = await account(t, "owner@example.com");
+    await owner.mutation(api.dashboard.setActive, { ownerId: member.id, active: false });
+    await runDue(t);
+    for (const delay of retryDelays) {
+      expect(await linkRow(t, member.id)).toMatchObject({ roleError: busy });
+      await wait(t, delay);
+    }
+    expect(await linkRow(t, member.id)).toMatchObject({ roleError: "Discord sedang bermasalah. Peran dicoba lagi pada sinkronisasi berikutnya.", roleJobId: undefined, roles: ["member"] });
+    expect(discord.rolesOf("111")).toEqual(roles("member"));
+  });
+
+  it("stops calling Discord in a run once it is rate-limited, also after the last retry", async () => {
+    const t = setup();
+    const discord = fakeDiscord();
+    const member = await account(t, "core@example.com", { memberType: "core", division: "Technical", confirmed: true });
+    discord.onCall = (call) => call.method === "PUT" && call.path.includes("/roles/") ? { status: 429, body: { message: "You are being rate limited.", retry_after: 1 } } : undefined;
+    await linkDiscord(t, member.id, "111");
+    await runDue(t);
+    for (let retry = 0; retry < retryDelays.length; retry++) await wait(t, 1000);
+    // One role call per run, the first, and no more after the run that gave up.
+    expect(discord.roleCalls()).toHaveLength(retryDelays.length + 1);
+    expect(await linkRow(t, member.id)).toMatchObject({ roleError: "Discord sedang bermasalah. Peran dicoba lagi pada sinkronisasi berikutnya.", roleJobId: undefined, roles: [] });
+  });
+
+  it("keeps a refusal for staff, still makes the other changes, and clears it once a sync succeeds", async () => {
+    const t = setup();
+    const discord = fakeDiscord();
+    const owner = await account(t, "owner@example.com");
+    const member = await account(t, "core@example.com", { memberType: "core", division: "Technical", confirmed: true });
+    let refuse = true;
+    discord.onCall = (call) => refuse && call.method === "PUT" && call.path.endsWith(ids.core) ? { status: 403, body: { message: "Missing Permissions", code: 50013 } } : undefined;
+    await linkDiscord(t, member.id, "111");
+    await runDue(t);
+    expect(discord.rolesOf("111")).toEqual(roles("member", "technical"));
+    expect(await linkRow(t, member.id)).toMatchObject({
+      roles: ["member", "technical"], roleJobId: undefined,
+      roleError: "Bot belum boleh mengatur peran Core Team. Beri bot izin Manage Roles, dan letakkan perannya di atas peran yang dikelola website.",
+    });
+    refuse = false;
+    await owner.mutation(api.dashboard.setMemberType, { ownerId: member.id, memberType: "core", division: "Technical" });
+    await runDue(t);
+    expect(await linkRow(t, member.id)).toMatchObject({ roles: ["member", "core", "technical"], roleError: undefined });
+  });
+
+  it("says so when the member has left the server, without retrying", async () => {
+    const t = setup();
+    const discord = fakeDiscord();
+    const owner = await account(t, "owner@example.com");
+    const member = await account(t, "anggota@example.com");
+    await linkDiscord(t, member.id, "111");
+    await runDue(t);
+    discord.members.delete("111");
+    discord.calls.length = 0;
+    await owner.mutation(api.dashboard.setMemberType, { ownerId: member.id, memberType: "core", division: "Technical" });
+    await wait(t, retryDelays.at(-1)!);
+    expect(discord.calls).toEqual([{ method: "GET", path: `/guilds/${guild}/members/111` }]);
+    expect(await linkRow(t, member.id)).toMatchObject({ roleError: "Akun Discord ini tidak ada di server, jadi perannya tidak bisa diatur.", roles: ["member"] });
+  });
+
+  it("never runs two syncs of a member at once: a change during a run gets one more run after it", async () => {
+    const t = setup();
+    const discord = fakeDiscord();
+    const owner = await account(t, "owner@example.com");
+    const member = await account(t, "anggota@example.com", { memberType: "core", division: "Technical" });
+    await linkDiscord(t, member.id, "111");
+    let changed = false;
+    discord.onCall = async (call) => {
+      if (call.method !== "GET" || changed) return;
+      changed = true;
+      // Staff confirm the tag while the first run is reading the member's roles.
+      await owner.mutation(api.dashboard.setMemberType, { ownerId: member.id, memberType: "core", division: "Technical" });
+      const queued = await t.run((ctx) => ctx.db.system.query("_scheduled_functions").collect());
+      expect(queued.filter((job) => job.name.startsWith("discordRoles") && job.state.kind === "pending")).toEqual([]);
+      expect(await linkRow(t, member.id)).toMatchObject({ roleRerun: true });
+    };
+    await runDue(t);
+    expect(changed).toBe(true);
+    expect(discord.calls.filter((call) => call.method === "GET")).toHaveLength(2);
+    expect(discord.rolesOf("111")).toEqual(roles("member", "core", "technical"));
+    expect(await linkRow(t, member.id)).toMatchObject({ roles: ["member", "core", "technical"], roleRerun: undefined, roleJobId: undefined });
+  });
+
+  it("does nothing until DISCORD_ROLE_IDS is set, and nothing while it is malformed", async () => {
+    for (const value of ["", "member=1570000000000000001,core"]) {
+      vi.stubEnv("DISCORD_ROLE_IDS", value);
+      const t = setup();
+      const discord = fakeDiscord();
+      const member = await account(t, "anggota@example.com");
+      await linkDiscord(t, member.id, "111");
+      await runDue(t);
+      expect(discord.members.has("111")).toBe(true);
+      expect(discord.calls.filter((call) => call.method !== "PUT" || call.path.includes("/roles/"))).toEqual([]);
+      expect(await linkRow(t, member.id)).toMatchObject({ joinStatus: "joined", roleJobId: undefined, roles: undefined });
+    }
+  });
+});

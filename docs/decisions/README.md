@@ -37,3 +37,4 @@ Records are not edited after they are accepted, except to mark them superseded. 
 | [0014](0014-gogo-settings-on-the-site.md) | Gogo's community memory, trusted teachers and channel settings are kept on the site, and the bot syncs with them | 2026-11-23 |
 | [0015](0015-separate-google-oauth-project-for-development.md) | Production signs in through its own Google OAuth project; staging and local development use another | 2026-11-24 |
 | [0016](0016-production-on-mitya-and-aws.md) | Production leaves Evergarden: the frontend runs on Mitya, Convex on an AWS VM | 2026-11-26 |
+| [0017](0017-discord-role-ids-in-env.md) | The Discord roles the site manages are named in one Convex variable, `DISCORD_ROLE_IDS` | 2026-11-29 |

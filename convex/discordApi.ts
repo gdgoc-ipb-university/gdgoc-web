@@ -35,6 +35,7 @@ const roleReason = "Sinkronisasi peran dari website GDGoC IPB";
 
 async function call<T>(path: string, auth: string, init: { method: "GET" | "PUT" | "DELETE"; body?: unknown; reason?: string }): Promise<DiscordResult<T>> {
   let response: Response;
+  let text: string;
   try {
     response = await fetch(`${apiBase}${path}`, {
       method: init.method,
@@ -45,10 +46,11 @@ async function call<T>(path: string, auth: string, init: { method: "GET" | "PUT"
       },
       body: init.body === undefined ? undefined : JSON.stringify(init.body),
     });
+    // A connection cut while the body arrives is a network failure too.
+    text = await response.text();
   } catch (cause) {
     return { ok: false, status: 0, message: cause instanceof Error ? cause.message : "Network error" };
   }
-  const text = await response.text();
   let json: Record<string, unknown> | null = null;
   try { json = text ? JSON.parse(text) : null; } catch { json = null; }
   if (response.ok) return { ok: true, status: response.status, data: json as T };

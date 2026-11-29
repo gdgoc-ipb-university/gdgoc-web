@@ -38,7 +38,7 @@ flowchart LR
   browser -- "queries and mutations" --> fns
   browser -- "Bogor Run: issueRun, submitRun" --> fns
   fns --> db
-  fns -- "Add Guild Member, with the bot token" --> discord
+  fns -- "Add Guild Member and member roles, with the bot token" --> discord
   bot -- "read-only, BOT_READ_KEY" --> botapi
   botapi --> db
   bot -- "Gogo sync, BOT_SYNC_KEY" --> gogosync
@@ -73,7 +73,7 @@ Both hosts reach the same deployment ([ADR 0008](decisions/0008-league-subdomain
 
 ## Convex functions and database
 
-The queries, mutations and crons in `convex/` are the application API: the frontend calls them by name through the generated `api` object, and each checks access itself (`convex/access.ts`). Actions call outside services: Discord's REST API, only through `convex/discordApi.ts`, to add a linked member to the chapter server. `convex/schema.ts` defines every table, and file uploads use Convex storage. Tests run them against `convex-test` with no deployment.
+The queries, mutations and crons in `convex/` are the application API: the frontend calls them by name through the generated `api` object, and each checks access itself (`convex/access.ts`). Actions call outside services: Discord's REST API, only through `convex/discordApi.ts`, to add a linked member to the chapter server and keep their roles in step ([Discord](DISCORD.md#roles)). `convex/schema.ts` defines every table, and file uploads use Convex storage. Tests run them against `convex-test` with no deployment.
 
 ## Convex production
 

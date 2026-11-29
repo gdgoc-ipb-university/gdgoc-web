@@ -69,8 +69,9 @@ Before you change anything, read `docs/CONTRIBUTING.md`: how work starts on an i
 | `APPRECIATION_ADMIN_EMAILS` | Convex deployment | Comma-separated verified emails of the owners | Optional; the Apresiasi review queue stays locked until set |
 | `DISCORD_CLIENT_ID` | Convex deployment | The chapter's Discord application, for linking Discord to an account (never for sign-in); setup in `docs/DISCORD.md` | Optional; until all four Discord values are set, Profil and onboarding say Discord isn't set up yet |
 | `DISCORD_CLIENT_SECRET` | Convex deployment | Its OAuth2 client secret | With the other Discord values |
-| `DISCORD_BOT_TOKEN` | Convex deployment | The application's bot, which adds linked members to the server | With the other Discord values |
+| `DISCORD_BOT_TOKEN` | Convex deployment | The application's bot, which adds linked members to the server and keeps their roles | With the other Discord values |
 | `DISCORD_GUILD_ID` | Convex deployment | The chapter server's ID | With the other Discord values |
+| `DISCORD_ROLE_IDS` | Convex deployment | The server roles the site gives linked members, as `key=ID` pairs (`member=…,core=…,bod=…` and the divisions); the site touches no other role (`docs/DISCORD.md#roles`) | Optional; until set, the site manages no roles |
 | `BOT_READ_KEY` | Convex deployment, and the bot's host | Bearer key of the chapter bot's read-only API (`docs/BOT_API.md`) | Optional; until set, every `/bot/v1/` route answers 503 |
 | `BOT_SYNC_KEY` | Convex deployment, and the bot's host as `SITE_SYNC_KEY` | Bearer key of Gogo's sync API, which can write (`docs/GOGO.md`): at least 32 characters, never the same value as `BOT_READ_KEY` | Optional; until a usable key is set, every `/bot/v1/gogo/` route answers 503 and the Gogo page shows nothing from the bot |
 | `INCIDENT_WEBHOOK_URL` | Convex deployment, and `web.env` in production (server-only, never `NEXT_PUBLIC_`) | Discord webhook of the Core Team's private `#incident-report` channel; sign-in failures post there (`docs/ARCHITECTURE.md`) | Optional; until set, nothing is posted |

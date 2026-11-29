@@ -101,3 +101,4 @@ Never force-push this branch, and never open a pull request from it.
 | `issue-406/dashboard` | #406 /privasi: staff see Gogo's facts, teachers and counts on the dashboard, the new paragraph at 1440 and 390 (`next dev`) | #417 |
 | `issue-426/ketentuan` | #426 Syarat Penggunaan at /ketentuan, at 1440 and 390, and the signed-out dashboard with Syarat in its sign-in note and footer at 1280 (`next dev`) | #427 |
 | `issue-435/google-data` | #435 the Google data section on /privasi (Indonesian and English) and the footer's sign-in line, at 1280 and 375 | #436 |
+| `issue-243/staff-view` | #243 Discord roles on the member page (roles, last sync, error, Sinkronkan ulang and its status line) and the members list notice, at 1280 and 390, with fixture data (`next dev`) | #454 |

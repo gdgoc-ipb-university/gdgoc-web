@@ -103,3 +103,4 @@ Never force-push this branch, and never open a pull request from it.
 | `issue-435/google-data` | #435 the Google data section on /privasi (Indonesian and English) and the footer's sign-in line, at 1280 and 375 | #436 |
 | `issue-243/staff-view` | #243 Discord roles on the member page (roles, last sync, error, Sinkronkan ulang and its status line) and the members list notice, at 1280 and 390, with fixture data (`next dev`) | #454 |
 | `issue-455/daftar-closed` | #455 Tech League team registration open before the window | #456 |
+| `issue-464/pages-closed` | #464 member oprec closed: /bergabung, /twibbon, the landing hero and footer, and onboarding (with and without the Tech League window), at 1440 and 390 (`next dev` with a stand-in query endpoint) | #467 |

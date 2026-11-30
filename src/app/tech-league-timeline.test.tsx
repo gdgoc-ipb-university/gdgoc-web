@@ -79,8 +79,8 @@ describe.each([
   { path: "/program", Page: ProgramPage, schedule: "Pendaftaran 7 Desember 2026 – 6 Januari 2027." },
   { path: "/bergabung", Page: JoinPage, schedule: "Pendaftaran tim dibuka 7 Desember 2026 – 6 Januari 2027." },
 ])("$path", ({ Page, schedule }) => {
-  it("carries no date from the 4 November timeline, in the page or its JSON-LD", () => {
-    const { container } = render(<Page />);
+  it("carries no date from the 4 November timeline, in the page or its JSON-LD", async () => {
+    const { container } = render(await Page());
     expect(container.innerHTML).not.toMatch(oldDate);
     expect(JSON.stringify(jsonLd(container))).not.toMatch(oldDate);
     if (schedule) {

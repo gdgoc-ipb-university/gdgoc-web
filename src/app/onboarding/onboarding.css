@@ -81,6 +81,10 @@
 .onboard-back { display: inline-flex; align-items: center; gap: 8px; background: transparent; border: 0; color: var(--ink); font-size: 12px; min-height: 48px; padding: 10px 4px; }
 .onboard-time { font-size: 11px; color: #526575; }
 .onboard-save-note { font-size: 10px; line-height: 1.8; color: #526575; text-align: right; margin-top: 17px; }
+/* The member oprec is closed (#464): the cards in place of the form, and the Tech League way in. */
+.onboard-closed-links { display: grid; gap: 14px; margin: 0; padding: 0; list-style: none; }
+.onboard-closed-league { margin-top: 22px; padding: 14px 16px; border: 1px solid #c8d3e6; background: #eef3fc; color: #2d3e5c; font-size: 12px; line-height: 1.8; }
+.onboard-closed-league a { display: inline-flex; align-items: center; gap: 6px; font-weight: 600; text-decoration: underline; text-underline-offset: 3px; }
 .onboard-notice { margin-top: 20px; padding: 14px; border: 1px solid #d7b17a; background: #fff4d9; color: #673c0f; font-size: 12px; line-height: 1.8; overflow-wrap: anywhere; }
 .onboard-footer { display: flex; align-items: end; justify-content: space-between; gap: 20px; margin-top: 38px; padding-top: 19px; border-top: 1px solid #dfe3db; font-size: 10px; line-height: 1.8; color: #526575; }
 .onboard-footer strong { display: block; color: var(--ink); font-weight: 400; overflow-wrap: anywhere; }.onboard-footer > span { min-width: 0; }

@@ -190,7 +190,7 @@ Each of `dashboard/` and `onboarding/` keeps its own `layout.tsx`, `error.tsx` a
 - `public/`: `brand/` (logo SVG, Open Graph image), `environments/` (fallback still of the 3D scene) and `games/bogor-run/` (SVG sprites and scenery, with their own README).
 - `design/`: generated direction images (`environments/`, `footer-directions/`), reference material, prompts, and the `.mjs` scripts that capture the scene still and the Open Graph image.
 - `docs/`: `DASHBOARD.md` (roles and assignments), `APRESIASI.md` (backend, auth, release), `ONBOARDING.md`, `DISCORD.md` (linking Discord and its setup), `BOT_API.md` (the chapter bot's read-only API), `DESIGN.md` (art direction), `VERIFICATION.md` (checks and evidence), `PROJECT_BOARD.md` (roadmap workflow), `CONTRIBUTING.md` (issues, commits and pull requests), `ARCHITECTURE.md` (how the services connect), `TECH_LEAGUE_PRD.md` (what the Tech League platform does this season, by journey and milestone, and the decisions it takes), and `decisions/` (one record per settled decision).
-- `deploy/evergarden/`: the production deploy script and its systemd units (see Deployment). The directory keeps the name of the frontend's first host.
+- `deploy/evergarden/`: the deploy script for production and staging, their systemd units, and staging's settings in `staging/` (see Deployment). The directory keeps the name of the frontend's first host.
 - `deploy/ci-runner/`: the self-hosted GitHub Actions runner on the production VM that CI can run on, capped below production, with its setup, fallback and removal.
 - `.github/`: `ci.yml` (lint, typecheck and test), `project-board.yml`, issue forms (bug, feature, task) and the pull request template.
 - Root config: `next.config.ts`, `tsconfig.json`, `eslint.config.mjs`, `vitest.config.mts` (two projects: `backend` and `interface`), `pnpm-workspace.yaml`, `.env.example`.
@@ -255,7 +255,7 @@ Google Search shows only part of the site's JSON-LD. It uses the `BreadcrumbList
 
 Live site: [www.gdgocipb.com](https://www.gdgocipb.com/). `gdgocipb.com` redirects to it, preserving the path, so sign-in always runs on the one origin Better Auth trusts.
 
-The source repository is `gdgoc-ipb-university/gdgoc-web`. `release` is the production branch: every push to it deploys production. `main` is the integration branch. Pull requests merge there, and staging at [www.gdgocipb.space](https://www.gdgocipb.space), with the league at [league.gdgocipb.space](https://league.gdgocipb.space), follows it as the preview of the next release; a merge to `main` does not go live on its own ([ADR 0006](docs/decisions/0006-production-deploys-from-release.md)). Staging runs on another VM against the Convex development deployment and signs in through its own Google OAuth project ([Staging](docs/ARCHITECTURE.md#staging-vm-and-cloudflare-tunnel), [ADR 0015](docs/decisions/0015-separate-google-oauth-project-for-development.md)).
+The source repository is `gdgoc-ipb-university/gdgoc-web`. `release` is the production branch: every push to it deploys production. `main` is the integration branch. Pull requests merge there, and staging at [www.gdgocipb.space](https://www.gdgocipb.space), with the league at [league.gdgocipb.space](https://league.gdgocipb.space), follows it on its own, a few minutes after each merge, as the preview of the next release; a merge to `main` never reaches production on its own ([ADR 0006](docs/decisions/0006-production-deploys-from-release.md)). Staging runs on another VM against the Convex development deployment and signs in through its own Google OAuth project ([Staging](docs/ARCHITECTURE.md#staging-vm-and-cloudflare-tunnel), [ADR 0015](docs/decisions/0015-separate-google-oauth-project-for-development.md)).
 
 Production runs on two hosts since 26 November 2026, when it left Evergarden, the maintainer's VM, to free it for development work ([ADR 0016](docs/decisions/0016-production-on-mitya-and-aws.md)):
 
@@ -272,6 +272,8 @@ A user timer on Mitya checks `release` every minute and deploys a new tip with [
 
 The backend therefore ships before the frontend that depends on it, as it did on Vercel. A failed install, build or push stops before anything goes live. Any failure posts one line to the Core Team's `#incident-report` channel, and the timer leaves that commit alone until `release` moves. Deploys show in `journalctl --user -u gdgoc-web-deploy` as `arisu` on Mitya.
 
+Staging deploys itself from `main` the same way, with the same script and timer on Tsukuru as `durin`, set for staging by `deploy/evergarden/staging/deploy.env` (#465). A merge to `main` is live on [www.gdgocipb.space](https://www.gdgocipb.space) a few minutes later. Its functions go to the Convex development deployment with a development deploy key, and its failures post to the same channel, opening with "Staging".
+
 The frontend's build-time environment is `~/credentials/gdgoc-web/web.env` on Mitya, linked into each build as `.env.production.local`: `NEXT_PUBLIC_SITE_URL`, `NEXT_PUBLIC_LEAGUE_URL`, `NEXT_PUBLIC_CONVEX_URL`, `NEXT_PUBLIC_CONVEX_SITE_URL` and `INCIDENT_WEBHOOK_URL`. A change takes effect with the next build (`gdgoc-web-deploy deploy`). The admin key the deploy pushes functions with stays in a separate file only `arisu` can read, `~/credentials/convex/gdgoc-web-prod.env`, with `CONVEX_SELF_HOSTED_URL=https://convex.gdgocipb.com`: the backend is on another host, so the push goes through its public URL. Auth secrets live only in Convex.
 
 To deploy by hand, as `arisu` on Mitya:
@@ -282,7 +284,7 @@ gdgoc-web-deploy deploy          # rebuild and deploy release's tip, even if it 
 gdgoc-web-deploy deploy <commit> # deploy an older commit on release
 ```
 
-[`deploy/evergarden/README.md`](deploy/evergarden/README.md) covers installing the script and units, and recording deploys as GitHub deployments. See `docs/APRESIASI.md` for the backend environments and release checks.
+[`deploy/evergarden/README.md`](deploy/evergarden/README.md) covers each host's settings, installing the script and units on Mitya and Tsukuru, and recording deploys as GitHub deployments. See `docs/APRESIASI.md` for the backend environments and release checks.
 
 ### Convex production
 

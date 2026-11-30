@@ -36,6 +36,18 @@ describe("access log sentences", () => {
     expect(accessSentence(entry("active", "active", "deactivated", { actor: null, target: null }))).toBe("Pengurus yang akunnya sudah dihapus menonaktifkan akun anggota yang akunnya sudah dihapus.");
   });
 
+  it("describes opening and closing the member oprec and its message, which are about no member (#464)", () => {
+    expect([
+      entry("memberOprec", "closed", "open", { target: null }), entry("memberOprec", "open", "closed", { target: null }),
+      entry("memberOprecMessage", "", "Batch 2 sekitar Februari.", { target: null }), entry("memberOprecMessage", "Batch 2 sekitar Februari.", "", { target: null }),
+    ].map(accessSentence)).toEqual([
+      "Aldio Lisafron membuka oprec member.",
+      "Aldio Lisafron menutup oprec member.",
+      "Aldio Lisafron mengubah pesan oprec member menjadi “Batch 2 sekitar Februari.”.",
+      "Aldio Lisafron menghapus pesan oprec member.",
+    ]);
+  });
+
   it("describes blocking a member card and lifting the block", () => {
     expect([entry("card", "active", "revoked"), entry("card", "revoked", "active")].map(accessSentence)).toEqual([
       "Aldio Lisafron memblokir kartu anggota Rania Putri.",

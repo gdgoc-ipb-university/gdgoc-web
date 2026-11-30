@@ -5,6 +5,7 @@ import type { Doc } from "./_generated/dataModel";
 import { institutionKind } from "./schema";
 import { requireMember } from "./access";
 import { syncRolesOf } from "./discordRoles";
+import { admitCompletion } from "./memberOprec";
 import { finalStep, instagramStep, normalizeOnboarding, resumeStep, stepAfter, validateOnboarding, type OnboardingStep } from "../src/lib/onboarding";
 import { changedProfileFields, normalizeProfile, validateProfile, type ProfileValues } from "../src/lib/profile-edit";
 
@@ -27,8 +28,11 @@ export const saveStep = mutation({
     revision: v.number(),
     // The kind is optional so a page from before it was asked keeps saving during a backend-first deploy.
     values: v.object({ fullName: v.string(), campus: v.string(), studyProgram: v.string(), institutionKind: v.optional(institutionKind), instagram: v.optional(v.string()) }),
+    // "league" when the kenalan was started from Tech League's Daftar or an invite link (#464): the member oprec's one
+    // exception while closed. Optional, so a page from before it keeps saving.
+    via: v.optional(v.literal("league")),
   },
-  handler: async (ctx, { step, revision, values }) => {
+  handler: async (ctx, { step, revision, values, via }) => {
     const user = await authComponent.safeGetAuthUser(ctx);
     if (!user?.emailVerified) throw new ConvexError("Masuk kembali dengan akun Google untuk melanjutkan.");
     const existing = await ctx.db.query("memberProfiles").withIndex("by_owner", (q) => q.eq("ownerId", user._id)).unique();
@@ -56,8 +60,11 @@ export const saveStep = mutation({
       if (existing && resume >= nextStep && same) return existing;
       throw new ConvexError(staleProfile);
     }
-    // Finishing registers the account as Member, unless staff already gave it a tag.
-    const completion = step === finalStep ? { completedAt: Date.now(), ...(existing?.memberType ? {} : { memberType: "member" as const }) } : {};
+    // Finishing registers the account as Member, unless staff already gave it a tag. Only while the member oprec lets it
+    // in (#464): the save that first completes a kenalan is the one gated, so earlier screens and completed profiles aren't.
+    const completion = step === finalStep
+      ? { ...(await admitCompletion(ctx, user, via)), completedAt: Date.now(), ...(existing?.memberType ? {} : { memberType: "member" as const }) }
+      : {};
     const changes = { ...data, nextStep, revision: revision + 1, updatedAt: Date.now(), ...completion };
     const id = existing ? existing._id : await ctx.db.insert("memberProfiles", { ownerId: user._id, ...changes });
     if (existing) await ctx.db.patch(id, changes);

@@ -32,6 +32,9 @@ export const accessChange = v.union(
   // Staff corrected a member's profile answers (#235): the fields that changed, comma-separated, in both `from` and `to`;
   // the values are not kept, like a corrected enrolment email.
   v.literal("profile"),
+  // An owner opened or closed the member oprec (#464, "open"/"closed"), or changed its public message (the old and new
+  // text, "" for none). Not about one member, so `targetId` is empty.
+  v.literal("memberOprec"), v.literal("memberOprecMessage"),
 );
 export const gatheringStatus = v.union(v.literal("draft"), v.literal("open"), v.literal("closed"));
 export const rubricBreakdown = v.array(v.object({ name: v.string(), max: v.number(), points: v.number() }));
@@ -79,6 +82,9 @@ export default defineSchema({
     techSupportHandler: v.optional(v.boolean()),
     // The member's own photo for the dashboard and the printed card (#146), ahead of the Google photo (photos.ts).
     photoStorageId: v.optional(v.id("_storage")), photoUploadedAt: v.optional(v.number()),
+    // Set when the kenalan was finished from Tech League's path while its team registration was open (#464), which lets
+    // it in while the member oprec is closed. Unset for everyone else.
+    joinedVia: v.optional(v.literal("league")),
   }).index("by_owner", ["ownerId"])
     .index("by_completed", ["completedAt"])
     .index("by_photo", ["photoStorageId"])
@@ -367,6 +373,9 @@ export default defineSchema({
   gogoState: defineTable({ version: v.number(), floor: v.number(), channelsConfigured: v.boolean(), importedAt: v.optional(v.number()), storeId: v.optional(v.string()) }),
   // The sync key's token bucket, and when the site last answered the bot with a 2xx.
   gogoRequests: defineTable({ tokens: v.number(), tokensAt: v.number(), lastSeenAt: v.optional(v.number()) }),
+  // The member oprec (#464), one row: whether a first kenalan may finish, the public message beside it, and the owner who
+  // last changed it. No row means closed (memberOprec.ts).
+  memberOprec: defineTable({ open: v.boolean(), message: v.optional(v.string()), updatedBy: v.string(), updatedAt: v.number() }),
   // One row per access change made in the dashboard (accessLog.ts). Account IDs only: names are looked up when owners read it.
   accessLog: defineTable({
     at: v.number(), actorId: v.string(), targetId: v.string(), change: accessChange,

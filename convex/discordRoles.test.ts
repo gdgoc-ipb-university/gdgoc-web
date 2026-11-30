@@ -161,6 +161,7 @@ describe("Discord roles from the site", () => {
     expect(discord.members.has("111")).toBe(true);
     expect(discord.rolesOf("111")).toEqual([]);
     const values = { fullName: "baru", campus: "IPB University", studyProgram: "Ilmu Komputer", institutionKind: "campus" as const, instagram: "teman.uji" };
+    await t.run((ctx) => ctx.db.insert("memberOprec", { open: true, updatedBy: "test", updatedAt: 0 }));
     for (const [revision, step] of ([[3, 4], [4, 5], [5, 6]] as const)) await member.mutation(api.members.saveStep, { step, revision, values });
     await runDue(t);
     expect(discord.rolesOf("111")).toEqual(roles("member"));

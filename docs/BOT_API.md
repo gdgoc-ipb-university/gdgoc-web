@@ -118,6 +118,31 @@ Every cohort, newest first, whatever its status.
 | `roles` | array of `{ key, name }` | Its roles; a key never changes once used |
 | `discordChannelId` | null | The cohort's Discord channel, once the site creates one (#244) |
 
+### `GET /bot/v1/member-oprec`
+
+Whether new members can sign up on the site right now (#464). Member intake runs in batches: owners open and close it from the dashboard's Anggota page, and it is closed until an owner first opens it. While closed, only Tech League's own path finishes a kenalan, during its team registration; the bot should point everyone else to Instagram and Discord for the next batch, using the message when there is one.
+
+| Field | Type | Meaning |
+| --- | --- | --- |
+| `memberOprec.open` | boolean | Whether a new member can finish the kenalan |
+| `memberOprec.message` | string | The owners' public message, up to 200 characters, such as `Batch berikutnya dibuka sekitar Februari`; `""` when they left none |
+| `memberOprec.updatedAt` | number or null | When an owner last changed it; null before the first change |
+| `memberOprec.url` | string | `/bergabung`, which shows the same state |
+
+```json
+{
+  "memberOprec": {
+    "open": false,
+    "message": "Batch berikutnya dibuka sekitar Februari",
+    "updatedAt": 1796108400000,
+    "url": "https://www.gdgocipb.com/bergabung"
+  },
+  "serverTime": 1796112000000
+}
+```
+
+Who changed it is never sent. Changes are not in `/changes`; the response is cached for a minute like the lists, so poll it at most that often.
+
 ### `GET /bot/v1/tasks`
 
 The open tasks members can see on the site, soonest deadline first, then the tasks without a deadline. A task is open while it is published: work after the deadline is accepted and marked late until staff close it, so the bot compares `dueAt` with the time itself. A task without a deadline (#276) is never late; it takes work, or flags, until staff close it. Included are:
@@ -185,4 +210,4 @@ To start, take `serverTime` from any response and pass it as the first `since`.
 
 ## Never returned
 
-Responses are built field by field from an allowlist, never by spreading a stored row, and the tests assert the exact keys of every endpoint. No endpoint returns members' names, emails, phone numbers, account IDs or Discord IDs, enrolments, submissions, scores, solves, flag values, task descriptions, reviewers, Tech League teams and their codes, or the access log. The tests also check that a flag value, a submission and the people in the test data never appear in any response.
+Responses are built field by field from an allowlist, never by spreading a stored row, and the tests assert the exact keys of every endpoint. No endpoint returns members' names, emails, phone numbers, account IDs or Discord IDs, enrolments, submissions, scores, solves, flag values, task descriptions, reviewers, Tech League teams and their codes, or the access log, including who opened or closed the member oprec. The tests also check that a flag value, a submission and the people in the test data never appear in any response.

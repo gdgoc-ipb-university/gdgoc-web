@@ -2,7 +2,7 @@ import { memberTagLabel, type MemberType } from "./onboarding";
 import { profileFieldsLabel } from "./profile-edit";
 
 export type AccessEntry = {
-  change: "role" | "reviewer" | "active" | "memberType" | "assignmentReviewer" | "deleted" | "tagConfirmed" | "tagSelfChanged" | "enrolmentRole" | "enrolmentStatus" | "enrolmentEmail" | "card" | "gatheringHelper" | "techSupportHandler" | "photo" | "cohortMentor" | "cardIssued" | "profile";
+  change: "role" | "reviewer" | "active" | "memberType" | "assignmentReviewer" | "deleted" | "tagConfirmed" | "tagSelfChanged" | "enrolmentRole" | "enrolmentStatus" | "enrolmentEmail" | "card" | "gatheringHelper" | "techSupportHandler" | "photo" | "cohortMentor" | "cardIssued" | "profile" | "memberOprec" | "memberOprecMessage";
   from: string; to: string; actor: string | null; target: string | null; assignment: { title: string | null } | null;
   cohort?: { name: string | null; roles: { key: string; name: string }[] } | null;
   gathering?: { title: string | null } | null;
@@ -44,5 +44,7 @@ export function accessSentence(entry: AccessEntry) {
     case "profile": return `${actor} mengoreksi ${profileFieldsLabel(entry.to)} di profil ${target}.`;
     case "cardIssued": return entry.from === "none" ? `${actor} menerbitkan kartu anggota ${target} dengan nomor ${entry.to}.` : `${actor} menerbitkan kartu anggota ${target} untuk tahun chapter ini dengan nomor ${entry.to} (sebelumnya ${entry.from}).`;
     case "card": return entry.to === "revoked" ? `${actor} memblokir kartu anggota ${target}.` : `${actor} membuka blokir kartu anggota ${target}.`;
+    case "memberOprec": return entry.to === "open" ? `${actor} membuka oprec member.` : `${actor} menutup oprec member.`;
+    case "memberOprecMessage": return entry.to ? `${actor} mengubah pesan oprec member menjadi “${entry.to}”.` : `${actor} menghapus pesan oprec member.`;
   }
 }

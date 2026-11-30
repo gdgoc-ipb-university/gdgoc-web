@@ -20,8 +20,10 @@ function fail(code: string, message: string): never { throw new ConvexError({ co
 /**
  * `LEAGUE_TEAMS_OPEN=true` lets members form and join teams outside the registration window (#455). It is for the
  * development deployment behind staging only, to test team forming before registration opens; production never sets it.
+ * The member oprec's league path (memberOprec.ts) follows the same window, so it opens early there too.
  */
-const openEarly = () => process.env.LEAGUE_TEAMS_OPEN === "true";
+export const leagueTeamsOpenEarly = () => process.env.LEAGUE_TEAMS_OPEN === "true";
+const openEarly = leagueTeamsOpenEarly;
 
 /** Forming and joining a team follow `techLeague.registration`; managing a team that exists does not. */
 function requireTeamRegistration() {

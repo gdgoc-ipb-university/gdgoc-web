@@ -11,7 +11,7 @@ import { programs } from "../src/lib/programs";
 const modules = import.meta.glob("./**/*.ts");
 const key = "bot-key-0123456789abcdef";
 const site = "https://staging.example";
-const paths = ["/bot/v1/programs", "/bot/v1/events", "/bot/v1/tasks", "/bot/v1/cohorts", "/bot/v1/changes?since=0"];
+const paths = ["/bot/v1/programs", "/bot/v1/events", "/bot/v1/tasks", "/bot/v1/cohorts", "/bot/v1/member-oprec", "/bot/v1/changes?since=0"];
 
 function setup() { const t = convexTest(schema, modules); betterAuthTest.register(t); return t; }
 type T = ReturnType<typeof setup>;
@@ -287,6 +287,28 @@ describe("changes since a time", () => {
     // Served once as it is now, an event is not new again.
     const later = await (await get(t, `/bot/v1/changes?since=${body.events[0].updatedAt}`)).json();
     expect(later.events).toEqual([]);
+  });
+});
+
+describe("the member oprec", () => {
+  it("is closed with no message before an owner first sets it, cached for a minute", async () => {
+    const response = await get(setup(), "/bot/v1/member-oprec");
+    expect(response.status).toBe(200);
+    expect(response.headers.get("Cache-Control")).toBe("private, max-age=60");
+    const body = await response.json();
+    expect(keys(body)).toEqual(["memberOprec", "serverTime"]);
+    expect(body.memberOprec).toEqual({ open: false, message: "", updatedAt: null, url: `${site}/bergabung` });
+  });
+
+  it("sends the state, the message and when it changed, never who changed it", async () => {
+    const t = setup();
+    await t.run((ctx) => ctx.db.insert("memberOprec", { open: true, message: "Batch 2 dibuka sampai 28 Februari", updatedBy: "owner-account-id", updatedAt: 1234 }));
+    const response = await get(t, "/bot/v1/member-oprec");
+    const text = await response.clone().text();
+    const body = await response.json();
+    expect(keys(body.memberOprec)).toEqual(["message", "open", "updatedAt", "url"]);
+    expect(body.memberOprec).toEqual({ open: true, message: "Batch 2 dibuka sampai 28 Februari", updatedAt: 1234, url: `${site}/bergabung` });
+    expect(text).not.toContain("owner-account-id");
   });
 });
 

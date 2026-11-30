@@ -179,8 +179,8 @@ Each of `dashboard/` and `onboarding/` keeps its own `layout.tsx`, `error.tsx` a
 
 ### `convex/`: backend
 
-- `schema.ts` defines every table: member profiles, appreciations and reviews, assignments with slugs, submissions, reviews and files, Bogor Run runs, bests, players and stats, cohorts with their enrolments, teams and mentors, member cards and their per-year counters, gatherings and check-ins, Tech Support requests, the bot API's request bucket, the access log, and account deletions.
-- One file per domain: `members`, `access` and `accessLog`, `assignments`, `appreciations`, `dashboard`, `cohorts`, `cards`, `gatherings`, `techSupport`, `bogorRun` and `bogorRunToken`, `discord` with `discordAuth`, `discordLinks` and `discordApi`, the one module that calls Discord (see `docs/DISCORD.md`), and `botApi`, the chapter bot's read-only HTTP API (see `docs/BOT_API.md`).
+- `schema.ts` defines every table: member profiles, appreciations and reviews, assignments with slugs, submissions, reviews and files, Bogor Run runs, bests, players and stats, cohorts with their enrolments, teams and mentors, member cards and their per-year counters, gatherings and check-ins, Tech Support requests, the member oprec setting, the bot API's request bucket, the access log, and account deletions.
+- One file per domain: `members`, `memberOprec` (the owners' switch that gates a first kenalan, see `docs/decisions/0018-member-oprec-owners-switch.md`), `access` and `accessLog`, `assignments`, `appreciations`, `dashboard`, `cohorts`, `cards`, `gatherings`, `techSupport`, `bogorRun` and `bogorRunToken`, `discord` with `discordAuth`, `discordLinks` and `discordApi`, the one module that calls Discord (see `docs/DISCORD.md`), and `botApi`, the chapter bot's read-only HTTP API (see `docs/BOT_API.md`).
 - `auth.ts`, `auth.config.ts`, `http.ts` and `convex.config.ts` wire up Better Auth; `http.ts` also routes `/bot/v1/` to `botApi`. `crons.ts` schedules upload cleanup (hourly) and run-record pruning (daily).
 - `_generated/` is produced by Convex; do not edit it.
 - Tests (`*.test.ts`) run against `convex-test`, with no deployment.

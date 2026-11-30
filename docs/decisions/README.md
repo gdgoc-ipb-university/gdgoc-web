@@ -38,3 +38,4 @@ Records are not edited after they are accepted, except to mark them superseded. 
 | [0015](0015-separate-google-oauth-project-for-development.md) | Production signs in through its own Google OAuth project; staging and local development use another | 2026-11-24 |
 | [0016](0016-production-on-mitya-and-aws.md) | Production leaves Evergarden: the frontend runs on Mitya, Convex on an AWS VM | 2026-11-26 |
 | [0017](0017-discord-role-ids-in-env.md) | The Discord roles the site manages are named in one Convex variable, `DISCORD_ROLE_IDS` | 2026-11-29 |
+| [0018](0018-member-oprec-owners-switch.md) | Member oprec is an owners' switch on Anggota, closed by default, with a Tech League exception | 2026-12-01 |

@@ -14,7 +14,7 @@ const instagramChangedAt = Date.UTC(2026, 10, 12, 3);
 const member: Member = {
   ownerId: "u1", fullName: "Rania Putri", campus: "IPB University", studyProgram: "Ilmu Komputer", instagram: "rania", instagramChangedAt, institutionKind: "campus", revision: 4,
   email: "rania@example.com", role: "member", active: true, joinedAt: Date.UTC(2026, 8, 1), memberType: "member", division: null, reviewer: false, techSupportHandler: false,
-  tagConfirmed: false, reviewsByTag: false, card: null, photo: null, photoUploaded: false, accessUpdatedBy: null, submissions: [], appreciations: [], drafts: 0, reviewing: [], discord: null,
+  tagConfirmed: false, reviewsByTag: false, card: null, photo: null, photoUploaded: false, accessUpdatedBy: null, submissions: [], appreciations: [], drafts: 0, reviewing: [], discord: null, joinedVia: null,
   discordRoleSync: { configured: true, problem: null },
 };
 const mocks = vi.hoisted(() => ({ member: null as unknown, correct: vi.fn(), resync: vi.fn() }));

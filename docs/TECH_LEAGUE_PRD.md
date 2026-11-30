@@ -4,7 +4,7 @@
 - Season: 2026/27, on Program & Development's timeline of 11 November 2026 (#222)
 - Date: 2026-11-24, updated 2026-12-01 with the decisions Aldio settled that day
 - Owners: Web Tech (Aldio) for the platform; the Director of Program & Development for the competition and its rules
-- Links: epic #33; #179, #183, #192 and #455 (shipped); #180, #181, #182 and #245 (open); [ADR 0008](decisions/0008-league-subdomain-one-app-shared-login.md), [ADR 0016](decisions/0016-production-on-mitya-and-aws.md)
+- Links: epic #33; #179, #183, #192 and #455 (shipped); #180, #181, #182, #245 and #458 to #463 (open); [ADR 0008](decisions/0008-league-subdomain-one-app-shared-login.md), [ADR 0016](decisions/0016-production-on-mitya-and-aws.md)
 
 This document says what `league.gdgocipb.com` must do for participants, voters, judges and the committee from now until the season closes, and in what order it ships. Where the competition's rules are not settled yet, it takes a working decision so the platform can be built, and lists it in [Decisions taken in this draft](#12-decisions-taken-in-this-draft) for Program & Development and the Lead to confirm or change. Competition rules stay theirs: this document only says how the platform carries them. On 1 December 2026 Aldio (Web Tech) settled several of them: the league is open to non-members, teams form only from 7 December, teams register and pay on the league, and the league stays on the one Convex backend. Section 12 marks each change.
 
@@ -351,8 +351,8 @@ Each milestone is a stack of pull requests under about 500 lines each, ready on 
 
 | Milestone | Staging | Released | Contents | Issue |
 | --- | --- | --- | --- | --- |
-| M1a Sign-up and registration | Fri 4 Dec | Sun 6 Dec | Participant profile and league sign-up without member onboarding, with its `/privasi` and `/ketentuan` lines; team home steps (Profil, Tim, Pendaftaran) with "Langkah berikutnya"; "Daftar" locking the wave and price; the main button following the visitor; guidebook, rubric and helpdesk links once set; participant copy | New, under #33 |
-| M1b Payment | Wed 9 Dec | Thu 10 Dec | Ngonlenin payment (create, webhook, polling, staff table, the `/privasi` and `/ketentuan` lines); invite sharing; the `#cari-tim` pointer; the price block, hidden until set; theme slot with the "Level Select" placeholder | New, under #33 |
+| M1a Sign-up and registration | Fri 4 Dec | Sun 6 Dec | Participant profile and league sign-up without member onboarding, with its `/privasi` and `/ketentuan` lines; team home steps (Profil, Tim, Pendaftaran) with "Langkah berikutnya"; "Daftar" locking the wave and price; the main button following the visitor; guidebook, rubric and helpdesk links once set; participant copy | #458 profile, #459 steps and registration, #460 button and links |
+| M1b Payment | Wed 9 Dec | Thu 10 Dec | Ngonlenin payment (create, webhook, polling, staff table, the `/privasi` and `/ketentuan` lines); invite sharing; the `#cari-tim` pointer; the price block, hidden until set; theme slot with the "Level Select" placeholder | #461 payment, #462 sharing and `#cari-tim`, #463 theme and prices |
 | M2 Submissions | Fri 18 Dec | Mon 21 Dec | Storage, draft, checks, judge preview, submit and replace, receipts, screening, staff table, `/privasi` | #180 |
 | M3 Deadline readiness | Wed 30 Dec | Thu 31 Dec | Load test on a replica (section 10), deadline banners, runbook, backup form; freeze from Mon 4 Jan, 20.00 | #180 |
 | M4 Judging | Wed 6 Jan | Thu 7 Jan, after 20.15 on the 6th | Sheet sync, judge links, export, score import and ranking | #181 |

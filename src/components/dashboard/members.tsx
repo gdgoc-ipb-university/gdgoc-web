@@ -22,6 +22,7 @@ import { MemberAvatar } from "../member-avatar";
 import { ConfirmDialog, DashboardDialog, DialogContent, DialogFooter, IconLink, Pagination, SortHeader, useKeptResult } from "./data-table";
 import { ActiveFilters, FilterButton, MemberFilterDialog } from "./member-filters";
 import { usePickedMembers } from "./picked-members";
+import { MemberOprec } from "./member-oprec";
 import { PICKED_PARAM } from "@/lib/card-print";
 import { isStaff, useDashboardViewer, type DashboardViewer } from "./viewer";
 
@@ -99,6 +100,7 @@ function Members({ viewer }: { viewer: DashboardViewer }) {
       <p>Member yang sudah menyelesaikan perkenalan. {viewer.role === "owner" ? "Sebagai pemilik, kamu bisa menjadikan member sebagai admin atau peninjau apresiasi." : "Pemilik dapat mengubah peran admin dan peninjau apresiasi."} Member nonaktif tidak bisa membuka tugas. Pemilik diatur lewat konfigurasi server.</p></div>
       {viewer.role === "owner" && <OwnerTools />}
     </div>
+    <MemberOprec owner={viewer.role === "owner"} />
     <DiscordRoleHealth />
 
     <div className="dash-toolbar" role="search" aria-label="Cari dan saring anggota">
@@ -182,10 +184,12 @@ export function AccessBadges({ row }: { row: Pick<Row, "role" | "reviewer" | "re
     {row.techSupportHandler && row.role === "member" && <span className="dash-role" data-role="support">Pengelola Tech Support</span>}</span>;
 }
 
-export function CommunityBadge({ row }: { row: Pick<Row, "memberType" | "division" | "tagConfirmed"> }) {
-  if (!row.memberType) return <span className="app-small">—</span>;
+/** The community tag, and "via Tech League" for a member who joined through the league's path (#464). */
+export function CommunityBadge({ row }: { row: Pick<Row, "memberType" | "division" | "tagConfirmed" | "joinedVia"> }) {
+  const league = row.joinedVia === "league" && <span className="dash-role" data-role="league" title="Menyelesaikan perkenalan lewat pendaftaran Tech League">via Tech League</span>;
+  if (!row.memberType) return league || <span className="app-small">—</span>;
   return <span className="dash-badges"><span className="dash-role" data-role={row.memberType}>{row.memberType === "core" ? `Core · ${row.division ?? "—"}` : memberTagLabel(row.memberType, row.division)}</span>
-    {row.memberType !== "member" && !row.tagConfirmed && <span className="dash-unconfirmed">belum dikonfirmasi</span>}</span>;
+    {row.memberType !== "member" && !row.tagConfirmed && <span className="dash-unconfirmed">belum dikonfirmasi</span>}{league}</span>;
 }
 
 /** When the member last changed their Instagram username (#235), so staff check the follow and twibbon again. */

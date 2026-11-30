@@ -197,6 +197,22 @@ describe("the Tech League path while the oprec is closed", () => {
     expect(await finish(newcomer, "league")).toMatchObject({ joinedVia: "league" });
   });
 
+  it("is shown to staff on Anggota, with a filter and a count (#464)", async () => {
+    const t = setup();
+    at("2026-12-10T10:00:00+07:00");
+    const owner = await account(t, "owner@example.com", "Pemilik Satu", true);
+    await account(t, "lama@example.com", "Member Lama", true);
+    const newcomer = await account(t, "baru@example.com", "Peserta League");
+    await upToLastScreen(newcomer, "league");
+    await finish(newcomer, "league");
+    const all = await owner.query(api.dashboard.members, { search: "", filters: {}, sort: "name-asc", page: 1, pageSize: 25 });
+    expect(all.rows.map((row) => [row.fullName, row.joinedVia])).toEqual([["Member Lama", null], ["Pemilik Satu", null], ["Teman Baru", "league"]]);
+    const league = await owner.query(api.dashboard.members, { search: "", filters: { league: true }, page: 1, pageSize: 25 });
+    expect(league.rows.map((row) => row.fullName)).toEqual(["Teman Baru"]);
+    expect(await owner.query(api.dashboard.stats, {})).toMatchObject({ members: 3, league: 1 });
+    expect(await owner.query(api.dashboard.member, { ownerId: newcomer.id })).toMatchObject({ joinedVia: "league" });
+  });
+
   it("opens early where LEAGUE_TEAMS_OPEN is set, as team forming does on staging", async () => {
     vi.stubEnv("LEAGUE_TEAMS_OPEN", "true");
     const t = setup();

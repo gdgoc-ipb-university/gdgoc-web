@@ -12,7 +12,7 @@ import { forgetNavViewer } from "@/lib/nav-viewer";
 import { communityLinks, whatsappGroupOpen } from "@/lib/community";
 import { leagueHref } from "@/lib/league";
 import { admission, closedMessage, joinPathFrom, oprecClosed } from "@/lib/member-oprec";
-import { teamRegistrationState, techLeague } from "@/lib/tech-league";
+import { teamRegistrationClosed, teamRegistrationState, techLeague } from "@/lib/tech-league";
 import { dayLabel } from "@/lib/schedule";
 import { campusOptions, loadCampusOptions, loadSchoolOptions, schoolProgramOptions, studyProgramOptions, type EducationOption } from "@/lib/education-options";
 import { techSupportHelpKinds, techSupportResponseDays } from "@/lib/tech-support-request";
@@ -65,7 +65,7 @@ export function OnboardingPage() {
     return <main id="main" className="onboard-loading" role="status">Menyiapkan ruang untukmu…</main>;
   }
   if (!viewer.owner && !admission({ open: oprec.open, via, now, leagueEarly: oprec.leagueOpenEarly })) {
-    return <OnboardingClosed viewer={viewer} message={oprec.message} leagueOpen={teamRegistrationState(now, oprec.leagueOpenEarly) === "open"} />;
+    return <OnboardingClosed viewer={viewer} message={oprec.message} league={teamRegistrationState(now, oprec.leagueOpenEarly)} fromLeague={via === "league"} />;
   }
   const save: SaveStep = (args) => saveStep({ ...args, ...(via ? { via } : {}) });
   return <OnboardingFlow key={viewer.id} viewer={viewer} profile={profile} save={save} invitation={invitation ?? null} onComplete={(target) => router.replace(target ?? destination)} finishLabel={via === "league" ? "Selesai, ke Tech League" : undefined}
@@ -97,9 +97,13 @@ function OnboardingFooter({ email }: { email: string }) {
 /**
  * What a new account sees while the member oprec is closed (#464), instead of the form: the owners' message and where
  * the next batch is announced. Signing out stays. During Tech League's team registration it points to the league's
- * Daftar, whose way in stays open.
+ * Daftar, whose way in stays open; someone who came from the league outside it is told when it opens or that it closed.
  */
-export function OnboardingClosed({ viewer, message, leagueOpen }: { viewer: { email: string }; message: string | null; leagueOpen: boolean }) {
+export function OnboardingClosed({ viewer, message, league, fromLeague = false }: {
+  viewer: { email: string }; message: string | null;
+  /** Tech League's team registration now (`teamRegistrationState`), and whether the visitor came from its Daftar or an invite. */
+  league: "upcoming" | "open" | "closed"; fromLeague?: boolean;
+}) {
   const { leaving, error, signOut } = useSignOut();
   return <I18nProvider locale="id-ID"><div className="onboard-page">
     <a className="skip-link" href="#main">Lewati ke konten</a>
@@ -115,7 +119,9 @@ export function OnboardingClosed({ viewer, message, leagueOpen }: { viewer: { em
             <li className="onboard-invitation"><div className="onboard-invite-icon instagram-icon" aria-hidden="true"><PixelIcon name="megaphone" size={24} /></div><div><strong>Instagram @gdgoc.ipb</strong><p>Pengumuman batch berikutnya dan kegiatan komunitas.</p></div><a className="button onboard-external" href={communityLinks.instagram} target="_blank" rel="noopener noreferrer">Follow @gdgoc.ipb <Arrow external /><span className="sr-only"> (buka tab baru)</span></a></li>
             <li className="onboard-invitation"><div className="onboard-invite-icon discord-icon" aria-hidden="true"><PixelIcon name="discord" size={24} /></div><div><strong>Server Discord GDGoC IPB</strong><p>Terbuka untuk siapa saja: ngobrol, info lomba, dan cari teman belajar.</p></div><a className="button onboard-external" href={communityLinks.discord} target="_blank" rel="noopener noreferrer">Gabung server Discord <Arrow external /><span className="sr-only"> (buka tab baru)</span></a></li>
           </ul>
-          {leagueOpen && <p className="onboard-closed-league">Mau ikut Tech League? Pendaftaran tim dibuka sampai {dayLabel(techLeague.registration.closesAt)}. <a href={leagueHref("/daftar")}>Daftar lewat Tech League <Arrow /></a></p>}
+          {league === "open" && <p className="onboard-closed-league">Mau ikut Tech League? Pendaftaran tim dibuka sampai {dayLabel(techLeague.registration.closesAt)}. <a href={leagueHref("/daftar")}>Daftar lewat Tech League <Arrow /></a></p>}
+          {fromLeague && league === "upcoming" && <p className="onboard-closed-league">Datang dari Tech League? {teamRegistrationClosed.upcoming} Kembali lewat Daftar di halaman Tech League saat itu untuk menyelesaikan perkenalan. <a href={leagueHref("/")}>Lihat Tech League <Arrow /></a></p>}
+          {fromLeague && league === "closed" && <p className="onboard-closed-league">{teamRegistrationClosed.closed}</p>}
           {error && <p className="onboard-notice" role="alert">{error}</p>}
           <div className="onboard-actions"><Link className="onboard-back" href="/bergabung"><PixelIcon name="arrow-left" size={24} /> Cara bergabung</Link></div>
         </section>

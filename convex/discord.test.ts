@@ -5,7 +5,7 @@ import { createFunctionHandle } from "convex/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { api, components, internal } from "./_generated/api";
 import schema from "./schema";
-import { retryDelays } from "./discord";
+import { retryDelays } from "./discordApi";
 
 const modules = import.meta.glob("./**/*.ts");
 const guild = "900000000000000001";
@@ -137,7 +137,7 @@ describe("Discord link record", () => {
     await linkDiscord(t, member.id, "111");
     await runDue(t);
     const row = await owner.query(api.dashboard.member, { ownerId: member.id });
-    expect(row?.discord).toEqual({ username: "temanuji", linkedAt: Date.now(), joinStatus: "joined", lastError: null });
+    expect(row?.discord).toEqual({ username: "temanuji", linkedAt: Date.now(), joinStatus: "joined", lastError: null, roles: null, rolesSyncedAt: null, roleError: null });
     const list = await owner.query(api.dashboard.members, { search: "", filters: {}, page: 1, pageSize: 25 });
     expect(list.rows.map((entry) => entry.discord?.username ?? null).sort()).toEqual([null, "temanuji"]);
   });

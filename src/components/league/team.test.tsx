@@ -37,7 +37,7 @@ afterEach(() => { cleanup(); Object.values(mutations).forEach((fn) => fn.mockCle
 describe("league team area", () => {
   it("shows a captain their team and members, and hands over after a second click", async () => {
     queries["league:mine"] = { eligible: true, team };
-    const { container } = render(<LeagueTeamArea invite={null} onInvite={() => {}} />);
+    const { container } = render(<LeagueTeamArea invite={null} onInvite={() => {}} registration="open" />);
     const panel = screen.getByRole("region", { name: "Tim Hujan" });
     expect(panel.textContent).toContain("Software Development");
     expect(panel.textContent).toContain("2 dari 4");
@@ -53,7 +53,7 @@ describe("league team area", () => {
   it("gives the captain the invite code and link to copy, and replaces both after a second click", async () => {
     const user = userEvent.setup();
     queries["league:mine"] = { eligible: true, team };
-    render(<LeagueTeamArea invite={null} onInvite={() => {}} />);
+    render(<LeagueTeamArea invite={null} onInvite={() => {}} registration="open" />);
     expect(screen.getByText("ABCD-2345")).toBeTruthy();
     await user.click(screen.getByRole("button", { name: "Salin kode" }));
     expect(await navigator.clipboard.readText()).toBe("ABCD-2345");
@@ -70,7 +70,7 @@ describe("league team area", () => {
 
   it("lets the captain of a team from before invite codes make one", async () => {
     queries["league:mine"] = { eligible: true, team: { ...team, inviteCode: null } };
-    render(<LeagueTeamArea invite={null} onInvite={() => {}} />);
+    render(<LeagueTeamArea invite={null} onInvite={() => {}} registration="open" />);
     expect(screen.queryByLabelText("Tautan undangan")).toBeNull();
     await userEvent.click(screen.getByRole("button", { name: "Buat kode undangan" }));
     expect(mutations["league:rotateInvite"]).toHaveBeenCalled();
@@ -78,7 +78,7 @@ describe("league team area", () => {
 
   it("hides the invite and captain actions from a member", () => {
     queries["league:mine"] = { eligible: true, team: { ...team, captain: false, inviteCode: null, members: team.members.map((member) => ({ ...member, you: !member.you })) } };
-    render(<LeagueTeamArea invite={null} onInvite={() => {}} />);
+    render(<LeagueTeamArea invite={null} onInvite={() => {}} registration="open" />);
     expect(screen.queryByText("Undang anggota")).toBeNull();
     expect(screen.queryByRole("button", { name: "Jadikan kapten" })).toBeNull();
     expect(screen.getByRole("button", { name: "Keluar dari tim" })).toBeTruthy();
@@ -86,7 +86,7 @@ describe("league team area", () => {
 
   it("creates a team only with a name and a track", async () => {
     queries["league:mine"] = { eligible: true, team: null };
-    const { container } = render(<LeagueTeamArea invite={null} onInvite={() => {}} />);
+    const { container } = render(<LeagueTeamArea invite={null} onInvite={() => {}} registration="open" />);
     await userEvent.click(screen.getByRole("button", { name: "Buat tim" }));
     expect(screen.getByRole("alert").textContent).toBe("Isi nama tim.");
     await userEvent.type(screen.getByLabelText(/Nama tim/), "Tim Pelangi");
@@ -101,7 +101,7 @@ describe("league team area", () => {
   it("opens an invite code typed loosely or a pasted link, and says when the code is malformed", async () => {
     queries["league:mine"] = { eligible: true, team: null };
     const onInvite = vi.fn();
-    const { container } = render(<LeagueTeamArea invite={null} onInvite={onInvite} />);
+    const { container } = render(<LeagueTeamArea invite={null} onInvite={onInvite} registration="open" />);
     const box = screen.getByLabelText("Kode undangan") as HTMLInputElement;
     expect(box.placeholder).toBe("ABCD-2345");
     await userEvent.click(screen.getByRole("button", { name: "Buka undangan" }));
@@ -125,7 +125,7 @@ describe("league invite confirmation", () => {
     queries["league:mine"] = { eligible: true, team: null };
     queries["league:invite"] = invite;
     const onInvite = vi.fn();
-    const { container } = render(<LeagueTeamArea invite="abcd-2345" onInvite={onInvite} />);
+    const { container } = render(<LeagueTeamArea invite="abcd-2345" onInvite={onInvite} registration="open" />);
     expect(asked["league:invite"]).toEqual({ code });
     const card = screen.getByRole("region", { name: "Tim Hujan" });
     expect(card.textContent).toContain("Software Development");
@@ -145,7 +145,7 @@ describe("league invite confirmation", () => {
   it("says so and shows the team when the member is already in it", () => {
     queries["league:mine"] = { eligible: true, team: { ...team, captain: false, inviteCode: null } };
     queries["league:invite"] = { ...invite, joined: true };
-    render(<LeagueTeamArea invite={code} onInvite={() => {}} />);
+    render(<LeagueTeamArea invite={code} onInvite={() => {}} registration="open" />);
     expect(screen.getByRole("status").textContent).toContain("Kamu sudah ada di tim ini.");
     expect(screen.getByRole("region", { name: "Tim Hujan" }).textContent).toContain("Keluar dari tim");
   });
@@ -153,7 +153,7 @@ describe("league invite confirmation", () => {
   it("names the member's own team, or says the team is full, without a join button", () => {
     queries["league:mine"] = { eligible: true, team: { ...team, name: "Tim Lain" } };
     queries["league:invite"] = { ...invite, otherTeam: "Tim Lain" };
-    render(<LeagueTeamArea invite={code} onInvite={() => {}} />);
+    render(<LeagueTeamArea invite={code} onInvite={() => {}} registration="open" />);
     expect(screen.getByRole("status").textContent).toBe("Kamu sudah ada di Tim Lain. Keluar dulu dari tim itu untuk bergabung ke Tim Hujan.");
     expect(screen.queryByRole("button", { name: /Gabung ke tim/ })).toBeNull();
     expect(screen.queryByRole("region", { name: "Tim Lain" })).toBeNull();
@@ -161,7 +161,7 @@ describe("league invite confirmation", () => {
 
     queries["league:mine"] = { eligible: true, team: null };
     queries["league:invite"] = { ...invite, members: 4, full: true };
-    render(<LeagueTeamArea invite={code} onInvite={() => {}} />);
+    render(<LeagueTeamArea invite={code} onInvite={() => {}} registration="open" />);
     expect(screen.getByRole("status").textContent).toContain("Tim ini sudah penuh.");
     expect(screen.queryByRole("button", { name: /Gabung ke tim/ })).toBeNull();
     expect(screen.getByRole("button", { name: "Tutup" })).toBeTruthy();
@@ -171,17 +171,64 @@ describe("league invite confirmation", () => {
     queries["league:mine"] = { eligible: true, team: null };
     queries["league:invite"] = null;
     const onInvite = vi.fn();
-    const { container } = render(<LeagueTeamArea invite={code} onInvite={onInvite} />);
+    const { container } = render(<LeagueTeamArea invite={code} onInvite={onInvite} registration="open" />);
     expect(screen.getByRole("heading", { name: "Kode undangan ini tidak berlaku." })).toBeTruthy();
     await accessible(container);
     cleanup();
 
     // An old 22-character token never reaches the server.
-    render(<LeagueTeamArea invite="abcdefghijABCDEFGHIJ_-" onInvite={onInvite} />);
+    render(<LeagueTeamArea invite="abcdefghijABCDEFGHIJ_-" onInvite={onInvite} registration="open" />);
     expect(asked["league:invite"]).toBe("skip");
     expect(screen.getByRole("heading", { name: "Kode undangan ini tidak berlaku." })).toBeTruthy();
     await userEvent.click(screen.getByRole("button", { name: "Tutup" }));
     expect(onInvite).toHaveBeenCalledWith(null);
     expect(screen.queryByRole("button", { name: /Gabung ke tim/ })).toBeNull();
+  });
+});
+
+describe("league team area outside the registration window", () => {
+  it("says when team registration opens instead of the create and join forms", async () => {
+    queries["league:mine"] = { eligible: true, openEarly: false, team: null };
+    const { container } = render(<LeagueTeamArea invite={null} onInvite={() => {}} registration="upcoming" />);
+    expect(screen.getByRole("heading", { name: "Bentuk timmu mulai 7 Desember 2026, pukul 00.00 WIB." })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Buat tim" })).toBeNull();
+    expect(screen.queryByLabelText("Kode undangan")).toBeNull();
+    await accessible(container);
+  });
+
+  it("holds an invite until registration opens, without asking the server about it", async () => {
+    queries["league:mine"] = { eligible: true, openEarly: false, team: null };
+    queries["league:invite"] = invite;
+    delete asked["league:invite"];
+    const onInvite = vi.fn();
+    const { container } = render(<LeagueTeamArea invite={code} onInvite={onInvite} registration="upcoming" />);
+    expect(screen.getByRole("heading", { name: "Undangan ini bisa dibuka mulai 7 Desember 2026." })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /Gabung ke tim/ })).toBeNull();
+    expect(asked["league:invite"]).toBeUndefined();
+    await accessible(container);
+    await userEvent.click(screen.getByRole("button", { name: "Tutup" }));
+    expect(onInvite).toHaveBeenCalledWith(null);
+  });
+
+  it("says registration has closed, for an invite too", () => {
+    queries["league:mine"] = { eligible: true, openEarly: false, team: null };
+    render(<LeagueTeamArea invite={null} onInvite={() => {}} registration="closed" />);
+    expect(screen.getByRole("heading", { name: "Kamu belum punya tim musim ini." })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Buat tim" })).toBeNull();
+    cleanup();
+    render(<LeagueTeamArea invite={code} onInvite={() => {}} registration="closed" />);
+    expect(screen.getByRole("heading", { name: "Undangan ini tidak bisa dipakai lagi." }).parentElement!.textContent).toContain("ditutup pada 6 Januari 2027");
+    expect(screen.queryByRole("button", { name: /Gabung ke tim/ })).toBeNull();
+  });
+
+  it("still shows a member their team, with everything a captain manages", () => {
+    queries["league:mine"] = { eligible: true, openEarly: false, team };
+    for (const registration of ["upcoming", "closed"] as const) {
+      render(<LeagueTeamArea invite={null} onInvite={() => {}} registration={registration} />);
+      const panel = screen.getByRole("region", { name: "Tim Hujan" });
+      for (const name of ["Jadikan kapten", "Keluarkan", "Ganti kode", "Keluar dari tim", "Simpan nama"]) expect(within(panel).getByRole("button", { name }), name).toBeTruthy();
+      expect(screen.queryByRole("heading", { name: /Bentuk timmu mulai|belum punya tim/ })).toBeNull();
+      cleanup();
+    }
   });
 });

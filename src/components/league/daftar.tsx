@@ -4,11 +4,13 @@ import { useEffect, useState } from "react";
 import { useConvexAuth, useQuery } from "convex/react";
 import { api } from "../../../convex/_generated/api";
 import { GoogleMark, LoadingPanel } from "@/components/appreciation/shared";
+import { useNow } from "@/components/dashboard/shared";
 import { Arrow } from "@/components/icons";
 import { authClient } from "@/lib/auth-client";
 import { leagueHref, mainHref } from "@/lib/league";
 import { inviteCodeFrom, inviteParam, invitePath } from "@/lib/league-team";
 import { forgetNavViewer } from "@/lib/nav-viewer";
+import { teamRegistrationClosed, teamRegistrationState } from "@/lib/tech-league";
 import { LeagueTeamArea } from "./team";
 
 /** Where Google returns after sign-in started here: this page, with the invite being opened, on the league host (#179). */
@@ -23,12 +25,16 @@ function inviteInUrl() {
 
 /**
  * "Daftar" on the league: a visitor signs in with Google, a new member goes through onboarding on the main site and comes
- * back here (to the invite they opened, if any), and a member forms or joins a team (#183). Submissions arrive in #180.
+ * back here (to the invite they opened, if any), and a member forms or joins a team (#183) while team registration is
+ * open (#455). The window is read on this browser's clock each minute, so the forms appear at 00:00 WIB without a
+ * reload; `league.mine` only says whether the deployment opens it early (staging). Submissions arrive in #180.
  */
 export function LeagueRegistration() {
   const { isLoading, isAuthenticated } = useConvexAuth();
   const viewer = useQuery(api.auth.viewer, isAuthenticated ? {} : "skip");
   const profile = useQuery(api.members.profile, isAuthenticated ? {} : "skip");
+  const mine = useQuery(api.league.mine, viewer ? {} : "skip");
+  const registration = teamRegistrationState(useNow(), mine?.eligible === true && mine.openEarly);
   const [invite, setInvite] = useState<string | null>(null);
   useEffect(() => { const invite = inviteInUrl(); if (invite) requestAnimationFrame(() => setInvite(invite)); }, []);
   const needsOnboarding = Boolean(viewer && profile !== undefined && !profile?.completedAt);
@@ -50,9 +56,9 @@ export function LeagueRegistration() {
     <header className="league-member">
       <p className="eyebrow">TECH LEAGUE 2026/27</p>
       <h1>Halo, {viewer.name.split(/\s+/)[0]}.</h1>
-      <p className="league-lead">Bentuk timmu di sini, atau bergabung dengan kode undangan dari kaptenmu. Pengumpulan karya segera dibuka di halaman ini.</p>
+      {mine !== undefined && <p className="league-lead">{registration === "open" ? "Bentuk timmu di sini, atau bergabung dengan kode undangan dari kaptenmu." : teamRegistrationClosed[registration]}{registration !== "closed" && " Pengumpulan karya segera dibuka di halaman ini."}</p>}
     </header>
-    <LeagueTeamArea invite={invite} onInvite={openInvite} />
+    <LeagueTeamArea invite={invite} onInvite={openInvite} registration={registration} />
     <div className="league-actions">
       <a className="text-button" href={leagueHref("/")}>Lihat jadwal <Arrow /></a>
       <a className="text-button" href={mainHref("/dashboard")}>Buka dashboard <Arrow /></a>

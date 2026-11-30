@@ -3,8 +3,9 @@ import { internalAction, internalMutation, internalQuery, mutation, query, type 
 import { components, internal } from "./_generated/api";
 import { authComponent, createAuth } from "./auth";
 import { dashboardAccess, isActive, roleOf } from "./access";
-import { addGuildMember, currentUser, isRetryable, type DiscordFailure } from "./discordApi";
+import { addGuildMember, currentUser, isRetryable, retryAfter, type DiscordFailure } from "./discordApi";
 import { linkOf, removeLink } from "./discordLinks";
+import { requestRoleSync } from "./discordRoles";
 import { discordServerUrl, discordSettings } from "../src/lib/discord";
 
 const signInAgain = () => new ConvexError({ code: "UNAUTHENTICATED", message: "Masuk kembali dengan akun Google untuk melanjutkan." });
@@ -81,8 +82,6 @@ export const retryJoin = mutation({
   },
 });
 
-/** Waits before each automatic retry after a 5xx or a network failure; after the last, the join is marked failed. */
-export const retryDelays = [5_000, 30_000, 120_000, 600_000, 1_800_000];
 const busy = "Discord sedang sibuk. Kami mencoba lagi otomatis.";
 
 /** A short reason the member can act on, or that tells them to ask staff. */
@@ -96,11 +95,10 @@ export function joinFailure(failure: DiscordFailure) {
 }
 
 function afterFailure(failure: DiscordFailure, attempt: number) {
-  if (!isRetryable(failure)) return { kind: "failed" as const, error: joinFailure(failure) };
-  if (attempt >= retryDelays.length) return { kind: "failed" as const, error: "Discord sedang bermasalah. Coba lagi nanti." };
-  // A 429 says how long to wait; Discord's own errors and network failures back off.
-  const delayMs = failure.status === 429 ? Math.max(failure.retryAfterMs ?? 0, 1_000) : retryDelays[attempt];
-  return { kind: "retry" as const, delayMs, error: busy };
+  // A 429 says how long to wait; Discord's own errors and network failures back off (discordApi.retryAfter).
+  const delayMs = retryAfter(failure, attempt);
+  if (delayMs !== null) return { kind: "retry" as const, delayMs, error: busy };
+  return { kind: "failed" as const, error: isRetryable(failure) ? "Discord sedang bermasalah. Coba lagi nanti." : joinFailure(failure) };
 }
 
 export const joinTarget = internalQuery({
@@ -126,6 +124,8 @@ export const recordJoin = internalMutation({
     const base = { username: outcome.username ?? link.username, attempts: link.attempts + 1 };
     if (outcome.kind === "joined") {
       await ctx.db.patch(linkId, { ...base, joinStatus: "joined", lastSyncedAt: Date.now(), lastError: undefined });
+      // In the server now, so the member can get their roles (#243).
+      await requestRoleSync(ctx, (await ctx.db.get(linkId))!);
       return;
     }
     await ctx.db.patch(linkId, { ...base, joinStatus: outcome.kind === "retry" ? "pending" : "failed", lastError: outcome.error });

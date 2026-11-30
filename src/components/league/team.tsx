@@ -9,9 +9,12 @@ import { Arrow } from "@/components/icons";
 import { readableError } from "@/lib/draft-session";
 import { leagueHref } from "@/lib/league";
 import { formatInviteCode, inviteCodeFrom, invitePath, leagueTeamSize, leagueTracks, type LeagueTrack } from "@/lib/league-team";
+import { dayLabel } from "@/lib/schedule";
+import { techLeague, type teamRegistrationState } from "@/lib/tech-league";
 
 type Mine = FunctionReturnType<typeof api.league.mine>;
 type Team = NonNullable<Extract<Mine, { eligible: true }>["team"]>;
+type Registration = ReturnType<typeof teamRegistrationState>;
 
 /** The absolute invite link on the league host, which the captain shares. */
 export function inviteLink(code: string) {
@@ -31,16 +34,34 @@ function useAction() {
 
 /**
  * The signed-in member's Tech League area: their team, or forms to start or join one. An invite they opened, by link or
- * by code, shows alone until they join or close it (#192).
+ * by code, shows alone until they join or close it (#192). Outside the registration window (`registration`, #455) the
+ * forms and the invite give way to when team registration opens, or that it has closed; a team that exists still shows.
  */
-export function LeagueTeamArea({ invite, onInvite }: { invite: string | null; onInvite: (code: string | null) => void }) {
+export function LeagueTeamArea({ invite, onInvite, registration }: { invite: string | null; onInvite: (code: string | null) => void; registration: Registration }) {
   const mine = useQuery(api.league.mine);
   if (mine === undefined) return <LoadingPanel label="Membuka timmu…" />;
   if (!mine.eligible) return null;
+  const open = registration === "open";
   return <div className="league-team-area">
-    {invite ? <InviteConfirm input={invite} team={mine.team} onClose={() => onInvite(null)} />
-      : mine.team ? <TeamPanel team={mine.team} /> : <><CreateTeam /><OpenInvite onOpen={onInvite} /></>}
+    {invite ? open ? <InviteConfirm input={invite} team={mine.team} onClose={() => onInvite(null)} /> : <RegistrationClosed state={registration} invite onClose={() => onInvite(null)} />
+      : mine.team ? <TeamPanel team={mine.team} /> : open ? <><CreateTeam /><OpenInvite onOpen={onInvite} /></> : <RegistrationClosed state={registration} />}
   </div>;
+}
+
+/** In place of the forms, or of an invite, while members cannot form or join a team. */
+function RegistrationClosed({ state, invite = false, onClose }: { state: Exclude<Registration, "open">; invite?: boolean; onClose?: () => void }) {
+  const [opens, closes] = [dayLabel(techLeague.registration.opensAt), dayLabel(techLeague.registration.closesAt)];
+  const text = state === "upcoming"
+    ? invite ? { title: `Undangan ini bisa dibuka mulai ${opens}.`, body: `Pendaftaran tim belum dibuka. Simpan tautan undangannya, lalu buka lagi mulai ${opens} pukul 00.00 WIB.` }
+      : { title: `Bentuk timmu mulai ${opens}, pukul 00.00 WIB.`, body: "Formulir tim dan kotak kode undangan muncul di sini saat itu. Sambil menunggu, ajak calon anggota timmu masuk sebagai member GDGoC IPB, supaya mereka bisa langsung bergabung." }
+    : invite ? { title: "Undangan ini tidak bisa dipakai lagi.", body: `Pendaftaran tim ditutup pada ${closes}, jadi tim tidak menerima anggota baru.` }
+      : { title: "Kamu belum punya tim musim ini.", body: "Tim tidak bisa dibentuk atau menerima anggota baru lagi. Kabar Tech League berikutnya diumumkan di Instagram GDGoC IPB." };
+  return <section className="app-panel league-closed" aria-labelledby="league-closed-title">
+    <p className="eyebrow">{invite ? "UNDANGAN TIM" : state === "upcoming" ? "BELUM DIBUKA" : "PENDAFTARAN DITUTUP"}</p>
+    <h2 id="league-closed-title">{text.title}</h2>
+    <p>{text.body}</p>
+    {onClose && <div className="league-actions"><button type="button" className="button button-quiet" onClick={onClose}>Tutup</button></div>}
+  </section>;
 }
 
 /** The team an invite opens, with "Gabung ke tim" only when the member can join it. */

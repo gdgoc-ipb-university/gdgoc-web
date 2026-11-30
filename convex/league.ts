@@ -9,12 +9,25 @@ import {
 } from "../src/lib/league-team";
 import { normalizeEmail } from "../src/lib/cohort";
 import { registrationBatch } from "../src/lib/league-import";
+import { teamRegistrationClosed, teamRegistrationState } from "../src/lib/tech-league";
 
 // Tech League teams (#183). Every function checks that the caller is an active, onboarded member (requireMember), so
 // every teammate is a GDGoC IPB member, not only the captain. Each mutation is one Convex transaction: a join reads the
 // team's member rows and writes the team, so two joins racing for the last place conflict and the retry sees it full.
 
 function fail(code: string, message: string): never { throw new ConvexError({ code, message }); }
+
+/**
+ * `LEAGUE_TEAMS_OPEN=true` lets members form and join teams outside the registration window (#455). It is for the
+ * development deployment behind staging only, to test team forming before registration opens; production never sets it.
+ */
+const openEarly = () => process.env.LEAGUE_TEAMS_OPEN === "true";
+
+/** Forming and joining a team follow `techLeague.registration`; managing a team that exists does not. */
+function requireTeamRegistration() {
+  const state = teamRegistrationState(Date.now(), openEarly());
+  if (state !== "open") fail("CLOSED", teamRegistrationClosed[state]);
+}
 
 async function membershipOf(ctx: QueryCtx | MutationCtx, ownerId: string) {
   return ctx.db.query("leagueTeamMembers").withIndex("by_owner", (q) => q.eq("ownerId", ownerId).eq("season", leagueSeason)).first();
@@ -100,11 +113,14 @@ export const mine = query({
     if (!access.active) return { eligible: false as const, reason: "deactivated" as const };
     const row = await membershipOf(ctx, access.user._id);
     const team = row && await ctx.db.get(row.teamId);
-    if (!row || !team) return { eligible: true as const, team: null };
+    // Daftar reads the window on the browser's clock; the deployment only says whether it opens early.
+    const early = openEarly();
+    if (!row || !team) return { eligible: true as const, openEarly: early, team: null };
     const rows = await membersOf(ctx, team._id);
     const captain = team.captainId === access.user._id;
     return {
       eligible: true as const,
+      openEarly: early,
       team: {
         _id: team._id, name: team.name, track: team.track, trackName: trackName(team.track),
         captain, inviteCode: captain && inviteCodePattern.test(team.inviteToken) ? team.inviteToken : null, trackLocked: Boolean(team.submittedAt),
@@ -136,11 +152,12 @@ export const invite = query({
   },
 });
 
-/** Creates a team for a track; the caller becomes its captain and first member. */
+/** Creates a team for a track while team registration is open; the caller becomes its captain and first member. */
 export const create = mutation({
   args: { name: v.string(), track: leagueTrack },
   handler: async (ctx, args) => {
     const { user } = await requireMember(ctx);
+    requireTeamRegistration();
     if (await membershipOf(ctx, user._id)) fail("IN_TEAM", "Kamu sudah punya tim Tech League musim ini.");
     const now = Date.now();
     const teamId = await ctx.db.insert("leagueTeams", {
@@ -152,11 +169,15 @@ export const create = mutation({
   },
 });
 
-/** Joins the team of an invite code or link, if it has room and the caller has no team this season. Joining again changes nothing. */
+/**
+ * Joins the team of an invite code or link while team registration is open, if it has room and the caller has no team
+ * this season. Joining again changes nothing.
+ */
 export const join = mutation({
   args: { code: v.string() },
   handler: async (ctx, { code }) => {
     const { user } = await requireMember(ctx);
+    requireTeamRegistration();
     const team = await invitedTeam(ctx, code);
     if (!team) fail("NOT_FOUND", "Kode undangan ini tidak berlaku. Minta kode terbaru ke kapten timmu.");
     const mine = await membershipOf(ctx, user._id);

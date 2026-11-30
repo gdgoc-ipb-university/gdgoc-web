@@ -2,7 +2,7 @@ name: Release
 
 # Opens a main → release pull request that lists what it ships. It never merges: the
 # maintainer checks staging and merges it with a merge commit, and the deploy timer on
-# Evergarden deploys the push to release (deploy/evergarden). See "Deployment" in README.md,
+# Mitya deploys the push to release (deploy/evergarden). See "Deployment" in README.md,
 # ADR 0006 and ADR 0013.
 #
 # Opening a pull request with GITHUB_TOKEN needs "Allow GitHub Actions to create and

@@ -291,12 +291,23 @@ export default defineSchema({
   // as Better Auth's account row (discordLinks.ts); the dashboard, staff and the role sync (#243) read this, never Better
   // Auth's table. `username` comes from Discord on the first sync. `joinStatus` is the server join; `lastError` the last
   // failure, in Indonesian, kept while retrying. `lastSyncedAt` is the last call to Discord that succeeded.
+  // The role sync (#243, discordRoles.ts): `roles`, the managed roles the member held after the last sync, by key
+  // (src/lib/discord-roles.ts); `rolesSyncedAt`, when a sync last finished; `roleError`, its last failure in Indonesian,
+  // kept while retrying; `roleJobId`, the run scheduled or running; `roleRerun`, a change came in while it ran.
   discordLinks: defineTable({
     ownerId: v.string(), discordId: v.string(), username: v.optional(v.string()), linkedAt: v.number(),
     joinStatus: discordJoinStatus, attempts: v.number(), lastSyncedAt: v.optional(v.number()), lastError: v.optional(v.string()),
+    roles: v.optional(v.array(v.string())), rolesSyncedAt: v.optional(v.number()), roleError: v.optional(v.string()),
+    roleJobId: v.optional(v.id("_scheduled_functions")), roleRerun: v.optional(v.boolean()),
   })
     .index("by_owner", ["ownerId"])
     .index("by_discord", ["discordId"]),
+  // A Discord account whose managed roles still have to come off after an unlink or an account deletion (#243). Only the
+  // Discord ID, until they are off (discordRoles.removeRoles); the daily reconcile retries what is left. `requestedAt`
+  // names the latest request, so an older run that ends later records nothing.
+  discordRoleRemovals: defineTable({
+    discordId: v.string(), requestedAt: v.number(), attempts: v.number(), lastError: v.optional(v.string()), jobId: v.optional(v.id("_scheduled_functions")),
+  }).index("by_discord", ["discordId"]),
   // The chapter bot's read API (#259, botApi.ts): one token bucket for its one key, so a loop in the bot is slowed down.
   botRequests: defineTable({ tokens: v.number(), tokensAt: v.number() }),
   // When the bot API first served each program event as it is now. Events live in code (src/lib/bot-api.ts), so this

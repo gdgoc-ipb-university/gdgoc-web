@@ -12,6 +12,7 @@ import { clearPhoto, photoUrl } from "./photos";
 import { removeRow } from "./league";
 import { deleteFlagRows } from "./flags";
 import { linkOf, removeLink } from "./discordLinks";
+import { roleSetup, syncRolesOf } from "./discordRoles";
 import { editProfile, profileValues } from "./members";
 import { divisions, validateStaffRole } from "../src/lib/onboarding";
 import { normalizeEmail } from "../src/lib/cohort";
@@ -63,8 +64,12 @@ async function memberRow(ctx: QueryCtx | MutationCtx, profile: Doc<"memberProfil
     card: card ? { number: card.number, revoked: Boolean(card.revokedAt) } : null,
     // Their photo, and whether they uploaded it, which staff can remove (photos.removeFor).
     photo: await photoUrl(ctx, profile, user?.image), photoUploaded: Boolean(profile.photoStorageId),
-    // Their linked Discord account (#242), so staff know who is behind a Discord name; null until they link one.
-    discord: discord ? { username: discord.username ?? null, linkedAt: discord.linkedAt, joinStatus: discord.joinStatus, lastError: discord.lastError ?? null } : null,
+    // Their linked Discord account (#242), so staff know who is behind a Discord name; null until they link one. With the
+    // managed roles after the last role sync (null before the first), when it finished, and its error (#243).
+    discord: discord ? {
+      username: discord.username ?? null, linkedAt: discord.linkedAt, joinStatus: discord.joinStatus, lastError: discord.lastError ?? null,
+      roles: discord.roles ?? null, rolesSyncedAt: discord.rolesSyncedAt ?? null, roleError: discord.roleError ?? null,
+    } : null,
   };
 }
 
@@ -179,6 +184,8 @@ export const member = query({
       ...row,
       // For the correction form (#235): the kind as stored, and the revision a correction must match.
       institutionKind: profile.institutionKind ?? null, revision: profile.revision,
+      // Whether the Discord role sync is on, for the Discord fact (#243).
+      discordRoleSync: roleSetup(process.env),
       accessUpdatedBy: profile.accessUpdatedBy ? updater?.fullName || updaterAccount?.name || "Pengurus" : null,
       submissions: tasks.filter((task) => task !== null).sort((a, b) => b.submittedAt - a.submittedAt),
       appreciations: appreciations.filter((doc) => doc.status !== "draft").map((doc) => ({
@@ -307,7 +314,8 @@ export const deleteAccount = mutation({
     }
     if (await clearPhoto(ctx, profile)) counts.photos++;
     Object.assign(counts, await deleteFlagRows(ctx, ownerId));
-    // The member stays in the Discord server; the site's link goes, and the Discord account row with the others below.
+    // The member stays in the Discord server without the roles the site manages; the site's link goes, and the Discord
+    // account row with the others below.
     counts.discordLinks = await removeLink(ctx, ownerId);
     await ctx.db.delete(profile._id);
     counts.sessions = await deleteAuthRows(ctx, "session", ownerId);
@@ -405,6 +413,8 @@ export const setActive = mutation({
     await logAccess(ctx, { actorId: actor.user._id, targetId: args.ownerId, change: "active", from: args.active ? "deactivated" : "active", to: args.active ? "active" : "deactivated" });
     // Deactivation also takes the member off the Bogor Run boards; reactivation brings them back unless staff hid them.
     await syncBoardVisibility(ctx, args.ownerId, !args.active);
+    // And takes every Discord role the site manages away, or gives them back (#243).
+    await syncRolesOf(ctx, args.ownerId);
   },
 });
 
@@ -422,6 +432,8 @@ export const setMemberType = mutation({
     await ctx.db.patch(profile._id, { memberType: args.memberType, division: division || undefined, tagConfirmedAt: Date.now(), tagConfirmedBy: actor.user._id });
     if (from !== to) await logAccess(ctx, { actorId: actor.user._id, targetId: args.ownerId, change: "memberType", from, to });
     else if (!profile.tagConfirmedAt) await logAccess(ctx, { actorId: actor.user._id, targetId: args.ownerId, change: "tagConfirmed", from: "unconfirmed", to });
+    // A confirmed tag brings its Discord roles (#243).
+    await syncRolesOf(ctx, args.ownerId);
   },
 });
 

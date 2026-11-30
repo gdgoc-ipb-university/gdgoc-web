@@ -645,6 +645,13 @@ body:has(.osd) .footer-bottom {
 /* "Gabung sekarang": the member card on its own row, then WhatsApp and Discord side by side. */
 .join-now > li:first-child { grid-column: 1 / -1; }
 .join-who { max-width: 720px; color: var(--muted); }
+/* The member oprec is closed (#464): the message and the community links, on /bergabung's member card and on /twibbon. */
+.oprec-closed-text strong { color: var(--ink); }
+.oprec-closed-links { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 20px; }
+.join-ways .oprec-closed-links { margin-top: auto; padding-top: 20px; }
+.join-ways .oprec-closed-links .button { margin-top: 0; }
+.oprec-closed-notice { margin-top: 28px; padding: 22px; border: 1px solid var(--line); border-left: 4px solid var(--blue); background: #fffefa; }
+.oprec-closed-notice h2 { font-size: 20px; margin-bottom: 8px; }
 @media (max-width: 760px) { .program-grid, .join-ways { grid-template-columns: 1fr; } }
 [data-motion="off"] .program-grid li > a:hover { transform: none; }
 .privacy-page { max-width: 780px; padding-block: 64px 96px; }

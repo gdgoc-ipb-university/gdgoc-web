@@ -10,8 +10,8 @@ afterEach(cleanup);
 
 /** The chapter's Discord server through its permanent invite (#264), beside the WhatsApp group. */
 describe("/bergabung", () => {
-  it("has a Server Discord card beside the WhatsApp group, opening the permanent invite in a new tab", () => {
-    render(<JoinPage />);
+  it("has a Server Discord card beside the WhatsApp group, opening the permanent invite in a new tab", async () => {
+    render(await JoinPage());
     const cards = within(screen.getByRole("region", { name: "Gabung sekarang" })).getAllByRole("listitem");
     expect(cards.map((card) => within(card).getByRole("heading").textContent)).toEqual(["Member GDGoC IPB", "Grup WhatsApp komunitas", "Server Discord"]);
     const invite = within(cards[2]).getByRole("link", { name: "Gabung server Discord" });
@@ -20,8 +20,8 @@ describe("/bergabung", () => {
     expect(invite.getAttribute("rel")).toBe("noreferrer");
   });
 
-  it("doesn't promise roles or member-only channels through the invite", () => {
-    render(<JoinPage />);
+  it("doesn't promise roles or member-only channels through the invite", async () => {
+    render(await JoinPage());
     const card = screen.getByRole("heading", { name: "Server Discord" }).closest("li")!;
     expect(card.textContent).not.toMatch(/role|peran|khusus member/i);
   });

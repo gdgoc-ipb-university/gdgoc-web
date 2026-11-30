@@ -13,7 +13,8 @@ import { SlabTitle } from "./slab-title";
 /** How long the hero's entrance takes with motion on (ms); the member intake popup waits for it. */
 const entranceTime = 1500;
 
-export function Hero() {
+/** `oprecOpen`: whether the member oprec is open (#464); while closed the button leads to the ways to join instead. */
+export function Hero({ oprecOpen }: { oprecOpen: boolean }) {
   const [sceneStatus, setSceneStatus] = useState<SceneStatus>("loading");
   // The member intake popup opens only once the loading screen, a native modal dialog of its own, has closed and the
   // hero has made its entrance.
@@ -36,7 +37,7 @@ export function Hero() {
   return (
     <>
       <ScenePreloader status={sceneStatus} onFinish={reveal} />
-      <MemberIntakePopup ready={settled} />
+      <MemberIntakePopup ready={settled && oprecOpen} />
       <section
         className="hero"
         aria-labelledby="hero-heading"
@@ -53,8 +54,8 @@ export function Hero() {
             Komunitas mahasiswa Bogor untuk belajar coding, UI/UX, dan AI lewat sesi praktik,
             proyek tim, dan diskusi bersama mentor
           </p>
-          <Link className="button button-blue" href="/dashboard">
-            Gabung member <Arrow />
+          <Link className="button button-blue" href={oprecOpen ? "/dashboard" : "/bergabung"}>
+            {oprecOpen ? "Gabung member" : "Cara bergabung"} <Arrow />
           </Link>
         </div>
         <a href="#community" className="hero-scroll" aria-label="Jelajahi komunitas">

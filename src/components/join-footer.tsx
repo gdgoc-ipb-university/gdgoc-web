@@ -4,6 +4,8 @@ import { Entrances } from "./entrances";
 import { PixelClusters } from "./pixel-clusters";
 import { Reveal } from "./reveal";
 import { communityLinks } from "@/lib/community";
+import { closedMessage, oprecClosed } from "@/lib/member-oprec";
+import { memberOprecStatus, type PublicOprec } from "@/lib/member-oprec-status";
 import { team } from "@/lib/team";
 import { techLeague } from "@/lib/tech-league";
 import Link from "next/link";
@@ -19,8 +21,14 @@ const tiles = [
  * The join section and the footer. Its title closes the landing's tape (#317): "Jadi bagian dari" above tilted letter
  * tiles, with pixel clusters in the section's top corners. The tiles are decoration drawn from `data-letter`; the
  * heading's text is the hidden "GDGoC IPB" beside them. Bogor Run and the directory below are as they were.
+ * While the member oprec is closed (#464) it asks visitors to the Discord server instead, with the owners' message.
  */
-export function JoinFooter() {
+export async function JoinFooter() {
+  return <JoinFooterView oprec={await memberOprecStatus()} />;
+}
+
+/** The footer for a known oprec state, for pages that read it already (the landing) and for tests. */
+export function JoinFooterView({ oprec }: { oprec: PublicOprec }) {
   return (
     <footer id="join" className="join-footer" aria-labelledby="join-heading">
       <BogorRun
@@ -41,10 +49,17 @@ export function JoinFooter() {
                 Temukan teman belajar, ikuti kegiatan teknologi, dan kembangkan proyekmu
                 bersama komunitas mahasiswa Bogor
               </p>
-              <Link className="button button-blue" href="/dashboard">
-                Gabung member <Arrow />
-              </Link>
-              <p className="join-note">Daftar dengan akun Google · <Link href="/bergabung">Cara lain untuk bergabung</Link></p>
+              {oprec.open ? <>
+                <Link className="button button-blue" href="/dashboard">
+                  Gabung member <Arrow />
+                </Link>
+                <p className="join-note">Daftar dengan akun Google · <Link href="/bergabung">Cara lain untuk bergabung</Link></p>
+              </> : <>
+                <a className="button button-blue" href={communityLinks.discord} target="_blank" rel="noreferrer">
+                  Gabung server Discord <Arrow external />
+                </a>
+                <p className="join-note">{oprecClosed.title}. {closedMessage(oprec.message)} <Link href="/bergabung">Cara lain untuk bergabung</Link></p>
+              </>}
             </Reveal>
           </Entrances>
         }

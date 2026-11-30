@@ -17,7 +17,7 @@ const decodes = () => Array.from(hero().querySelectorAll<HTMLElement>("h1 [data-
 
 describe("hero", () => {
   it("titles the page with two slabs of real text, blue then red", () => {
-    render(<Hero />);
+    render(<Hero oprecOpen />);
     expect(screen.getByRole("heading", { level: 1, name: "Belajar teknologi bareng GDGoC IPB" })).toBeTruthy();
     expect(Array.from(hero().querySelectorAll("h1 .slab"), (slab) => slab.getAttribute("data-color"))).toEqual(["blue", "red"]);
     expect(hero().hasAttribute("data-revealed")).toBe(false);
@@ -25,7 +25,7 @@ describe("hero", () => {
 
   it("marks itself revealed once the loading screen has gone, and decodes the two lines one after the other", () => {
     motion.animated = true;
-    render(<Hero />);
+    render(<Hero oprecOpen />);
     act(() => preloader.finish());
     expect(hero().getAttribute("data-revealed")).toBe("");
     expect(decodes()).toEqual(["wait", "wait"]);
@@ -41,12 +41,28 @@ describe("hero", () => {
   });
 
   it("with motion off, reveals without playing anything", () => {
-    render(<Hero />);
+    render(<Hero oprecOpen />);
     act(() => preloader.finish());
     expect(hero().getAttribute("data-revealed")).toBe("");
     expect(decodes()).toEqual(["", ""]);
     expect(screen.getByRole("status").textContent).toBe("popup waits");
     act(() => { vi.advanceTimersByTime(1); });
     expect(screen.getByRole("status").textContent).toBe("popup may open");
+  });
+});
+
+describe("hero while the member oprec is closed (#464)", () => {
+  it("leads to the ways to join instead of the sign-up, and keeps the intake popup shut", () => {
+    render(<Hero oprecOpen={false} />);
+    expect(screen.queryByRole("link", { name: /Gabung member/ })).toBeNull();
+    expect(screen.getByRole("link", { name: /Cara bergabung/ }).getAttribute("href")).toBe("/bergabung");
+    act(() => preloader.finish());
+    act(() => { vi.advanceTimersByTime(1); });
+    expect(screen.getByRole("status").textContent).toBe("popup waits");
+  });
+
+  it("asks members to join while it is open", () => {
+    render(<Hero oprecOpen />);
+    expect(screen.getByRole("link", { name: /Gabung member/ }).getAttribute("href")).toBe("/dashboard");
   });
 });

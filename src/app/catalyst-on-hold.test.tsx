@@ -65,8 +65,8 @@ describe.each([
   { path: "/bergabung", Page: JoinPage, heading: "Belajar terstruktur: GDGoC Catalyst" },
   { path: "/program", Page: ProgramPage, heading: "GDGoC Catalyst" },
 ])("$path while the Catalyst schedule is on hold", ({ Page, heading }) => {
-  it("says the Catalyst schedule follows on Instagram, and gives no Catalyst date", () => {
-    const { container } = render(<Page />);
+  it("says the Catalyst schedule follows on Instagram, and gives no Catalyst date", async () => {
+    const { container } = render(await Page());
     const card = screen.getByRole("heading", { name: heading }).closest("li")!;
     expect(card.querySelector(".program-schedule")?.textContent).toBe("Jadwal 2026/27 menyusul. Pantau Instagram @gdgoc.ipb.");
     expect(card.textContent).not.toMatch(anyDate);

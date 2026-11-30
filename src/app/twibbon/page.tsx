@@ -4,8 +4,10 @@ import { Header } from "@/components/header";
 import { Arrow } from "@/components/icons";
 import { JoinFooter } from "@/components/join-footer";
 import { JsonLd } from "@/components/json-ld";
+import { OprecClosedNotice } from "@/components/oprec-closed-notice";
 import { TwibbonMaker } from "@/components/twibbon/twibbon-maker";
 import { breadcrumbJsonLd } from "@/lib/breadcrumb";
+import { memberOprecStatus } from "@/lib/member-oprec-status";
 import { canonical } from "@/lib/site";
 import { twibbon } from "@/lib/twibbon";
 import "../dashboard/apresiasi.css";
@@ -25,7 +27,9 @@ const steps = [
   { title: "Isi form pendaftaran", text: "Masuk dengan akun Google di website ini dan lengkapi perkenalan. Cukup daftar sekali." },
 ];
 
-export default function TwibbonPage() {
+export default async function TwibbonPage() {
+  // While the member oprec is closed (#464) the maker stays, but the page says so first and offers no sign-up.
+  const oprec = await memberOprecStatus();
   return <>
     <JsonLd data={breadcrumbJsonLd([{ name: "Bergabung", path: "/bergabung" }, { name: "Twibbon", path: twibbon.path }])} />
     <Header />
@@ -33,6 +37,7 @@ export default function TwibbonPage() {
       <p className="eyebrow">GDGOC IPB · OPEN RECRUITMENT MEMBER 2026/27</p>
       <h1>Twibbon member.</h1>
       <p className="league-lead">Pasang fotomu di bingkai member GDGoC IPB, unduh, lalu unggah ke feed Instagram bersama slide kedua.</p>
+      {!oprec.open && <section className="oprec-closed-notice" aria-labelledby="oprec-closed"><h2 id="oprec-closed">Pendaftaran member</h2><OprecClosedNotice message={oprec.message} /></section>}
 
       <TwibbonMaker />
 
@@ -43,7 +48,7 @@ export default function TwibbonPage() {
           <div><strong>{step.title}</strong><p>{step.text}</p></div>
         </li>)}</ol>
         <div className="league-actions">
-          <Link className="button button-blue" href="/dashboard">Daftar member <Arrow /></Link>
+          {oprec.open && <Link className="button button-blue" href="/dashboard">Daftar member <Arrow /></Link>}
           <a className="text-button" href="/gb-member" target="_blank" rel="noreferrer">Baca guidebook <Arrow external /></a>
         </div>
       </section>

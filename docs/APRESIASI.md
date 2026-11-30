@@ -12,7 +12,7 @@ The Convex Cloud project `lisafronaldio123/gdgoc-ipb-web` holds the development 
 
 Each team member gets their own dev deployment. Run `pnpm exec convex dev`, choose the existing `gdgoc-ipb-web` project, and Convex writes `CONVEX_DEPLOYMENT`, `NEXT_PUBLIC_CONVEX_URL`, and `NEXT_PUBLIC_CONVEX_SITE_URL` to `.env.local`. Never put production backend URLs into the development environment. Convex generates the typed API in `convex/_generated`.
 
-Production's frontend is built on Evergarden from `~/credentials/gdgoc-web/web.env`, which holds the two Convex URLs and `NEXT_PUBLIC_SITE_URL=https://www.gdgocipb.com`, matching the production Convex `SITE_URL`. The deploy pushes the backend with `CONVEX_SELF_HOSTED_URL` and the `CONVEX_SELF_HOSTED_ADMIN_KEY` production secret from a separate file (see Deployment in `README.md`).
+Production's frontend is built on Mitya from `~/credentials/gdgoc-web/web.env`, which holds the two Convex URLs and `NEXT_PUBLIC_SITE_URL=https://www.gdgocipb.com`, matching the production Convex `SITE_URL`. The deploy pushes the backend with `CONVEX_SELF_HOSTED_URL` and the `CONVEX_SELF_HOSTED_ADMIN_KEY` production secret from a separate file (see Deployment in `README.md`).
 
 Each Convex deployment has its own `BETTER_AUTH_SECRET` and `SITE_URL`. `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` are stored in Convex only. Supply secret values through CLI stdin or the Convex dashboard; never commit them, include them in command arguments, or use `NEXT_PUBLIC_` for secrets. For example:
 
@@ -63,7 +63,7 @@ The queue has status tabs and, above the cards, a search by achievement or sende
 
 ## Release
 
-Production deploys from the `release` branch. Changes merge to `main` by pull request, with `pnpm test`, `pnpm check` and `pnpm build` passing, and wait on staging until the next release: run the **Release** workflow and merge the `main` → `release` pull request with a merge commit (see "Releasing" in `README.md`). Within a minute of the push to `release`, the deploy timer on Evergarden builds it, pushes Convex when `convex/` changed, and switches the site over; no other branch deploys. To redeploy without a new commit, run `gdgoc-web-deploy deploy` as `arisu` on the VM.
+Production deploys from the `release` branch. Changes merge to `main` by pull request, with `pnpm test`, `pnpm check` and `pnpm build` passing, and wait on staging until the next release: run the **Release** workflow and merge the `main` → `release` pull request with a merge commit (see "Releasing" in `README.md`). Within a minute of the push to `release`, the deploy timer on Mitya builds it, pushes the Convex functions when `convex/`, the `src/lib/` code they import, or the lockfile changed, and switches the site over; no other branch deploys. To redeploy without a new commit, run `gdgoc-web-deploy deploy` as `arisu` on the VM.
 
 After the deployment is ready, verify `https://www.gdgocipb.com` and the redirect from `gdgocipb.com`, same-origin Google callback, authenticated session, saved draft after a reload, and reviewer access restrictions. Do not use the local fixture or unit tests as evidence that production OAuth works. Keep any live test content explicitly labeled and remove test drafts after checking persistence.
 

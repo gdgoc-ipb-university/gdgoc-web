@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Deploys production on Evergarden from the release branch (ADR 0011). Installed for the
+# Deploys production's frontend from the release branch, on Mitya since 26 November 2026
+# (ADR 0011, ADR 0016; the directory keeps the first host's name). Installed for the
 # arisu user as ~/.local/bin/gdgoc-web-deploy; see README.md beside this file.
 #
 #   gdgoc-web-deploy                  deploy release's tip if it moved (the timer runs this every minute)
@@ -9,8 +10,8 @@
 #   gdgoc-web-deploy status           what is live, what is kept, what is held or failed
 #
 # A deploy unpacks the commit into its own directory under builds/, installs and builds it
-# there while the live build keeps serving, pushes the Convex functions when convex/ or the
-# lockfile changed since the last push, switches the `current` link, restarts
+# there while the live build keeps serving, pushes the Convex functions when anything they are
+# built from (FUNCTION_PATHS) changed since the last push, switches the `current` link, restarts
 # gdgoc-web.service and checks both hosts. A failed check switches back. This is the order
 # `convex deploy --cmd 'pnpm build'` used on Vercel: build, push, go live.
 #
@@ -33,8 +34,14 @@ SERVICE=${GDGOC_WEB_SERVICE:-gdgoc-web.service}
 PORT=${GDGOC_WEB_PORT:-3320}
 SITE_HOST=www.gdgocipb.com
 LEAGUE_HOST=league.gdgocipb.com
+# The host's name, for incident messages and GitHub deployments, so they name the machine to look at (#447).
+HOST_LABEL=${GDGOC_WEB_HOST_LABEL:-$(uname -n)}
 KEEP=3
 HEALTH_TIMEOUT=90
+# What the Convex functions are built from: convex/, the shared code it imports from src/lib/, and the
+# lockfile. A change to any of them pushes the functions. convex/function-sources.test.ts fails when a
+# function imports from a path not listed here (#445).
+FUNCTION_PATHS=(convex src/lib pnpm-lock.yaml)
 export npm_config_update_notifier=false
 
 git_() { git --git-dir="$ROOT/repo.git" "$@"; }
@@ -208,9 +215,9 @@ fail() {
   record failed "$commit" "$step"
   gh_status failure "Failed at $step"
   if [[ $step == "health check, and the previous build did not come back" ]]; then
-    notify "Production deploy of \`${commit:0:7}\` failed its health check and the previous build did not come back: www.gdgocipb.com may be down. \`journalctl --user -u gdgoc-web-deploy\` as arisu on Evergarden."
+    notify "Production deploy of \`${commit:0:7}\` failed its health check and the previous build did not come back: www.gdgocipb.com may be down. \`journalctl --user -u gdgoc-web-deploy\` as arisu on ${HOST_LABEL}."
   else
-    notify "Production deploy of \`${commit:0:7}\` failed at $step; the site still serves \`${live:0:7}\`. \`journalctl --user -u gdgoc-web-deploy\` as arisu on Evergarden."
+    notify "Production deploy of \`${commit:0:7}\` failed at $step; the site still serves \`${live:0:7}\`. \`journalctl --user -u gdgoc-web-deploy\` as arisu on ${HOST_LABEL}."
   fi
   echo "deploy of ${commit:0:7} failed at $step" >&2
   exit 1
@@ -220,7 +227,7 @@ needs_functions_push() {
   local pushed
   pushed=$(cat "$STATE/functions" 2>/dev/null || true)
   [[ -n $pushed ]] && git_ cat-file -e "$pushed^{commit}" 2>/dev/null || return 0
-  ! git_ diff --quiet "$pushed" "$1" -- convex pnpm-lock.yaml
+  ! git_ diff --quiet "$pushed" "$1" -- "${FUNCTION_PATHS[@]}"
 }
 
 push_functions() {
@@ -239,7 +246,7 @@ deploy() {
   name=$(date -u +%Y%m%dT%H%M%SZ)-${commit:0:12}
   dir=$ROOT/builds/$name
   echo "deploying $(short "$commit") (live: ${live:0:7})"
-  gh_start "$commit" "Evergarden, ${commit:0:7}"
+  gh_start "$commit" "${HOST_LABEL}, ${commit:0:7}"
 
   mkdir -p "$dir"
   git_ archive --format=tar "$commit" | tar -x -C "$dir"
@@ -259,11 +266,11 @@ deploy() {
     fail "$commit" "$name" "next build"
 
   if needs_functions_push "$commit"; then
-    echo "convex/ or the lockfile changed since $(cut -c1-7 "$STATE/functions" 2>/dev/null || echo 'an unknown push'); pushing functions"
+    echo "${FUNCTION_PATHS[*]} changed since $(cut -c1-7 "$STATE/functions" 2>/dev/null || echo 'an unknown push'); pushing functions"
     push_functions "$commit" || fail "$commit" "$name" "Convex functions push"
     echo "$commit" >"$STATE/functions"
   else
-    echo "no change in convex/ or the lockfile; functions stay as they are"
+    echo "no change in ${FUNCTION_PATHS[*]}; functions stay as they are"
   fi
   cd "$ROOT"
 
@@ -276,7 +283,7 @@ deploy() {
 
   [[ $(cat "$STATE/failed" 2>/dev/null) == "$commit" ]] && rm -f "$STATE/failed"
   record deployed "$commit" "$name"
-  gh_status success "Live on Evergarden"
+  gh_status success "Live on ${HOST_LABEL}"
   update_hold
   prune
   echo "deployed $(short "$commit") as builds/$name"
@@ -296,16 +303,16 @@ step() {
   [[ -n $target ]] || { echo "no finished build $([[ $offset == -1 ]] && echo before || echo after) $live; kept: ${builds[*]:-none}" >&2; exit 1; }
   commit=$(cat "$ROOT/builds/$target/.deploy-commit")
   echo "switching from $live to $target ($(short "$commit"))"
-  gh_start "$commit" "Evergarden, ${commit:0:7} ($2)"
+  gh_start "$commit" "${HOST_LABEL}, ${commit:0:7} ($2)"
   activate "$target" || status=$?
   if ((status)); then
     record "$2-failed" "$commit" "$target"
     gh_status failure "$2 failed its health check"
-    notify "Production $2 to \`${commit:0:7}\` failed its health check$([[ $status == 2 ]] && echo ', and the previous build did not come back: www.gdgocipb.com may be down'). \`journalctl --user -u gdgoc-web-deploy\` as arisu on Evergarden."
+    notify "Production $2 to \`${commit:0:7}\` failed its health check$([[ $status == 2 ]] && echo ', and the previous build did not come back: www.gdgocipb.com may be down'). \`journalctl --user -u gdgoc-web-deploy\` as arisu on ${HOST_LABEL}."
     exit 1
   fi
   record "$2" "$commit" "$target"
-  gh_status success "Live on Evergarden ($2)"
+  gh_status success "Live on ${HOST_LABEL} ($2)"
   update_hold
   echo "live: $(short "$commit") (functions stay at $(cut -c1-7 "$STATE/functions" 2>/dev/null || echo unknown))"
 }

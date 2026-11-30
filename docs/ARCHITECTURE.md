@@ -13,7 +13,7 @@ flowchart LR
     next["Next.js App Router<br/>pages, src/app/league by host,<br/>and /api/auth/[...all]"]
   end
   deploy["Deploy timer on Mitya<br/>deploy/evergarden, every minute"]
-  github["GitHub: release branch"]
+  github["GitHub: release and main"]
 
   subgraph convex["Convex production: self-hosted on aws-dev, an AWS VM, behind a Cloudflare tunnel"]
     fns["Functions in convex/<br/>queries, mutations, crons<br/>on convex.gdgocipb.com"]
@@ -24,8 +24,9 @@ flowchart LR
   end
   r2[("Cloudflare R2<br/>exports")]
 
-  subgraph staging["Staging VM, following main"]
+  subgraph staging["Staging on Tsukuru, following main"]
     dev["next start on 127.0.0.1:3104"]
+    deploystaging["Deploy timer on Tsukuru<br/>same script, every minute"]
   end
   tunnel["Cloudflare tunnel<br/>www.gdgocipb.space<br/>and league.gdgocipb.space"]
   convexdev["Convex Cloud: development deployment"]
@@ -51,6 +52,9 @@ flowchart LR
   deploy -. "fetch" .-> github
   deploy -. "build, switch, restart" .-> next
   deploy -. "push functions when convex/ or src/lib changed" .-> fns
+  deploystaging -. "fetch main" .-> github
+  deploystaging -. "build, switch, restart" .-> dev
+  deploystaging -. "push functions with a development deploy key" .-> convexdev
 ```
 
 ## Browser
@@ -63,7 +67,7 @@ The site's motion state lives in the browser only (#312). The root layout render
 
 Pages, layouts and the 3D scene live in `src/app/` and `src/components/`. Production runs `next start` as the `arisu` user on Mitya, a small VM of its own, since 26 November 2026; the Cloudflare tunnel "Fatir Mitya" publishes `www.gdgocipb.com`, `league.gdgocipb.com` and the apex to it ([ADR 0016](decisions/0016-production-on-mitya-and-aws.md)). From 18 November it ran on Evergarden, beside the Convex backend ([ADR 0011](decisions/0011-frontend-self-hosted-on-evergarden.md)). Until then Vercel built it, and its Hobby limit ended that. On 22 November it went back to Vercel for a few hours, with this pipeline as a standby, until Vercel blocked the team over an unpaid invoice ([ADR 0012](decisions/0012-frontend-on-vercel-again-evergarden-standby.md)). Vercel is not used now: its project's builds are skipped, and only one of Vercel and the timer may deploy, since each pushes Convex functions ([ADR 0013](decisions/0013-frontend-on-evergarden-vercel-not-used.md)).
 
-Production deploys from the `release` branch, which takes only release pull requests from `main` ([ADR 0006](decisions/0006-production-deploys-from-release.md)); pushes to `main` do not deploy. A user timer on Mitya runs `deploy/evergarden/deploy.sh` every minute. When `release` has moved, it builds the new commit in its own directory beside the live build, pushes the Convex functions to the backend over `https://convex.gdgocipb.com` when `convex/`, the `src/lib/` code it imports, or the lockfile changed (see [Convex production](#convex-production)), then switches a `current` link, restarts the server and checks both hosts, switching back if a check fails. The backend thus ships before the frontend that depends on it, as on Vercel, and a rollback is a link switch to one of the three kept builds ([`deploy/evergarden/README.md`](../deploy/evergarden/README.md)).
+Production deploys from the `release` branch, which takes only release pull requests from `main` ([ADR 0006](decisions/0006-production-deploys-from-release.md)); pushes to `main` deploy only staging (see [Staging](#staging-vm-and-cloudflare-tunnel)). A user timer on Mitya runs `deploy/evergarden/deploy.sh` every minute. When `release` has moved, it builds the new commit in its own directory beside the live build, pushes the Convex functions to the backend over `https://convex.gdgocipb.com` when `convex/`, the `src/lib/` code it imports, or the lockfile changed (see [Convex production](#convex-production)), then switches a `current` link, restarts the server and checks both hosts, switching back if a check fails. The backend thus ships before the frontend that depends on it, as on Vercel, and a rollback is a link switch to one of the three kept builds ([`deploy/evergarden/README.md`](../deploy/evergarden/README.md)).
 
 Evergarden, which ran production until 26 November, still runs the self-hosted GitHub Actions runner that CI for this repository and the bot's uses while its repository variable `CI_RUNNER` is `evergarden`. It runs as its own user in a capped cgroup slice, below the host's other services in CPU, memory and IO, cannot reach their ports, files or Docker, and is the first thing the kernel kills when memory runs out ([`deploy/ci-runner/README.md`](../deploy/ci-runner/README.md)).
 
@@ -124,8 +128,8 @@ A paused run is kept in the tab's `sessionStorage` (seed, token, input log and t
 
 ## Staging VM and Cloudflare tunnel
 
-Staging runs on Tsukuru, another VM: the user unit `gdgoc-web.service` serves a `next start` build on 127.0.0.1:3104 against the Convex development deployment, and `~/dev/gdgoc-web-refresh.sh` rebuilds it. Since 24 November 2026 a Cloudflare tunnel publishes it at `www.gdgocipb.space` and the league at `league.gdgocipb.space`, two routes to the same server; `gdgocipb.space` is a zone in the Evergarden Cloudflare account. The build has `NEXT_PUBLIC_SITE_URL` and `NEXT_PUBLIC_LEAGUE_URL` set to those two origins, and `DEV_ALLOWED_ORIGINS` lists both hosts for when it runs `next dev` instead. The development deployment matches: `SITE_URL=https://www.gdgocipb.space`, `LEAGUE_URL=https://league.gdgocipb.space` and `AUTH_COOKIE_DOMAIN=gdgocipb.space`, so one login covers both hosts as in production. Google sign-in goes through the development OAuth project, and Discord linking through the same application as production with staging's own callback ([Google authentication](APRESIASI.md#google-authentication), [Discord](DISCORD.md#setup)).
+Staging runs on Tsukuru, another VM, as the `durin` user: the user unit `gdgoc-web.service` serves a `next start` build on 127.0.0.1:3104 against the Convex development deployment. Since #465 it deploys itself from `main` with production's script and timer, set for staging by `deploy/evergarden/staging/deploy.env`: a merge to `main` is built beside the live build, its functions pushed to the development deployment with a development deploy key when `FUNCTION_PATHS` changed, and live within a few minutes, with the same health checks and rollback as production ([`deploy/evergarden/README.md`](../deploy/evergarden/README.md)). Until then `~/dev/gdgoc-web-refresh.sh` rebuilt it by hand. Since 24 November 2026 a Cloudflare tunnel publishes it at `www.gdgocipb.space` and the league at `league.gdgocipb.space`, two routes to the same server; `gdgocipb.space` is a zone in the Evergarden Cloudflare account. The build has `NEXT_PUBLIC_SITE_URL` and `NEXT_PUBLIC_LEAGUE_URL` set to those two origins, and `DEV_ALLOWED_ORIGINS` lists both hosts for when it runs `next dev` instead. The development deployment matches: `SITE_URL=https://www.gdgocipb.space`, `LEAGUE_URL=https://league.gdgocipb.space` and `AUTH_COOKIE_DOMAIN=gdgocipb.space`, so one login covers both hosts as in production. Google sign-in goes through the development OAuth project, and Discord linking through the same application as production with staging's own callback ([Google authentication](APRESIASI.md#google-authentication), [Discord](DISCORD.md#setup)).
 
 The bare `gdgocipb.space` answers with a 301 to `www.gdgocipb.space`, keeping the path and query: a redirect rule in the zone, on a proxied placeholder record (`AAAA 100::`), so it never reaches the tunnel. Every staging response carries `X-Robots-Tag: noindex, nofollow` from a response header rule in the same zone, so search engines leave staging out. The old host, `gdgoc-ipb.yorhagarden.xyz`, was removed on 25 November 2026: its tunnel route and DNS record are gone (#440).
 
-The VM follows `main`, so it previews the next release; production deploys from `release` only. It is also the place to check a branch before it merges.
+The VM follows `main`, so it previews the next release; production deploys from `release` only. A branch is checked before it merges on Evergarden, against the same development deployment: pushing a branch's functions there replaces staging's until the next push from `main`, and a staging push replaces the branch's, so put `main`'s back after testing (the deploy README says how).

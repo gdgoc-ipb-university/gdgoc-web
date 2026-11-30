@@ -105,3 +105,4 @@ Never force-push this branch, and never open a pull request from it.
 | `issue-455/daftar-closed` | #455 Tech League team registration open before the window | #456 |
 | `issue-464/pages-closed` | #464 member oprec closed: /bergabung, /twibbon, the landing hero and footer, and onboarding (with and without the Tech League window), at 1440 and 390 (`next dev` with a stand-in query endpoint) | #467 |
 | `issue-464/anggota-switch` | #464 the owners' member oprec switch on Anggota (closed with the via Tech League badge, and confirming Tutup oprec), at 1440 and 390, with fixture data (`next dev`) | #470 |
+| `issue-464/league-note` | #464 onboarding for a visitor from Tech League before its team registration opens, at 1440 and 390 (`next dev`) | #473 |

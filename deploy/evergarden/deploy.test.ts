@@ -1,11 +1,11 @@
 // @vitest-environment node
 /**
- * deploy.sh deploys production from release on Mitya, and any other host from the branch and with the settings in
- * its ~/.config/gdgoc-web/deploy.env (#465). `config` prints what a host would deploy without deploying, so these
- * tests run it against a temporary home.
+ * deploy.sh deploys production from release on Mitya, and staging from main on Tsukuru with the settings in
+ * staging/deploy.env, installed there as ~/.config/gdgoc-web/deploy.env (#465). `config` prints what a host would
+ * deploy without deploying, so these tests run it against a temporary home.
  */
 import { execFileSync, spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { hostname, tmpdir, userInfo } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
@@ -117,6 +117,32 @@ describe("deploy.sh", () => {
       branch: "trial",
       service: "gdgoc-web.service on 127.0.0.1:3999",
     });
+  });
+
+  it("deploys staging from main with staging/deploy.env as committed, as on Tsukuru", () => {
+    const h = home({
+      ".config/gdgoc-web/deploy.env": readFileSync(join(dir, "staging/deploy.env"), "utf8"),
+      "credentials/convex/gdgoc-web-staging.env": "CONVEX_DEPLOY_KEY=dev:proficient-bandicoot-256|not-a-real-secret\n",
+    });
+    const c = config(h);
+    expect(c).toMatchObject({
+      branch: "main",
+      environment: `Staging, as ${userInfo().username} on Tsukuru`,
+      root: join(h, "gdgoc-web-staging"),
+      service: "gdgoc-web.service on 127.0.0.1:3104",
+      checks: "www.gdgocipb.space/ www.gdgocipb.space/api/auth/get-session league.gdgocipb.space/",
+      convex: `cloud-dev proficient-bandicoot-256, from ${join(h, "credentials/convex/gdgoc-web-staging.env")}`,
+      units: "deploy/evergarden/staging",
+    });
+
+    const unit = readFileSync(join(dir, "staging/gdgoc-web.service"), "utf8");
+    expect(unit).toMatch(/^WorkingDirectory=%h\/gdgoc-web-staging\/current$/m);
+    expect(unit.match(/--port (\d+)$/m)?.[1]).toBe(port(c));
+  });
+
+  it("installs the same unit names on both hosts, so commands and log lines read the same", () => {
+    const units = (path: string) => readdirSync(path).filter((name) => /\.(service|timer)$/.test(name)).sort();
+    expect(units(join(dir, "staging"))).toEqual(units(dir));
   });
 
   it("refuses an unknown way to push the functions before doing anything", () => {

@@ -83,11 +83,23 @@ describe("onboarding while the member oprec is closed", () => {
     expect(saveStep).toHaveBeenCalledWith(expect.objectContaining({ step: 1, via: "league" }));
   });
 
-  it("closes the league path outside its window, as the server does", () => {
+  it("closes the league path outside its window, as the server does, and says when it opens or that it closed", () => {
     params = new URLSearchParams("next=league");
+    render(<OnboardingPage />);
+    expect(closedHeading()).toBeTruthy();
+    expect(screen.getByText(/Datang dari Tech League\? Pendaftaran tim Tech League dibuka 7 Desember 2026\./)).toBeTruthy();
+    expect(screen.getByRole("link", { name: /Lihat Tech League/ }).getAttribute("href")).toBe("/league");
+    cleanup();
     at("2027-01-07T00:00:00+07:00");
     render(<OnboardingPage />);
     expect(closedHeading()).toBeTruthy();
+    expect(screen.getByText("Pendaftaran tim Tech League sudah ditutup pada 6 Januari 2027.")).toBeTruthy();
+    expect(screen.queryByRole("link", { name: /Tech League/ })).toBeNull();
+  });
+
+  it("says nothing about the league's dates to a visitor who didn't come from it", () => {
+    render(<OnboardingPage />);
+    expect(screen.queryByText(/Datang dari Tech League/)).toBeNull();
   });
 
   it("opens the league path early where the deployment opens team registration early (staging)", () => {

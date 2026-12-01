@@ -1,0 +1,33 @@
+import { cleanup, render, screen } from "@testing-library/react";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import PrivacyPage from "./privasi/page";
+
+vi.mock("@/components/header", () => ({ Header: () => null }));
+
+afterEach(cleanup);
+
+const section = (name: string) => screen.getByRole("heading", { level: 2, name }).closest("section")!.textContent!;
+
+/** The Tech League participant profile (#458, PRD 8.2 and section 10), described before sign-up opens. */
+describe("/privasi: Tech League", () => {
+  it("says what the participant profile holds and asks, and that it is not a membership", () => {
+    render(<PrivacyPage />);
+    const text = section("Tech League");
+    expect(text).toMatch(/Tech League terbuka untuk siapa pun, member GDGoC IPB atau bukan/);
+    expect(text).toMatch(/nama lengkap, apakah kamu mahasiswa atau siswa SMA\/SMK, kampus atau sekolah, serta program studi atau jurusan/);
+    expect(text).toMatch(/Kami tidak menanyakan tempat tinggal, nomor telepon, atau Instagram-mu/);
+    expect(text).toMatch(/tidak menjadikanmu member, tidak memasukkanmu ke daftar atau hitungan member, dan tidak memberimu kartu anggota atau peran Discord/);
+    expect(text).toMatch(/isiannya diambil dari profil member-mu untuk kamu periksa; setelah disimpan, keduanya terpisah/);
+  });
+
+  it("says who sees it, how long it is kept, and how it goes", () => {
+    render(<PrivacyPage />);
+    const text = section("Tech League");
+    expect(text).toMatch(/Rekan setim melihat namamu, tanpa isian lain dan tanpa email/);
+    expect(text).toMatch(/Pemilik dan admin GDGoC IPB bisa melihat seluruh profil peserta/);
+    expect(text).toMatch(/Profil peserta musim 2026\/27 dihapus pada 30 Juni 2027/);
+    expect(text).toMatch(/Saat akunmu dihapus, profil pesertamu ikut terhapus/);
+    expect(section("Penyimpanan dan layanan")).toMatch(/profil peserta dan tim Tech League/);
+    expect(section("Mengubah atau menghapus data")).toMatch(/profil peserta Tech League, data peserta program/);
+  });
+});

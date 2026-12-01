@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { indexablePaths, siteUrl } from "./site";
-import { registrationState, teamRegistrationClosed, teamRegistrationState, techLeague, techLeagueJsonLd } from "./tech-league";
+import { payByFor, registrationState, teamRegistrationClosed, teamRegistrationState, techLeague, techLeagueFees, techLeagueJsonLd, waveAt, waveOf } from "./tech-league";
 
 const at = (iso: string) => Date.parse(iso);
 const end = (step: { start: string; end?: string }) => step.end ?? step.start;
@@ -100,5 +100,43 @@ describe("Tech League schedule", () => {
     expect(event.location).toEqual({ "@type": "VirtualLocation", url: event.url });
     expect(event.organizer["@id"]).toBe(`${siteUrl}/#organization`);
     expect(indexablePaths).toContain(techLeague.path);
+  });
+});
+
+describe("registration waves and the payment window (#459)", () => {
+  const at = (iso: string) => Date.parse(iso);
+  it("follow the timeline's Registrasi items and cover the registration window without gaps", () => {
+    const items = techLeague.timeline.filter((item) => item.phase === "Registrasi");
+    expect(techLeagueFees.waves.map(({ start, end }) => ({ start, end }))).toEqual(items.map((item) => ({ start: item.start, end: (item as { end?: string }).end })));
+    expect(techLeagueFees.waves[0].start).toBe(techLeague.registration.opensAt);
+    expect(techLeagueFees.waves.at(-1)!.end).toBe(techLeague.registration.closesAt);
+    expect(techLeagueFees.per).toBe("team");
+  });
+
+  it("change wave at 00:00 WIB on 10 December and 5 January, and end with registration on 6 January", () => {
+    const wave = (iso: string, early = false) => waveAt(at(iso), early)?.key ?? null;
+    expect(wave("2026-12-06T23:59:59.999+07:00")).toBeNull();
+    expect(wave("2026-12-07T00:00:00+07:00")).toBe("early");
+    expect(wave("2026-12-09T23:59:59.999+07:00")).toBe("early");
+    expect(wave("2026-12-09T17:00:00Z")).toBe("regular");
+    expect(wave("2027-01-04T23:59:59.999+07:00")).toBe("regular");
+    expect(wave("2027-01-05T00:00:00+07:00")).toBe("extension");
+    expect(wave("2027-01-06T23:59:59.999+07:00")).toBe("extension");
+    expect(wave("2027-01-07T00:00:00+07:00")).toBeNull();
+    // Staging's early opening reads the days before the first wave as it, and nothing after the last.
+    expect(wave("2026-12-01T12:00:00+07:00", true)).toBe("early");
+    expect(wave("2027-01-07T00:00:00+07:00", true)).toBeNull();
+    expect(waveOf("regular").label).toBe("Gelombang reguler");
+  });
+
+  it("give 3 WIB days to pay, from the day payment opens for teams that register before it", () => {
+    const payBy = (iso: string) => new Date(payByFor(at(iso))).toISOString();
+    expect(techLeagueFees.payment).toEqual({ opensAt: "2026-12-10", windowDays: 3 });
+    expect(payBy("2026-12-07T00:00:00+07:00")).toBe(new Date(at("2026-12-12T23:59:59.999+07:00")).toISOString());
+    expect(payBy("2026-12-09T23:59:00+07:00")).toBe(new Date(at("2026-12-12T23:59:59.999+07:00")).toISOString());
+    expect(payBy("2026-12-10T00:00:00+07:00")).toBe(new Date(at("2026-12-12T23:59:59.999+07:00")).toISOString());
+    // A WIB day that is still the day before in UTC.
+    expect(payBy("2026-12-15T06:30:00+07:00")).toBe(new Date(at("2026-12-17T23:59:59.999+07:00")).toISOString());
+    expect(payBy("2027-01-06T23:00:00+07:00")).toBe(new Date(at("2027-01-08T23:59:59.999+07:00")).toISOString());
   });
 });

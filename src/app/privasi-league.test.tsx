@@ -27,6 +27,10 @@ describe("/privasi: Tech League", () => {
     expect(text).toMatch(/Pemilik dan admin GDGoC IPB bisa melihat seluruh profil peserta/);
     expect(text).toMatch(/Profil peserta musim 2026\/27 dihapus pada 30 Juni 2027/);
     expect(text).toMatch(/Saat akunmu dihapus, profil pesertamu ikut terhapus/);
+    // "Daftar" (#459): what it keeps, and that payment is described before it opens.
+    expect(text).toMatch(/Kapten mendaftarkan tim dengan tombol Daftar di halaman Tech League/);
+    expect(text).toMatch(/gelombang pendaftaran dan biaya yang terkunci untuk tim, batas bayarnya, siapa yang mendaftarkan, dan kapan kapten menyatakan timnya sudah membaca guidebook dan Syarat Penggunaan/);
+    expect(text).toMatch(/Pembayaran belum dibuka/);
     expect(section("Penyimpanan dan layanan")).toMatch(/profil peserta dan tim Tech League/);
     expect(section("Mengubah atau menghapus data")).toMatch(/profil peserta Tech League, data peserta program/);
   });

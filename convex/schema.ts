@@ -293,6 +293,15 @@ export default defineSchema({
   leagueTeamMembers: defineTable({ teamId: v.id("leagueTeams"), season: v.string(), ownerId: v.string(), joinedAt: v.number() })
     .index("by_team", ["teamId", "joinedAt"])
     .index("by_owner", ["ownerId", "season"]),
+  // A Tech League participant profile (#458, PRD D19): one per account and season, and the league's only check besides
+  // sign-in (access.requireParticipant). It is never a member profile, so a participant stays out of the member roster,
+  // its counts, the Instagram step, Discord roles and the member card. A member's is prefilled from their member profile
+  // and kept apart from it afterwards. `campus` holds the campus or the school, as in `memberProfiles`. Saved only
+  // complete, so a row means a complete profile. Deleted on 30 June 2027 with the season's files.
+  leagueParticipants: defineTable({
+    ownerId: v.string(), season: v.string(), fullName: v.string(), institutionKind, campus: v.string(), studyProgram: v.string(),
+    completedAt: v.number(), updatedAt: v.number(),
+  }).index("by_owner", ["ownerId", "season"]),
   // A member's linked Discord account (#242): one per member and one per Discord account. Written in the same transaction
   // as Better Auth's account row (discordLinks.ts); the dashboard, staff and the role sync (#243) read this, never Better
   // Auth's table. `username` comes from Discord on the first sync. `joinStatus` is the server join; `lastError` the last
@@ -408,6 +417,8 @@ export default defineSchema({
       flagSolves: v.optional(v.number()), flagAttempts: v.optional(v.number()),
       // Added with Discord linking (#242): the site's link; the Discord account itself counts under `accounts`.
       discordLinks: v.optional(v.number()),
+      // Added with Tech League participant profiles (#458).
+      leagueParticipants: v.optional(v.number()),
     }),
   }).index("by_deleted", ["deletedAt"]),
 });

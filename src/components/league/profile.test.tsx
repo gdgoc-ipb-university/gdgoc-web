@@ -4,9 +4,10 @@ import userEvent from "@testing-library/user-event";
 import axe from "axe-core";
 import { ConvexError } from "convex/values";
 import { getFunctionName, type FunctionReference } from "convex/server";
+import { LeagueRegistration } from "./daftar";
 import { ParticipantProfileForm } from "./profile";
 
-// The participant profile (#458), against a fake Convex.
+// The participant profile (#458) and the Daftar states around it, against a fake Convex.
 const saveProfile = vi.fn<(values: unknown) => Promise<null>>(async () => null);
 const queries: Record<string, unknown> = {};
 vi.mock("convex/react", () => ({
@@ -64,5 +65,57 @@ describe("participant profile form", () => {
     await userEvent.click(screen.getByRole("button", { name: "Simpan profil" }));
     expect(screen.getByRole("alert").textContent).toContain("Periksa isian yang ditandai");
     expect(screen.getByLabelText(/^Nama lengkap/).getAttribute("aria-invalid")).toBe("true");
+  });
+});
+
+describe("Daftar", () => {
+  const viewer = { id: "u1", name: "Rania Putri", email: "rania@example.com", memberType: null, isAdmin: false, owner: false };
+  const eligible = { eligible: true, openEarly: false, member: false, profile: member, team: null };
+
+  it("asks for the participant profile on the league, never sending anyone to member onboarding", async () => {
+    queries["auth:viewer"] = viewer;
+    queries["league:mine"] = { eligible: false, reason: "profile", prefill: { fromMember: false, values: { fullName: "Rania Putri", campus: "", studyProgram: "" } }, teamName: null };
+    const { container } = render(<LeagueRegistration />);
+    expect(screen.getByRole("region", { name: "Lengkapi profil peserta" }).textContent).toContain("tidak menjadikanmu member GDGoC IPB");
+    expect(screen.getByRole("button", { name: "Simpan profil" })).toBeTruthy();
+    expect(screen.queryByRole("link", { name: /dashboard/ })).toBeNull();
+    expect(document.body.textContent).not.toMatch(/kenalan|perkenalan/);
+    await accessible(container);
+  });
+
+  it("tells a member already in a team to confirm the profile prefilled from their member profile", () => {
+    queries["auth:viewer"] = viewer;
+    queries["league:mine"] = { eligible: false, reason: "profile", prefill: { fromMember: true, values: member }, teamName: "Tim Hujan" };
+    render(<LeagueRegistration />);
+    expect(screen.getByText("Kamu sudah ada di Tim Hujan. Konfirmasi profil pesertamu untuk membuka halaman tim.")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Konfirmasi profil" })).toBeTruthy();
+  });
+
+  it("refuses a deactivated member account", () => {
+    queries["auth:viewer"] = viewer;
+    queries["league:mine"] = { eligible: false, reason: "deactivated" };
+    render(<LeagueRegistration />);
+    expect(screen.getByRole("status").textContent).toContain("Akun ini sedang dinonaktifkan");
+    expect(screen.queryByRole("button", { name: /profil/ })).toBeNull();
+  });
+
+  it("greets a participant by their profile name and links the dashboard only for members", () => {
+    queries["auth:viewer"] = viewer;
+    queries["league:mine"] = { ...eligible, profile: { ...member, fullName: "Putri Rania" } };
+    render(<LeagueRegistration />);
+    expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("Halo, Putri.");
+    expect(screen.queryByRole("link", { name: /Buka dashboard/ })).toBeNull();
+    cleanup();
+    queries["league:mine"] = { ...eligible, member: true };
+    render(<LeagueRegistration />);
+    expect(screen.getByRole("link", { name: /Buka dashboard/ })).toBeTruthy();
+  });
+
+  it("says to sign in without asking anyone to become a member", () => {
+    queries["auth:viewer"] = null;
+    queries["league:mine"] = { eligible: false, reason: "signedOut" };
+    render(<LeagueRegistration />);
+    expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("Masuk untuk ikut Tech League.");
+    expect(document.body.textContent).toContain("terbuka untuk siapa pun, member GDGoC IPB atau bukan");
   });
 });

@@ -33,7 +33,7 @@ function useAction() {
 }
 
 /**
- * The signed-in member's Tech League area: their team, or forms to start or join one. An invite they opened, by link or
+ * The signed-in participant's Tech League area: their team, or forms to start or join one. An invite they opened, by link or
  * by code, shows alone until they join or close it (#192). Outside the registration window (`registration`, #455) the
  * forms and the invite give way to when team registration opens, or that it has closed; a team that exists still shows.
  */
@@ -53,7 +53,7 @@ function RegistrationClosed({ state, invite = false, onClose }: { state: Exclude
   const [opens, closes] = [dayLabel(techLeague.registration.opensAt), dayLabel(techLeague.registration.closesAt)];
   const text = state === "upcoming"
     ? invite ? { title: `Undangan ini bisa dibuka mulai ${opens}.`, body: `Pendaftaran tim belum dibuka. Simpan tautan undangannya, lalu buka lagi mulai ${opens} pukul 00.00 WIB.` }
-      : { title: `Bentuk timmu mulai ${opens}, pukul 00.00 WIB.`, body: "Formulir tim dan kotak kode undangan muncul di sini saat itu. Sambil menunggu, ajak calon anggota timmu masuk sebagai member GDGoC IPB, supaya mereka bisa langsung bergabung." }
+      : { title: `Bentuk timmu mulai ${opens}, pukul 00.00 WIB.`, body: "Formulir tim dan kotak kode undangan muncul di sini saat itu. Sambil menunggu, ajak calon anggota timmu masuk dan melengkapi profil peserta, supaya mereka bisa langsung bergabung." }
     : invite ? { title: "Undangan ini tidak bisa dipakai lagi.", body: `Pendaftaran tim ditutup pada ${closes}, jadi tim tidak menerima anggota baru.` }
       : { title: "Kamu belum punya tim musim ini.", body: "Tim tidak bisa dibentuk atau menerima anggota baru lagi. Kabar Tech League berikutnya diumumkan di Instagram GDGoC IPB." };
   return <section className="app-panel league-closed" aria-labelledby="league-closed-title">
@@ -121,7 +121,7 @@ function CreateTeam() {
   return <form className="app-panel league-create" onSubmit={submit} noValidate aria-labelledby="league-create-title">
     <p className="eyebrow">BUAT TIM</p>
     <h2 id="league-create-title">Bentuk timmu.</h2>
-    <p>Kamu jadi kapten: satu-satunya kontak timmu untuk panitia. Setelah tim jadi, ajak {leagueTeamSize.max - 1 > 1 ? `sampai ${leagueTeamSize.max - 1}` : "satu"} teman dengan kode atau tautan undangan. Mereka juga masuk sebagai member GDGoC IPB.</p>
+    <p>Kamu jadi kapten: satu-satunya kontak timmu untuk panitia. Setelah tim jadi, ajak {leagueTeamSize.max - 1 > 1 ? `sampai ${leagueTeamSize.max - 1}` : "satu"} teman dengan kode atau tautan undangan. Mereka masuk dengan Google dan melengkapi profil peserta dulu.</p>
     <fieldset disabled={action.busy}>
       <div className="app-field"><label htmlFor="league-team-name">Nama tim <span className="field-required" aria-hidden="true">*</span></label>
         <input id="league-team-name" required maxLength={80} value={name} onChange={(event) => setName(event.target.value)} autoComplete="off" /></div>

@@ -23,8 +23,10 @@ describe("/privasi: Data dari akun Google", () => {
     expect(screen.getAllByRole("heading", { level: 2 })[0].textContent).toBe("Data dari akun Google");
   });
 
-  it("names the data and the scopes, and nothing beyond them", () => {
+  it("names the accounts sign-in is for, the data and the scopes, and nothing beyond them", () => {
     const text = googleSection().textContent!;
+    expect(text).toMatch(/Website ini memakai login Google hanya untuk akun member GDGoC IPB dan akun peserta Tech League\./);
+    expect(text).toMatch(/This site uses Sign in with Google only for GDGoC IPB member accounts and Tech League participant accounts\./);
     expect(text).toMatch(/Google memberi kami nama, alamat email, foto profil, dan ID akun Google-mu, lewat izin dasar openid, email, dan profile/);
     expect(text).toMatch(/Kami tidak meminta akses ke Gmail, Drive, Kalender, kontak, atau data Google lainnya/);
   });

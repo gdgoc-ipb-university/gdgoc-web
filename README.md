@@ -106,3 +106,4 @@ Never force-push this branch, and never open a pull request from it.
 | `issue-464/pages-closed` | #464 member oprec closed: /bergabung, /twibbon, the landing hero and footer, and onboarding (with and without the Tech League window), at 1440 and 390 (`next dev` with a stand-in query endpoint) | #467 |
 | `issue-464/anggota-switch` | #464 the owners' member oprec switch on Anggota (closed with the via Tech League badge, and confirming Tutup oprec), at 1440 and 390, with fixture data (`next dev`) | #470 |
 | `issue-464/league-note` | #464 onboarding for a visitor from Tech League before its team registration opens, at 1440 and 390 (`next dev`) | #473 |
+| `issue-460/main-button` | #460 the league landing's main button for a guest, a fresh sign-up (Lengkapi profil) and a completed profile before 7 December (Tim dibentuk mulai 7 Desember), at 1440 and 360 (`next start` with a local anonymous Convex backend) | #479 |

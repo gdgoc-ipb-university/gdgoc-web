@@ -6,6 +6,9 @@ import { techLeague } from "@/lib/tech-league";
 import { leagueFaq, TechLeagueContent, techLeagueFaq } from "./content";
 import { LeagueLinks } from "./links";
 
+// A guest, so the main button stays the one the page renders.
+vi.mock("@/components/header", () => ({ useNavViewer: () => null }));
+
 // The landing reads the date: before team registration opens.
 beforeEach(() => { vi.useFakeTimers({ now: Date.parse("2026-12-01T10:00:00+07:00"), toFake: ["Date"] }); });
 afterEach(() => { cleanup(); vi.useRealTimers(); });

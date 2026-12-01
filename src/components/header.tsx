@@ -60,7 +60,7 @@ function useScrollSpy(enabled: boolean, header: React.RefObject<HTMLElement | nu
 }
 
 /** undefined while unknown, null for a guest, or the signed-in viewer. Read after hydration so the page renders the same. */
-function useNavViewer() {
+export function useNavViewer() {
   const [viewer, setViewer] = useState<NavViewer | null | undefined>(undefined);
   useEffect(() => {
     const controller = new AbortController();

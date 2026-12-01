@@ -6,7 +6,7 @@ import JoinPage from "./bergabung/page";
 import LeaguePage from "./league/page";
 import ProgramPage from "./program/page";
 
-vi.mock("@/components/header", () => ({ Header: () => null }));
+vi.mock("@/components/header", () => ({ Header: () => null, useNavViewer: () => null }));
 vi.mock("@/components/join-footer", () => ({ JoinFooter: () => null }));
 vi.mock("@/components/league/footer", () => ({ LeagueFooter: () => null }));
 

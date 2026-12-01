@@ -61,6 +61,11 @@ export function leagueAction(visitor: LeagueVisitor, now: number): LeagueAction 
   return window === "upcoming" ? action("teamsUpcoming", `Tim dibentuk mulai ${dayLabel(techLeague.registration.opensAt).replace(/ \d{4}$/, "")}`) : action("formTeam", "Bentuk tim");
 }
 
+/** A guest's button now, for the landing, which is revalidated hourly like its registration status. */
+export function currentGuestAction() {
+  return leagueAction(guestVisitor, Date.now());
+}
+
 type Mine = FunctionReturnType<typeof api.league.mine>;
 
 /**

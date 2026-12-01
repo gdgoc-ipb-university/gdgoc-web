@@ -1,15 +1,14 @@
-import Link from "next/link";
 import { Faq } from "@/components/faq";
 import { Arrow } from "@/components/icons";
 import { PixelIcon, type PixelIconName } from "@/components/pixel-icons";
 import { communityLinks } from "@/lib/community";
 import type { FaqItem, FaqPart } from "@/lib/faq";
-import { leagueHref } from "@/lib/league";
-import type { LeagueLinkUrls } from "@/lib/league-status";
+import { currentGuestAction, type LeagueLinkUrls } from "@/lib/league-status";
 import { leagueTeamSize } from "@/lib/league-team";
 import { dayLabel, rangeLabel, windowLabels } from "@/lib/schedule";
 import { currentRegistrationState, techLeague } from "@/lib/tech-league";
 import { LeagueLinks } from "./links";
+import { LeagueActions } from "./main-action";
 
 const categoryIcons: Record<(typeof techLeague.categories)[number], PixelIconName> = {
   "Software Development": "code",
@@ -52,11 +51,10 @@ function RegistrationStatus() {
   return <div className="league-status" role="status">
     <p>{message}</p>
     {state !== "closed" && <p className="league-status-note">Terbuka untuk siapa saja, member GDGoC IPB atau bukan. {steps} Pengumpulan karya segera dibuka.</p>}
-    <div className="league-actions">
-      {state !== "closed" && <Link className="button button-blue" href={leagueHref("/daftar")}>Daftar <Arrow /></Link>}
+    <LeagueActions guest={currentGuestAction()}>
       <LeagueLinks />
       <a className="text-button" href={communityLinks.instagram} target="_blank" rel="noreferrer">Pantau info di Instagram <Arrow external /></a>
-    </div>
+    </LeagueActions>
   </div>;
 }
 

@@ -395,3 +395,82 @@ describe("league team registration window", () => {
     expect(await captain.query(api.league.mine, {})).toMatchObject({ openEarly: true, team: { members: [{ name: "Nama kapten" }, { name: "Nama anggota" }] } });
   });
 });
+
+describe("league registration, Daftar (#459)", () => {
+  const wib = (iso: string) => Date.parse(iso);
+  const payByOn = (day: string) => wib(`${day}T23:59:59.999+07:00`);
+  /** A captain and a teammate, both with participant profiles, in a team formed at `iso`. */
+  async function team(iso: string) {
+    at(iso);
+    const t = setup();
+    const captain = await account(t, "kapten@example.com");
+    const teamId = await captain.mutation(api.league.create, { name: "Tim Hujan", track: "software" });
+    const member = await account(t, "anggota@example.com");
+    await member.mutation(api.league.join, { code: (await teamOf(captain)).inviteCode! });
+    return { t, captain, member, teamId };
+  }
+
+  it("locks the early wave on 7 December, its price once set, and the deadline from the day payment opens", async () => {
+    const { t, captain, member, teamId } = await team("2026-12-07T09:30:00+07:00");
+    const lock = { wave: "early", price: null, payBy: payByOn("2026-12-12"), lockedAt: Date.now() };
+    expect(await captain.mutation(api.league.register, { accepted: true })).toEqual(lock);
+    expect(await t.run((ctx) => ctx.db.get(teamId))).toMatchObject({ registrationLock: { ...lock, lockedBy: captain.id, termsAcceptedAt: Date.now() } });
+    expect(await teamOf(member)).toMatchObject({ lock, registration: null, members: [{ profile: true }, { profile: true }] });
+    const owner = await account(t, "owner@example.com");
+    expect((await owner.query(api.league.staffTeams, {}))[0]).toMatchObject({ lock });
+  });
+
+  it.each([
+    ["2026-12-09T23:59:59+07:00", "early", "2026-12-12"],
+    ["2026-12-10T00:00:00+07:00", "regular", "2026-12-12"],
+    ["2027-01-04T23:59:59+07:00", "regular", "2027-01-06"],
+    ["2027-01-05T00:00:00+07:00", "extension", "2027-01-07"],
+    ["2027-01-06T23:59:59+07:00", "extension", "2027-01-08"],
+  ])("at %s WIB locks the %s wave, to pay by the end of %s", async (iso, wave, day) => {
+    const { captain } = await team(iso);
+    expect(await captain.mutation(api.league.register, { accepted: true })).toMatchObject({ wave, payBy: payByOn(day) });
+  });
+
+  it("refuses once registration closes at the end of 6 January, WIB", async () => {
+    const { captain } = await team("2027-01-06T20:00:00+07:00");
+    at("2027-01-07T00:00:00+07:00");
+    await expect(captain.mutation(api.league.register, { accepted: true })).rejects.toMatchObject({ data: { code: "CLOSED", message: "Pendaftaran tim Tech League sudah ditutup pada 6 Januari 2027." } });
+  });
+
+  it("changes nothing when pressed again while the lock holds, and locks the day's wave once it lapsed unpaid", async () => {
+    const { captain, member } = await team("2026-12-08T10:00:00+07:00");
+    const first = await captain.mutation(api.league.register, { accepted: true });
+    at("2026-12-12T23:00:00+07:00");
+    expect(await captain.mutation(api.league.register, { accepted: true })).toEqual(first);
+    expect((await teamOf(member)).lock).toEqual(first);
+    at("2026-12-13T08:00:00+07:00");
+    expect(await captain.mutation(api.league.register, { accepted: true })).toEqual({ wave: "regular", price: null, payBy: payByOn("2026-12-15"), lockedAt: Date.now() });
+  });
+
+  it("is the captain's, with the terms accepted, and needs every teammate's profile and the minimum size", async () => {
+    const { t, captain, member, teamId } = await team("2026-12-07T10:00:00+07:00");
+    await expect(member.mutation(api.league.register, { accepted: true })).rejects.toMatchObject({ data: { code: "FORBIDDEN", message: "Kapten timmu yang mendaftarkan tim." } });
+    await expect(captain.mutation(api.league.register, { accepted: false })).rejects.toMatchObject({ data: { code: "VALIDATION" } });
+    // A member already in a team who has not confirmed their participant profile holds the team back.
+    const earlier = await account(t, "lama@example.com", { participant: false });
+    await t.run((ctx) => ctx.db.insert("leagueTeamMembers", { teamId, season: leagueSeason, ownerId: earlier.id, joinedAt: Date.now() }));
+    expect((await teamOf(captain)).members.map((row) => row.profile)).toEqual([true, true, false]);
+    await expect(captain.mutation(api.league.register, { accepted: true })).rejects.toMatchObject({ data: { code: "INCOMPLETE", message: "Belum semua anggota melengkapi profil peserta: Nama lama." } });
+    await member.mutation(api.league.leave, {});
+    await earlier.mutation(api.league.saveProfile, profileValues);
+    await earlier.mutation(api.league.leave, {});
+    await expect(captain.mutation(api.league.register, { accepted: true })).rejects.toMatchObject({ data: { code: "INCOMPLETE", message: `Tim perlu ${leagueTeamSize.min} sampai ${leagueTeamSize.max} anggota untuk mendaftar.` } });
+    expect(await t.run((ctx) => ctx.db.get(teamId))).not.toHaveProperty("registrationLock");
+  });
+
+  it("locks the first wave before 7 December only where the deployment opens teams early, and keeps a locked team that empties", async () => {
+    vi.stubEnv("LEAGUE_TEAMS_OPEN", "true");
+    const { t, captain, member, teamId } = await team("2026-12-02T10:00:00+07:00");
+    expect(await captain.mutation(api.league.register, { accepted: true })).toMatchObject({ wave: "early", payBy: payByOn("2026-12-12") });
+    await member.mutation(api.league.leave, {});
+    await captain.mutation(api.league.leave, {});
+    const kept = await t.run((ctx) => ctx.db.get(teamId));
+    expect(kept).toMatchObject({ registrationLock: { wave: "early" } });
+    expect(kept!.captainId).toBeUndefined();
+  });
+});

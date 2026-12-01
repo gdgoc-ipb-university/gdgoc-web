@@ -43,6 +43,7 @@ export const techSupportStatus = v.union(v.literal("new"), v.literal("matched"),
 export const cohortStatus = v.union(v.literal("setup"), v.literal("active"), v.literal("ended"));
 export const cohortRole = v.object({ key: v.string(), name: v.string() });
 export const leagueTrack = v.union(v.literal("software"), v.literal("uiux"), v.literal("business"));
+export const leagueWave = v.union(v.literal("early"), v.literal("regular"), v.literal("extension"));
 export const discordJoinStatus = v.union(v.literal("pending"), v.literal("joined"), v.literal("failed"));
 export const gogoSource = v.union(v.literal("staff"), v.literal("trusted"), v.literal("member"));
 export const gogoKind = v.union(v.literal("fact"), v.literal("rule"));
@@ -281,10 +282,16 @@ export default defineSchema({
   // `league.assignInviteCodes`. `captainId` is one of its members. A team whose last member leaves is deleted, unless it is
   // registered: then it stays without a captain, flagged for staff (league.removeRow). `submittedAt` is set by submissions (#180) and locks the track. `registration` is set when staff import Program & Development's registration results and the
   // captain's email matches: present means registered, `paid` whether the payment is confirmed.
+  // `registrationLock` is "Daftar" on the league (#459, D22): the wave when the captain registered, its price in rupiah
+  // (null while unset, paid at the wave's price once set), the deadline to pay, and when the captain accepted the
+  // guidebook and the terms. It lapses unpaid after `payBy`, and Daftar then locks the wave of that day.
   leagueTeams: defineTable({
     season: v.string(), name: v.string(), track: leagueTrack, code: v.string(), inviteToken: v.string(), captainId: v.optional(v.string()),
     submittedAt: v.optional(v.number()), createdBy: v.string(), createdAt: v.number(), updatedAt: v.number(),
     registration: v.optional(v.object({ paid: v.boolean(), importedAt: v.number(), importedBy: v.string() })),
+    registrationLock: v.optional(v.object({
+      wave: leagueWave, price: v.union(v.number(), v.null()), payBy: v.number(), lockedAt: v.number(), lockedBy: v.string(), termsAcceptedAt: v.number(),
+    })),
   })
     .index("by_code", ["code"])
     .index("by_invite", ["inviteToken"])

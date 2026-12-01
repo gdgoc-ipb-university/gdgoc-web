@@ -10,7 +10,7 @@ import {
 import { normalizeEmail } from "../src/lib/cohort";
 import { normalizeParticipant, participantPrefill, validateParticipant } from "../src/lib/league-participant";
 import { registrationBatch } from "../src/lib/league-import";
-import { teamRegistrationClosed, teamRegistrationState } from "../src/lib/tech-league";
+import { payByFor, teamRegistrationClosed, teamRegistrationState, waveAt } from "../src/lib/tech-league";
 
 // Tech League teams (#183). Every function checks that the caller has a participant profile this season
 // (requireParticipant, #458), so every teammate has one, not only the captain; members and non-members alike, and none
@@ -98,12 +98,21 @@ async function teammate(ctx: MutationCtx, team: Doc<"leagueTeams">, self: Doc<"l
   return row;
 }
 
+const participantOf = (ctx: QueryCtx, ownerId: string) =>
+  ctx.db.query("leagueParticipants").withIndex("by_owner", (q) => q.eq("ownerId", ownerId).eq("season", leagueSeason)).unique();
+const memberProfileOf = (ctx: QueryCtx, ownerId: string) => ctx.db.query("memberProfiles").withIndex("by_owner", (q) => q.eq("ownerId", ownerId)).unique();
+
 /** A team member's name: their participant profile's, else their member profile's, for a member in a team who has not confirmed theirs yet. */
 async function profileName(ctx: QueryCtx, ownerId: string) {
-  const participant = await ctx.db.query("leagueParticipants").withIndex("by_owner", (q) => q.eq("ownerId", ownerId).eq("season", leagueSeason)).unique();
+  const participant = await participantOf(ctx, ownerId);
   if (participant) return participant.fullName;
-  const profile = await ctx.db.query("memberProfiles").withIndex("by_owner", (q) => q.eq("ownerId", ownerId)).unique();
-  return profile?.fullName || "Peserta";
+  return (await memberProfileOf(ctx, ownerId))?.fullName || "Peserta";
+}
+
+/** "Daftar"'s lock as pages read it (#459), without who pressed it or when the terms were accepted. */
+function lockOf(team: Doc<"leagueTeams">) {
+  const lock = team.registrationLock;
+  return lock ? { wave: lock.wave, price: lock.price, payBy: lock.payBy, lockedAt: lock.lockedAt } : null;
 }
 
 /**
@@ -141,8 +150,11 @@ export const mine = query({
         _id: team._id, name: team.name, track: team.track, trackName: trackName(team.track),
         captain, inviteCode: captain && inviteCodePattern.test(team.inviteToken) ? team.inviteToken : null, trackLocked: Boolean(team.submittedAt),
         standing: teamStanding(team, rows.length), size: leagueTeamSize,
+        // Registration (#459): the lock from "Daftar" and the import's record; pages read the state on their own clock.
+        lock: lockOf(team), registration: team.registration ? { paid: team.registration.paid } : null,
         members: await Promise.all(rows.map(async (item) => ({
           _id: item._id, name: await profileName(ctx, item.ownerId), captain: item.ownerId === team.captainId, you: item._id === row._id, joinedAt: item.joinedAt,
+          profile: Boolean(await participantOf(ctx, item.ownerId)),
         }))),
       },
     };
@@ -243,14 +255,14 @@ export const leave = mutation({
 
 /**
  * Takes one member row out of its team and keeps the team valid: the earliest other member becomes captain when the
- * captain went. With no one left, an unregistered team is deleted; a registered one stays, flagged without a captain,
- * so staff see that a registered team lost its members. Leaving, removal and account deletion all come here.
+ * captain went. With no one left, an unregistered team is deleted; a registered one (imported, or locked by "Daftar")
+ * stays, flagged without a captain, so staff see that a registered team lost its members. Leaving, removal and account deletion all come here.
  */
 export async function removeRow(ctx: MutationCtx, team: Doc<"leagueTeams">, row: Doc<"leagueTeamMembers">) {
   await ctx.db.delete(row._id);
   const rest = await membersOf(ctx, team._id);
   if (!rest.length) {
-    if (team.registration) return ctx.db.patch(team._id, { captainId: undefined, updatedAt: Date.now() });
+    if (team.registration || team.registrationLock) return ctx.db.patch(team._id, { captainId: undefined, updatedAt: Date.now() });
     return ctx.db.delete(team._id);
   }
   const captainId = team.captainId === row.ownerId ? rest[0].ownerId : team.captainId;
@@ -313,6 +325,36 @@ export const rename = mutation({
   },
 });
 
+/**
+ * "Daftar" (#459, PRD 8.4, D22): the captain registers the team, inside team registration (#455), with 2 to 4 members
+ * who each have a participant profile, and the captain's acceptance of the guidebook and the terms. One write locks the
+ * wave of this moment on the server's clock, its price from `techLeagueFees` (null until set), the deadline to pay
+ * (`payByFor`) and the time of acceptance. While the lock holds, or once paid, pressing again changes nothing; after the
+ * deadline passes unpaid the lock has lapsed, and Daftar locks the wave of that day. Paying is #461.
+ */
+export const register = mutation({
+  args: { accepted: v.boolean() },
+  handler: async (ctx, { accepted }) => {
+    const { user, team } = await myTeam(ctx);
+    if (team.captainId !== user._id) fail("FORBIDDEN", "Kapten timmu yang mendaftarkan tim.");
+    const now = Date.now();
+    if (team.registration?.paid || (team.registrationLock && now <= team.registrationLock.payBy)) return lockOf(team);
+    requireTeamRegistration();
+    // Inside the window there is always a wave; staging's early opening has none after the last one.
+    const wave = waveAt(now, openEarly());
+    if (!wave) fail("CLOSED", teamRegistrationClosed.closed);
+    const rows = await membersOf(ctx, team._id);
+    if (rows.length < leagueTeamSize.min || rows.length > leagueTeamSize.max) fail("INCOMPLETE", `Tim perlu ${leagueTeamSize.min} sampai ${leagueTeamSize.max} anggota untuk mendaftar.`);
+    const missing: string[] = [];
+    for (const row of rows) if (!(await participantOf(ctx, row.ownerId))) missing.push(await profileName(ctx, row.ownerId));
+    if (missing.length) fail("INCOMPLETE", `Belum semua anggota melengkapi profil peserta: ${missing.join(", ")}.`);
+    if (!accepted) fail("VALIDATION", "Centang persetujuan guidebook dan Syarat Penggunaan untuk mendaftar.");
+    const registrationLock = { wave: wave.key, price: wave.price, payBy: payByFor(now), lockedAt: now, lockedBy: user._id, termsAcceptedAt: now };
+    await ctx.db.patch(team._id, { registrationLock, updatedAt: now });
+    return lockOf({ ...team, registrationLock });
+  },
+});
+
 /** Moves the team to another track while nothing is submitted; the team code stays. */
 export const changeTrack = mutation({
   args: { track: leagueTrack },
@@ -326,8 +368,8 @@ export const changeTrack = mutation({
 // ——— Staff (#183) ———
 
 /**
- * Every team of the season for owners and admins: track, standing, registration and payment, members by name, and the
- * captain's email as the team's one contact. Teammates' emails are not shown.
+ * Every team of the season for owners and admins: track, standing, registration and payment, "Daftar"'s lock (#459),
+ * members by name, and the captain's email as the team's one contact. Teammates' emails are not shown.
  */
 export const staffTeams = query({
   args: {},
@@ -341,8 +383,12 @@ export const staffTeams = query({
         _id: team._id, name: team.name, code: team.code, track: team.track, trackName: trackName(team.track),
         standing: teamStanding(team, rows.length), createdAt: team.createdAt, submittedAt: team.submittedAt ?? null,
         registration: team.registration ? { paid: team.registration.paid, importedAt: team.registration.importedAt } : null,
+        lock: lockOf(team),
         captain: team.captainId ? { name: await profileName(ctx, team.captainId), email: captain?.email ?? null } : null,
-        members: await Promise.all(rows.map(async (row) => ({ ownerId: row.ownerId, name: await profileName(ctx, row.ownerId), captain: row.ownerId === team.captainId }))),
+        // `member` says whether the participant is a member, so staff link only members to their member page (#458).
+        members: await Promise.all(rows.map(async (row) => ({
+          ownerId: row.ownerId, name: await profileName(ctx, row.ownerId), captain: row.ownerId === team.captainId, member: Boolean((await memberProfileOf(ctx, row.ownerId))?.completedAt),
+        }))),
       };
     }));
   },

@@ -260,6 +260,7 @@ const OPEN: Record<string, string> = {
   "league.join": "own membership by invite, participants (league.test.ts)", "league.leave": "own membership, participants",
   "league.handOver": "own team, its captain (league.test.ts)", "league.removeMember": "own team, its captain",
   "league.rotateInvite": "own team, its captain", "league.rename": "own team, its captain", "league.changeTrack": "own team, its captain",
+  "league.register": "own team, its captain (league.test.ts)",
   "techSupport.mine": "own requests, active members", "techSupport.submit": "own request, active members (techSupport.test.ts)",
   "discord.mine": "own Discord link, during onboarding too", "discord.unlink": "own Discord link, any signed-in account (discord.test.ts)",
   "discord.retryJoin": "own Discord link, active accounts (discord.test.ts)",

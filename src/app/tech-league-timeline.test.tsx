@@ -34,7 +34,7 @@ afterEach(() => {
 describe("the league page", () => {
   it("says when registration opens and closes", () => {
     render(<LeaguePage />);
-    expect(screen.getByRole("status").textContent).toContain("Pendaftaran tim dibuka 7 Desember 2026 dan ditutup 6 Januari 2027.");
+    expect(screen.getByRole("status").textContent).toContain("Pendaftaran tim dibuka Senin, 7 Desember 2026, 00.00 WIB dan ditutup Rabu, 6 Januari 2027, 23.59 WIB.");
   });
 
   it("lists every item of the full timeline under its phase, with its dates and notes", () => {
@@ -66,11 +66,11 @@ describe("the league page", () => {
 
   it("opens registration on 7 December in the FAQ and runs the Event from 7 December to 30 January", () => {
     const { container } = render(<LeaguePage />);
-    expect(screen.getByText("Bagaimana cara mendaftar?").nextElementSibling?.textContent).toContain("saat pendaftaran dibuka pada 7 Desember 2026.");
+    expect(screen.getByText("Bagaimana cara mendaftar?").nextElementSibling?.textContent).toContain("Mulai Senin, 7 Desember 2026, 00.00 WIB, bentuk tim");
     const [event, faq] = jsonLd(container);
     expect(event).toMatchObject({ "@type": "Event", startDate: "2026-12-07", endDate: "2027-01-30", location: { "@type": "VirtualLocation" } });
     expect(faq["@type"]).toBe("FAQPage");
-    expect(faq.mainEntity[0].acceptedAnswer.text).toContain("7 Desember 2026");
+    expect(faq.mainEntity.find((item: { name: string }) => item.name === "Bagaimana cara mendaftar?").acceptedAnswer.text).toContain("7 Desember 2026");
   });
 });
 

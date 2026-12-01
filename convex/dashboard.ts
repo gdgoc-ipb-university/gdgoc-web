@@ -58,6 +58,8 @@ async function memberRow(ctx: QueryCtx | MutationCtx, profile: Doc<"memberProfil
     reviewer: Boolean(profile.appreciationReviewer),
     // The granted Tech Support queue only; owners and admins handle it by role.
     techSupportHandler: Boolean(profile.techSupportHandler),
+    // "league" for a member who finished the kenalan through Tech League's path (#464), which the closed member oprec lets in.
+    joinedVia: profile.joinedVia ?? null,
     // Staff set or confirmed the community tag; a confirmed Media & Creative Core Team or BoD tag reviews Apresiasi too.
     tagConfirmed: Boolean(profile.tagConfirmedAt), reviewsByTag: !isActive(role, profile) ? false : reviewsByTag(profile),
     // The member card, once they have opened it, and whether staff blocked it (cards.setRevoked).
@@ -90,6 +92,7 @@ export function filterFacts(profile: Doc<"memberProfiles">, owners: Set<string>)
   return {
     access, memberType: profile.memberType, division: profile.division, active: access === "owner" || !profile.deactivatedAt,
     tagConfirmed: Boolean(profile.tagConfirmedAt), reviewer: Boolean(profile.appreciationReviewer) || reviewsByTag(profile),
+    league: profile.joinedVia === "league",
   };
 }
 
@@ -100,6 +103,7 @@ export const filtersValidator = v.object({
   status: v.optional(v.union(v.literal("all"), v.literal("active"), v.literal("deactivated"))),
   tag: v.optional(v.union(v.literal("all"), v.literal("confirmed"), v.literal("unconfirmed"))),
   reviewer: v.optional(v.boolean()),
+  league: v.optional(v.boolean()),
 });
 
 /**
@@ -344,6 +348,7 @@ export const stats = query({
       deactivated: count((fact) => !fact.active),
       owners: count((fact) => fact.access === "owner"),
       unconfirmed: count((fact) => (fact.memberType === "core" || fact.memberType === "bod") && !fact.tagConfirmed),
+      league: count((fact) => fact.league),
       divisions: Object.fromEntries(divisions.map((division) => [division, count((fact) => fact.division === division)])) as Record<string, number>,
     };
   },

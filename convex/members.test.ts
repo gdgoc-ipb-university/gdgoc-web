@@ -17,6 +17,8 @@ async function member(t: ReturnType<typeof setup>, email = "onboarding@example.c
   const session = await t.mutation(components.betterAuth.adapter.create, {
     input: { model: "session", data: { userId: user._id, token: crypto.randomUUID(), expiresAt, createdAt: Date.now(), updatedAt: Date.now() } },
   });
+  // These tests onboard during an open member oprec; memberOprec.test.ts covers the closed one (#464).
+  await t.run(async (ctx) => { if (!(await ctx.db.query("memberOprec").first())) await ctx.db.insert("memberOprec", { open: true, updatedBy: "test", updatedAt: 0 }); });
   return t.withIdentity({ subject: user._id, sessionId: session._id, email });
 }
 

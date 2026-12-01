@@ -173,6 +173,8 @@ export const viewer = query({
     return {
       id: user._id, name: profile?.fullName || user.name, email: user.email, memberType: profile?.memberType ?? null,
       isAdmin: isReviewer(user.email, user.emailVerified, profile),
+      // Owners finish the kenalan whatever the member oprec says (memberOprec.admitCompletion), so onboarding asks.
+      owner: isOwner(user.email, user.emailVerified),
     };
   },
 });

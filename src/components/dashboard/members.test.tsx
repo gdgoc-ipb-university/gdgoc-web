@@ -10,7 +10,7 @@ import { MembersPage } from "./members";
 import { ViewerContext, type DashboardViewer } from "./viewer";
 
 // The members page against a fake Convex: the list is cut and sorted the way `dashboard.members` does it.
-type Row = { ownerId: string; fullName: string; email: string; campus: string; studyProgram: string; role: "owner" | "admin" | "member"; active: boolean; joinedAt: number; memberType: "member" | "core" | "bod" | null; division: string | null; reviewer: boolean; techSupportHandler?: boolean; tagConfirmed: boolean; reviewsByTag: boolean; card?: { number: string; revoked: boolean } | null; photo?: string | null; photoUploaded?: boolean; instagramChangedAt?: number | null; discord?: { username: string | null; linkedAt: number; joinStatus: "pending" | "joined" | "failed"; lastError: string | null } | null };
+type Row = { ownerId: string; fullName: string; email: string; campus: string; studyProgram: string; role: "owner" | "admin" | "member"; active: boolean; joinedAt: number; memberType: "member" | "core" | "bod" | null; division: string | null; reviewer: boolean; techSupportHandler?: boolean; tagConfirmed: boolean; reviewsByTag: boolean; card?: { number: string; revoked: boolean } | null; photo?: string | null; photoUploaded?: boolean; instagramChangedAt?: number | null; discord?: { username: string | null; linkedAt: number; joinStatus: "pending" | "joined" | "failed"; lastError: string | null } | null; joinedVia?: "league" | null };
 const names = ["Adi", "Bima", "Citra", "Dewi", "Eka", "Fajar", "Gita", "Hana", "Indra", "Joko", "Kiki", "Lina", "Mira", "Nadia", "Oki", "Putri", "Qori", "Rania", "Sari", "Tono", "Umar", "Vina", "Wati", "Xena", "Yusuf", "Zahra", "Agus", "Bayu", "Cahya", "Dina"];
 const rows: Row[] = names.map((fullName, index) => ({
   ownerId: `u${index}`, fullName, email: `${fullName.toLowerCase()}@example.com`, campus: "IPB University", studyProgram: "Ilmu Komputer",
@@ -23,12 +23,14 @@ rows[28] = { ...rows[28], photo: "https://example.convex.cloud/api/storage/cahya
 const instagramChangedAt = Date.UTC(2026, 10, 12, 3);
 rows[27] = { ...rows[27], instagramChangedAt };
 rows[26] = { ...rows[26], discord: { username: "agus.dev", linkedAt: instagramChangedAt, joinStatus: "joined", lastError: null } };
+rows[25] = { ...rows[25], joinedVia: "league" };
 
 const setActive = vi.fn(async () => null);
 const setCardRevoked = vi.fn(async () => null);
 const setTechSupportHandler = vi.fn(async () => null);
 const removePhoto = vi.fn(async () => null);
-const mutations: Record<string, ReturnType<typeof vi.fn>> = { "dashboard:setActive": setActive, "cards:setRevoked": setCardRevoked, "dashboard:setTechSupportHandler": setTechSupportHandler, "photos:removeFor": removePhoto };
+const setOprec = vi.fn(async () => null);
+const mutations: Record<string, ReturnType<typeof vi.fn>> = { "dashboard:setActive": setActive, "cards:setRevoked": setCardRevoked, "dashboard:setTechSupportHandler": setTechSupportHandler, "photos:removeFor": removePhoto, "memberOprec:set": setOprec };
 // Like Convex, the same arguments return the same object, so results can be compared by reference.
 const results = new Map<string, unknown>();
 vi.mock("convex/react", () => ({
@@ -43,11 +45,15 @@ vi.mock("convex/react", () => ({
 type Args = { search: string; filters: Partial<MemberFilters>; sort?: MemberSort; page: number; pageSize: number };
 const healthy = { configured: true, problem: null as string | null, failing: 0, failingMembers: [] as { ownerId: string; name: string }[], removals: 0, removalError: null as string | null };
 let health = healthy;
+// The member oprec (#464): closed, as on a fresh deployment, until a test changes it.
+let oprec = { open: false, message: null as string | null, updatedAt: null as number | null, updatedBy: null as string | null };
 function list(name: string, args: Args) {
   if (name === "discordRoles:health") return health;
-  if (name === "dashboard:stats") return { members: 30, owners: 0, admins: 0, reviewers: 0, core: 1, bod: 0, deactivated: 1, unconfirmed: 1, divisions: { Technical: 1 } };
+  if (name === "memberOprec:status") return { open: oprec.open, message: oprec.message, leagueOpenEarly: false };
+  if (name === "memberOprec:panel") return oprec;
+  if (name === "dashboard:stats") return { members: 30, owners: 0, admins: 0, reviewers: 0, core: 1, bod: 0, deactivated: 1, unconfirmed: 1, league: 1, divisions: { Technical: 1 } };
   const filters = { ...noFilters, ...args.filters };
-  const matching = rows.filter((row) => matchesFilters({ ...row, access: row.role }, filters) && row.fullName.toLowerCase().includes(args.search.toLowerCase()));
+  const matching = rows.filter((row) => matchesFilters({ ...row, access: row.role, league: row.joinedVia === "league" }, filters) && row.fullName.toLowerCase().includes(args.search.toLowerCase()));
   matching.sort(compareMembers(args.sort ?? "joined-desc"));
   const slice = pageSlice(matching.length, args.page, args.pageSize);
   return { rows: matching.slice(slice.start, slice.end), total: matching.length, page: slice.page, pageSize: slice.pageSize, pageCount: slice.pageCount };
@@ -73,6 +79,7 @@ const search = () => window.location.search;
 
 beforeEach(() => {
   health = healthy;
+  oprec = { open: false, message: null, updatedAt: null, updatedBy: null };
   results.clear();
   window.history.replaceState(null, "", "/dashboard/anggota");
   for (const method of ["pushState", "replaceState"] as const) {
@@ -281,5 +288,77 @@ describe("members table", () => {
     expect(within(menu).getByRole("menuitem", { name: "Nonaktifkan" })).toBeTruthy();
     await act(async () => { await user.keyboard("{Escape}"); });
     expect(screen.queryByRole("menu")).toBeNull();
+  });
+
+  it("marks members who joined through Tech League, and filters to them (#464)", async () => {
+    window.history.replaceState(null, "", "/dashboard/anggota?league=1");
+    show("admin");
+    expect(bodyRows().map((row) => within(row).getByRole("rowheader").textContent)).toEqual([expect.stringContaining("Zahra")]);
+    expect(within(bodyRows()[0]).getByText("via Tech League")).toBeTruthy();
+    expect(screen.getByRole("list", { name: "Filter aktif" }).textContent).toContain("Lewat Tech League");
+    await userEvent.setup().click(screen.getByRole("button", { name: "Filter, 1 aktif" }));
+    expect(screen.getByRole("radio", { name: /Lewat Tech League/ })).toHaveProperty("checked", true);
+  });
+});
+
+describe("member oprec on Anggota (#464)", () => {
+  it("shows admins where it stands, without the switch", () => {
+    show("admin");
+    expect(screen.getByText(/Oprec member sedang ditutup\. Hanya pemilik yang bisa membuka atau menutupnya\./)).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Buka oprec" })).toBeNull();
+  });
+
+  it("lets owners open it with a message, after asking", async () => {
+    const user = userEvent.setup();
+    const { container } = show("owner");
+    const panel = screen.getByRole("region", { name: "Oprec member" });
+    expect(within(panel).getByText("Ditutup")).toBeTruthy();
+    expect(within(panel).getByText("Belum pernah diubah. Tanpa pengaturan, oprec tertutup.")).toBeTruthy();
+    await user.type(within(panel).getByRole("textbox", { name: /Pesan di halaman publik/ }), "Batch 2 dibuka sampai 28 Februari.");
+    await user.click(within(panel).getByRole("button", { name: "Buka oprec" }));
+    const dialog = screen.getByRole("alertdialog", { name: "Buka oprec member?" });
+    expect(setOprec).not.toHaveBeenCalled();
+    await user.click(within(dialog).getByRole("button", { name: "Ya, buka oprec" }));
+    expect(setOprec).toHaveBeenCalledWith({ open: true, message: "Batch 2 dibuka sampai 28 Februari." });
+    await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
+    expect(within(panel).getByRole("status").textContent).toBe("Oprec member dibuka.");
+    const audit = await axe.run(container.querySelector(".dash-oprec-panel")!, { rules: { "color-contrast": { enabled: false } } });
+    expect(audit.violations.map(({ id }) => id)).toEqual([]);
+  });
+
+  it("names who closed it and when, and says what the public pages will show before closing", async () => {
+    oprec = { open: true, message: "Batch 2 dibuka sampai 28 Februari.", updatedAt: Date.UTC(2026, 11, 1, 3), updatedBy: "Pemilik Satu" };
+    const user = userEvent.setup();
+    show("owner");
+    const panel = screen.getByRole("region", { name: "Oprec member" });
+    expect(within(panel).getByText(/^Terakhir diubah oleh Pemilik Satu, /)).toBeTruthy();
+    const field = within(panel).getByRole("textbox", { name: /Pesan di halaman publik/ });
+    expect((field as HTMLTextAreaElement).value).toBe("Batch 2 dibuka sampai 28 Februari.");
+    await user.clear(field);
+    await user.type(field, "Batch berikutnya sekitar Juli.");
+    await user.click(within(panel).getByRole("button", { name: "Tutup oprec" }));
+    const dialog = screen.getByRole("alertdialog", { name: "Tutup oprec member?" });
+    expect(dialog.textContent).toContain("Halaman publik akan menulis: “Batch berikutnya sekitar Juli.”");
+    await user.click(within(dialog).getByRole("button", { name: "Ya, tutup oprec" }));
+    expect(setOprec).toHaveBeenCalledWith({ open: false, message: "Batch berikutnya sekitar Juli." });
+  });
+
+  it("saves the message alone without asking, and refuses one over 200 characters", async () => {
+    const user = userEvent.setup();
+    show("owner");
+    const panel = screen.getByRole("region", { name: "Oprec member" });
+    const save = within(panel).getByRole("button", { name: "Simpan pesan" });
+    expect(save).toHaveProperty("disabled", true);
+    const field = within(panel).getByRole("textbox", { name: /Pesan di halaman publik/ });
+    await user.click(field);
+    await user.paste("x".repeat(201));
+    expect(within(panel).getByText("Pesan maksimal 200 karakter.")).toBeTruthy();
+    expect(save).toHaveProperty("disabled", true);
+    expect(within(panel).getByRole("button", { name: "Buka oprec" })).toHaveProperty("disabled", true);
+    await user.clear(field);
+    await user.type(field, "Batch berikutnya sekitar Februari.");
+    await user.click(save);
+    expect(setOprec).toHaveBeenCalledWith({ open: false, message: "Batch berikutnya sekitar Februari." });
+    expect(screen.queryByRole("alertdialog")).toBeNull();
   });
 });

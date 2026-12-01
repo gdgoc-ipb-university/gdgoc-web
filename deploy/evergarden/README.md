@@ -1,42 +1,73 @@
-# Production deploys
+# Deploys
 
-Production's frontend runs on Mitya as the `arisu` user, since 26 November 2026 ([ADR 0016](../../docs/decisions/0016-production-on-mitya-and-aws.md)). From 18 November it ran on Evergarden, beside the Convex backend, which gave this directory its name ([ADR 0011](../../docs/decisions/0011-frontend-self-hosted-on-evergarden.md), [ADR 0013](../../docs/decisions/0013-frontend-on-evergarden-vercel-not-used.md)). The backend now runs on `aws-dev`, so the deploy pushes functions to it through `https://convex.gdgocipb.com`. These files deploy the frontend from the `release` branch:
+The frontend deploys itself on two hosts, with the same script and units, each following its own branch (#465):
+
+| | Production | Staging |
+| --- | --- | --- |
+| Host and user | Mitya, `arisu` | Tsukuru, `durin` |
+| Branch | `release` | `main` |
+| Published as | `www.gdgocipb.com`, `league.gdgocipb.com` and the apex, by the tunnel "Fatir Mitya" | `www.gdgocipb.space` and `league.gdgocipb.space`, by the tunnel on Tsukuru |
+| Server | `next start` on 127.0.0.1:3320 from `~/gdgoc-web-prod/current` | `next start` on 127.0.0.1:3104 from `~/gdgoc-web-staging/current` |
+| Convex functions go to | the self-hosted backend on `aws-dev`, through `https://convex.gdgocipb.com` | the Convex Cloud development deployment `proficient-bandicoot-256` |
+| Settings and units | none (the script's defaults) and the units in this directory | [`staging/`](staging/) |
+
+Production's frontend runs on Mitya since 26 November 2026 ([ADR 0016](../../docs/decisions/0016-production-on-mitya-and-aws.md)). From 18 November it ran on Evergarden, beside the Convex backend, which gave this directory its name ([ADR 0011](../../docs/decisions/0011-frontend-self-hosted-on-evergarden.md), [ADR 0013](../../docs/decisions/0013-frontend-on-evergarden-vercel-not-used.md)). Staging has followed `main` on its own since #465; before that someone ran `~/dev/gdgoc-web-refresh.sh` on Tsukuru by hand.
 
 | File | Installed as | Does |
 | --- | --- | --- |
-| `deploy.sh` | `~/.local/bin/gdgoc-web-deploy` | Fetches `release`, builds, pushes Convex functions when needed, switches, checks, rolls back |
-| `gdgoc-web.service` | `~/.config/systemd/user/` | `next start` on 127.0.0.1:3320 from `~/gdgoc-web-prod/current` |
+| `deploy.sh` | `~/.local/bin/gdgoc-web-deploy` | Fetches the branch, builds, pushes Convex functions when needed, switches, checks, rolls back |
+| `gdgoc-web.service` | `~/.config/systemd/user/` | `next start` from `<root>/current` |
 | `gdgoc-web-deploy.service` | `~/.config/systemd/user/` | Runs `gdgoc-web-deploy` once |
 | `gdgoc-web-deploy.timer` | `~/.config/systemd/user/` | Starts the deploy service every minute |
+| `staging/deploy.env` | `~/.config/gdgoc-web/deploy.env` on Tsukuru | Staging's settings |
+| `staging/*.service`, `staging/*.timer` | `~/.config/systemd/user/` on Tsukuru | The same three units, with staging's port, root and descriptions |
 
-The Cloudflare tunnel "Fatir Mitya" publishes `www.gdgocipb.com`, `league.gdgocipb.com` and the apex to 127.0.0.1:3320.
+## Settings
+
+The script reads its settings from `~/.config/gdgoc-web/deploy.env`, one `NAME=value` per line. The file is parsed, not sourced, so it holds no shell; `~/` at the start of a value means the home directory. Any name left out, or the whole file, takes production's value, so Mitya has no file. A variable of the same name in the environment wins over the file, for a trial beside production. The script reads the file itself rather than taking the values from its unit, so a by-hand run on Tsukuru deploys staging too.
+
+| Name | Production (default) | Staging | Sets |
+| --- | --- | --- | --- |
+| `GDGOC_WEB_BRANCH` | `release` | `main` | The branch the timer follows |
+| `GDGOC_WEB_ENVIRONMENT` | `Production` | `Staging` | The GitHub deployment environment, and the first word of each incident message |
+| `GDGOC_WEB_HOST_LABEL` | `uname -n` | `Tsukuru` | The host that incident messages and GitHub deployments name |
+| `GDGOC_WEB_SITE_HOST`, `GDGOC_WEB_LEAGUE_HOST` | `www.gdgocipb.com`, `league.gdgocipb.com` | `www.gdgocipb.space`, `league.gdgocipb.space` | The hosts the health check asks for |
+| `GDGOC_WEB_ROOT` | `~/gdgoc-web-prod` | `~/gdgoc-web-staging` | Where the builds, `current` and the fetched repository live |
+| `GDGOC_WEB_PORT`, `GDGOC_WEB_SERVICE` | `3320`, `gdgoc-web.service` | `3104`, the same | The server to restart and check; they must match the installed `gdgoc-web.service` |
+| `GDGOC_WEB_ENV` | `~/credentials/gdgoc-web/web.env` | the same | The build environment, linked into each build as `.env.production.local`, and `INCIDENT_WEBHOOK_URL` |
+| `GDGOC_WEB_CONVEX_PUSH` | `self-hosted` | `cloud-dev` | `self-hosted`: `convex deploy` with `CONVEX_SELF_HOSTED_URL` and `CONVEX_SELF_HOSTED_ADMIN_KEY`. `cloud-dev`: `convex deploy` with a development deploy key, `CONVEX_DEPLOY_KEY=dev:…`; the script refuses any other kind |
+| `GDGOC_WEB_CONVEX_ENV` | `~/credentials/convex/gdgoc-web-prod.env` | `~/credentials/convex/gdgoc-web-staging.env` | The file holding those credentials |
+| `GDGOC_WEB_UNITS` | `deploy/evergarden` | `deploy/evergarden/staging` | Where the reinstall warning finds this host's units and `deploy.env` |
+
+Both hosts share everything else: `FUNCTION_PATHS`, the build's 3500M memory cap with no swap, three kept builds, the 90-second health check, `~/.local/state/gdgoc-web/` for state, and `~/credentials/gdgoc-web/` for the deploy key and `github.env`. `gdgoc-web-deploy config` prints the settings a host deploys with and whether each credential is in place, without deploying; it names the Convex deployment and never prints a key.
 
 ## How a deploy works
 
-Every minute the timer fetches `release`. When its tip differs from the live build, the script:
+Every minute the timer fetches the branch. When its tip differs from the live build, the script:
 
-1. Unpacks the commit into `~/gdgoc-web-prod/builds/<UTC time>-<commit>/` and links `~/credentials/gdgoc-web/web.env` there as `.env.production.local`. The live build keeps serving.
+1. Unpacks the commit into `<root>/builds/<UTC time>-<commit>/` and links `~/credentials/gdgoc-web/web.env` there as `.env.production.local`. The live build keeps serving.
 2. Runs `pnpm install --frozen-lockfile` and `next build` under a scope capped at 3500M with no swap.
-3. Pushes Convex functions with `convex deploy` and the self-hosted pair from `~/credentials/convex/gdgoc-web-prod.env`, only when `convex/`, `src/lib/` (the shared code the functions import) or `pnpm-lock.yaml` changed since the last push (`~/.local/state/gdgoc-web/functions`; the list is `FUNCTION_PATHS`, and `convex/function-sources.test.ts` fails when a function imports from outside it, #445). Every push makes each open tab rerun its queries, so a release without backend changes skips it.
-4. Switches `~/gdgoc-web-prod/current` to the new build, restarts `gdgoc-web.service` (a few seconds), and checks `www.gdgocipb.com/`, `www.gdgocipb.com/api/auth/get-session` and `league.gdgocipb.com/` on 127.0.0.1:3320. If any fails within 90 seconds, it switches back and restarts the previous build.
+3. Pushes Convex functions with `convex deploy`, only when `convex/`, `src/lib/` (the shared code the functions import) or `pnpm-lock.yaml` changed since the last push (`~/.local/state/gdgoc-web/functions`; the list is `FUNCTION_PATHS`, and `convex/function-sources.test.ts` fails when a function imports from outside it, #445). Production pushes with the self-hosted pair from `~/credentials/convex/gdgoc-web-prod.env`, staging with the development deploy key from `~/credentials/convex/gdgoc-web-staging.env`. Every push makes each open tab rerun its queries, so a deploy without backend changes skips it.
+4. Switches `<root>/current` to the new build, restarts `gdgoc-web.service` (a few seconds), and checks the site host's `/` and `/api/auth/get-session` and the league host's `/` on the server's port. If any fails within 90 seconds, it switches back and restarts the previous build.
 5. Keeps the newest three builds (and the live one) and deletes the rest.
 
-This is the order `convex deploy --cmd 'pnpm build'` used on Vercel: build, push functions, go live. A failed install, build or push stops before anything changes. A failure posts one line to the incident channel (`INCIDENT_WEBHOOK_URL` in `web.env`), and the timer skips that commit until `release` moves or someone deploys it by hand. Runs never overlap: the script holds `~/.local/state/gdgoc-web/deploy.lock`.
+This is the order `convex deploy --cmd 'pnpm build'` used on Vercel: build, push functions, go live. A failed install, build or push stops before anything changes. A failure posts one line to the incident channel (`INCIDENT_WEBHOOK_URL` in `web.env`), opening with "Production" or "Staging", and the timer skips that commit until the branch moves or someone deploys it by hand. Runs never overlap: the script holds `~/.local/state/gdgoc-web/deploy.lock`.
 
 ## By hand
 
-Run these as `arisu` (from another account: `sudo -u arisu XDG_RUNTIME_DIR=/run/user/$(id -u arisu) …`).
+Run these as `arisu` on Mitya or `durin` on Tsukuru (from another account: `sudo -u arisu XDG_RUNTIME_DIR=/run/user/$(id -u arisu) …`).
 
 ```bash
-gdgoc-web-deploy status             # live build, release's tip, functions, holds, kept builds
-gdgoc-web-deploy deploy             # rebuild and deploy release's tip, even if it is live
-gdgoc-web-deploy deploy 1a2b3c4     # deploy a commit on release
+gdgoc-web-deploy status             # live build, the branch's tip, functions, holds, kept builds
+gdgoc-web-deploy config             # this host's settings and credentials; deploys nothing
+gdgoc-web-deploy deploy             # rebuild and deploy the branch's tip, even if it is live
+gdgoc-web-deploy deploy 1a2b3c4     # deploy a commit on the branch
 gdgoc-web-deploy rollback           # switch to the kept build before the live one
 gdgoc-web-deploy forward            # switch to the kept build after the live one
 journalctl --user -u gdgoc-web-deploy   # what the timer did
 ```
 
-`rollback` and `forward` only switch the link and restart: no build, no Convex push, so the functions stay at the newest push. After a rollback, or a deploy of a commit that is not `release`'s tip, the timer holds until `release` moves; `forward` or `deploy` to the tip ends the hold. Deploying an older commit with `deploy` pushes its functions if `convex/` differs, so prefer `rollback` while the build is kept.
+`rollback` and `forward` only switch the link and restart: no build, no Convex push, so the functions stay at the newest push. After a rollback, or a deploy of a commit that is not the branch's tip, the timer holds until the branch moves; `forward` or `deploy` to the tip ends the hold. Deploying an older commit with `deploy` pushes its functions if `FUNCTION_PATHS` differ, so prefer `rollback` while the build is kept.
 
 ## Returning to Vercel
 
@@ -48,9 +79,9 @@ Vercel is not used, and going back takes a new decision ([ADR 0013](../../docs/d
 
 To fall back here again, set the Ignored Build Step to `exit 0` first, then enable the timer, then move the three hostnames back to the tunnel, each to `http://localhost:3320`.
 
-## Install
+## Install on Mitya
 
-The repository is private, so the script fetches `release` over SSH with a read-only deploy key. As `arisu`, once per host:
+The repository is private, so the script fetches the branch over SSH with a read-only deploy key. As `arisu`, once per host:
 
 ```bash
 install -d -m 700 ~/credentials ~/credentials/gdgoc-web
@@ -69,14 +100,144 @@ install -m 0644 deploy/evergarden/*.service deploy/evergarden/*.timer ~/.config/
 systemctl --user daemon-reload
 ```
 
-Before the first deploy, write the commit whose functions production already runs to `~/.local/state/gdgoc-web/functions`; without it the first deploy pushes them. Then run `gdgoc-web-deploy deploy`, and once it is live, `systemctl --user enable --now gdgoc-web-deploy.timer`. `arisu` needs lingering (`loginctl enable-linger arisu`) so its units run without a login.
+Mitya has no `~/.config/gdgoc-web/deploy.env`; `gdgoc-web-deploy config` should say "(none: production defaults)". Before the first deploy, write the commit whose functions production already runs to `~/.local/state/gdgoc-web/functions`; without it the first deploy pushes them. Then run `gdgoc-web-deploy deploy`, and once it is live, `systemctl --user enable --now gdgoc-web-deploy.timer`. `arisu` needs lingering (`loginctl enable-linger arisu`) so its units run without a login.
 
 A release that changes these files does not install them: the deploy log warns when the live build's copies differ from the installed ones. Install them again with the commands above.
 
-### GitHub deployments
+## Staging on Tsukuru
 
-With a token, each deploy and rollback is recorded as a GitHub deployment on the `Production` environment. Create a fine-grained token with access to this repository only and the **Deployments: Read and write** permission, and save it as `GITHUB_DEPLOY_TOKEN=…` in `~/credentials/gdgoc-web/github.env` (mode 0600). Without the file, deploys are only logged on the host.
+Staging pushes its functions to `proficient-bandicoot-256`, the same development deployment that development on Evergarden pushes branches to with `convex dev`. A staging push replaces a branch's functions there, and a branch pushed from Evergarden replaces staging's until the next push from `main`. The timer pushes only when `FUNCTION_PATHS` changed on `main`, so after testing a branch against the development deployment, put `main`'s functions back: on Tsukuru, `rm ~/.local/state/gdgoc-web/functions && gdgoc-web-deploy deploy`, which rebuilds and pushes.
 
-### A trial beside production
+### Install, replacing the refresh script
 
-The `GDGOC_WEB_ROOT`, `GDGOC_WEB_SERVICE`, `GDGOC_WEB_PORT` and `GDGOC_WEB_ENV` variables, with `XDG_STATE_HOME`, point the script at another root, a copy of `gdgoc-web.service` on another port, and a copy of `web.env` whose `INCIDENT_WEBHOOK_URL` goes elsewhere. A trial still pushes Convex functions to production when `convex/` differs from its `functions` file, so seed that file first.
+Run every step as `durin` on Tsukuru, from a login shell with nvm loaded. The old server keeps serving until the first deploy restarts it from the new build.
+
+1. **Check the host.** Lingering keeps the units running without a login, and the units take Node and pnpm from nvm's Node 24.20.0, as on Mitya. Note what runs staging today, for the rollback.
+
+   ```bash
+   loginctl show-user durin -p Linger                      # Linger=yes; otherwise sudo loginctl enable-linger durin
+   command -v git jq curl flock systemd-run ssh-keygen     # all six
+   ls ~/.nvm/versions/node/v24.20.0/bin/node ~/.nvm/versions/node/v24.20.0/bin/pnpm
+   # missing: nvm install 24.20.0 && nvm exec 24.20.0 npm install -g pnpm@11.22.0
+   df -h ~                                                 # room for three builds beside the live one
+   systemctl --user cat gdgoc-web.service                  # the unit that serves ~/dev/gdgoc-web today, and any drop-ins
+   cat ~/dev/gdgoc-web-refresh.sh                          # anything it sets for the build goes in web.env (step 3)
+   crontab -l; systemctl --user list-timers --all          # anything that runs the refresh script
+   ```
+
+2. **A deploy key of Tsukuru's own.**
+
+   ```bash
+   install -d -m 700 ~/.ssh ~/credentials ~/credentials/gdgoc-web ~/credentials/convex
+   ssh-keygen -t ed25519 -N "" -C "Tsukuru gdgoc-web staging read-only" -f ~/credentials/gdgoc-web/deploy-key
+   cat ~/credentials/gdgoc-web/deploy-key.pub
+   ssh-keygen -F github.com >/dev/null || ssh-keyscan github.com >> ~/.ssh/known_hosts   # compare with GitHub's published fingerprints
+   ```
+
+   Add the public key to `gdgoc-ipb-university/gdgoc-web` titled "Tsukuru staging deploy (durin, read-only)", with **Allow write access** off: under **Settings → Deploy keys → Add deploy key**, or as a repository admin with `gh api repos/gdgoc-ipb-university/gdgoc-web/keys -f title="Tsukuru staging deploy (durin, read-only)" -f key="<the line cat printed>" -F read_only=true`. Then check that it reads `main`:
+
+   ```bash
+   GIT_SSH_COMMAND="ssh -i ~/credentials/gdgoc-web/deploy-key -o IdentitiesOnly=yes" git ls-remote git@github.com:gdgoc-ipb-university/gdgoc-web.git refs/heads/main
+   ```
+
+3. **The build environment.** Today's build reads the checkout's `.env.local`; each new build links `~/credentials/gdgoc-web/web.env` instead. Copy its `NEXT_PUBLIC_*` lines, then check the names:
+
+   ```bash
+   (umask 077; grep -E '^NEXT_PUBLIC_[A-Z0-9_]+=' ~/dev/gdgoc-web/.env.local > ~/credentials/gdgoc-web/web.env)
+   cut -d= -f1 ~/credentials/gdgoc-web/web.env
+   ```
+
+   It needs `NEXT_PUBLIC_SITE_URL=https://www.gdgocipb.space`, `NEXT_PUBLIC_LEAGUE_URL=https://league.gdgocipb.space`, and `NEXT_PUBLIC_CONVEX_URL` and `NEXT_PUBLIC_CONVEX_SITE_URL` for the development deployment (`https://proficient-bandicoot-256.convex.cloud` and `.convex.site`). Add any that are missing, and anything the refresh script sets for the build. For staging failures in the incident channel, append the `INCIDENT_WEBHOOK_URL=` line from production's `web.env` without echoing it; without it, failures are only in the journal.
+
+4. **A development deploy key for Convex.** The checkout's Convex login, which `convex dev --once` used, creates a key that acts on the development deployment only, and saves it without printing it:
+
+   ```bash
+   cd ~/dev/gdgoc-web
+   (umask 077; pnpm exec convex deployment token create tsukuru-staging-deploy --deployment proficient-bandicoot-256 --save-env ~/credentials/convex/gdgoc-web-staging.env)
+   ls -l ~/credentials/convex/gdgoc-web-staging.env                 # -rw-------
+   cut -d'|' -f1 ~/credentials/convex/gdgoc-web-staging.env         # CONVEX_DEPLOY_KEY=dev:proficient-bandicoot-256
+   ```
+
+   If `convex deployment token` is unknown, the checkout's Convex is older than `main`'s 1.46: `git pull --ff-only && pnpm install` there first. The key can also be made on the development deployment's settings page in the Convex dashboard (**Generate Development Deploy Key**) and saved as `CONVEX_DEPLOY_KEY=…` in that file, mode 0600.
+
+5. **The script, its settings and the units.** From a fresh clone of `main` (with #465), so the old checkout's state doesn't matter. Keep the old unit for the rollback. A drop-in on the old unit would override the new one (for example its `WorkingDirectory`), so remove any that step 1 showed.
+
+   ```bash
+   git clone --quiet --depth 1 --branch main -c core.sshCommand="ssh -i $HOME/credentials/gdgoc-web/deploy-key -o IdentitiesOnly=yes" \
+     git@github.com:gdgoc-ipb-university/gdgoc-web.git ~/gdgoc-web-install
+   cd ~/gdgoc-web-install
+   install -D -m 0755 deploy/evergarden/deploy.sh ~/.local/bin/gdgoc-web-deploy
+   install -D -m 0644 deploy/evergarden/staging/deploy.env ~/.config/gdgoc-web/deploy.env
+   ~/.local/bin/gdgoc-web-deploy config
+   cp "$(systemctl --user show -p FragmentPath --value gdgoc-web.service)" ~/gdgoc-web.service.refresh-era
+   install -D -m 0644 -t ~/.config/systemd/user/ deploy/evergarden/staging/*.service deploy/evergarden/staging/*.timer
+   systemctl --user daemon-reload
+   systemctl --user show -p WorkingDirectory -p DropInPaths gdgoc-web.service   # …/gdgoc-web-staging/current, no drop-ins
+   cd ~ && rm -rf ~/gdgoc-web-install
+   ```
+
+   `config` should show branch `main`, `Staging, as durin on Tsukuru`, root `~/gdgoc-web-staging`, `127.0.0.1:3104`, the `gdgocipb.space` checks, `cloud-dev proficient-bandicoot-256` and a deploy key without "(missing)". Until the first deploy, the new `gdgoc-web.service` points at a `current` that doesn't exist yet, so don't restart it by hand.
+
+6. **The first deploy.** Run it through the unit, so it has the timer's environment. With no `~/.local/state/gdgoc-web/functions` it pushes `main`'s functions to the development deployment, replacing whatever a branch pushed there last. The build takes several minutes while the old server keeps serving; then the restart starts `next start` from the new build.
+
+   ```bash
+   systemctl --user start gdgoc-web-deploy.service    # returns when the deploy ends
+   journalctl --user -u gdgoc-web-deploy -n 60 --no-pager
+   ~/.local/bin/gdgoc-web-deploy status
+   readlink -f /proc/$(systemctl --user show -p MainPID --value gdgoc-web.service)/cwd   # …/gdgoc-web-staging/builds/<time>-<commit>
+   curl -sI https://www.gdgocipb.space/ | grep -iE '^(HTTP|x-robots-tag)'                 # 200, noindex, nofollow
+   curl -sI https://league.gdgocipb.space/ | head -n 1
+   ```
+
+   Sign in on `https://www.gdgocipb.space` once as a tester of the development OAuth project.
+
+7. **The timer.** From now on a merge to `main` is live on staging a few minutes later.
+
+   ```bash
+   systemctl --user enable --now gdgoc-web-deploy.timer
+   systemctl --user is-enabled gdgoc-web.service      # enabled; otherwise systemctl --user enable gdgoc-web.service
+   systemctl --user list-timers gdgoc-web-deploy.timer
+   ```
+
+8. **Retire the refresh script.** Remove any crontab line or timer from step 1 that runs it, then:
+
+   ```bash
+   mv ~/dev/gdgoc-web-refresh.sh ~/dev/gdgoc-web-refresh.sh.retired
+   ```
+
+   `~/dev/gdgoc-web` no longer serves anything. Keep it for Convex commands against the development deployment by hand (`convex env`, `convex run`), since its `.env.local` names the deployment. After a week without trouble, delete `~/dev/gdgoc-web-refresh.sh.retired` and `~/gdgoc-web.service.refresh-era`.
+
+A change to `deploy.sh`, `staging/deploy.env` or the staging units reaches Tsukuru with `main`, but is not installed: the deploy log warns when they differ from the installed copies. Install them again from the live build:
+
+```bash
+cd ~/gdgoc-web-staging/current
+install -m 0755 deploy/evergarden/deploy.sh ~/.local/bin/gdgoc-web-deploy
+install -m 0644 deploy/evergarden/staging/deploy.env ~/.config/gdgoc-web/deploy.env
+install -m 0644 -t ~/.config/systemd/user/ deploy/evergarden/staging/*.service deploy/evergarden/staging/*.timer
+systemctl --user daemon-reload
+```
+
+### Rollback
+
+A bad staging deploy rolls back like production's: `gdgoc-web-deploy rollback`, and the timer holds until `main` moves. The functions stay at the newest push.
+
+To go back to the refresh script, undoing the install:
+
+```bash
+systemctl --user disable --now gdgoc-web-deploy.timer
+rm ~/.config/systemd/user/gdgoc-web-deploy.service ~/.config/systemd/user/gdgoc-web-deploy.timer
+install -m 0644 ~/gdgoc-web.service.refresh-era ~/.config/systemd/user/gdgoc-web.service
+systemctl --user daemon-reload
+mv ~/dev/gdgoc-web-refresh.sh.retired ~/dev/gdgoc-web-refresh.sh
+~/dev/gdgoc-web-refresh.sh            # rebuilds the checkout and restarts gdgoc-web.service from it
+```
+
+Then put back any crontab line removed in step 8. `~/gdgoc-web-staging`, `~/.config/gdgoc-web/deploy.env` and the two keys can stay; to remove the keys, delete "Tsukuru staging deploy" under the repository's deploy keys and `tsukuru-staging-deploy` under the development deployment's deploy keys in the Convex dashboard.
+
+## GitHub deployments
+
+With a token, each deploy and rollback is recorded as a GitHub deployment on the host's environment, `Production` or `Staging`. Create a fine-grained token with access to this repository only and the **Deployments: Read and write** permission, and save it as `GITHUB_DEPLOY_TOKEN=…` in `~/credentials/gdgoc-web/github.env` (mode 0600). Without the file, deploys are only logged on the host.
+
+## A trial beside production
+
+The `GDGOC_WEB_ROOT`, `GDGOC_WEB_SERVICE`, `GDGOC_WEB_PORT` and `GDGOC_WEB_ENV` variables, with `XDG_STATE_HOME`, point the script at another root, a copy of `gdgoc-web.service` on another port, and a copy of `web.env` whose `INCIDENT_WEBHOOK_URL` goes elsewhere. A trial still pushes Convex functions to production when `FUNCTION_PATHS` differ from its `functions` file, so seed that file first.

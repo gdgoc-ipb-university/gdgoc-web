@@ -5,11 +5,13 @@ import { Header } from "@/components/header";
 import { Arrow } from "@/components/icons";
 import { JoinFooter } from "@/components/join-footer";
 import { JsonLd } from "@/components/json-ld";
+import { OprecClosedNotice } from "@/components/oprec-closed-notice";
 import { PixelIcon } from "@/components/pixel-icons";
 import { breadcrumbJsonLd } from "@/lib/breadcrumb";
 import { catalyst, currentOprecState } from "@/lib/catalyst";
 import { communityLinks } from "@/lib/community";
 import { faqJsonLd, type FaqItem } from "@/lib/faq";
+import { memberOprecStatus } from "@/lib/member-oprec-status";
 import { dayLabel, rangeLabel } from "@/lib/schedule";
 import { canonical } from "@/lib/site";
 import { currentRegistrationState, techLeague } from "@/lib/tech-league";
@@ -24,13 +26,17 @@ export const metadata: Metadata = {
 };
 
 // The Catalyst and Tech League lines depend on the date, so the page is rebuilt at most hourly instead of once at deploy.
+// The member oprec's fetch (memberOprecStatus) asks for a minute, which then sets the page's pace.
 export const revalidate = 3600;
 
-const faq: FaqItem[] = [
+/** While the member oprec is closed (#464), a missed Catalyst points to the community and the next batch instead. */
+const faq = (oprecOpen: boolean): FaqItem[] => [
   { question: "Apakah harus mahasiswa IPB?", answer: ["Tidak. Member GDGoC IPB terbuka untuk umum: mahasiswa dari kampus mana pun dan siswa SMA/SMK, dari jurusan apa pun."] },
   { question: "Apakah ada biaya untuk bergabung?", answer: ["Tidak. Daftar jadi member serta bergabung di grup WhatsApp dan server Discord tidak dipungut biaya. GDGoC Catalyst juga gratis."] },
   { question: "Apa bedanya member dan peserta Catalyst?", answer: ["Member mengikuti kabar dan kegiatan komunitas. Peserta Catalyst mendaftar lewat oprec, lalu mengikuti sembilan sesi bootcamp dan mengerjakan capstone dalam tim."] },
-  { question: "Bagaimana kalau saya terlewat pendaftaran Catalyst?", answer: ["Kamu tetap bisa bergabung sebagai member dan ikut Study Jam serta kegiatan komunitas lainnya. Program berikutnya diumumkan di ", { text: "Instagram @gdgoc.ipb", href: communityLinks.instagram }, "."] },
+  { question: "Bagaimana kalau saya terlewat pendaftaran Catalyst?", answer: [oprecOpen
+    ? "Kamu tetap bisa bergabung sebagai member dan ikut Study Jam serta kegiatan komunitas lainnya. Program berikutnya diumumkan di "
+    : "Kamu tetap bisa ngobrol dan belajar bareng di server Discord, lalu daftar member di batch berikutnya. Program dan batch berikutnya diumumkan di ", { text: "Instagram @gdgoc.ipb", href: communityLinks.instagram }, "."] },
   { question: "Saya punya pertanyaan lain.", answer: ["Kirim pesan ke ", { text: "Instagram @gdgoc.ipb", href: communityLinks.instagram }, "."] },
 ];
 
@@ -54,9 +60,11 @@ function techLeagueLine() {
   }[currentRegistrationState()];
 }
 
-export default function JoinPage() {
+export default async function JoinPage() {
+  const oprec = await memberOprecStatus();
+  const questions = faq(oprec.open);
   return <>
-    <JsonLd data={faqJsonLd(faq)} />
+    <JsonLd data={faqJsonLd(questions)} />
     <JsonLd data={breadcrumbJsonLd([{ name: "Bergabung", path }])} />
     <Header />
     <main id="main" className="league-page join-page section-width">
@@ -70,8 +78,10 @@ export default function JoinPage() {
           <li><div>
             <PixelIcon name="users" size={32} />
             <h3>Member GDGoC IPB</h3>
-            <p>Daftar dengan akun Google di website ini untuk mendapat kartu anggota dan dashboard member, lalu pasang <Link href="/twibbon">twibbon member</Link> di Instagram.</p>
-            <Link className="button button-blue" href="/dashboard">Gabung member <Arrow /></Link>
+            {oprec.open ? <>
+              <p>Daftar dengan akun Google di website ini untuk mendapat kartu anggota dan dashboard member, lalu pasang <Link href="/twibbon">twibbon member</Link> di Instagram.</p>
+              <Link className="button button-blue" href="/dashboard">Gabung member <Arrow /></Link>
+            </> : <OprecClosedNotice message={oprec.message} />}
           </div></li>
           <li><div>
             <PixelIcon name="whatsapp" size={32} />
@@ -114,7 +124,7 @@ export default function JoinPage() {
 
       <section aria-labelledby="join-faq">
         <h2 id="join-faq">Pertanyaan umum</h2>
-        <Faq items={faq} className="league-faq" />
+        <Faq items={questions} className="league-faq" />
       </section>
     </main>
     <JoinFooter />

@@ -1,0 +1,23 @@
+# The staging frontend: next start on 127.0.0.1:3104, published as www.gdgocipb.space and
+# league.gdgocipb.space through the Cloudflare tunnel on Tsukuru. Runs the build that
+# ~/gdgoc-web-staging/current points at; gdgoc-web-deploy switches that link and restarts it.
+# Copied to ~/.config/systemd/user/ as durin; setup: deploy/evergarden/README.md.
+[Unit]
+Description=gdgoc-web frontend (staging, www.gdgocipb.space)
+After=network-online.target
+
+[Service]
+# Resolved when the service starts, so switching the link changes nothing until a restart.
+WorkingDirectory=%h/gdgoc-web-staging/current
+Environment=NODE_ENV=production
+Environment=NEXT_TELEMETRY_DISABLED=1
+Environment=PATH=%h/.nvm/versions/node/v24.20.0/bin:/usr/local/bin:/usr/bin:/bin
+ExecStart=%h/.nvm/versions/node/v24.20.0/bin/node node_modules/next/dist/bin/next start --hostname 127.0.0.1 --port 3104
+Restart=always
+RestartSec=2
+MemoryMax=1536M
+MemorySwapMax=256M
+LimitNOFILE=65536
+
+[Install]
+WantedBy=default.target

@@ -31,6 +31,7 @@ export function filterChips(filters: MemberFilters) {
   if (filters.divisions.length) chips.push({ key: "divisions", label: `Divisi: ${filters.divisions.join(", ")}`, clear: { divisions: [] } });
   if (filters.status !== "all") chips.push({ key: "status", label: `Status: ${statusLabels[filters.status]}`, clear: { status: "all" } });
   if (filters.tag !== "all") chips.push({ key: "tag", label: `Peran: ${tagLabels[filters.tag].toLowerCase()}`, clear: { tag: "all" } });
+  if (filters.league) chips.push({ key: "league", label: "Lewat Tech League", clear: { league: false } });
   return chips;
 }
 
@@ -69,6 +70,7 @@ function FilterForm({ initial, search, stats, onCancel, onApply }: { initial: Me
     community: { member: stats.members - stats.core - stats.bod, core: stats.core, bod: stats.bod },
     status: { all: stats.members, active: stats.members - stats.deactivated, deactivated: stats.deactivated },
     tag: { all: stats.core + stats.bod, confirmed: stats.core + stats.bod - stats.unconfirmed, unconfirmed: stats.unconfirmed },
+    league: { all: stats.members, only: stats.league },
   };
   return <form className="dash-dialog-form" onSubmit={(event) => { event.preventDefault(); onApply(draft); }}>
     <DialogContent>
@@ -84,6 +86,8 @@ function FilterForm({ initial, search, stats, onCancel, onApply }: { initial: Me
         <SingleGroup label="Status akun" value={draft.status} onChange={(status) => set({ status })} options={(["all", "active", "deactivated"] as const).map((value) => ({ value, label: statusLabels[value], count: counts?.status[value] }))} />
         <SingleGroup label="Konfirmasi peran komunitas" hint="Core Team yang dulu dipilih member sendiri perlu dikonfirmasi staf." value={draft.tag} onChange={(tag) => set({ tag })}
           options={(["all", "confirmed", "unconfirmed"] as const).map((value) => ({ value, label: tagLabels[value], count: counts?.tag[value] }))} />
+        <SingleGroup label="Asal pendaftaran" hint="Member yang menyelesaikan perkenalan lewat pendaftaran Tech League." value={draft.league ? "only" : "all"}
+          onChange={(value) => set({ league: value === "only" })} options={[{ value: "all", label: "Semua", count: counts?.league.all }, { value: "only", label: "Lewat Tech League", count: counts?.league.only }]} />
       </div>
     </DialogContent>
     <DialogFooter>

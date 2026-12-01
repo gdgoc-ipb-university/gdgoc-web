@@ -2,6 +2,7 @@ import { v } from "convex/values";
 import { httpAction, internalMutation, internalQuery, type MutationCtx, type QueryCtx } from "./_generated/server";
 import { internal } from "./_generated/api";
 import { byStatusDue } from "./assignments";
+import { readOprec } from "./memberOprec";
 import type { Doc, Id } from "./_generated/dataModel";
 import { assignmentPath, inAudience } from "../src/lib/assignment";
 import {
@@ -139,6 +140,18 @@ export const changes = internalQuery({
   },
 });
 
+/**
+ * The member oprec (#464): whether new members can sign up, the owners' message beside it ("" for none), when it last
+ * changed (null before the first change: closed since the release), and the page that explains how to join.
+ */
+export const memberOprec = internalQuery({
+  args: {},
+  handler: async (ctx): Promise<{ open: boolean; message: string; updatedAt: number | null; url: string }> => {
+    const oprec = await readOprec(ctx);
+    return { open: oprec.open, message: oprec.message ?? "", updatedAt: oprec.updatedAt, url: links().page("/bergabung") };
+  },
+});
+
 /** Lists change rarely; a minute's caching spares the bucket. Errors and changes are not cached. */
 const listCache = "private, max-age=60";
 
@@ -166,6 +179,7 @@ export const read = httpAction(async (ctx, request) => {
     case "events": return reply(200, { events: await ctx.runQuery(internal.botApi.events, {}), serverTime }, listCache);
     case "tasks": return reply(200, { tasks: await ctx.runQuery(internal.botApi.tasks, {}), serverTime }, listCache);
     case "cohorts": return reply(200, { cohorts: await ctx.runQuery(internal.botApi.cohorts, {}), serverTime }, listCache);
+    case "member-oprec": return reply(200, { memberOprec: await ctx.runQuery(internal.botApi.memberOprec, {}), serverTime }, listCache);
     case "changes": {
       const since = parseSince(url.searchParams.get("since"));
       if (since === null) return reply(400, { error: "bad_request", message: "since must be epoch milliseconds" });

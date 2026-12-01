@@ -1489,6 +1489,7 @@ body:has(.osd) .footer-bottom {
 .league-step-body { margin-top: 16px; }
 .league-step-body > .league-profile-form, .league-register { padding: 22px; border: 1px solid #d5dcd0; background: #fffefa; }
 .league-register > p { margin-bottom: 16px; }
+.league-register .button { margin-top: 18px; }
 .league-consent { display: flex; align-items: flex-start; gap: 10px; font-size: 14px; cursor: pointer; }
 .league-consent input { flex: none; width: 18px; height: 18px; margin-top: 2px; accent-color: var(--blue); }
 .league-consent a { color: var(--blue); text-decoration: underline; text-underline-offset: 3px; }

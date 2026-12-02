@@ -283,14 +283,16 @@ export default defineSchema({
   // registered: then it stays without a captain, flagged for staff (league.removeRow). `submittedAt` is set by submissions (#180) and locks the track. `registration` is set when staff import Program & Development's registration results and the
   // captain's email matches: present means registered, `paid` whether the payment is confirmed.
   // `registrationLock` is "Daftar" on the league (#459, D22): the wave when the captain registered, its price in rupiah
-  // (null while unset, paid at the wave's price once set), the deadline to pay, and when the captain accepted the
-  // guidebook and the terms. It lapses unpaid after `payBy`, and Daftar then locks the wave of that day.
+  // (null while unset, paid at the wave's price once set), when the captain accepted the guidebook and the terms, and
+  // `payBy`, the deadline to pay, stored only when payment was already open. A team that registered before payment opened
+  // has none: its deadline is counted when read (`payByOf`), so it follows `techLeagueFees.payment` if that moves. The
+  // lock lapses unpaid after the deadline, and Daftar then locks the wave of that day.
   leagueTeams: defineTable({
     season: v.string(), name: v.string(), track: leagueTrack, code: v.string(), inviteToken: v.string(), captainId: v.optional(v.string()),
     submittedAt: v.optional(v.number()), createdBy: v.string(), createdAt: v.number(), updatedAt: v.number(),
     registration: v.optional(v.object({ paid: v.boolean(), importedAt: v.number(), importedBy: v.string() })),
     registrationLock: v.optional(v.object({
-      wave: leagueWave, price: v.union(v.number(), v.null()), payBy: v.number(), lockedAt: v.number(), lockedBy: v.string(), termsAcceptedAt: v.number(),
+      wave: leagueWave, price: v.union(v.number(), v.null()), payBy: v.optional(v.number()), lockedAt: v.number(), lockedBy: v.string(), termsAcceptedAt: v.number(),
     })),
   })
     .index("by_code", ["code"])

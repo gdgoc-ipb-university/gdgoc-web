@@ -96,7 +96,9 @@ export type LeagueWaveFee = { key: LeagueWave; label: string; start: string; end
  * that registration can open: `payment.opensAt`, the day payment opens on the league (M1b, #461), and
  * `payment.windowDays`, how long a team has to pay. The window counts WIB days from the day the team registers, or from
  * the day payment opens for a team that registered before it, and ends at 23.59 WIB on its last day: a team that
- * registers on 7 December pays by 12 December, 23.59 WIB. Deadlines already locked keep their date when these change.
+ * registers on 7 December pays by 12 December, 23.59 WIB. A team that registers once payment is open keeps the deadline
+ * it was given. One that registered before has none stored (`payByOf`): its deadline follows these values as they are
+ * now, so if payment opens later than planned, its deadline moves with it.
  */
 export const techLeagueFees = {
   per: "team" as const,
@@ -122,11 +124,24 @@ export function waveAt(now: number, early = false) {
   return early && now < startOfDay(techLeagueFees.waves[0].start) ? techLeagueFees.waves[0] : null;
 }
 
+/** Whether payment is open on the league at `now`, from 00:00 WIB on `payment.opensAt`. */
+export function paymentOpen(now: number) {
+  return now >= startOfDay(techLeagueFees.payment.opensAt);
+}
+
 /** The deadline to pay for a team that registers at `now`: 23.59.59 WIB on the last day of the payment window. */
 export function payByFor(now: number) {
   const start = Math.max(now, startOfDay(techLeagueFees.payment.opensAt));
   const day = new Date(start + 7 * 3600000).toISOString().slice(0, 10);
   return startOfDay(day) + techLeagueFees.payment.windowDays * 86400000 - 1;
+}
+
+/**
+ * A registered team's deadline to pay: the one stored when it registered once payment was open, else counted now from
+ * when it registered, which is from the day payment opens under the current `techLeagueFees.payment`.
+ */
+export function payByOf(lock: { lockedAt: number; payBy?: number }) {
+  return lock.payBy ?? payByFor(lock.lockedAt);
 }
 
 /** The competition as one `Event`, from registration opening to the awarding, the last timeline item. */

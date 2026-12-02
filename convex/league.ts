@@ -10,7 +10,7 @@ import {
 import { normalizeEmail } from "../src/lib/cohort";
 import { normalizeParticipant, participantPrefill, validateParticipant } from "../src/lib/league-participant";
 import { registrationBatch } from "../src/lib/league-import";
-import { payByFor, teamRegistrationClosed, teamRegistrationState, waveAt } from "../src/lib/tech-league";
+import { payByFor, payByOf, paymentOpen, teamRegistrationClosed, teamRegistrationState, waveAt } from "../src/lib/tech-league";
 
 // Tech League teams (#183). Every function checks that the caller has a participant profile this season
 // (requireParticipant, #458), so every teammate has one, not only the captain; members and non-members alike, and none
@@ -109,10 +109,10 @@ async function profileName(ctx: QueryCtx, ownerId: string) {
   return (await memberProfileOf(ctx, ownerId))?.fullName || "Peserta";
 }
 
-/** "Daftar"'s lock as pages read it (#459), without who pressed it or when the terms were accepted. */
+/** "Daftar"'s lock as pages read it (#459), with its deadline to pay, without who pressed it or when the terms were accepted. */
 function lockOf(team: Doc<"leagueTeams">) {
   const lock = team.registrationLock;
-  return lock ? { wave: lock.wave, price: lock.price, payBy: lock.payBy, lockedAt: lock.lockedAt } : null;
+  return lock ? { wave: lock.wave, price: lock.price, payBy: payByOf(lock), lockedAt: lock.lockedAt } : null;
 }
 
 /**
@@ -328,9 +328,11 @@ export const rename = mutation({
 /**
  * "Daftar" (#459, PRD 8.4, D22): the captain registers the team, inside team registration (#455), with 2 to 4 members
  * who each have a participant profile, and the captain's acceptance of the guidebook and the terms. One write locks the
- * wave of this moment on the server's clock, its price from `techLeagueFees` (null until set), the deadline to pay
- * (`payByFor`) and the time of acceptance. While the lock holds, or once paid, pressing again changes nothing; after the
- * deadline passes unpaid the lock has lapsed, and Daftar locks the wave of that day. Paying is #461.
+ * wave of this moment on the server's clock, its price from `techLeagueFees` (null until set) and the time of acceptance.
+ * Once payment is open it also stores the deadline to pay (`payByFor`); before that, the deadline is counted from the day
+ * payment opens each time it is read (`payByOf`), so it moves if that day does. While the lock holds, or once paid,
+ * pressing again changes nothing; after the deadline passes unpaid the lock has lapsed, and Daftar locks the wave of
+ * that day. Paying is #461.
  */
 export const register = mutation({
   args: { accepted: v.boolean() },
@@ -338,7 +340,7 @@ export const register = mutation({
     const { user, team } = await myTeam(ctx);
     if (team.captainId !== user._id) fail("FORBIDDEN", "Kapten timmu yang mendaftarkan tim.");
     const now = Date.now();
-    if (team.registration?.paid || (team.registrationLock && now <= team.registrationLock.payBy)) return lockOf(team);
+    if (team.registration?.paid || (team.registrationLock && now <= payByOf(team.registrationLock))) return lockOf(team);
     requireTeamRegistration();
     // Inside the window there is always a wave; staging's early opening has none after the last one.
     const wave = waveAt(now, openEarly());
@@ -349,7 +351,7 @@ export const register = mutation({
     for (const row of rows) if (!(await participantOf(ctx, row.ownerId))) missing.push(await profileName(ctx, row.ownerId));
     if (missing.length) fail("INCOMPLETE", `Belum semua anggota melengkapi profil peserta: ${missing.join(", ")}.`);
     if (!accepted) fail("VALIDATION", "Centang persetujuan guidebook dan Syarat Penggunaan untuk mendaftar.");
-    const registrationLock = { wave: wave.key, price: wave.price, payBy: payByFor(now), lockedAt: now, lockedBy: user._id, termsAcceptedAt: now };
+    const registrationLock = { wave: wave.key, price: wave.price, ...(paymentOpen(now) && { payBy: payByFor(now) }), lockedAt: now, lockedBy: user._id, termsAcceptedAt: now };
     await ctx.db.patch(team._id, { registrationLock, updatedAt: now });
     return lockOf({ ...team, registrationLock });
   },

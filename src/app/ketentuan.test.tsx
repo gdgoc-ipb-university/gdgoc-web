@@ -37,6 +37,7 @@ describe("/ketentuan", () => {
     expect(text).toMatch(/Tech League terbuka untuk siapa pun, member GDGoC IPB atau bukan/);
     expect(text).toMatch(/mengisi profil peserta, yang tidak menjadikannya member GDGoC IPB/);
     expect(text).toMatch(/profil peserta dari halaman Daftar Tech League/);
+    expect(text).toMatch(/Kapten mendaftarkan tim atas nama seluruh anggota, setelah menyatakan timnya sudah membaca guidebook dan ketentuan ini/);
     expect(text).toMatch(/tetap milikmu/);
     expect(text).toMatch(/Kiriman Apresiasi dipakai untuk materi publikasi hanya kalau kamu memberi persetujuan di form-nya/);
     expect(text).toMatch(/Jawabannya bisa keliru atau tidak terbaru, dan bukan keputusan resmi GDGoC IPB/);

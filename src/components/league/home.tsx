@@ -1,0 +1,155 @@
+"use client";
+
+import { useState, type ReactNode } from "react";
+import { useMutation } from "convex/react";
+import type { FunctionReturnType } from "convex/server";
+import { api } from "../../../convex/_generated/api";
+import { useNow } from "@/components/dashboard/shared";
+import { Arrow } from "@/components/icons";
+import { readableError } from "@/lib/draft-session";
+import { mainHref } from "@/lib/league";
+import { leagueTeamSize, priceLabel, registrationLabels, registrationState } from "@/lib/league-team";
+import { countdownLabel, deviceLabel, endOfDay, wibLabel } from "@/lib/league-time";
+import { dayLabel, startOfDay } from "@/lib/schedule";
+import { teamRegistrationClosed, techLeague, techLeagueFees, waveAt, waveOf, type teamRegistrationState } from "@/lib/tech-league";
+import { PixelIcon } from "../pixel-icons";
+import { ParticipantProfileForm } from "./profile";
+import { LeagueTeamArea } from "./team";
+
+type Mine = Extract<FunctionReturnType<typeof api.league.mine>, { eligible: true }>;
+type Team = NonNullable<Mine["team"]>;
+type Forming = ReturnType<typeof teamRegistrationState>;
+type StepKey = "profil" | "tim" | "pendaftaran";
+/** The one next action (PRD 8.5): its step, what to do, and the moment it opens or is due. */
+type Next = { step: StepKey; title: string; text: string; at?: number; opens?: boolean; action?: string };
+
+const paymentOpens = startOfDay(techLeagueFees.payment.opensAt);
+const registrationCloses = endOfDay(techLeague.registration.closesAt);
+
+/** Each step's standing and the next action, from the server's data read on this browser's clock. */
+function teamHome(mine: Mine, forming: Forming, now: number) {
+  const team = mine.team;
+  const missing = team?.members.filter((member) => !member.profile).map((member) => member.name) ?? [];
+  const ready = Boolean(team && team.members.length >= leagueTeamSize.min && !missing.length);
+  const registration = team ? registrationState(team, now) : "none";
+  const wave = waveAt(now, mine.openEarly);
+  let next: Next;
+  if (!team) {
+    next = forming === "upcoming" ? { step: "tim", title: "Bentuk tim mulai 7 Desember", text: "Formulir tim dan kotak kode undangan dibuka di sini. Sambil menunggu, ajak calon anggota timmu melengkapi profil peserta.", at: startOfDay(techLeague.registration.opensAt), opens: true }
+      : forming === "open" ? { step: "tim", title: "Bentuk tim atau gabung ke tim", text: "Buat tim sebagai kapten, atau masukkan kode undangan dari kaptenmu.", at: registrationCloses, action: "Bentuk tim" }
+        : { step: "tim", title: "Pendaftaran tim sudah ditutup", text: teamRegistrationClosed.closed };
+  } else if (!ready) {
+    next = team.members.length < leagueTeamSize.min
+      ? { step: "tim", title: team.captain ? "Ajak anggota timmu" : "Tunggu anggota lain bergabung", text: `Tim perlu minimal ${leagueTeamSize.min} orang untuk mendaftar.${team.captain ? " Bagikan kode atau tautan undangan di langkah Tim." : " Kaptenmu bisa membagikan kode undangan."}`, at: registrationCloses }
+      : { step: "tim", title: "Tunggu profil anggota timmu", text: `${missing.join(", ")} belum melengkapi profil peserta. Tim bisa didaftarkan setelah semua profil lengkap.`, at: registrationCloses };
+  } else if (registration === "none" || registration === "lapsed") {
+    next = !wave ? { step: "pendaftaran", title: "Pendaftaran sudah ditutup", text: teamRegistrationClosed.closed }
+      : team.captain ? { step: "pendaftaran", title: registration === "lapsed" ? "Daftarkan timmu lagi" : "Daftarkan timmu", text: `Daftar mengunci ${wave.label.toLowerCase()} dan harganya untuk timmu. Pembayaran menyusul.`, at: endOfDay(wave.end), action: "Daftarkan tim" }
+        : { step: "pendaftaran", title: "Kapten timmu yang mendaftarkan tim", text: `Timmu sudah siap. Ingatkan kaptenmu menekan Daftar sebelum ${wave.label.toLowerCase()} berakhir.`, at: endOfDay(wave.end) };
+  } else if (registration === "pending" && team.lock) {
+    next = { step: "pendaftaran", title: "Bayar pendaftaran", at: team.lock.payBy,
+      text: `${now < paymentOpens ? `Pembayaran dibuka ${dayLabel(techLeagueFees.payment.opensAt)} di halaman ini.` : "Tombol bayar muncul di halaman ini begitu pembayaran dibuka."}${team.captain ? "" : " Kapten timmu yang membayar."}` };
+  } else {
+    next = { step: "pendaftaran", title: "Timmu terdaftar", text: "Pengumpulan karya segera dibuka di halaman ini." };
+  }
+  return { team, missing, ready, registration, wave, next };
+}
+
+/**
+ * The team's home on the league's Daftar (#459, PRD 8.5): "Langkah berikutnya" with the one action, its deadline in WIB
+ * and a countdown, then the Profil, Tim and Pendaftaran steps. The step of the next action is open; finished steps are
+ * one line that opens on request. Everything comes from `league.mine`, read on this browser's clock each minute.
+ */
+export function LeagueTeamHome({ mine, forming, onInvite }: { mine: Mine; forming: Forming; onInvite: (code: string | null) => void }) {
+  const now = useNow();
+  const [shown, setShown] = useState<StepKey | null>(null);
+  const home = teamHome(mine, forming, now);
+  const { team, next, registration } = home;
+  const toggle = (step: StepKey) => () => setShown((current) => current === step ? null : step);
+  const lock = team?.lock;
+  return <>
+    <NextStep next={next} now={now} />
+    <ol className="league-steps" aria-label="Langkah tim">
+      <Step id="profil" index={1} title="Profil" done open={shown === "profil"} onToggle={toggle("profil")} toggleLabel="Ubah profil"
+        status="Lengkap" summary={`${mine.profile.fullName} · ${mine.profile.campus}`}>
+        <ParticipantProfileForm initial={mine.profile} submitLabel="Simpan profil" onSaved={() => setShown(null)} onCancel={() => setShown(null)} />
+      </Step>
+      <Step id="tim" index={2} title="Tim" done={home.ready} open={next.step === "tim" || shown === "tim"} onToggle={next.step === "tim" ? undefined : toggle("tim")} toggleLabel="Lihat tim"
+        status={home.ready ? "Lengkap" : team ? "Belum lengkap" : "Belum ada tim"}
+        summary={team ? `${team.name} · ${team.trackName} · ${team.members.length} dari ${team.size.max} anggota${home.missing.length ? ` · ${home.missing.length} profil belum lengkap` : ""}` : forming === "upcoming" ? `Dibuka ${dayLabel(techLeague.registration.opensAt)}` : undefined}>
+        <LeagueTeamArea invite={null} onInvite={onInvite} registration={forming} />
+      </Step>
+      <Step id="pendaftaran" index={3} title="Pendaftaran" done={registration === "paid"} open={next.step === "pendaftaran"} status={registrationLabels[registration]}
+        summary={lock && registration !== "none" ? `${waveOf(lock.wave).label} · ${priceLabel(lock.price)} · bayar sebelum ${wibLabel(lock.payBy)}` : !home.ready ? `Kapten mendaftarkan tim setelah tim berisi minimal ${leagueTeamSize.min} orang dan semua profil peserta lengkap.` : undefined}>
+        {team && <Registration team={team} registration={registration} wave={home.wave} now={now} />}
+      </Step>
+    </ol>
+  </>;
+}
+
+function NextStep({ next, now }: { next: Next; now: number }) {
+  const countdown = next.at ? countdownLabel(next.at, now) : null;
+  const device = next.at ? deviceLabel(next.at) : null;
+  return <section className="app-panel league-next" aria-labelledby="league-next-title">
+    <p className="eyebrow">LANGKAH BERIKUTNYA</p>
+    <h2 id="league-next-title">{next.title}</h2>
+    <p>{next.text}</p>
+    {next.at && <p className="league-deadline">
+      <span>{next.opens ? "Dibuka" : "Sebelum"} <strong>{wibLabel(next.at)}</strong>{device && <> ({device})</>}</span>
+      {countdown && <span className="league-countdown">{countdown}</span>}
+    </p>}
+    {next.action && <a className="button button-blue" href={`#league-step-${next.step}`}>{next.action} <Arrow /></a>}
+  </section>;
+}
+
+function Step({ id, index, title, status, summary, done = false, open, onToggle, toggleLabel, children }: {
+  id: StepKey; index: number; title: string; status: string; summary?: string; done?: boolean; open: boolean; onToggle?: () => void; toggleLabel?: string; children: ReactNode;
+}) {
+  return <li className="league-step" id={`league-step-${id}`} data-done={done} data-open={open}>
+    <div className="league-step-head">
+      <span className="league-step-number" aria-hidden="true">{done ? <PixelIcon name="check" size={14} /> : `0${index}`}</span>
+      <h2 id={`league-step-${id}-title`}>{title}</h2>
+      <span className="app-status" data-status={done ? "published" : open ? "revision" : undefined}>{status}</span>
+      {onToggle && <button type="button" className="text-button" aria-expanded={open} aria-controls={`league-step-${id}-body`} onClick={onToggle}>{open ? "Tutup" : toggleLabel}</button>}
+    </div>
+    {summary && <p className="league-step-summary">{summary}</p>}
+    {open && <div className="league-step-body" id={`league-step-${id}-body`}>{children}</div>}
+  </li>;
+}
+
+/** The Pendaftaran step: "Daftar" for the captain, what is locked once registered, and who acts for the team. */
+function Registration({ team, registration, wave, now }: { team: Team; registration: ReturnType<typeof registrationState>; wave: ReturnType<typeof waveAt>; now: number }) {
+  const register = useMutation(api.league.register);
+  const [accepted, setAccepted] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  if (registration === "paid") return <p>Timmu sudah terdaftar dan lunas.</p>;
+  if (registration === "pending" && team.lock) return <>
+    <dl className="league-team-facts">
+      <div><dt>Gelombang</dt><dd>{waveOf(team.lock.wave).label}</dd></div>
+      <div><dt>Biaya per tim</dt><dd>{priceLabel(team.lock.price)}</dd></div>
+      <div><dt>Bayar sebelum</dt><dd>{wibLabel(team.lock.payBy)}</dd></div>
+    </dl>
+    <p className="field-hint">{team.lock.price === null ? "Harga gelombang ini diumumkan panitia dan tetap berlaku untuk timmu. " : ""}
+      {now < paymentOpens ? `Pembayaran dibuka ${dayLabel(techLeagueFees.payment.opensAt)} di halaman ini.` : "Tombol bayar muncul di sini begitu pembayaran dibuka."}</p>
+  </>;
+  if (!wave) return <p>{teamRegistrationClosed.closed}</p>;
+  const lapsed = registration === "lapsed" && team.lock;
+  const intro = lapsed ? <p className="app-notice" role="status">Batas bayar {wibLabel(team.lock!.payBy)} sudah lewat tanpa pembayaran, jadi gelombang lamanya tidak terkunci lagi.</p> : null;
+  if (!team.captain) return <>{intro}<p>Kapten timmu yang mendaftarkan tim. Setelah kapten menekan Daftar, gelombang dan harganya terkunci untuk seluruh tim.</p></>;
+  async function submit() {
+    if (!accepted) { setError("Centang persetujuan di atas untuk mendaftar."); return; }
+    setBusy(true); setError("");
+    try { await register({ accepted }); } catch (cause) { setError(readableError(cause)); } finally { setBusy(false); }
+  }
+  return <form className="league-register" onSubmit={(event) => { event.preventDefault(); void submit(); }} noValidate>
+    {intro}
+    <p>Sekarang <strong>{wave.label}</strong>, sampai {wibLabel(endOfDay(wave.end))}. Biaya per tim: {priceLabel(wave.price)}. Daftar mengunci gelombang dan harga ini untuk timmu; batas bayarnya muncul setelah mendaftar.</p>
+    <label className="league-consent">
+      <input type="checkbox" checked={accepted} disabled={busy} onChange={(event) => { setAccepted(event.target.checked); setError(""); }} aria-describedby={error ? "league-register-error" : undefined} />
+      <span>Kami sudah membaca {techLeague.guidebookUrl ? <a href={techLeague.guidebookUrl} target="_blank" rel="noreferrer">guidebook</a> : "guidebook"} dan <a href={mainHref("/ketentuan")}>Syarat Penggunaan</a>.</span>
+    </label>
+    <button type="submit" className="button button-blue" disabled={busy}>{busy ? "Mendaftarkan…" : "Daftar"} <Arrow /></button>
+    {error && <p className="field-error" id="league-register-error" role="alert">{error}</p>}
+  </form>;
+}

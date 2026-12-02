@@ -11,6 +11,7 @@ import { leagueHref, mainHref } from "@/lib/league";
 import { inviteParam, invitePath } from "@/lib/league-team";
 import { forgetNavViewer } from "@/lib/nav-viewer";
 import { teamRegistrationClosed, teamRegistrationState } from "@/lib/tech-league";
+import { LeagueTeamHome } from "./home";
 import { ParticipantProfileForm } from "./profile";
 import { LeagueTeamArea } from "./team";
 
@@ -72,9 +73,10 @@ export function LeagueRegistration() {
     <header className="league-member">
       <p className="eyebrow">TECH LEAGUE 2026/27</p>
       {hello}
-      <p className="league-lead">{registration === "open" ? "Bentuk timmu di sini, atau bergabung dengan kode undangan dari kaptenmu." : teamRegistrationClosed[registration]}{registration !== "closed" && " Pengumpulan karya segera dibuka di halaman ini."}</p>
+      <p className="league-lead">{invite ? registration === "open" ? "Bentuk timmu di sini, atau bergabung dengan kode undangan dari kaptenmu." : teamRegistrationClosed[registration]
+        : "Halaman timmu selama Tech League: langkah berikutnya, tenggatnya, dan keadaan timmu selalu ada di sini."}</p>
     </header>
-    <LeagueTeamArea invite={invite} onInvite={openInvite} registration={registration} />
+    {invite ? <LeagueTeamArea invite={invite} onInvite={openInvite} registration={registration} /> : <LeagueTeamHome mine={mine} forming={registration} onInvite={openInvite} />}
     <div className="league-actions">
       <a className="text-button" href={leagueHref("/")}>Lihat jadwal <Arrow /></a>
       {mine.member && <a className="text-button" href={mainHref("/dashboard")}>Buka dashboard <Arrow /></a>}

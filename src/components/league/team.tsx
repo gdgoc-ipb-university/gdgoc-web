@@ -186,6 +186,7 @@ function TeamPanel({ team }: { team: Team }) {
     <ol className="league-members">{team.members.map((member) => <li key={member._id}>
       <span className="league-member-name">{member.name}{member.you && <small> (kamu)</small>}</span>
       {member.captain && <span className="app-status" data-status="submitted">Kapten</span>}
+      {!member.profile && <span className="app-status" data-status="revision">Profil peserta belum lengkap</span>}
       {team.captain && !member.you && <span className="league-member-actions">
         <Confirm label="Jadikan kapten" question={`${member.name} jadi kapten?`} confirm="Ya, serahkan" busy={action.busy} onConfirm={() => void action.run(() => handOver({ memberId: member._id }))} />
         <Confirm label="Keluarkan" question={`Keluarkan ${member.name}?`} confirm="Ya, keluarkan" danger busy={action.busy} onConfirm={() => void action.run(() => remove({ memberId: member._id }))} />

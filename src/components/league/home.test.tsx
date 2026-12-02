@@ -1,0 +1,112 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { cleanup, render, screen, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import axe from "axe-core";
+import { getFunctionName, type FunctionReference } from "convex/server";
+import { LeagueTeamHome } from "./home";
+
+// The team home on Daftar (#459) against a fake Convex, on a fixed clock.
+const register = vi.fn(async () => null);
+const queries: Record<string, unknown> = {};
+vi.mock("convex/react", () => ({
+  useQuery: (ref: FunctionReference<"query">, args: unknown) => args === "skip" ? undefined : queries[getFunctionName(ref)],
+  useMutation: (ref: FunctionReference<"mutation">) => getFunctionName(ref) === "league:register" ? register : vi.fn(async () => null),
+}));
+
+const profile = { fullName: "Rania Putri", institutionKind: "campus", campus: "IPB University", studyProgram: "Ilmu Komputer" } as const;
+const member = (id: string, name: string, extra: object = {}) => ({ _id: id, name, captain: false, you: false, joinedAt: 1, profile: true, ...extra });
+const team = {
+  _id: "t1", name: "Tim Hujan", track: "software", trackName: "Software Development", captain: true, inviteCode: "ABCD2345", trackLocked: false,
+  standing: "complete", size: { min: 2, max: 4 }, lock: null, registration: null,
+  members: [member("m1", "Rania Putri", { captain: true, you: true }), member("m2", "Bima Sakti")],
+};
+const mine = (extra: object = {}) => ({ eligible: true as const, openEarly: false, member: false, profile, team, ...extra });
+const early = { wave: "early", price: null, payBy: Date.parse("2026-12-12T23:59:59.999+07:00"), lockedAt: Date.parse("2026-12-07T09:30:00+07:00") };
+function show(data: ReturnType<typeof mine>, forming: "upcoming" | "open" | "closed" = "open") {
+  queries["league:mine"] = data;
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  return render(<LeagueTeamHome mine={data as any} forming={forming} onInvite={() => {}} />);
+}
+const next = () => screen.getByRole("region", { name: screen.getByText("LANGKAH BERIKUTNYA").nextElementSibling!.textContent! });
+const step = (title: string) => screen.getByRole("heading", { level: 2, name: title }).closest("li")!;
+const accessible = async (container: HTMLElement) => {
+  const result = await axe.run(container, { runOnly: { type: "tag", values: ["wcag2a", "wcag2aa", "wcag21aa", "wcag22aa"] }, rules: { "color-contrast": { enabled: false } } });
+  expect(result.violations.map(({ id, nodes }) => ({ id, elements: nodes.map((node) => node.html) }))).toEqual([]);
+};
+
+beforeEach(() => { vi.useFakeTimers({ toFake: ["Date"] }); vi.setSystemTime(Date.parse("2026-12-07T09:30:00+07:00")); });
+afterEach(() => { cleanup(); vi.useRealTimers(); register.mockClear(); });
+
+describe("league team home", () => {
+  it("on 7 December asks the captain of a ready team to register in the early wave, and registers once the terms are ticked", async () => {
+    const user = userEvent.setup();
+    const { container } = show(mine());
+    expect(next().textContent).toContain("Daftarkan timmu");
+    expect(next().textContent).toContain("Sebelum Rabu, 9 Desember 2026, 23.59 WIB");
+    expect(next().textContent).toContain("2 hari 14 jam lagi");
+    expect(step("Profil").textContent).toContain("Rania Putri · IPB University");
+    expect(step("Tim").textContent).toContain("Tim Hujan · Software Development · 2 dari 4 anggota");
+    const registration = step("Pendaftaran");
+    expect(registration.textContent).toContain("Belum terdaftar");
+    expect(registration.textContent).toContain("Sekarang Gelombang awal, sampai Rabu, 9 Desember 2026, 23.59 WIB. Biaya per tim: Harga belum ditetapkan.");
+    await user.click(within(registration).getByRole("button", { name: "Daftar" }));
+    expect(register).not.toHaveBeenCalled();
+    expect(within(registration).getByRole("alert").textContent).toContain("Centang persetujuan");
+    await user.click(within(registration).getByRole("checkbox", { name: "Kami sudah membaca guidebook dan Syarat Penggunaan." }));
+    await user.click(within(registration).getByRole("button", { name: "Daftar" }));
+    expect(register).toHaveBeenCalledWith({ accepted: true });
+    await accessible(container);
+  });
+
+  it("shows a registered team its locked wave, price and deadline, and when payment opens", async () => {
+    const { container } = show(mine({ team: { ...team, captain: false, lock: early } }));
+    expect(next().textContent).toContain("Bayar pendaftaran");
+    expect(next().textContent).toContain("Pembayaran dibuka 10 Desember 2026 di halaman ini. Kapten timmu yang membayar.");
+    expect(next().textContent).toContain("Sebelum Sabtu, 12 Desember 2026, 23.59 WIB");
+    const registration = step("Pendaftaran");
+    expect(registration.textContent).toContain("Menunggu pembayaran");
+    expect(registration.textContent).toContain("Gelombang awal · Harga belum ditetapkan · bayar sebelum Sabtu, 12 Desember 2026, 23.59 WIB");
+    expect(within(registration).queryByRole("button", { name: "Daftar" })).toBeNull();
+    await accessible(container);
+  });
+
+  it("lets the captain register again at the day's wave once the deadline passed unpaid", () => {
+    vi.setSystemTime(Date.parse("2026-12-13T08:00:00+07:00"));
+    show(mine({ team: { ...team, lock: early } }));
+    expect(next().textContent).toContain("Daftarkan timmu lagi");
+    const registration = step("Pendaftaran");
+    expect(registration.textContent).toContain("Batas bayar lewat");
+    expect(registration.textContent).toContain("Batas bayar Sabtu, 12 Desember 2026, 23.59 WIB sudah lewat tanpa pembayaran");
+    expect(registration.textContent).toContain("Sekarang Gelombang reguler");
+  });
+
+  it("tells a teammate which members still need a profile, and that the captain registers", () => {
+    const waiting = { ...team, captain: false, inviteCode: null, members: [member("m1", "Rania Putri", { captain: true }), member("m2", "Bima Sakti", { you: true }), member("m3", "Sari Dewi", { profile: false })] };
+    show(mine({ team: waiting }));
+    expect(next().textContent).toContain("Tunggu profil anggota timmu");
+    expect(next().textContent).toContain("Sari Dewi belum melengkapi profil peserta.");
+    const tim = step("Tim");
+    expect(tim.textContent).toContain("1 profil belum lengkap");
+    expect(within(tim).getAllByRole("listitem")[2].textContent).toContain("Profil peserta belum lengkap");
+    expect(step("Pendaftaran").textContent).toContain("Kapten mendaftarkan tim setelah tim berisi minimal 2 orang dan semua profil peserta lengkap.");
+
+    cleanup();
+    show(mine({ team: { ...waiting, members: waiting.members.slice(0, 2) } }));
+    expect(next().textContent).toContain("Kapten timmu yang mendaftarkan tim");
+    expect(step("Pendaftaran").textContent).toContain("Kapten timmu yang mendaftarkan tim.");
+  });
+
+  it("before 7 December says when teams open, with a countdown, and lets the profile be changed", async () => {
+    vi.setSystemTime(Date.parse("2026-12-04T18:00:00+07:00"));
+    const { container } = show(mine({ team: null }), "upcoming");
+    expect(next().textContent).toContain("Bentuk tim mulai 7 Desember");
+    expect(next().textContent).toContain("Dibuka Senin, 7 Desember 2026, 00.00 WIB");
+    expect(next().textContent).toContain("2 hari 6 jam lagi");
+    expect(step("Tim").textContent).toContain("Dibuka 7 Desember 2026");
+    const profil = step("Profil");
+    expect(within(profil).queryByLabelText(/^Nama lengkap/)).toBeNull();
+    await userEvent.click(within(profil).getByRole("button", { name: "Ubah profil" }));
+    expect((within(profil).getByLabelText(/^Nama lengkap/) as HTMLInputElement).value).toBe("Rania Putri");
+    await accessible(container);
+  });
+});

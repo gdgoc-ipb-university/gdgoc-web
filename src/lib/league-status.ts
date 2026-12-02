@@ -1,7 +1,7 @@
 import type { FunctionReturnType } from "convex/server";
 import type { api } from "../../convex/_generated/api";
 import { leagueHref } from "./league";
-import { registrationState } from "./league-team";
+import { registrationState } from "./league-registration";
 import { wibLabel, windowLabels } from "./league-time";
 import { dayLabel, startOfDay } from "./schedule";
 import { paymentOpen, teamRegistrationState, techLeague, techLeagueFees } from "./tech-league";

@@ -2,6 +2,7 @@ import { toJakartaInput } from "./assignment";
 import { toCsv } from "./assignment-export";
 import { chapterPeriod } from "./chapter";
 import { normalizeTeamName, teamNameProblem } from "./cohort";
+import { registrationState, type RegistrationState } from "./league-registration";
 import { techLeague, waveOf, type LeagueWave } from "./tech-league";
 
 // Tech League teams (#183): a team is a group of member accounts in one track for one season.
@@ -83,7 +84,7 @@ export function inviteCodeFrom(input: string | null | undefined) {
   return inviteCodePattern.test(code) ? code : null;
 }
 
-export { normalizeTeamName, teamNameProblem };
+export { normalizeTeamName, teamNameProblem, registrationState, type RegistrationState };
 
 export type TeamStanding = "flagged" | "forming" | "complete";
 
@@ -97,20 +98,7 @@ export const standingLabels: Record<TeamStanding, string> = { forming: "Belum le
 
 /** "Daftar"'s lock on a team (#459): the wave, its price in rupiah or null while unset, the deadline to pay, and when. */
 export type RegistrationLock = { wave: LeagueWave; price: number | null; payBy: number; lockedAt: number };
-export type RegistrationState = "none" | "pending" | "lapsed" | "paid";
 export const registrationLabels: Record<RegistrationState, string> = { none: "Belum terdaftar", pending: "Menunggu pembayaran", lapsed: "Batas bayar lewat", paid: "Terdaftar" };
-
-/**
- * Where a team stands with registration (PRD 8.4): "Terdaftar" once paid; "Menunggu pembayaran" while the lock from
- * "Daftar" holds, or for an unpaid registration staff imported from Program & Development's form (#183); "Batas bayar
- * lewat" once the lock's deadline passed unpaid; else "Belum terdaftar". Read on the caller's clock, so a lapse shows
- * without a write. Paying arrives with #461.
- */
-export function registrationState(team: { registration: { paid: boolean } | null; lock: { payBy: number } | null }, now: number): RegistrationState {
-  if (team.registration?.paid) return "paid";
-  if (team.lock) return now <= team.lock.payBy ? "pending" : "lapsed";
-  return team.registration ? "pending" : "none";
-}
 
 export type StaffTeam = {
   name: string; code: string; trackName: string; standing: TeamStanding; createdAt: number;

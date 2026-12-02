@@ -20,6 +20,6 @@ export function FollowVisitor({ guest, children }: Props) {
   const { isAuthenticated } = useConvexAuth();
   const mine = useQuery(api.league.mine, isAuthenticated ? {} : "skip");
   const now = useNow();
-  const visitor = mine === undefined ? null : visitorFromMine(mine);
+  const visitor = mine === undefined ? null : visitorFromMine(mine, now);
   return <LeagueActionsView action={visitor ? leagueAction(visitor, now) : guest}>{children}</LeagueActionsView>;
 }

@@ -18,7 +18,9 @@ vi.mock("convex/react", () => ({
 }));
 
 const at = (iso: string) => Date.parse(iso);
-const team = { _id: "t", name: "Tim Hujan", track: "software", trackName: "Software Development", captain: true, inviteCode: null, trackLocked: false, standing: "forming", size: { min: 2, max: 4 }, members: [] };
+const profile = { fullName: "Rania Putri", institutionKind: "campus", campus: "IPB University", studyProgram: "Ilmu Komputer" };
+const team = { _id: "t", name: "Tim Hujan", track: "software", trackName: "Software Development", captain: true, inviteCode: null, trackLocked: false, standing: "complete", size: { min: 2, max: 4 }, lock: null, registration: null, members: [] };
+const participant = (fields: object) => ({ eligible: true, openEarly: false, member: false, profile, team: null, ...fields });
 const renderActions = () => render(<LeagueActions guest={leagueAction(guestVisitor, Date.now())}><a href="https://example.com/ig">Pantau info di Instagram</a></LeagueActions>);
 const main = () => screen.getAllByRole("link")[0];
 /** Waits for the signed-in chunk to load and show this button. */
@@ -51,7 +53,7 @@ describe("the league landing's main button (#460)", () => {
 
   it("says when teams form before 7 December, then asks to form one", async () => {
     viewer = { firstName: "Rania", initial: "R" };
-    mine = { eligible: true, openEarly: false, team: null };
+    mine = participant({});
     const { container } = renderActions();
     expect(await button("Tim dibentuk mulai 7 Desember")).toBe(main());
     const result = await axe.run(container, { runOnly: { type: "tag", values: ["wcag2a", "wcag2aa", "wcag21aa", "wcag22aa"] }, rules: { "color-contrast": { enabled: false } } });
@@ -64,7 +66,7 @@ describe("the league landing's main button (#460)", () => {
 
   it("asks a team to finish registering, and before the window opens points to its team home with the day", async () => {
     viewer = { firstName: "Rania", initial: "R" };
-    mine = { eligible: true, openEarly: false, team };
+    mine = participant({ team });
     renderActions();
     expect(await button("Buka halaman tim")).toBe(main());
     expect(screen.getByText("Pendaftaran tim dibuka Senin, 7 Desember 2026, 00.00 WIB.")).toBeTruthy();
@@ -72,6 +74,23 @@ describe("the league landing's main button (#460)", () => {
     vi.setSystemTime(at("2026-12-08T09:00:00+07:00"));
     renderActions();
     expect(await button("Selesaikan pendaftaran")).toBe(main());
+  });
+
+  it("tells a registered team its wave and price are locked until payment opens, then asks it to pay by its deadline", async () => {
+    viewer = { firstName: "Rania", initial: "R" };
+    const lock = { wave: "early", price: null, payBy: at("2026-12-12T23:59:59.999+07:00"), lockedAt: at("2026-12-08T09:30:00+07:00") };
+    mine = participant({ team: { ...team, lock } });
+    vi.setSystemTime(at("2026-12-08T10:00:00+07:00"));
+    const { container } = renderActions();
+    expect(await button("Buka halaman tim")).toBe(main());
+    expect(screen.getByText("Gelombang dan harga timmu sudah terkunci. Pembayaran dibuka di halaman tim mulai Kamis, 10 Desember 2026, 00.00 WIB.")).toBeTruthy();
+    const result = await axe.run(container, { runOnly: { type: "tag", values: ["wcag2a", "wcag2aa", "wcag21aa", "wcag22aa"] }, rules: { "color-contrast": { enabled: false } } });
+    expect(result.violations).toEqual([]);
+    cleanup();
+    vi.setSystemTime(at("2026-12-11T10:00:00+07:00"));
+    renderActions();
+    expect(await button("Bayar pendaftaran")).toBe(main());
+    expect(screen.getByText("Bayar sebelum Sabtu, 12 Desember 2026, 23.59 WIB.")).toBeTruthy();
   });
 
   it("leaves Daftar for an account the league refuses", async () => {

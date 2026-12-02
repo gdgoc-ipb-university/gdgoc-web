@@ -3,6 +3,7 @@ import { cleanup, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import axe from "axe-core";
 import { getFunctionName, type FunctionReference } from "convex/server";
+import { techLeague } from "@/lib/tech-league";
 import { LeagueTeamHome } from "./home";
 
 // The team home on Daftar (#459) against a fake Convex, on a fixed clock.
@@ -108,5 +109,21 @@ describe("league team home", () => {
     await userEvent.click(within(profil).getByRole("button", { name: "Ubah profil" }));
     expect((within(profil).getByLabelText(/^Nama lengkap/) as HTMLInputElement).value).toBe("Rania Putri");
     await accessible(container);
+  });
+
+  it("links the guidebook, rubric and helpdesk once each is set (#460)", () => {
+    const urls = { guidebookUrl: techLeague.guidebookUrl, rubricUrl: techLeague.rubricUrl, helpdeskUrl: techLeague.helpdeskUrl };
+    const { container } = show(mine());
+    expect(container.querySelector(":scope > .league-actions")).toBeNull();
+    cleanup();
+    Object.assign(techLeague, { rubricUrl: "https://example.com/rubrik", helpdeskUrl: "https://example.com/helpdesk" });
+    try {
+      show(mine());
+      expect(screen.getByRole("link", { name: /^Lihat rubrik penilaian/ }).getAttribute("href")).toBe("https://example.com/rubrik");
+      expect(screen.getByRole("link", { name: /^Tanya helpdesk/ }).getAttribute("href")).toBe("https://example.com/helpdesk");
+      expect(screen.queryByRole("link", { name: /^Baca guidebook/ })).toBeNull();
+    } finally {
+      Object.assign(techLeague, urls);
+    }
   });
 });

@@ -13,6 +13,7 @@ import { countdownLabel, deviceLabel, endOfDay, wibLabel } from "@/lib/league-ti
 import { dayLabel, startOfDay } from "@/lib/schedule";
 import { teamRegistrationClosed, techLeague, techLeagueFees, waveAt, waveOf, type teamRegistrationState } from "@/lib/tech-league";
 import { PixelIcon } from "../pixel-icons";
+import { LeagueLinkRow } from "./links";
 import { ParticipantProfileForm } from "./profile";
 import { LeagueTeamArea } from "./team";
 
@@ -58,7 +59,8 @@ function teamHome(mine: Mine, forming: Forming, now: number) {
 /**
  * The team's home on the league's Daftar (#459, PRD 8.5): "Langkah berikutnya" with the one action, its deadline in WIB
  * and a countdown, then the Profil, Tim and Pendaftaran steps. The step of the next action is open; finished steps are
- * one line that opens on request. Everything comes from `league.mine`, read on this browser's clock each minute.
+ * one line that opens on request, then the guidebook, rubric and helpdesk links once set (#460). Everything comes from
+ * `league.mine`, read on this browser's clock each minute.
  */
 export function LeagueTeamHome({ mine, forming, onInvite }: { mine: Mine; forming: Forming; onInvite: (code: string | null) => void }) {
   const now = useNow();
@@ -84,6 +86,7 @@ export function LeagueTeamHome({ mine, forming, onInvite }: { mine: Mine; formin
         {team && <Registration team={team} registration={registration} wave={home.wave} now={now} />}
       </Step>
     </ol>
+    <LeagueLinkRow />
   </>;
 }
 

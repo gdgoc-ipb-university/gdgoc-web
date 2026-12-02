@@ -1,19 +1,21 @@
 import { ConvexError, v } from "convex/values";
 import { internalMutation, mutation, query, type MutationCtx, type QueryCtx } from "./_generated/server";
 import type { Doc, Id } from "./_generated/dataModel";
-import { dashboardAccess, requireMember, requireStaff } from "./access";
+import { participantAccess, requireLeagueAccount, requireParticipant, requireStaff } from "./access";
 import { authComponent } from "./auth";
-import { leagueTrack } from "./schema";
+import { institutionKind, leagueTrack } from "./schema";
 import {
   inviteCodeFrom, inviteCodePattern, leagueSeason, leagueTeamSize, newInviteCode, newTeamCode, normalizeTeamName, teamNameProblem, teamStanding, trackName,
 } from "../src/lib/league-team";
 import { normalizeEmail } from "../src/lib/cohort";
+import { normalizeParticipant, participantPrefill, validateParticipant } from "../src/lib/league-participant";
 import { registrationBatch } from "../src/lib/league-import";
 import { teamRegistrationClosed, teamRegistrationState } from "../src/lib/tech-league";
 
-// Tech League teams (#183). Every function checks that the caller is an active, onboarded member (requireMember), so
-// every teammate is a GDGoC IPB member, not only the captain. Each mutation is one Convex transaction: a join reads the
-// team's member rows and writes the team, so two joins racing for the last place conflict and the retry sees it full.
+// Tech League teams (#183). Every function checks that the caller has a participant profile this season
+// (requireParticipant, #458), so every teammate has one, not only the captain; members and non-members alike, and none
+// of it makes anyone a member. Each mutation is one Convex transaction: a join reads the team's member rows and writes
+// the team, so two joins racing for the last place conflict and the retry sees it full.
 
 function fail(code: string, message: string): never { throw new ConvexError({ code, message }); }
 
@@ -75,7 +77,7 @@ async function invitedTeam(ctx: QueryCtx | MutationCtx, input: string) {
 
 /** The caller's team this season and their row in it. */
 async function myTeam(ctx: MutationCtx) {
-  const access = await requireMember(ctx);
+  const access = await requireParticipant(ctx);
   const row = await membershipOf(ctx, access.user._id);
   const team = row && await ctx.db.get(row.teamId);
   if (!row || !team) fail("NOT_IN_TEAM", "Kamu belum punya tim Tech League.");
@@ -96,33 +98,45 @@ async function teammate(ctx: MutationCtx, team: Doc<"leagueTeams">, self: Doc<"l
   return row;
 }
 
+/** A team member's name: their participant profile's, else their member profile's, for a member in a team who has not confirmed theirs yet. */
 async function profileName(ctx: QueryCtx, ownerId: string) {
+  const participant = await ctx.db.query("leagueParticipants").withIndex("by_owner", (q) => q.eq("ownerId", ownerId).eq("season", leagueSeason)).unique();
+  if (participant) return participant.fullName;
   const profile = await ctx.db.query("memberProfiles").withIndex("by_owner", (q) => q.eq("ownerId", ownerId)).unique();
-  return profile?.fullName || "Member";
+  return profile?.fullName || "Peserta";
 }
 
 /**
- * The caller's place in Tech League: whether they can take part (signed in, onboarded, active) and their team this
- * season with its members by name. Only the captain gets the invite code, and none while the team still holds an old
- * 22-character token (until `assignInviteCodes` runs or the captain makes one). No emails, campuses or team code (#192).
+ * The caller's place in Tech League: whether they can take part (signed in, not deactivated, a participant profile this
+ * season) and their team this season with its members by name. Without a profile it gives the form's prefill, from a
+ * member's member profile (#458), and the name of the team a member is already in. `member` says whether the account is
+ * a member, for the link to the dashboard. Only the captain gets the invite code, and none while the team still holds
+ * an old 22-character token (until `assignInviteCodes` runs or the captain makes one). No emails, campuses or team code (#192).
  */
 export const mine = query({
   args: {},
   handler: async (ctx) => {
-    const access = await dashboardAccess(ctx);
+    const access = await participantAccess(ctx);
     if (!access) return { eligible: false as const, reason: "signedOut" as const };
-    if (!access.profile?.completedAt) return { eligible: false as const, reason: "onboarding" as const };
     if (!access.active) return { eligible: false as const, reason: "deactivated" as const };
     const row = await membershipOf(ctx, access.user._id);
     const team = row && await ctx.db.get(row.teamId);
+    if (!access.participant) {
+      return { eligible: false as const, reason: "profile" as const, prefill: participantPrefill(access.profile, access.user.name), teamName: team?.name ?? null };
+    }
+    const { fullName, institutionKind, campus, studyProgram } = access.participant;
+    const profile = { fullName, institutionKind, campus, studyProgram };
+    const member = Boolean(access.profile?.completedAt);
     // Daftar reads the window on the browser's clock; the deployment only says whether it opens early.
     const early = openEarly();
-    if (!row || !team) return { eligible: true as const, openEarly: early, team: null };
+    if (!row || !team) return { eligible: true as const, openEarly: early, member, profile, team: null };
     const rows = await membersOf(ctx, team._id);
     const captain = team.captainId === access.user._id;
     return {
       eligible: true as const,
       openEarly: early,
+      member,
+      profile,
       team: {
         _id: team._id, name: team.name, track: team.track, trackName: trackName(team.track),
         captain, inviteCode: captain && inviteCodePattern.test(team.inviteToken) ? team.inviteToken : null, trackLocked: Boolean(team.submittedAt),
@@ -142,7 +156,7 @@ export const mine = query({
 export const invite = query({
   args: { code: v.string() },
   handler: async (ctx, { code }) => {
-    const { user } = await requireMember(ctx);
+    const { user } = await requireParticipant(ctx);
     const team = await invitedTeam(ctx, code);
     if (!team) return null;
     const [rows, mine] = await Promise.all([membersOf(ctx, team._id), membershipOf(ctx, user._id)]);
@@ -154,11 +168,31 @@ export const invite = query({
   },
 });
 
+/**
+ * Saves the caller's participant profile for this season (#458): name, level, campus or school, and study program or
+ * major, with onboarding's rules. It writes only the participant row, never a member profile, so it makes no one a
+ * member and leaves a member's member profile as it was. Open before team registration, so profiles are ready on
+ * 7 December; saving again edits it and keeps `completedAt`.
+ */
+export const saveProfile = mutation({
+  args: { fullName: v.string(), institutionKind, campus: v.string(), studyProgram: v.string() },
+  handler: async (ctx, args) => {
+    const { user, participant } = await requireLeagueAccount(ctx);
+    const values = normalizeParticipant(args);
+    const errors = validateParticipant(values);
+    if (Object.keys(errors).length) throw new ConvexError({ code: "VALIDATION", message: "Periksa isian yang ditandai, lalu simpan lagi.", fields: errors });
+    const profile = { fullName: values.fullName, institutionKind: args.institutionKind, campus: values.campus, studyProgram: values.studyProgram };
+    const now = Date.now();
+    if (participant) await ctx.db.patch(participant._id, { ...profile, updatedAt: now });
+    else await ctx.db.insert("leagueParticipants", { ownerId: user._id, season: leagueSeason, ...profile, completedAt: now, updatedAt: now });
+  },
+});
+
 /** Creates a team for a track while team registration is open; the caller becomes its captain and first member. */
 export const create = mutation({
   args: { name: v.string(), track: leagueTrack },
   handler: async (ctx, args) => {
-    const { user } = await requireMember(ctx);
+    const { user } = await requireParticipant(ctx);
     requireTeamRegistration();
     if (await membershipOf(ctx, user._id)) fail("IN_TEAM", "Kamu sudah punya tim Tech League musim ini.");
     const now = Date.now();
@@ -178,7 +212,7 @@ export const create = mutation({
 export const join = mutation({
   args: { code: v.string() },
   handler: async (ctx, { code }) => {
-    const { user } = await requireMember(ctx);
+    const { user } = await requireParticipant(ctx);
     requireTeamRegistration();
     const team = await invitedTeam(ctx, code);
     if (!team) fail("NOT_FOUND", "Kode undangan ini tidak berlaku. Minta kode terbaru ke kapten timmu.");

@@ -6,6 +6,7 @@ import { api, components, internal } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
 import schema from "./schema";
 import { formatInviteCode, inviteCodePattern, leagueSeason, leagueTeamSize, teamCodePattern } from "../src/lib/league-team";
+import { techLeagueFees } from "../src/lib/tech-league";
 
 const modules = import.meta.glob("./**/*.ts");
 const hour = 3600000;
@@ -399,6 +400,10 @@ describe("league team registration window", () => {
 describe("league registration, Daftar (#459)", () => {
   const wib = (iso: string) => Date.parse(iso);
   const payByOn = (day: string) => wib(`${day}T23:59:59.999+07:00`);
+  /** Moves the payment settings in `techLeagueFees`, as an edit there and a deploy would; put back after each test. */
+  const planned = { ...techLeagueFees.payment };
+  const payment = (values: Partial<typeof planned>) => Object.assign(techLeagueFees.payment, values);
+  afterEach(() => { payment(planned); });
   /** A captain and a teammate, both with participant profiles, in a team formed at `iso`. */
   async function team(iso: string) {
     at(iso);
@@ -414,7 +419,8 @@ describe("league registration, Daftar (#459)", () => {
     const { t, captain, member, teamId } = await team("2026-12-07T09:30:00+07:00");
     const lock = { wave: "early", price: null, payBy: payByOn("2026-12-12"), lockedAt: Date.now() };
     expect(await captain.mutation(api.league.register, { accepted: true })).toEqual(lock);
-    expect(await t.run((ctx) => ctx.db.get(teamId))).toMatchObject({ registrationLock: { ...lock, lockedBy: captain.id, termsAcceptedAt: Date.now() } });
+    // Payment is not open yet, so no deadline is stored: it is counted from the day payment opens.
+    expect((await t.run((ctx) => ctx.db.get(teamId)))!.registrationLock).toEqual({ wave: "early", price: null, lockedAt: Date.now(), lockedBy: captain.id, termsAcceptedAt: Date.now() });
     expect(await teamOf(member)).toMatchObject({ lock, registration: null, members: [{ profile: true }, { profile: true }] });
     const owner = await account(t, "owner@example.com");
     expect((await owner.query(api.league.staffTeams, {}))[0]).toMatchObject({ lock });
@@ -429,6 +435,29 @@ describe("league registration, Daftar (#459)", () => {
   ])("at %s WIB locks the %s wave, to pay by the end of %s", async (iso, wave, day) => {
     const { captain } = await team(iso);
     expect(await captain.mutation(api.league.register, { accepted: true })).toMatchObject({ wave, payBy: payByOn(day) });
+  });
+
+  it("moves the deadline of a team that registered before payment opened when payment opens later", async () => {
+    const { t, captain, member } = await team("2026-12-08T10:00:00+07:00");
+    const first = await captain.mutation(api.league.register, { accepted: true });
+    expect(first).toMatchObject({ wave: "early", payBy: payByOn("2026-12-12") });
+    payment({ opensAt: "2026-12-15" });
+    const moved = { ...first, payBy: payByOn("2026-12-17") };
+    expect((await teamOf(member)).lock).toEqual(moved);
+    const owner = await account(t, "owner@example.com");
+    expect((await owner.query(api.league.staffTeams, {}))[0]).toMatchObject({ lock: moved });
+    // On 13 December the team still waits for payment instead of lapsing, so Daftar changes nothing.
+    at("2026-12-13T08:00:00+07:00");
+    expect(await captain.mutation(api.league.register, { accepted: true })).toEqual(moved);
+  });
+
+  it("keeps the deadline of a team that registered once payment was open", async () => {
+    const { t, captain, member, teamId } = await team("2026-12-11T10:00:00+07:00");
+    const lock = await captain.mutation(api.league.register, { accepted: true });
+    expect(lock).toMatchObject({ wave: "regular", payBy: payByOn("2026-12-13") });
+    expect(await t.run((ctx) => ctx.db.get(teamId))).toMatchObject({ registrationLock: { payBy: payByOn("2026-12-13") } });
+    payment({ opensAt: "2026-12-15", windowDays: 5 });
+    expect((await teamOf(member)).lock).toEqual(lock);
   });
 
   it("refuses once registration closes at the end of 6 January, WIB", async () => {

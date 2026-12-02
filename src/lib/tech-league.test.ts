@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { indexablePaths, siteUrl } from "./site";
-import { payByFor, registrationState, teamRegistrationClosed, teamRegistrationState, techLeague, techLeagueFees, techLeagueJsonLd, waveAt, waveOf } from "./tech-league";
+import { payByFor, payByOf, paymentOpen, registrationState, teamRegistrationClosed, teamRegistrationState, techLeague, techLeagueFees, techLeagueJsonLd, waveAt, waveOf } from "./tech-league";
 
 const at = (iso: string) => Date.parse(iso);
 const end = (step: { start: string; end?: string }) => step.end ?? step.start;
@@ -138,5 +138,22 @@ describe("registration waves and the payment window (#459)", () => {
     // A WIB day that is still the day before in UTC.
     expect(payBy("2026-12-15T06:30:00+07:00")).toBe(new Date(at("2026-12-17T23:59:59.999+07:00")).toISOString());
     expect(payBy("2027-01-06T23:00:00+07:00")).toBe(new Date(at("2027-01-08T23:59:59.999+07:00")).toISOString());
+  });
+
+  it("keep a stored deadline, and count one that is not stored from the payment settings as they are now", () => {
+    const planned = { ...techLeagueFees.payment };
+    const before = { lockedAt: at("2026-12-07T09:30:00+07:00") };
+    const after = { lockedAt: at("2026-12-11T10:00:00+07:00"), payBy: at("2026-12-13T23:59:59.999+07:00") };
+    try {
+      expect(paymentOpen(at("2026-12-09T23:59:59.999+07:00"))).toBe(false);
+      expect(paymentOpen(at("2026-12-10T00:00:00+07:00"))).toBe(true);
+      expect(payByOf(before)).toBe(at("2026-12-12T23:59:59.999+07:00"));
+      // Payment opens on 14 December instead, with 5 days to pay.
+      Object.assign(techLeagueFees.payment, { opensAt: "2026-12-14", windowDays: 5 });
+      expect(payByOf(before)).toBe(at("2026-12-18T23:59:59.999+07:00"));
+      expect(payByOf(after)).toBe(at("2026-12-13T23:59:59.999+07:00"));
+    } finally {
+      Object.assign(techLeagueFees.payment, planned);
+    }
   });
 });

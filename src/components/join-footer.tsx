@@ -71,8 +71,8 @@ export function JoinFooterView({ oprec }: { oprec: PublicOprec }) {
               <p className="footer-wordmark">GDGoC <span>IPB</span></p>
               <p className="footer-chapter">Google Developer Group on Campus<br />IPB University</p>
               <p className="footer-signin">
-                Login Google hanya dipakai untuk akun member: dashboard, Apresiasi, dan papan skor. Kami hanya menerima nama, email, foto
-                profil, dan ID akun Google-mu. <Link href="/privasi#data-google">Data dari akun Google</Link>
+                Login Google hanya dipakai untuk akun member dan akun peserta Tech League. Kami hanya menerima nama, email, foto profil,
+                dan ID akun Google-mu. <Link href="/privasi#data-google">Data dari akun Google</Link>
               </p>
             </div>
             <nav aria-label="Jelajahi komunitas">

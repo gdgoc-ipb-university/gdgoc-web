@@ -11,8 +11,8 @@ const team = {
   _id: "t1", name: "Tim Hujan", track: "software", trackName: "Software Development", captain: true, inviteCode: code,
   trackLocked: false, standing: "complete", size: { min: 2, max: 4 },
   members: [
-    { _id: "m1", name: "Rania Putri", captain: true, you: true, joinedAt: 1 },
-    { _id: "m2", name: "Bima Sakti", captain: false, you: false, joinedAt: 2 },
+    { _id: "m1", name: "Rania Putri", captain: true, you: true, joinedAt: 1, profile: true },
+    { _id: "m2", name: "Bima Sakti", captain: false, you: false, joinedAt: 2, profile: true },
   ],
 };
 const invite = { name: "Tim Hujan", trackName: "Software Development", captain: "Rania Putri", members: 2, max: 4, full: false, joined: false, otherTeam: null };

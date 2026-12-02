@@ -43,6 +43,7 @@ export const techSupportStatus = v.union(v.literal("new"), v.literal("matched"),
 export const cohortStatus = v.union(v.literal("setup"), v.literal("active"), v.literal("ended"));
 export const cohortRole = v.object({ key: v.string(), name: v.string() });
 export const leagueTrack = v.union(v.literal("software"), v.literal("uiux"), v.literal("business"));
+export const leagueWave = v.union(v.literal("early"), v.literal("regular"), v.literal("extension"));
 export const discordJoinStatus = v.union(v.literal("pending"), v.literal("joined"), v.literal("failed"));
 export const gogoSource = v.union(v.literal("staff"), v.literal("trusted"), v.literal("member"));
 export const gogoKind = v.union(v.literal("fact"), v.literal("rule"));
@@ -281,10 +282,18 @@ export default defineSchema({
   // `league.assignInviteCodes`. `captainId` is one of its members. A team whose last member leaves is deleted, unless it is
   // registered: then it stays without a captain, flagged for staff (league.removeRow). `submittedAt` is set by submissions (#180) and locks the track. `registration` is set when staff import Program & Development's registration results and the
   // captain's email matches: present means registered, `paid` whether the payment is confirmed.
+  // `registrationLock` is "Daftar" on the league (#459, D22): the wave when the captain registered, its price in rupiah
+  // (null while unset, paid at the wave's price once set), when the captain accepted the guidebook and the terms, and
+  // `payBy`, the deadline to pay, stored only when payment was already open. A team that registered before payment opened
+  // has none: its deadline is counted when read (`payByOf`), so it follows `techLeagueFees.payment` if that moves. The
+  // lock lapses unpaid after the deadline, and Daftar then locks the wave of that day.
   leagueTeams: defineTable({
     season: v.string(), name: v.string(), track: leagueTrack, code: v.string(), inviteToken: v.string(), captainId: v.optional(v.string()),
     submittedAt: v.optional(v.number()), createdBy: v.string(), createdAt: v.number(), updatedAt: v.number(),
     registration: v.optional(v.object({ paid: v.boolean(), importedAt: v.number(), importedBy: v.string() })),
+    registrationLock: v.optional(v.object({
+      wave: leagueWave, price: v.union(v.number(), v.null()), payBy: v.optional(v.number()), lockedAt: v.number(), lockedBy: v.string(), termsAcceptedAt: v.number(),
+    })),
   })
     .index("by_code", ["code"])
     .index("by_invite", ["inviteToken"])
@@ -293,6 +302,15 @@ export default defineSchema({
   leagueTeamMembers: defineTable({ teamId: v.id("leagueTeams"), season: v.string(), ownerId: v.string(), joinedAt: v.number() })
     .index("by_team", ["teamId", "joinedAt"])
     .index("by_owner", ["ownerId", "season"]),
+  // A Tech League participant profile (#458, PRD D19): one per account and season, and the league's only check besides
+  // sign-in (access.requireParticipant). It is never a member profile, so a participant stays out of the member roster,
+  // its counts, the Instagram step, Discord roles and the member card. A member's is prefilled from their member profile
+  // and kept apart from it afterwards. `campus` holds the campus or the school, as in `memberProfiles`. Saved only
+  // complete, so a row means a complete profile. Deleted on 30 June 2027 with the season's files.
+  leagueParticipants: defineTable({
+    ownerId: v.string(), season: v.string(), fullName: v.string(), institutionKind, campus: v.string(), studyProgram: v.string(),
+    completedAt: v.number(), updatedAt: v.number(),
+  }).index("by_owner", ["ownerId", "season"]),
   // A member's linked Discord account (#242): one per member and one per Discord account. Written in the same transaction
   // as Better Auth's account row (discordLinks.ts); the dashboard, staff and the role sync (#243) read this, never Better
   // Auth's table. `username` comes from Discord on the first sync. `joinStatus` is the server join; `lastError` the last
@@ -408,6 +426,8 @@ export default defineSchema({
       flagSolves: v.optional(v.number()), flagAttempts: v.optional(v.number()),
       // Added with Discord linking (#242): the site's link; the Discord account itself counts under `accounts`.
       discordLinks: v.optional(v.number()),
+      // Added with Tech League participant profiles (#458).
+      leagueParticipants: v.optional(v.number()),
     }),
   }).index("by_deleted", ["deletedAt"]),
 });

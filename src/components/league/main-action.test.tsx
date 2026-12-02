@@ -44,7 +44,7 @@ describe("the league landing's main button (#460)", () => {
     const { rerender } = renderActions();
     await vi.waitFor(() => expect(asked).toContain("league:mine"));
     expect(main().textContent?.trim()).toBe("Daftar");
-    mine = { eligible: false, reason: "onboarding" };
+    mine = { eligible: false, reason: "profile", prefill: null, teamName: null };
     rerender(<LeagueActions guest={leagueAction(guestVisitor, Date.now())} />);
     expect(await button("Lengkapi profil")).toBeTruthy();
   });

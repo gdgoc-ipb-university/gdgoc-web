@@ -8,11 +8,13 @@ import { api } from "../../../convex/_generated/api";
 import { readableError } from "@/lib/draft-session";
 import { importLimits, parseDelimited } from "@/lib/enrolment-import";
 import { NO_COLUMN, guessRegistrationColumns, planRegistrations, registrationBatch, type RegistrationColumns } from "@/lib/league-import";
-import { leagueTeamSize, leagueTracks, registrationLabels, registrationState, standingLabels, teamsCsv, teamsFileName, type RegistrationState, type TeamStanding } from "@/lib/league-team";
+import { jakartaStamp, leagueTeamSize, leagueTracks, priceLabel, registrationLabels, registrationState, standingLabels, teamsCsv, teamsFileName, type RegistrationState, type TeamStanding } from "@/lib/league-team";
+import { waveOf } from "@/lib/tech-league";
 import { LoadingPanel } from "../appreciation/shared";
 import { PixelIcon } from "../pixel-icons";
 import { Select } from "../select";
 import { StaffOnly } from "./assignments";
+import { useNow } from "./shared";
 import { DashboardDialog, DialogContent, DialogFooter } from "./data-table";
 import { isStaff, useDashboardViewer } from "./viewer";
 
@@ -20,7 +22,7 @@ export const techLeaguePath = "/dashboard/tech-league";
 
 type Team = FunctionReturnType<typeof api.league.staffTeams>[number];
 const standingTone: Record<TeamStanding, string> = { complete: "done", forming: "missing", flagged: "late" };
-const registrationTone: Record<RegistrationState, string> = { paid: "done", unpaid: "missing", none: "closed" };
+const registrationTone: Record<RegistrationState, string> = { paid: "done", pending: "missing", lapsed: "late", none: "closed" };
 
 function download(text: string, name: string) {
   const url = URL.createObjectURL(new Blob([text], { type: "text/csv;charset=utf-8" }));
@@ -39,20 +41,21 @@ export function TechLeagueTeams() {
   const [standing, setStanding] = useState<"all" | TeamStanding>("all");
   const [registration, setRegistration] = useState<"all" | RegistrationState>("all");
   const [importing, setImporting] = useState(false);
+  const now = useNow();
   if (!isStaff(viewer)) return <StaffOnly />;
   if (teams === undefined) return <LoadingPanel label="Memuat tim Tech League…" />;
   const needle = search.trim().toLowerCase();
   const shown = teams
-    .filter((team) => (track === "all" || team.track === track) && (standing === "all" || team.standing === standing) && (registration === "all" || registrationState(team.registration) === registration))
+    .filter((team) => (track === "all" || team.track === track) && (standing === "all" || team.standing === standing) && (registration === "all" || registrationState(team, now) === registration))
     .filter((team) => !needle || [team.name, team.code, team.captain?.name ?? "", team.captain?.email ?? "", ...team.members.map((member) => member.name)].some((value) => value.toLowerCase().includes(needle)))
     .sort((a, b) => a.trackName.localeCompare(b.trackName) || a.name.localeCompare(b.name, "id", { numeric: true }));
   const people = teams.reduce((sum, team) => sum + team.members.length, 0);
 
   return <>
     <div className="dash-intro dash-intro-action"><div><p className="eyebrow">ADMIN · TECH LEAGUE</p><h1>Tech League.</h1>
-      <p>{teams.length} tim, {people} peserta. Tim dibentuk member di halaman Tech League; ukuran tim {leagueTeamSize.min}–{leagueTeamSize.max} orang. Kapten satu-satunya kontak tim untuk panitia.</p></div>
+      <p>{teams.length} tim, {people} peserta. Tim dibentuk peserta di halaman Tech League; ukuran tim {leagueTeamSize.min}–{leagueTeamSize.max} orang. Kapten satu-satunya kontak tim untuk panitia.</p></div>
       <div className="dash-roster-actions">
-        <button type="button" className="button button-quiet" disabled={!teams.length} onClick={() => download(teamsCsv(teams), teamsFileName(Date.now()))}><PixelIcon name="download" size={18} />Unduh CSV</button>
+        <button type="button" className="button button-quiet" disabled={!teams.length} onClick={() => download(teamsCsv(teams, Date.now()), teamsFileName(Date.now()))}><PixelIcon name="download" size={18} />Unduh CSV</button>
         <button type="button" className="button button-blue" disabled={!teams.length} onClick={() => setImporting(true)}><PixelIcon name="upload" size={18} />Impor pendaftaran</button>
       </div>
     </div>
@@ -72,13 +75,13 @@ export function TechLeagueTeams() {
       <Select variant="inline" label="Pendaftaran" value={registration} onChange={setRegistration} options={[{ value: "all", label: "Semua" }, ...(Object.keys(registrationLabels) as RegistrationState[]).map((key) => ({ value: key, label: registrationLabels[key] }))]} />
     </div>
 
-    {!teams.length ? <div className="app-empty"><h2>Belum ada tim.</h2><p>Tim muncul di sini begitu member membentuknya di halaman Daftar Tech League.</p></div>
+    {!teams.length ? <div className="app-empty"><h2>Belum ada tim.</h2><p>Tim muncul di sini begitu peserta membentuknya di halaman Daftar Tech League.</p></div>
       : !shown.length ? <div className="app-empty"><h2>Tidak ada tim yang cocok.</h2><p>Ubah pencarian atau filternya.</p></div>
       : <div className="dash-table-wrap" role="region" aria-labelledby="league-caption" tabIndex={0}>
         <table className="dash-table">
           <caption id="league-caption" className="sr-only">Tim Tech League, {shown.length} dari {teams.length}</caption>
           <thead><tr><th scope="col">Tim</th><th scope="col">Kategori</th><th scope="col">Anggota</th><th scope="col">Kapten</th><th scope="col">Status</th></tr></thead>
-          <tbody>{shown.map((team) => <TeamRow key={team._id} team={team} />)}</tbody>
+          <tbody>{shown.map((team) => <TeamRow key={team._id} team={team} now={now} />)}</tbody>
         </table>
       </div>}
 
@@ -88,18 +91,20 @@ export function TechLeagueTeams() {
   </>;
 }
 
-function TeamRow({ team }: { team: Team }) {
-  const state = registrationState(team.registration);
+function TeamRow({ team, now }: { team: Team; now: number }) {
+  const state = registrationState(team, now);
   return <tr>
     <th scope="row" className="dash-table-member"><span className="dash-table-stack">{team.name}<small className="dash-league-code">{team.code}</small></span></th>
     <td>{team.trackName}</td>
     <td><span className="dash-table-stack">{team.members.length} dari {leagueTeamSize.max}
-      <small>{team.members.map((member, index) => <span key={member.ownerId}>{index > 0 && ", "}<Link href={`/dashboard/anggota/${encodeURIComponent(member.ownerId)}`}>{member.name}</Link></span>)}</small></span></td>
+      <small>{team.members.map((member, index) => <span key={member.ownerId}>{index > 0 && ", "}{member.member ? <Link href={`/dashboard/anggota/${encodeURIComponent(member.ownerId)}`}>{member.name}</Link> : member.name}</span>)}</small></span></td>
     <td>{team.captain ? <span className="dash-table-stack">{team.captain.name}{team.captain.email && <small title={team.captain.email}>{team.captain.email}</small>}</span> : <span className="app-small">Tanpa kapten</span>}</td>
     <td><span className="dash-league-badges">
       <span className="app-status dash-status" data-status={standingTone[team.standing]}>{standingLabels[team.standing]}</span>
       <span className="app-status dash-status" data-status={registrationTone[state]}>{registrationLabels[state]}</span>
-    </span></td>
+    </span>
+    {/* "Daftar"'s lock (#459): the wave and price it locked, when, and the deadline to pay. */}
+    {team.lock && <small className="dash-league-lock">{waveOf(team.lock.wave).label} · {priceLabel(team.lock.price)} · didaftarkan {jakartaStamp(team.lock.lockedAt)} · bayar sebelum {jakartaStamp(team.lock.payBy)}</small>}</td>
   </tr>;
 }
 

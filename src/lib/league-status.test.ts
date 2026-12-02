@@ -63,13 +63,14 @@ describe("the league's main button (PRD 8.1)", () => {
 
 describe("reading league.mine for the button", () => {
   const team = { _id: "t", name: "Tim", track: "software", trackName: "Software Development", captain: true, inviteCode: null, trackLocked: false, standing: "forming", size: { min: 2, max: 4 }, members: [] } as never;
+  const profile = { fullName: "Rania Putri", institutionKind: "campus" as const, campus: "IPB University", studyProgram: "Ilmu Komputer" };
 
   it("tells a guest, an account without a profile and a participant apart, and leaves a refused account alone", () => {
     expect(visitorFromMine({ eligible: false, reason: "signedOut" })).toEqual(guestVisitor);
-    expect(visitorFromMine({ eligible: false, reason: "onboarding" })).toEqual({ ...guestVisitor, signedIn: true });
+    expect(visitorFromMine({ eligible: false, reason: "profile", prefill: null as never, teamName: null })).toEqual({ ...guestVisitor, signedIn: true });
     expect(visitorFromMine({ eligible: false, reason: "deactivated" })).toBeNull();
-    expect(visitorFromMine({ eligible: true, openEarly: false, team: null })).toEqual({ ...guestVisitor, signedIn: true, profile: true, openEarly: false });
-    expect(visitorFromMine({ eligible: true, openEarly: true, team })).toEqual({ ...guestVisitor, signedIn: true, profile: true, team: true, openEarly: true });
+    expect(visitorFromMine({ eligible: true, openEarly: false, member: false, profile, team: null })).toEqual({ ...guestVisitor, signedIn: true, profile: true, openEarly: false });
+    expect(visitorFromMine({ eligible: true, openEarly: true, member: false, profile, team })).toEqual({ ...guestVisitor, signedIn: true, profile: true, team: true, openEarly: true });
   });
 });
 

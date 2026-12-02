@@ -8,9 +8,11 @@ import { useNow } from "@/components/dashboard/shared";
 import { Arrow } from "@/components/icons";
 import { authClient } from "@/lib/auth-client";
 import { leagueHref, mainHref } from "@/lib/league";
-import { inviteCodeFrom, inviteParam, invitePath } from "@/lib/league-team";
+import { inviteParam, invitePath } from "@/lib/league-team";
 import { forgetNavViewer } from "@/lib/nav-viewer";
 import { teamRegistrationClosed, teamRegistrationState } from "@/lib/tech-league";
+import { LeagueTeamHome } from "./home";
+import { ParticipantProfileForm } from "./profile";
 import { LeagueTeamArea } from "./team";
 
 /** Where Google returns after sign-in started here: this page, with the invite being opened, on the league host (#179). */
@@ -24,44 +26,60 @@ function inviteInUrl() {
 }
 
 /**
- * "Daftar" on the league: a visitor signs in with Google, a new member goes through onboarding on the main site and comes
- * back here (to the invite they opened, if any), and a member forms or joins a team (#183) while team registration is
- * open (#455). The window is read on this browser's clock each minute, so the forms appear at 00:00 WIB without a
- * reload; `league.mine` only says whether the deployment opens it early (staging). Submissions arrive in #180.
+ * "Daftar" on the league: a visitor signs in with Google, fills in the participant profile here (#458), never member
+ * onboarding, and forms or joins a team (#183) while team registration is open (#455). The profile is open before
+ * 7 December; an invite they opened, by link or code, waits in the address until the profile is saved. The window is
+ * read on this browser's clock each minute, so the forms appear at 00:00 WIB without a reload; `league.mine` only says
+ * whether the deployment opens it early (staging). Submissions arrive in #180.
  */
 export function LeagueRegistration() {
   const { isLoading, isAuthenticated } = useConvexAuth();
   const viewer = useQuery(api.auth.viewer, isAuthenticated ? {} : "skip");
-  const profile = useQuery(api.members.profile, isAuthenticated ? {} : "skip");
-  const mine = useQuery(api.league.mine, viewer ? {} : "skip");
+  const mine = useQuery(api.league.mine, isAuthenticated ? {} : "skip");
   const registration = teamRegistrationState(useNow(), mine?.eligible === true && mine.openEarly);
   const [invite, setInvite] = useState<string | null>(null);
   useEffect(() => { const invite = inviteInUrl(); if (invite) requestAnimationFrame(() => setInvite(invite)); }, []);
-  const needsOnboarding = Boolean(viewer && profile !== undefined && !profile?.completedAt);
-  useEffect(() => {
-    if (!needsOnboarding) return;
-    const code = inviteCodeFrom(inviteInUrl());
-    window.location.assign(mainHref(`/onboarding?next=league${code ? `&${inviteParam}=${code}` : ""}`));
-  }, [needsOnboarding]);
   /** Opens or closes an invite and keeps the address in step, so a reload shows the same thing. */
   function openInvite(code: string | null) {
     setInvite(code);
     window.history.replaceState(null, "", code ? `?${inviteParam}=${encodeURIComponent(code)}` : window.location.pathname);
   }
 
-  if (isLoading || (isAuthenticated && (viewer === undefined || profile === undefined))) return <LoadingPanel label="Menghubungkan akunmu…" />;
-  if (!viewer) return <SignIn invite={invite} />;
-  if (needsOnboarding) return <p className="app-panel" role="status">Mengajakmu kenalan singkat dulu…</p>;
+  if (isLoading || (isAuthenticated && (viewer === undefined || mine === undefined))) return <LoadingPanel label="Menghubungkan akunmu…" />;
+  if (!viewer || !mine || (!mine.eligible && mine.reason === "signedOut")) return <SignIn invite={invite} />;
+  const hello = <h1>Halo, {(mine.eligible ? mine.profile.fullName : viewer.name).split(/\s+/)[0]}.</h1>;
+  if (!mine.eligible && mine.reason === "deactivated") return <>
+    <header className="league-member"><p className="eyebrow">TECH LEAGUE 2026/27</p>{hello}</header>
+    <p className="app-panel" role="status">Akun ini sedang dinonaktifkan, jadi belum bisa ikut Tech League. Hubungi admin GDGoC IPB.</p>
+    <div className="league-actions"><SignOut /></div>
+  </>;
+  if (!mine.eligible) return <>
+    <header className="league-member">
+      <p className="eyebrow">TECH LEAGUE 2026/27</p>
+      {hello}
+      <p className="league-lead">{mine.teamName ? `Kamu sudah ada di ${mine.teamName}. Konfirmasi profil pesertamu untuk membuka halaman tim.`
+        : mine.prefill.fromMember ? "Kami isi profil pesertamu dari profil member-mu. Periksa, lalu konfirmasi."
+          : "Lengkapi profil pesertamu dulu, lalu bentuk tim atau bergabung dengan kode undangan dari kaptenmu."}</p>
+    </header>
+    <section className="app-panel league-profile" aria-labelledby="league-profile-title">
+      <p className="eyebrow">PROFIL PESERTA</p>
+      <h2 id="league-profile-title">Lengkapi profil peserta</h2>
+      <p>Profil ini khusus Tech League dan tidak menjadikanmu member GDGoC IPB. Rekan setim melihat namamu; panitia melihat seluruh isinya.</p>
+      <ParticipantProfileForm initial={mine.prefill.values} fromMember={mine.prefill.fromMember} submitLabel={mine.prefill.fromMember ? "Konfirmasi profil" : "Simpan profil"} />
+    </section>
+    <div className="league-actions"><a className="text-button" href={leagueHref("/")}>Lihat jadwal <Arrow /></a><SignOut /></div>
+  </>;
   return <>
     <header className="league-member">
       <p className="eyebrow">TECH LEAGUE 2026/27</p>
-      <h1>Halo, {viewer.name.split(/\s+/)[0]}.</h1>
-      {mine !== undefined && <p className="league-lead">{registration === "open" ? "Bentuk timmu di sini, atau bergabung dengan kode undangan dari kaptenmu." : teamRegistrationClosed[registration]}{registration !== "closed" && " Pengumpulan karya segera dibuka di halaman ini."}</p>}
+      {hello}
+      <p className="league-lead">{invite ? registration === "open" ? "Bentuk timmu di sini, atau bergabung dengan kode undangan dari kaptenmu." : teamRegistrationClosed[registration]
+        : "Halaman timmu selama Tech League: langkah berikutnya, tenggatnya, dan keadaan timmu selalu ada di sini."}</p>
     </header>
-    <LeagueTeamArea invite={invite} onInvite={openInvite} registration={registration} />
+    {invite ? <LeagueTeamArea invite={invite} onInvite={openInvite} registration={registration} /> : <LeagueTeamHome mine={mine} forming={registration} onInvite={openInvite} />}
     <div className="league-actions">
       <a className="text-button" href={leagueHref("/")}>Lihat jadwal <Arrow /></a>
-      <a className="text-button" href={mainHref("/dashboard")}>Buka dashboard <Arrow /></a>
+      {mine.member && <a className="text-button" href={mainHref("/dashboard")}>Buka dashboard <Arrow /></a>}
       <SignOut />
     </div>
   </>;
@@ -84,8 +102,8 @@ function SignIn({ invite }: { invite: string | null }) {
   }
   return <section className="app-panel login-panel" aria-labelledby="league-login-title">
     <p className="eyebrow">DAFTAR TECH LEAGUE</p>
-    <h1 id="league-login-title">{invite ? "Kamu diajak bergabung ke sebuah tim." : "Masuk dulu sebagai member GDGoC IPB."}</h1>
-    <p>Masuk dengan akun Google. Kalau ini pertama kalinya, kamu diajak kenalan singkat dulu sebagai member GDGoC IPB, lalu kembali ke sini{invite ? " untuk membuka undangannya" : " untuk membentuk atau bergabung ke tim"}.</p>
+    <h1 id="league-login-title">{invite ? "Kamu diajak bergabung ke sebuah tim." : "Masuk untuk ikut Tech League."}</h1>
+    <p>Tech League terbuka untuk siapa pun, member GDGoC IPB atau bukan. Masuk dengan akun Google, lalu lengkapi profil peserta singkat di halaman ini{invite ? " untuk membuka undangannya" : " sebelum membentuk atau bergabung ke tim"}.</p>
     <button className="google-button" onClick={signIn} disabled={busy || !config?.googleEnabled}><GoogleMark />{busy ? "Membuka Google…" : "Lanjutkan dengan Google"}<Arrow /></button>
     {config && !config.googleEnabled && <p className="app-notice" role="status">Login sedang disiapkan. Coba lagi nanti.</p>}
     {error && <p role="alert" className="field-error">{error}</p>}

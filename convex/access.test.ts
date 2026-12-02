@@ -12,13 +12,14 @@ import { api, components, internal } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
 import schema from "./schema";
 import { toJakartaInput } from "../src/lib/assignment";
+import { leagueSeason } from "../src/lib/league-team";
 
 const modules = import.meta.glob("./**/*.ts");
 const page = { numItems: 10, cursor: null };
-const ROLES = ["guest", "fresh", "inactive", "member", "mediaSelf", "media", "apresiasi", "grader", "participant", "mentor", "handler", "admin", "owner"] as const;
+const ROLES = ["guest", "fresh", "entrant", "inactive", "member", "mediaSelf", "media", "apresiasi", "grader", "participant", "mentor", "handler", "admin", "owner"] as const;
 type Role = typeof ROLES[number];
 /** Every message a guard throws; a refusal for any other reason would hide a broken matrix row. */
-const DENIED = /Masuk kembali|Selesaikan perkenalan|dinonaktifkan|hanya untuk|Hanya pemilik/;
+const DENIED = /Masuk kembali|Selesaikan perkenalan|Lengkapi profil peserta|dinonaktifkan|hanya untuk|Hanya pemilik/;
 
 const OWNER: Role[] = ["owner"];
 const STAFF: Role[] = ["admin", "owner"];
@@ -28,21 +29,31 @@ const HANDLERS: Role[] = ["handler", "admin", "owner"];
 const MEMBERS: Role[] = ["member", "mediaSelf", "media", "apresiasi", "grader", "participant", "mentor", "handler", "admin", "owner"];
 /** Flag tasks (#240): members solve them; staff set the flag, so they don't. */
 const SOLVERS: Role[] = MEMBERS.filter((role) => role !== "admin" && role !== "owner");
+/**
+ * Tech League (#458): accounts with a participant profile this season, a non-member (`entrant`) and a member; the other
+ * members have none yet. Saving the profile takes any signed-in account that staff have not deactivated.
+ */
+const LEAGUE: Role[] = ["entrant", "member"];
+const LEAGUE_ACCOUNTS: Role[] = ["fresh", "entrant", ...MEMBERS];
 
 function setup() { const t = convexTest(schema, modules); betterAuthTest.register(t); return t; }
 type Test = ReturnType<typeof setup>;
 type Caller = Pick<Test, "query" | "mutation">;
 
-async function account(t: Test, email: string, name: string, onboarded = true) {
+/** A member by default; `member: false` has no member profile at all, and `participant` adds a Tech League participant profile. */
+async function account(t: Test, email: string, name: string, { onboarded = true, member = true, participant = false } = {}) {
   const user = await t.mutation(components.betterAuth.adapter.create, {
     input: { model: "user", data: { name, email, emailVerified: true, createdAt: Date.now(), updatedAt: Date.now() } },
   });
   const session = await t.mutation(components.betterAuth.adapter.create, {
     input: { model: "session", data: { userId: user._id, token: crypto.randomUUID(), expiresAt: Date.now() + 3600000, createdAt: Date.now(), updatedAt: Date.now() } },
   });
-  await t.run((ctx) => ctx.db.insert("memberProfiles", {
+  if (member) await t.run((ctx) => ctx.db.insert("memberProfiles", {
     ownerId: user._id, fullName: name, campus: "IPB University", studyProgram: "Ilmu Komputer",
     nextStep: 4, revision: 4, updatedAt: Date.now(), memberType: "member", ...(onboarded ? { completedAt: Date.now() } : {}),
+  }));
+  if (participant) await t.run((ctx) => ctx.db.insert("leagueParticipants", {
+    ownerId: user._id, season: leagueSeason, fullName: name, institutionKind: "campus", campus: "IPB University", studyProgram: "Ilmu Komputer", completedAt: Date.now(), updatedAt: Date.now(),
   }));
   return Object.assign(t.withIdentity({ subject: user._id, sessionId: session._id, email }), { id: user._id as string });
 }
@@ -51,11 +62,13 @@ async function fixture() {
   const t = setup();
   const owner = await account(t, "owner@example.com", "Pemilik");
   const admin = await account(t, "admin@example.com", "Admin");
-  const member = await account(t, "member@example.com", "Rania Putri");
+  const member = await account(t, "member@example.com", "Rania Putri", { participant: true });
   const apresiasi = await account(t, "apresiasi@example.com", "Peninjau");
   const grader = await account(t, "grader@example.com", "Mentor");
-  const inactive = await account(t, "inactive@example.com", "Nonaktif");
-  const fresh = await account(t, "fresh@example.com", "Baru", false);
+  const inactive = await account(t, "inactive@example.com", "Nonaktif", { participant: true });
+  const fresh = await account(t, "fresh@example.com", "Baru", { onboarded: false });
+  // A Tech League participant who is not a member (#458).
+  const entrant = await account(t, "entrant@example.com", "Peserta Lomba", { member: false, participant: true });
   // Media & Creative Core Team: one self-declared, one confirmed by staff (which grants Apresiasi review).
   const mediaSelf = await account(t, "mediaself@example.com", "Media Sendiri");
   const media = await account(t, "media@example.com", "Media Terkonfirmasi");
@@ -113,7 +126,7 @@ async function fixture() {
     const gogoFact = await ctx.db.insert("gogoFacts", { kind: "fact", text: "Nongkrong tiap Jumat sore", topic: "acara", source: "member", triggers: [], pinned: false, createdAt: 1, lastUsedAt: 1, version: 1 });
     return { submission, appreciation, entry, gogoFact, draftRevision: (await ctx.db.get(draft))!.revision };
   });
-  const callers: Record<Role, Caller> = { guest: t, fresh, inactive, member, mediaSelf, media, apresiasi, grader, participant, mentor, handler, admin, owner };
+  const callers: Record<Role, Caller> = { guest: t, fresh, entrant, inactive, member, mediaSelf, media, apresiasi, grader, participant, mentor, handler, admin, owner };
   return { t, callers, ids: { member: member.id, request, gathering, draftGathering, gatheringValues, checkIn, cohort, enrolment, team, assignment, draft, flagTask, submission: ids.submission._id as Id<"assignmentSubmissions">, submissionRevision: ids.submission.revision, appreciation: ids.appreciation, entry: ids.entry, gogoFact: ids.gogoFact, draftRevision: ids.draftRevision } };
 }
 type Fixture = Awaited<ReturnType<typeof fixture>>;
@@ -162,7 +175,7 @@ const queries: [string, Any, Role[], (ids: Ids) => object][] = [
   ["assignments.get", api.assignments.get, MEMBERS, (ids) => ({ id: ids.assignment })],
   ["bogorRun.board", api.bogorRun.board, MEMBERS, () => ({ period: "all" })],
   ["flags.board", api.flags.board, MEMBERS, () => ({})],
-  ["league.invite", api.league.invite, MEMBERS, () => ({ code: "ABCD2345" })],
+  ["league.invite", api.league.invite, LEAGUE, () => ({ code: "ABCD2345" })],
 ];
 
 const mutations: [string, Any, Role[], (ids: Ids) => object][] = [
@@ -216,7 +229,8 @@ const mutations: [string, Any, Role[], (ids: Ids) => object][] = [
   ["gogo.resetChannels", api.gogo.resetChannels, STAFF, () => ({})],
   ["league.importRegistrations", api.league.importRegistrations, STAFF, () => ({ rows: [{ email: "kapten@example.com", paid: true }] })],
   ["assignments.submitFlag", api.assignments.submitFlag, SOLVERS, (ids) => ({ assignmentId: ids.flagTask, flag: "GDGOC{tebak}" })],
-  ["league.create", api.league.create, MEMBERS, () => ({ name: "Tim Baru", track: "software" })],
+  ["league.create", api.league.create, LEAGUE, () => ({ name: "Tim Baru", track: "software" })],
+  ["league.saveProfile", api.league.saveProfile, LEAGUE_ACCOUNTS, () => ({ fullName: "Rania Putri", institutionKind: "campus", campus: "IPB University", studyProgram: "Ilmu Komputer" })],
   ["techSupport.handle", api.techSupport.handle, HANDLERS, (ids) => ({ id: ids.request, status: "matched", mentorName: "Dika Aprilio Wibowo", note: "" })],
 ];
 
@@ -243,9 +257,10 @@ const OPEN: Record<string, string> = {
   "gatherings.mine": "own check-ins, active members",
   "photos.uploadUrl": "own photo, active members", "photos.set": "own photo, active members (photos.test.ts)", "photos.remove": "own photo, active members",
   "league.mine": "own team, or why the caller can't take part yet",
-  "league.join": "own membership by invite, active members (league.test.ts)", "league.leave": "own membership, active members",
+  "league.join": "own membership by invite, participants (league.test.ts)", "league.leave": "own membership, participants",
   "league.handOver": "own team, its captain (league.test.ts)", "league.removeMember": "own team, its captain",
   "league.rotateInvite": "own team, its captain", "league.rename": "own team, its captain", "league.changeTrack": "own team, its captain",
+  "league.register": "own team, its captain (league.test.ts)",
   "techSupport.mine": "own requests, active members", "techSupport.submit": "own request, active members (techSupport.test.ts)",
   "discord.mine": "own Discord link, during onboarding too", "discord.unlink": "own Discord link, any signed-in account (discord.test.ts)",
   "discord.retryJoin": "own Discord link, active accounts (discord.test.ts)",

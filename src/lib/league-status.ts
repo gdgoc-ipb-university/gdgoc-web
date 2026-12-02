@@ -77,7 +77,7 @@ type Mine = FunctionReturnType<typeof api.league.mine>;
 export function visitorFromMine(mine: Mine): LeagueVisitor | null {
   if (!mine.eligible) {
     if (mine.reason === "signedOut") return guestVisitor;
-    if (mine.reason === "onboarding") return { ...guestVisitor, signedIn: true };
+    if (mine.reason === "profile") return { ...guestVisitor, signedIn: true };
     return null;
   }
   return { ...guestVisitor, signedIn: true, profile: true, team: mine.team !== null, openEarly: mine.openEarly };

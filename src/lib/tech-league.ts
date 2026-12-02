@@ -1,5 +1,5 @@
 import { leagueHome } from "./league";
-import { dayLabel, windowState } from "./schedule";
+import { dayLabel, startOfDay, windowState } from "./schedule";
 import { organizationId, siteUrl } from "./site";
 
 /**
@@ -81,6 +81,68 @@ export const teamRegistrationClosed = {
   upcoming: `Pendaftaran tim Tech League dibuka ${dayLabel(techLeague.registration.opensAt)}.`,
   closed: `Pendaftaran tim Tech League sudah ditutup pada ${dayLabel(techLeague.registration.closesAt)}.`,
 } as const;
+
+export type LeagueWave = "early" | "regular" | "extension";
+export type LeagueWaveFee = { key: LeagueWave; label: string; start: string; end: string; price: number | null };
+
+/**
+ * What a team pays to register, and when (#459, PRD 8.4, D22). The three waves are `timeline`'s Registrasi items, each
+ * from 00:00 WIB on its first day to the end of its last day, WIB. `price` is the fee per team in rupiah (PRD 8.4's
+ * recommendation: one payment by the captain, so the roster and the amount never depend on each other), null until
+ * Program & Development sets it. "Daftar" locks the wave either way; a team that locked a null price pays that wave's
+ * price once it is set here.
+ *
+ * WORKING VALUES, not yet Program & Development's (PRD section 13, question 3), chosen by Web Tech on 1 December 2026 so
+ * that registration can open: `payment.opensAt`, the day payment opens on the league (M1b, #461), and
+ * `payment.windowDays`, how long a team has to pay. The window counts WIB days from the day the team registers, or from
+ * the day payment opens for a team that registered before it, and ends at 23.59 WIB on its last day: a team that
+ * registers on 7 December pays by 12 December, 23.59 WIB. A team that registers once payment is open keeps the deadline
+ * it was given. One that registered before has none stored (`payByOf`): its deadline follows these values as they are
+ * now, so if payment opens later than planned, its deadline moves with it.
+ */
+export const techLeagueFees = {
+  per: "team" as const,
+  waves: [
+    { key: "early", label: "Gelombang awal", start: "2026-12-07", end: "2026-12-09", price: null },
+    { key: "regular", label: "Gelombang reguler", start: "2026-12-10", end: "2027-01-04", price: null },
+    { key: "extension", label: "Perpanjangan", start: "2027-01-05", end: "2027-01-06", price: null },
+  ] as LeagueWaveFee[],
+  payment: { opensAt: "2026-12-10", windowDays: 3 },
+};
+
+export function waveOf(key: LeagueWave) {
+  return techLeagueFees.waves.find((wave) => wave.key === key)!;
+}
+
+/**
+ * The wave "Daftar" locks at `now`, by the WIB day, or null outside the waves. `early` is `LEAGUE_TEAMS_OPEN` on
+ * staging's development deployment (see `teamRegistrationState`): there, the days before the first wave read as it.
+ */
+export function waveAt(now: number, early = false) {
+  const wave = techLeagueFees.waves.find((item) => windowState(now, { opensAt: item.start, closesAt: item.end }) === "open");
+  if (wave) return wave;
+  return early && now < startOfDay(techLeagueFees.waves[0].start) ? techLeagueFees.waves[0] : null;
+}
+
+/** Whether payment is open on the league at `now`, from 00:00 WIB on `payment.opensAt`. */
+export function paymentOpen(now: number) {
+  return now >= startOfDay(techLeagueFees.payment.opensAt);
+}
+
+/** The deadline to pay for a team that registers at `now`: 23.59.59 WIB on the last day of the payment window. */
+export function payByFor(now: number) {
+  const start = Math.max(now, startOfDay(techLeagueFees.payment.opensAt));
+  const day = new Date(start + 7 * 3600000).toISOString().slice(0, 10);
+  return startOfDay(day) + techLeagueFees.payment.windowDays * 86400000 - 1;
+}
+
+/**
+ * A registered team's deadline to pay: the one stored when it registered once payment was open, else counted now from
+ * when it registered, which is from the day payment opens under the current `techLeagueFees.payment`.
+ */
+export function payByOf(lock: { lockedAt: number; payBy?: number }) {
+  return lock.payBy ?? payByFor(lock.lockedAt);
+}
 
 /** The competition as one `Event`, from registration opening to the awarding, the last timeline item. */
 export function techLeagueJsonLd() {

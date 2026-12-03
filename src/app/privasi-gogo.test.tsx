@@ -40,7 +40,7 @@ describe("/privasi: Bot Discord Gogo", () => {
     expect(text).toMatch(/Fakta yang dipelajari Gogo selalu tercatat sebagai fakta dari member, siapa pun yang bercerita, dan disampaikan sebagai kabar yang belum pasti; hanya pengurus yang bisa menandainya sebagai dari pengurus lewat \/ingatan/);
     expect(text).toMatch(/Gogo tidak menyimpan siapa yang mengatakan sebuah fakta, hanya apakah fakta itu dari pengurus atau dari member/);
     expect(text).toMatch(/Gogo tidak menyimpan hal tentang orang tertentu, seperti nama, sekolah, nilai, kontak, kesehatan, atau hubungannya; email, nomor telepon, kode, flag, atau jawaban tugas; info resmi GDGoC IPB; ledekan; dan perintah tentang cara Gogo bersikap, kecuali aturan dari pengajar seperti di bawah/);
-    expect(text).toMatch(/paling banyak 300 fakta, disimpan di server Gogo, dan ikut dikirim ke Anthropic setiap kali Gogo menjawab/);
+    expect(text).toMatch(/paling banyak 300 fakta dan disimpan di server Gogo. Setiap kali Gogo menjawab, semua aturan dan fakta yang disematkan pengurus, serta hingga 80 fakta lain yang terakhir dipakai, ikut dikirim ke Anthropic; fakta lainnya hanya dikirim kalau Gogo menemukannya saat mencari di ingatan/);
     expect(text).toMatch(/Sebuah fakta dihapus 90 hari setelah terakhir dipakai Gogo, kecuali disematkan pengurus/);
     expect(text).toMatch(/Pengurus bisa melihat, menambah, menyematkan, dan menghapus fakta lewat \/ingatan/);
     // The bot drops facts itself: after 90 days unused, and the stalest unpinned member fact when the memory is full (#419).
@@ -188,5 +188,15 @@ describe("/privasi: Bot Discord Gogo", () => {
     expect(screen.getByText(/papan skor Bogor Run, dan bot Discord Gogo/)).toBeTruthy();
     const discord = screen.getByRole("heading", { level: 2, name: "Discord" }).closest("section")!;
     expect(discord.textContent).toMatch(/Pesan yang dibaca bot Gogo dijelaskan di bagian berikutnya/);
+  });
+
+  it("names Voyage AI as a processor of memory text, what goes there, and that nothing is kept (gdgoc-bot#159)", () => {
+    const text = gogoSection().textContent!;
+    expect(text).toMatch(/website mengirim teks setiap fakta dan aturan, beserta topik dan kata kuncinya, ke Voyage AI, perusahaan di Amerika Serikat, saat fakta itu ditambahkan atau diubah/);
+    expect(text).toMatch(/disimpan di website bersama faktanya dan ikut terhapus saat faktanya dihapus atau diubah/);
+    expect(text).toMatch(/kata-kata pencariannya, yang ditulis Gogo dari obrolan, dikirim ke Voyage AI dengan cara yang sama, tanpa ID Discord siapa pun, dan tidak disimpan di website/);
+    expect(text).toMatch(/Catatan Memori Gogo milik member dan data akun tidak pernah dikirim ke Voyage AI/);
+    expect(text).toMatch(/opt-out pelatihan di akun Voyage AI, sehingga Voyage AI tidak memakai teks itu untuk melatih model dan tidak menyimpannya setelah selesai diproses/);
+    expect(text).toMatch(/dan mencari di ingatan komunitas, lewat kunci khusus yang hanya bisa membaca/);
   });
 });

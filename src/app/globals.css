@@ -1499,6 +1499,10 @@ body:has(.osd) .footer-bottom {
 .league-invite-code dl { margin: 0; }
 .league-invite-code dd { margin: 4px 0 0; font-size: clamp(30px, 9vw, 40px); font-weight: 600; line-height: 1.1; }
 .league-daftar .league-invite-code .button { margin-top: 0; }
+/* "Bagikan undangan" under the invite code (#462): the whole width on a phone. */
+.league-share { display: grid; gap: 8px; margin-block: -4px 20px; }
+.league-daftar .league-share .button { margin-top: 0; }
+.league-share .field-hint { margin: 0; }
 .league-open-invite input { font-family: var(--font-mono), monospace; letter-spacing: .06em; }
 .league-invite-note { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; }
 .league-settings { margin-top: 24px; border-top: 1px solid var(--line); padding-top: 16px; }
@@ -1513,6 +1517,7 @@ body:has(.osd) .footer-bottom {
   .league-tracks { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .league-inline-form { grid-template-columns: minmax(0, 1fr) auto; }
   .league-member-actions { flex-basis: auto; margin-left: auto; }
+  .league-share { justify-items: start; }
 }
 .league-footer { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 16px 24px; padding-block: 25px 34px; border-top: 1px solid var(--line); font-size: 12px; color: var(--muted); }
 .league-footer > span { display: flex; align-items: center; gap: 16px; font-weight: 500; color: var(--ink); }

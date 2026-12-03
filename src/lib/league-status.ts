@@ -1,12 +1,14 @@
 import type { FunctionReturnType } from "convex/server";
 import type { api } from "../../convex/_generated/api";
 import { leagueHref } from "./league";
-import { dayLabel, wibLabel, windowLabels } from "./schedule";
-import { teamRegistrationState, techLeague } from "./tech-league";
+import { registrationState } from "./league-registration";
+import { wibLabel, windowLabels } from "./league-time";
+import { dayLabel, startOfDay } from "./schedule";
+import { paymentOpen, teamRegistrationState, techLeague, techLeagueFees } from "./tech-league";
 
 /**
  * What the league's main button needs to know about the visitor (`docs/TECH_LEAGUE_PRD.md` 8.1 and section 6, #460).
- * `visitorFromMine` fills it from `league.mine`; a field the server does not report yet stays false.
+ * `visitorFromMine` fills it from `league.mine`.
  */
 export type LeagueVisitor = {
   signedIn: boolean;
@@ -14,11 +16,11 @@ export type LeagueVisitor = {
   profile: boolean;
   /** In a team this season. */
   team: boolean;
-  /** The captain pressed Daftar, locking the wave and its price (#459). A lock that lapsed unpaid is false again. */
+  /** The captain pressed Daftar, locking the wave and its price (#459), or staff imported an unpaid registration. A lock that lapsed unpaid is false again. */
   registered: boolean;
   /** The locked price is paid. */
   paid: boolean;
-  /** Payment is open on this deployment (M1b, #461); until then a registered team waits on its team home. */
+  /** Payment is open, from `techLeagueFees.payment.opensAt`; until then a registered team waits on its team home. */
   paymentOpen: boolean;
   /** The deadline to pay the locked price, when the server gives one. */
   payBy?: number | null;
@@ -47,7 +49,7 @@ export function leagueAction(visitor: LeagueVisitor, now: number): LeagueAction 
     const home = (note: string) => action("teamHome", "Buka halaman tim", note);
     if (visitor.paid) return home("Timmu sudah terdaftar dan lunas.");
     if (visitor.registered) {
-      if (!visitor.paymentOpen) return home("Gelombang dan harga timmu sudah terkunci. Pembayaran dibuka di halaman tim.");
+      if (!visitor.paymentOpen) return home(`Gelombang dan harga timmu sudah terkunci. Pembayaran dibuka di halaman tim mulai ${wibLabel(startOfDay(techLeagueFees.payment.opensAt))}.`);
       return action("pay", "Bayar pendaftaran", visitor.payBy ? `Bayar sebelum ${wibLabel(visitor.payBy)}.` : undefined);
     }
     if (window === "closed") return home(`Pendaftaran tim sudah ditutup ${closes}.`);
@@ -69,18 +71,24 @@ export function currentGuestAction() {
 type Mine = FunctionReturnType<typeof api.league.mine>;
 
 /**
- * The one adapter from `league.mine` to the button. On `main` today, finished member onboarding stands in for the
- * participant profile, and `mine` says nothing of registration or payment, so those stay false; #458 and #459 change
- * what `mine` returns, and only this function follows. Null for an account the league refuses (deactivated by staff),
- * so the button keeps what the page rendered.
+ * The one adapter from `league.mine` to the button, read at `now` on the browser's clock like the team home: the
+ * participant profile (#458), the team, and where it stands with registration (`registrationState`, from Daftar's lock
+ * and staff's import, #459). Without a profile, `mine` gives only the name of a team the account is already in. Null for
+ * an account the league refuses (deactivated by staff), so the button keeps what the page rendered.
  */
-export function visitorFromMine(mine: Mine): LeagueVisitor | null {
+export function visitorFromMine(mine: Mine, now: number): LeagueVisitor | null {
   if (!mine.eligible) {
     if (mine.reason === "signedOut") return guestVisitor;
-    if (mine.reason === "profile") return { ...guestVisitor, signedIn: true };
+    if (mine.reason === "profile") return { ...guestVisitor, signedIn: true, team: mine.teamName !== null };
     return null;
   }
-  return { ...guestVisitor, signedIn: true, profile: true, team: mine.team !== null, openEarly: mine.openEarly };
+  const { team } = mine;
+  const registration = team ? registrationState(team, now) : "none";
+  const paid = registration === "paid";
+  return {
+    signedIn: true, profile: true, team: team !== null, registered: paid || registration === "pending", paid,
+    paymentOpen: paymentOpen(now), payBy: team?.lock?.payBy ?? null, openEarly: mine.openEarly,
+  };
 }
 
 /** Each of the guidebook, rubric and helpdesk links once Program & Development sets it, in that order (PRD 8.1). */

@@ -15,6 +15,11 @@ export function wibLabel(time: number) {
   return `${wibDay.format(time)}, ${clockIn("Asia/Jakarta").format(time)} WIB`;
 }
 
+/** When a window of YYYY-MM-DD days opens and when it closes, WIB: "Rabu, 6 Januari 2027, 23.59 WIB" (#460). */
+export function windowLabels(window: { opensAt: string; closesAt: string }) {
+  return { opens: wibLabel(startOfDay(window.opensAt)), closes: wibLabel(endOfDay(window.closesAt)) };
+}
+
 /** The same moment on a device that is not on WIB: "00.59 di perangkatmu", with the day when it differs. Null on WIB. */
 export function deviceLabel(time: number, timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone) {
   const [day, clock] = [dayIn(timeZone).format(time), clockIn(timeZone).format(time)];

@@ -1,5 +1,4 @@
 const months = ["Januari", "Februari", "Maret", "April", "Mei", "Juni", "Juli", "Agustus", "September", "Oktober", "November", "Desember"];
-const weekdays = ["Minggu", "Senin", "Selasa", "Rabu", "Kamis", "Jumat", "Sabtu"];
 
 /** "2 November 2026" for a YYYY-MM-DD date, read as a calendar day (no time zone shift). */
 export function dayLabel(date: string) {
@@ -27,16 +26,4 @@ export function windowState(now: number, window: { opensAt: string; closesAt: st
   if (now < startOfDay(window.opensAt)) return "upcoming" as const;
   if (now < startOfDay(window.closesAt) + 86400000) return "open" as const;
   return "closed" as const;
-}
-
-/** "Senin, 7 Desember 2026, 00.00 WIB": a moment as a clock in Jakarta reads it, for deadlines. */
-export function wibLabel(at: number) {
-  const wib = new Date(at + 7 * 3600000);
-  const time = [wib.getUTCHours(), wib.getUTCMinutes()].map((part) => String(part).padStart(2, "0")).join(".");
-  return `${weekdays[wib.getUTCDay()]}, ${wib.getUTCDate()} ${months[wib.getUTCMonth()]} ${wib.getUTCFullYear()}, ${time} WIB`;
-}
-
-/** When a window opens and the last minute it is open, WIB: "Rabu, 6 Januari 2027, 23.59 WIB". */
-export function windowLabels(window: { opensAt: string; closesAt: string }) {
-  return { opens: wibLabel(startOfDay(window.opensAt)), closes: wibLabel(startOfDay(window.closesAt) + 86400000 - 60000) };
 }

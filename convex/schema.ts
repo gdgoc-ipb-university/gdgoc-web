@@ -350,7 +350,15 @@ export default defineSchema({
   })
     .index("by_version", ["version"])
     .index("by_ref", ["ref"])
-    .index("by_deleted", ["deletedAt"]),
+    .index("by_deleted", ["deletedAt"])
+    // Gogo's memory search by words (gdgoc-bot#159); a deleted fact's text is empty, so it never matches.
+    .searchIndex("search_text", { searchField: "text" }),
+  // Each live fact's or rule's voyage-4 vector, for Gogo's memory search by meaning (gdgoc-bot#159, gogoMemory.ts). `text`
+  // is what was embedded (embedText in src/lib/gogo-memory.ts); a change to it, or a delete, removes the row at once,
+  // and the fact is embedded again. Apart from gogoFacts, so the sync and the staff page never read vectors.
+  gogoFactVectors: defineTable({ factId: v.id("gogoFacts"), text: v.string(), embedding: v.array(v.float64()) })
+    .index("by_fact", ["factId"])
+    .vectorIndex("by_embedding", { vectorField: "embedding", dimensions: 1024 }),
   // Who may teach Gogo rules. `allowedBy` is a site account, or "discord:<id>" for an Administrator in Discord; `name` is
   // the name the bot last saw. A removed teacher stays as a tombstone for 30 days, like a fact.
   gogoTeachers: defineTable({

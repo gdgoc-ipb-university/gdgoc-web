@@ -1,6 +1,6 @@
 import { Faq } from "@/components/faq";
 import { Arrow } from "@/components/icons";
-import { PixelIcon, type PixelIconName } from "@/components/pixel-icons";
+import { PixelIcon } from "@/components/pixel-icons";
 import { communityLinks } from "@/lib/community";
 import type { FaqItem, FaqPart } from "@/lib/faq";
 import { currentGuestAction, type LeagueLinkUrls } from "@/lib/league-status";
@@ -10,12 +10,8 @@ import { dayLabel, rangeLabel } from "@/lib/schedule";
 import { currentRegistrationState, techLeague } from "@/lib/tech-league";
 import { LeagueLinks } from "./links";
 import { LeagueActions } from "./main-action";
-
-const categoryIcons: Record<(typeof techLeague.categories)[number], PixelIconName> = {
-  "Software Development": "code",
-  "UI/UX Design": "brush",
-  "Business Plan": "notebook",
-};
+import { ThemeDivider, ThemeHero } from "./theme";
+import { trackLooks } from "./tracks";
 
 /**
  * The FAQ the page renders and serialises as `FAQPage` JSON-LD. Anyone can enter (PRD D4); the guidebook, rubric and
@@ -59,19 +55,27 @@ function RegistrationStatus() {
   </div>;
 }
 
-/** What the league shows about the competition: brief, registration state, categories, schedule by phase, and FAQ. */
+/**
+ * What the league shows about the competition: the season theme's hero with the brief, the registration state, then
+ * categories, schedule by phase and FAQ between the theme's dividers.
+ */
 export function TechLeagueContent() {
   return <>
-    <p className="eyebrow">GDGOC IPB · KOMPETISI NASIONAL · 2026/27</p>
-    <h1>Tech League.</h1>
-    <p className="league-lead">Kompetisi nasional untuk mengadu karya di tiga kategori: Software Development, UI/UX Design, dan Business Plan. Siapkan karya terbaik bersama timmu.</p>
+    <ThemeHero heading={<>
+      <p className="eyebrow">GDGOC IPB · KOMPETISI NASIONAL · 2026/27</p>
+      <h1>Tech League.</h1>
+    </>}>
+      <p className="league-lead">Kompetisi nasional untuk mengadu karya di tiga kategori: Software Development, UI/UX Design, dan Business Plan. Siapkan karya terbaik bersama timmu.</p>
+    </ThemeHero>
     <RegistrationStatus />
 
+    <ThemeDivider />
     <section aria-labelledby="league-categories">
       <h2 id="league-categories">Kategori</h2>
-      <ul className="league-categories">{techLeague.categories.map((category) => <li key={category}><PixelIcon name={categoryIcons[category]} size={32} /><span>{category}</span></li>)}</ul>
+      <ul className="league-categories">{techLeague.categories.map((category) => <li key={category}><PixelIcon name={trackLooks[category].icon} size={32} /><span>{category}</span></li>)}</ul>
     </section>
 
+    <ThemeDivider />
     <section id="jadwal" aria-labelledby="league-timeline">
       <h2 id="league-timeline">Jadwal</h2>
       {phases.map((phase) => <div key={phase} className="league-phase">
@@ -84,6 +88,7 @@ export function TechLeagueContent() {
       <p className="league-note">Jadwal dapat berubah. Perubahan diumumkan di Instagram GDGoC IPB dan di halaman ini.</p>
     </section>
 
+    <ThemeDivider />
     <section id="faq" aria-labelledby="league-faq">
       <h2 id="league-faq">Pertanyaan umum</h2>
       <Faq items={techLeagueFaq} className="league-faq" />

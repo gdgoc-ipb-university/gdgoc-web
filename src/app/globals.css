@@ -1523,3 +1523,89 @@ body:has(.osd) .footer-bottom {
 .league-dots { display: flex; gap: 4px; }
 .league-dots i { display: block; width: 5px; height: 5px; background: var(--blue); }
 .league-dots i:nth-child(2) { background: var(--red); } .league-dots i:nth-child(3) { background: var(--yellow); } .league-dots i:nth-child(4) { background: var(--green); }
+
+/*
+ * League season theme (#463): the landing's hero cabinet and its section dividers. Only this block reads the theme's
+ * colours (--theme-*), which `src/components/league/theme.tsx` sets on those elements alone; track colours stay fixed.
+ * It lives here rather than in a stylesheet of its own, which cost the landing a render-blocking request on phones.
+ */
+.league-hero { border: 3px solid var(--ink); background: var(--ink); box-shadow: 6px 6px 0 var(--theme-accent); }
+.league-marquee { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 11px 16px 9px; border-bottom: 3px solid var(--ink); background: var(--theme-accent); color: var(--theme-ink); font: 400 clamp(17px, 2.4vw, 22px)/1 var(--font-vcr), var(--font-pixel), monospace; letter-spacing: .06em; text-transform: uppercase; }
+.league-marquee > span:first-child { display: inline-flex; align-items: center; gap: 10px; }
+.league-lights, .league-buttons { display: flex; gap: 6px; }
+.league-lights i, .league-buttons i { width: 8px; height: 8px; background: var(--google-blue); box-shadow: 0 0 0 2px var(--ink); }
+.league-lights i:nth-child(2), .league-buttons i:nth-child(2) { background: var(--red); }
+.league-lights i:nth-child(3), .league-buttons i:nth-child(3) { background: var(--yellow); }
+.league-lights i:nth-child(4), .league-buttons i:nth-child(4) { background: var(--green); }
+
+/* The screen: the theme's surface with faint scanlines, its corners cut in 4px steps. */
+.league-screen {
+  display: grid; gap: 24px 36px; margin: 12px 12px 0; padding: clamp(22px, 4vw, 36px);
+  background: repeating-linear-gradient(transparent 0 3px, #172d4308 3px 4px), var(--theme-surface);
+  clip-path: polygon(0 8px, 4px 8px, 4px 4px, 8px 4px, 8px 0, calc(100% - 8px) 0, calc(100% - 8px) 4px, calc(100% - 4px) 4px, calc(100% - 4px) 8px, 100% 8px, 100% calc(100% - 8px), calc(100% - 4px) calc(100% - 8px), calc(100% - 4px) calc(100% - 4px), calc(100% - 8px) calc(100% - 4px), calc(100% - 8px) 100%, 8px 100%, 8px calc(100% - 4px), 4px calc(100% - 4px), 4px calc(100% - 8px), 0 calc(100% - 8px));
+}
+.league-page .league-hero h1 { margin-block: 14px 12px; font-size: clamp(40px, 6.2vw, 64px); }
+.league-tagline { margin-bottom: 14px; color: var(--theme-accent); font: 400 clamp(15px, 1.8vw, 18px)/1.35 var(--font-vcr), var(--font-pixel), monospace; text-transform: uppercase; }
+
+/* The placeholder's level menu, beside the copy on wide screens. */
+.league-menu { align-self: center; padding: 16px 16px 18px; border: 2px solid var(--ink); background: #fffefa; box-shadow: 4px 4px 0 var(--ink); }
+.league-menu p { margin-bottom: 12px; color: var(--muted); font: 400 12px/1 var(--font-vcr), var(--font-pixel), monospace; letter-spacing: .12em; text-transform: uppercase; }
+.league-menu ol { display: grid; gap: 10px; margin: 0; padding: 0; list-style: none; }
+.league-menu li { display: grid; grid-template-columns: 18px 32px auto minmax(0, 1fr); align-items: center; gap: 8px; font: 400 13px/1.15 var(--font-vcr), var(--font-pixel), monospace; text-transform: uppercase; }
+.league-menu-cursor { display: grid; color: var(--theme-accent); }
+.league-menu-glyph { display: grid; place-items: center; width: 32px; height: 32px; border: 2px solid var(--ink); background: var(--google-blue); color: #fff; }
+.league-menu li[data-color="yellow"] .league-menu-glyph { background: var(--yellow); color: var(--ink); }
+.league-menu li[data-color="green"] .league-menu-glyph { background: var(--green); }
+.league-menu-level { color: var(--muted); }
+
+/* The control deck under the screen: a joystick and four buttons. */
+.league-deck { display: flex; align-items: center; gap: 20px; padding: 14px 20px 16px; color: #fff; font: 400 12px/1 var(--font-vcr), var(--font-pixel), monospace; letter-spacing: .14em; text-transform: uppercase; }
+.league-stick { position: relative; width: 14px; height: 22px; }
+.league-stick::before, .league-stick::after { position: absolute; content: ""; }
+.league-stick::before { top: 10px; left: 5px; width: 4px; height: 12px; background: var(--line); }
+.league-stick::after { top: 0; left: 0; width: 14px; height: 12px; background: var(--red); box-shadow: inset -3px -3px 0 #0000004d; }
+.league-buttons i { width: 12px; height: 12px; box-shadow: inset -3px -3px 0 #0000004d; }
+.league-deck-label { margin-left: auto; }
+
+/* A theme's hero scene and its sprite loop, both scaled nearest-neighbour. */
+.league-scene { position: relative; border: 2px solid var(--ink); }
+.league-scene img, .league-sprite { image-rendering: pixelated; }
+.league-scene img { display: block; width: 100%; height: auto; }
+.league-sprite { position: absolute; background: var(--sprite) 0 0 / calc(var(--sprite-frames) * 100%) 100% no-repeat; pointer-events: none; }
+[data-motion="on"] .league-sprite[data-play] { animation: league-sprite var(--sprite-duration) steps(var(--sprite-frames), jump-none) infinite; }
+@media (prefers-reduced-motion: reduce) { .league-sprite { animation: none !important; } }
+@keyframes league-sprite { to { background-position-x: 100%; } }
+
+/* Section dividers: the theme's tile, or a stair of accent pixels without one. */
+.league-divider { margin-top: 56px; }
+.league-divider[data-pattern="line"] {
+  height: 12px;
+  background:
+    linear-gradient(90deg, var(--theme-accent) 8px, transparent 0) 0 0 / 24px 4px repeat-x,
+    linear-gradient(90deg, transparent 8px, var(--theme-accent) 0 16px, transparent 0) 0 4px / 24px 4px repeat-x,
+    linear-gradient(90deg, transparent 16px, var(--theme-accent) 0) 0 8px / 24px 4px repeat-x;
+}
+.league-divider[data-pattern="tile"] { height: var(--theme-pattern-size); background: var(--theme-pattern) 0 0 / auto 100% repeat-x; image-rendering: pixelated; }
+.league-page .league-divider + section { margin-top: 28px; }
+
+@media (min-width: 761px) { .league-screen[data-scene="menu"] { grid-template-columns: minmax(0, 1fr) minmax(230px, 270px); } }
+/* Below that the menu shrinks to a row of the three glyphs. */
+@media (max-width: 760px) {
+  .league-screen { gap: 18px; }
+  .league-menu { padding: 0; border: 0; background: none; box-shadow: none; }
+  .league-menu p, .league-menu-name { display: none; }
+  .league-menu ol { display: flex; gap: 14px; }
+  .league-menu li { grid-template-columns: auto auto auto; }
+}
+/* Phones keep the cabinet short, without the menu and the deck, so the main button stays in the first screen at 360 × 800. */
+@media (max-width: 520px) {
+  .league-page:has(> .league-hero) { padding-top: 28px; }
+  .league-hero { box-shadow: 4px 4px 0 var(--theme-accent); }
+  .league-hero + .league-status { margin-top: 20px; }
+  .league-marquee { padding: 9px 12px 7px; }
+  .league-screen { margin: 6px; padding: 14px 16px; }
+  .league-page .league-hero h1 { margin-block: 6px 8px; }
+  .league-tagline { margin-bottom: 8px; }
+  .league-menu, .league-deck { display: none; }
+}
+/* End of the league season theme. */

@@ -6,8 +6,8 @@ import { organizationId, siteUrl } from "./site";
  * Tech League 2026/27, shown at the league's own host (`leagueUrl`, #179), or at /program/tech-league where the league
  * has no host yet. Links to the competition use `href`; `path` is the old page, which then redirects to the league root.
  * The categories match the landing; the dates are Program & Development's timeline of 11 November 2026, which moved
- * everything before Ramadan (#222) and replaced the 4 November one (#166). The registration form and guidebook links
- * stay null until Program & Development publishes them: set them here and the page switches on its own.
+ * everything before Ramadan (#222) and replaced the 4 November one (#166). The guidebook, rubric and helpdesk links stay
+ * null until Program & Development publishes them: set them here and the landing and its FAQ show them on their own.
  *
  * The schedule comes at two levels of detail, as Program & Development asked:
  * - `timeline` is the full schedule on the league page. Each item is `{ phase, label, start, end?, note? }`: `phase`
@@ -52,8 +52,11 @@ export const techLeague = {
     { label: "Final (daring)", start: "2027-01-17" },
     { label: "Awarding (luring)", start: "2027-01-30" },
   ],
-  registrationUrl: null as string | null,
   guidebookUrl: null as string | null,
+  /** The judging rubric (PRD 8.1). */
+  rubricUrl: null as string | null,
+  /** Program & Development's helpdesk form, where participants ask the committee (PRD 8.11). */
+  helpdeskUrl: null as string | null,
 } as const;
 
 /** The registration state right now; the page is revalidated hourly, so this is at most an hour stale. */

@@ -143,3 +143,23 @@ Hard-coded ←, →, ↗ and ✓ characters, the landing's text glyphs ("</>", "
 
 Icons render at 24px (1:1 with the grid) in buttons and 18px beside small text; 18px is exact on 2× screens. They are never rotated, because rotation blurs the grid. Illustrations and brand marks stay as drawn: the Dino mascot, the Apresiasi trophy, the onboarding campus, the `/rai` badge and gate star, and Google's official G. `src/components/icon-set.test.tsx` fails if any other component draws its own SVG or uses arrow or check characters as icons.
 
+
+## League season theme — December 2026
+
+The league keeps the chapter's pixel base and adds a theme that changes each season (`docs/TECH_LEAGUE_PRD.md` section 9, decision D2, #463). The theme is one module, `src/lib/league-theme.ts`, and one folder, `public/league/themes/<slug>/`; swapping it touches nothing else. It lives at the edges: the landing's hero and the dividers between its sections. Its colours are custom properties set on those elements only and read only by the theme's block at the end of `src/app/globals.css` (a stylesheet of its own cost phones a render-blocking request), so the status box, Daftar, the team home, forms, the submission flow and the staff pages never take them. A test fails if anything else imports the module or reads a `--theme-` colour. The league never loads the main landing's 3D scene.
+
+**The hero** is an arcade cabinet drawn in CSS: the theme's name on a marquee in its accent, a screen in its surface tint with faint scanlines and stepped corners, the title and the tagline on the screen, and a control deck with a joystick and four buttons in the Google colours. The hero scene, when there is one, fills the top of the screen; an optional sprite loop plays over it only while the site's motion is on and the system does not ask for reduced motion. **Dividers** repeat the theme's pattern tile, or draw a stair of accent pixels without one.
+
+**"Level Select"** is the placeholder until Media & Creative deliver the 2026/27 theme. It has no art: its screen shows the three tracks as a level-select menu, continuing the landing's program cards (#165), with the track colours and Pixelarticons. Its palette is the site's blue `#2464e8` under white, on a `#f1f5fe` surface. Phones up to 520 px drop the menu and the deck, so the main button stays in the first screen at 360 × 800.
+
+**The brief to Media & Creative.** Files go in `public/league/themes/<slug>/`; the art is pixel art on a 1 px grid, scaled nearest-neighbour, so every 2× is the 1× scaled by exactly two or redrawn on the same grid.
+
+| Part | File | Size and format | Notes |
+| --- | --- | --- | --- |
+| Name and tagline | In the module | Name up to about 20 characters; tagline up to about 60 | The name is set in VCR OSD Mono capitals on the marquee, the tagline under the title |
+| Palette | In the module | An accent, its ink and a surface tint, as hex | The test needs 4.5:1 for the ink on the accent, the accent on the surface, and the page's ink `#172d43` and muted `#596775` on the surface |
+| Hero scene | `hero.png`, `hero@2x.png` | 400 × 160 and 800 × 320 px (5:2), PNG, at most 80 KB each | Fills the screen's width, about 780 px on a laptop and 270 px on a phone. No text in the art; the title sits under it. It is the landing's largest image, so its weight bears on the 2.5 s LCP bar |
+| Sprite loop (optional) | `sprite.png` | 2 to 8 frames side by side, each up to 64 × 64 px, transparent PNG | With its position on the 1× scene and its frame rate. Still on its first frame when motion is off |
+| Mascot | `mascot.png` | Four 64 × 64 px poses side by side (256 × 64): idle, waiting, success, error; transparent PNG | For empty, waiting, success and error states in later milestones |
+| Pattern | `pattern.png` | A 16 × 16 px tile that repeats left to right, PNG | Shown 32 px tall along the section dividers, and later the gallery frame |
+| Print frames | `certificate.png`, `pass.png` | Certificate border A4 landscape, 3508 × 2480 px; pass border 1011 × 638 px (85.6 × 54 mm); both 300 dpi PNG with a transparent centre | For certificates (M6) and the finalist pass (M7) |

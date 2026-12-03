@@ -80,10 +80,13 @@ describe("league team area", () => {
       expect(share).toHaveBeenCalledWith({ title: "Undangan tim Tech League", text: line, url: `${window.location.origin}/league/daftar?undangan=${code}` });
       await accessible(container);
 
-      share.mockRejectedValueOnce(new DOMException("Share canceled", "AbortError"));
-      await userEvent.click(screen.getByRole("button", { name: "Bagikan undangan" }));
-      expect(screen.queryByRole("status")).toBeNull();
-      expect(screen.queryByRole("link", { name: /WhatsApp/ })).toBeNull();
+      // A cancel, or a second tap while the sheet is still open, keeps the button.
+      for (const name of ["AbortError", "InvalidStateError"]) {
+        share.mockRejectedValueOnce(new DOMException("Share canceled", name));
+        await userEvent.click(screen.getByRole("button", { name: "Bagikan undangan" }));
+        expect(screen.queryByRole("status"), name).toBeNull();
+        expect(screen.queryByRole("link", { name: /WhatsApp/ }), name).toBeNull();
+      }
 
       share.mockRejectedValueOnce(new DOMException("Not allowed", "NotAllowedError"));
       await userEvent.click(screen.getByRole("button", { name: "Bagikan undangan" }));

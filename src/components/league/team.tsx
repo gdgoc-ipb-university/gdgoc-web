@@ -249,8 +249,9 @@ function InviteShare({ link, message }: { link: string; message: string }) {
   const data = { title: "Undangan tim Tech League", text: message, url: link };
   const sheet = useSyncExternalStore(unchanging, () => typeof navigator.share === "function" && (typeof navigator.canShare !== "function" || navigator.canShare(data)), () => false);
   const [failed, setFailed] = useState(false);
+  // Cancelling rejects with AbortError, and a second tap while the sheet is still open with InvalidStateError.
   async function share() {
-    try { await navigator.share(data); } catch (cause) { if (!(cause instanceof DOMException && cause.name === "AbortError")) setFailed(true); }
+    try { await navigator.share(data); } catch (cause) { if (!(cause instanceof DOMException && ["AbortError", "InvalidStateError"].includes(cause.name))) setFailed(true); }
   }
   return <div className="league-share">
     {sheet && !failed ? <button type="button" className="button button-blue" onClick={() => void share()}>Bagikan undangan <Arrow /></button>

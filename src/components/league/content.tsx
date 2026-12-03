@@ -4,12 +4,14 @@ import { PixelIcon } from "@/components/pixel-icons";
 import { communityLinks } from "@/lib/community";
 import type { FaqItem, FaqPart } from "@/lib/faq";
 import { currentGuestAction, type LeagueLinkUrls } from "@/lib/league-status";
+import { currentFeeStage } from "@/lib/league-prices";
 import { leagueTeamSize } from "@/lib/league-team";
 import { windowLabels } from "@/lib/league-time";
 import { dayLabel, rangeLabel } from "@/lib/schedule";
-import { currentRegistrationState, techLeague } from "@/lib/tech-league";
+import { currentRegistrationState, techLeague, techLeagueFees } from "@/lib/tech-league";
 import { LeagueLinks } from "./links";
 import { LeagueActions } from "./main-action";
+import { LeaguePrices } from "./prices";
 import { ThemeDivider, ThemeHero } from "./theme";
 import { trackLooks } from "./tracks";
 
@@ -57,7 +59,7 @@ function RegistrationStatus() {
 
 /**
  * What the league shows about the competition: the season theme's hero with the brief, the registration state, then
- * categories, schedule by phase and FAQ between the theme's dividers.
+ * categories, prices per wave once set, schedule by phase and FAQ between the theme's dividers.
  */
 export function TechLeagueContent() {
   return <>
@@ -74,6 +76,8 @@ export function TechLeagueContent() {
       <h2 id="league-categories">Kategori</h2>
       <ul className="league-categories">{techLeague.categories.map((category) => <li key={category}><PixelIcon name={trackLooks[category].icon} size={32} /><span>{category}</span></li>)}</ul>
     </section>
+
+    {techLeagueFees.waves.some((wave) => wave.price !== null) && <LeaguePrices renderedAt={currentFeeStage()} waves={techLeagueFees.waves} before={<ThemeDivider />} />}
 
     <ThemeDivider />
     <section id="jadwal" aria-labelledby="league-timeline">

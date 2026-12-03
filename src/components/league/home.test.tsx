@@ -111,6 +111,36 @@ describe("league team home", () => {
     await accessible(container);
   });
 
+  it("points a participant without a team to #cari-tim once the link is set, and only while teams can form (#462)", async () => {
+    const findTeam = () => screen.queryByRole("region", { name: "Belum punya tim?" });
+    show(mine({ team: null }));
+    expect(findTeam()).toBeNull();
+    cleanup();
+    Object.assign(techLeague, { cariTimUrl: "https://discord.gg/cari-tim" });
+    try {
+      const { container } = show(mine({ team: null }));
+      const card = within(step("Tim")).getByRole("region", { name: "Belum punya tim?" });
+      expect(within(card).getByRole("link", { name: /^Buka #cari-tim/ }).getAttribute("href")).toBe("https://discord.gg/cari-tim");
+      expect(card.textContent).toContain("Panitia tidak mencarikan tim");
+      await accessible(container);
+      cleanup();
+
+      vi.setSystemTime(Date.parse("2026-12-04T18:00:00+07:00"));
+      show(mine({ team: null }), "upcoming");
+      expect(findTeam()).toBeTruthy();
+      cleanup();
+      // A team still forming keeps the Tim step open, without the pointer.
+      for (const [data, forming] of [[mine({ team: { ...team, members: team.members.slice(0, 1) } }), "open"], [mine({ team: null }), "closed"]] as const) {
+        show(data, forming);
+        expect(step("Tim").querySelector(".league-step-body"), forming).toBeTruthy();
+        expect(findTeam(), forming).toBeNull();
+        cleanup();
+      }
+    } finally {
+      Object.assign(techLeague, { cariTimUrl: null });
+    }
+  });
+
   it("links the guidebook, rubric and helpdesk once each is set (#460)", () => {
     const urls = { guidebookUrl: techLeague.guidebookUrl, rubricUrl: techLeague.rubricUrl, helpdeskUrl: techLeague.helpdeskUrl };
     const { container } = show(mine());

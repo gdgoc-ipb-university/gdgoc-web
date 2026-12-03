@@ -68,6 +68,55 @@ describe("league team area", () => {
     expect(screen.getByRole("button", { name: "Ganti kode" })).toBeTruthy();
   });
 
+  it("shares the invite through the device's share sheet, and takes a cancelled share as nothing (#462)", async () => {
+    const share = vi.fn<(data: ShareData) => Promise<void>>(async () => {});
+    Object.defineProperty(navigator, "share", { value: share, configurable: true });
+    try {
+      queries["league:mine"] = { eligible: true, team };
+      const { container } = render(<LeagueTeamArea invite={null} onInvite={() => {}} registration="open" />);
+      expect(screen.queryByRole("link", { name: /WhatsApp/ })).toBeNull();
+      await userEvent.click(screen.getByRole("button", { name: "Bagikan undangan" }));
+      const line = "Ayo gabung ke timku, Tim Hujan, untuk kategori Software Development di Tech League GDGoC IPB.";
+      expect(share).toHaveBeenCalledWith({ title: "Undangan tim Tech League", text: line, url: `${window.location.origin}/league/daftar?undangan=${code}` });
+      await accessible(container);
+
+      // A cancel, or a second tap while the sheet is still open, keeps the button.
+      for (const name of ["AbortError", "InvalidStateError"]) {
+        share.mockRejectedValueOnce(new DOMException("Share canceled", name));
+        await userEvent.click(screen.getByRole("button", { name: "Bagikan undangan" }));
+        expect(screen.queryByRole("status"), name).toBeNull();
+        expect(screen.queryByRole("link", { name: /WhatsApp/ }), name).toBeNull();
+      }
+
+      share.mockRejectedValueOnce(new DOMException("Not allowed", "NotAllowedError"));
+      await userEvent.click(screen.getByRole("button", { name: "Bagikan undangan" }));
+      expect(screen.getByRole("status").textContent).toContain("Kirim lewat WhatsApp, atau salin tautannya");
+      expect(screen.getByRole("link", { name: /^Kirim lewat WhatsApp/ })).toBeTruthy();
+      expect(screen.queryByRole("button", { name: "Bagikan undangan" })).toBeNull();
+    } finally {
+      delete (navigator as { share?: unknown }).share;
+    }
+  });
+
+  it("offers WhatsApp beside Salin tautan without a share sheet, and nothing to share once the team is full (#462)", async () => {
+    queries["league:mine"] = { eligible: true, team };
+    const { container } = render(<LeagueTeamArea invite={null} onInvite={() => {}} registration="open" />);
+    expect(screen.queryByRole("button", { name: "Bagikan undangan" })).toBeNull();
+    const whatsapp = new URL(screen.getByRole("link", { name: /^Kirim lewat WhatsApp/ }).getAttribute("href")!);
+    expect(whatsapp.origin).toBe("https://wa.me");
+    expect(whatsapp.searchParams.get("text")).toBe(`Ayo gabung ke timku, Tim Hujan, untuk kategori Software Development di Tech League GDGoC IPB.\n${window.location.origin}/league/daftar?undangan=${code}`);
+    expect(screen.getByRole("button", { name: "Salin tautan" })).toBeTruthy();
+    await accessible(container);
+    cleanup();
+
+    const full = [...team.members, { ...team.members[1], _id: "m3", name: "Sari Dewi" }, { ...team.members[1], _id: "m4", name: "Joko Anwar" }];
+    queries["league:mine"] = { eligible: true, team: { ...team, members: full } };
+    render(<LeagueTeamArea invite={null} onInvite={() => {}} registration="open" />);
+    expect(screen.getByText(/Tim sudah penuh/)).toBeTruthy();
+    expect(screen.queryByRole("link", { name: /WhatsApp/ })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Bagikan undangan" })).toBeNull();
+  });
+
   it("lets the captain of a team from before invite codes make one", async () => {
     queries["league:mine"] = { eligible: true, team: { ...team, inviteCode: null } };
     render(<LeagueTeamArea invite={null} onInvite={() => {}} registration="open" />);

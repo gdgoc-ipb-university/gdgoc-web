@@ -73,6 +73,16 @@ export function invitePath(code: string) {
   return `/daftar?${inviteParam}=${code}`;
 }
 
+/** The line a captain sends with the invite link (#462): the team and its track, never the team code (#192). */
+export function inviteMessage(team: { name: string; trackName: string }) {
+  return `Ayo gabung ke timku, ${team.name}, untuk kategori ${team.trackName} di Tech League GDGoC IPB.`;
+}
+
+/** WhatsApp's share link carrying the line and the invite link, for browsers without a share sheet (#462). */
+export function whatsappShareUrl(message: string, link: string) {
+  return `https://wa.me/?text=${encodeURIComponent(`${message}\n${link}`)}`;
+}
+
 /**
  * The one reader of invite codes, on the server, Daftar and onboarding alike: the code in any case, with spaces or a
  * dash, or a pasted link holding `undangan=`. Null when the input holds no well-formed code.

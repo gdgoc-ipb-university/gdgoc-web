@@ -1,5 +1,5 @@
 import { v } from "convex/values";
-import { httpAction, internalMutation, internalQuery, type MutationCtx, type QueryCtx } from "./_generated/server";
+import { httpAction, internalMutation, internalQuery, type ActionCtx, type MutationCtx, type QueryCtx } from "./_generated/server";
 import { internal } from "./_generated/api";
 import { byStatusDue } from "./assignments";
 import { readOprec } from "./memberOprec";
@@ -160,10 +160,11 @@ export function reply(status: number, body: object, cache = "no-store", headers:
 }
 
 /**
- * Every bot route. With no BOT_READ_KEY on the deployment every route answers 503; a missing or wrong key gets 401, the
- * same either way; an empty bucket 429. Only then is the path looked at, so unknown paths say nothing without the key.
+ * The read key's checks, for every read route and the memory search (gogoMemory.ts). With no BOT_READ_KEY on the
+ * deployment the answer is 503; a missing or wrong key gets 401, the same either way; an empty bucket 429. Null lets the
+ * request through, so unknown paths say nothing without the key.
  */
-export const read = httpAction(async (ctx, request) => {
+export async function admitRead(ctx: ActionCtx, request: Request): Promise<Response | null> {
   const expected = process.env.BOT_READ_KEY?.trim();
   if (!expected) return reply(503, { error: "unavailable" });
   if (!(await keyMatches(bearerKey(request.headers.get("Authorization")), expected))) {
@@ -171,6 +172,13 @@ export const read = httpAction(async (ctx, request) => {
   }
   const { retryAfterMs } = await ctx.runMutation(internal.botApi.admit, {});
   if (retryAfterMs !== null) return reply(429, { error: "rate_limited" }, "no-store", { "Retry-After": String(Math.ceil(retryAfterMs / 1000)) });
+  return null;
+}
+
+/** Every read route, behind `admitRead`. */
+export const read = httpAction(async (ctx, request) => {
+  const refused = await admitRead(ctx, request);
+  if (refused) return refused;
 
   const url = new URL(request.url);
   const serverTime = Date.now();

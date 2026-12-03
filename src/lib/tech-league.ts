@@ -57,6 +57,13 @@ export const techLeague = {
   rubricUrl: null as string | null,
   /** Program & Development's helpdesk form, where participants ask the committee (PRD 8.11). */
   helpdeskUrl: null as string | null,
+  /**
+   * The `#cari-tim` forum channel in the chapter's Discord server, where participants without a team find teammates
+   * themselves; the committee doesn't match people (PRD 8.3, D8). Use a server invite made from that channel that never
+   * expires, so people not in the server yet join and land there. Null until Community & External set it, and the team
+   * home's "Belum punya tim?" shows only once it is set (#462).
+   */
+  cariTimUrl: null as string | null,
 } as const;
 
 /** The registration state right now; the page is revalidated hourly, so this is at most an hour stale. */

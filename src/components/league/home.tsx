@@ -80,6 +80,7 @@ export function LeagueTeamHome({ mine, forming, onInvite }: { mine: Mine; formin
         status={home.ready ? "Lengkap" : team ? "Belum lengkap" : "Belum ada tim"}
         summary={team ? `${team.name} · ${team.trackName} · ${team.members.length} dari ${team.size.max} anggota${home.missing.length ? ` · ${home.missing.length} profil belum lengkap` : ""}` : forming === "upcoming" ? `Dibuka ${dayLabel(techLeague.registration.opensAt)}` : undefined}>
         <LeagueTeamArea invite={null} onInvite={onInvite} registration={forming} />
+        {!team && forming !== "closed" && <FindTeammates />}
       </Step>
       <Step id="pendaftaran" index={3} title="Pendaftaran" done={registration === "paid"} open={next.step === "pendaftaran"} status={registrationLabels[registration]}
         summary={lock && registration !== "none" ? `${waveOf(lock.wave).label} · ${priceLabel(lock.price)} · bayar sebelum ${wibLabel(lock.payBy)}` : !home.ready ? `Kapten mendaftarkan tim setelah tim berisi minimal ${leagueTeamSize.min} orang dan semua profil peserta lengkap.` : undefined}>
@@ -88,6 +89,20 @@ export function LeagueTeamHome({ mine, forming, onInvite }: { mine: Mine; formin
     </ol>
     <LeagueLinkRow />
   </>;
+}
+
+/**
+ * "Belum punya tim?" (#462, PRD 8.3, D8): for a participant without a team while teams can still form, the `#cari-tim`
+ * channel on the chapter's Discord, where people find teammates themselves. Nothing until `cariTimUrl` is set.
+ */
+function FindTeammates() {
+  if (!techLeague.cariTimUrl) return null;
+  return <section className="app-panel league-find-team" aria-labelledby="league-find-team-title">
+    <h2 id="league-find-team-title">Belum punya tim?</h2>
+    <p>Cari rekan setim di #cari-tim, kanal forum di Discord GDGoC IPB. Tulis kategori yang kamu incar dan keahlianmu, atau balas tim yang masih mencari anggota. Panitia tidak mencarikan tim, jadi kamu yang memilih rekan setimmu.</p>
+    <a className="button button-quiet" href={techLeague.cariTimUrl} target="_blank" rel="noreferrer">Buka #cari-tim <Arrow external /></a>
+    <p className="league-find-team-note">Belum masuk server Discord GDGoC IPB? Tautan ini mengajakmu bergabung dulu.</p>
+  </section>;
 }
 
 function NextStep({ next, now }: { next: Next; now: number }) {

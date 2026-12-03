@@ -1511,6 +1511,9 @@ body:has(.osd) .footer-bottom {
 .league-leave { margin-top: 24px; padding-top: 16px; border-top: 1px solid var(--line); }
 .league-invite, .league-closed { border-left: 3px solid var(--blue); }
 .league-daftar .league-closed > p:last-child { margin-bottom: 0; }
+/* "Belum punya tim?" under the Tim step's forms (#462). */
+.league-step-body > .league-find-team { margin-top: 20px; }
+.league-daftar .app-panel > .league-find-team-note { margin: 14px 0 0; font-size: 13px; color: var(--muted); }
 .league-daftar > .league-actions { margin-top: 28px; }
 @media (min-width: 640px) {
   .league-daftar .app-panel { padding: 36px; }

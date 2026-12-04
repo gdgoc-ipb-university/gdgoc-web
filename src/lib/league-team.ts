@@ -112,7 +112,7 @@ export const registrationLabels: Record<RegistrationState, string> = { none: "Be
 
 export type StaffTeam = {
   name: string; code: string; trackName: string; standing: TeamStanding; createdAt: number;
-  registration: { paid: boolean } | null; lock: RegistrationLock | null; captain: { name: string; email: string | null } | null; members: { name: string; captain: boolean }[];
+  registration: { paid: boolean } | null; lock: RegistrationLock | null; paid?: { amount: number; paidAt: number } | null; captain: { name: string; email: string | null } | null; members: { name: string; captain: boolean }[];
 };
 
 /** "2026-12-07 09:30 WIB", for staff and the CSV. */

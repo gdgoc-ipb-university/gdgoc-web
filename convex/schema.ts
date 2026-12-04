@@ -35,6 +35,9 @@ export const accessChange = v.union(
   // An owner opened or closed the member oprec (#464, "open"/"closed"), or changed its public message (the old and new
   // text, "" for none). Not about one member, so `targetId` is empty.
   v.literal("memberOprec"), v.literal("memberOprecMessage"),
+  // Staff marked a Tech League team paid by a backup bank transfer (#461): the team's name in `from`, the reason in `to`,
+  // and its captain as the target. Or downloaded the payments CSV: the row count in `to`, about no one.
+  v.literal("leaguePaid"), v.literal("leaguePaymentsExport"),
 );
 export const gatheringStatus = v.union(v.literal("draft"), v.literal("open"), v.literal("closed"));
 export const rubricBreakdown = v.array(v.object({ name: v.string(), max: v.number(), points: v.number() }));

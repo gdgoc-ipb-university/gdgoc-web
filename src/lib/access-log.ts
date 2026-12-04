@@ -2,7 +2,7 @@ import { memberTagLabel, type MemberType } from "./onboarding";
 import { profileFieldsLabel } from "./profile-edit";
 
 export type AccessEntry = {
-  change: "role" | "reviewer" | "active" | "memberType" | "assignmentReviewer" | "deleted" | "tagConfirmed" | "tagSelfChanged" | "enrolmentRole" | "enrolmentStatus" | "enrolmentEmail" | "card" | "gatheringHelper" | "techSupportHandler" | "photo" | "cohortMentor" | "cardIssued" | "profile" | "memberOprec" | "memberOprecMessage";
+  change: "role" | "reviewer" | "active" | "memberType" | "assignmentReviewer" | "deleted" | "tagConfirmed" | "tagSelfChanged" | "enrolmentRole" | "enrolmentStatus" | "enrolmentEmail" | "card" | "gatheringHelper" | "techSupportHandler" | "photo" | "cohortMentor" | "cardIssued" | "profile" | "memberOprec" | "memberOprecMessage" | "leaguePaid" | "leaguePaymentsExport";
   from: string; to: string; actor: string | null; target: string | null; assignment: { title: string | null } | null;
   cohort?: { name: string | null; roles: { key: string; name: string }[] } | null;
   gathering?: { title: string | null } | null;
@@ -46,5 +46,7 @@ export function accessSentence(entry: AccessEntry) {
     case "card": return entry.to === "revoked" ? `${actor} memblokir kartu anggota ${target}.` : `${actor} membuka blokir kartu anggota ${target}.`;
     case "memberOprec": return entry.to === "open" ? `${actor} membuka oprec member.` : `${actor} menutup oprec member.`;
     case "memberOprecMessage": return entry.to ? `${actor} mengubah pesan oprec member menjadi “${entry.to}”.` : `${actor} menghapus pesan oprec member.`;
+    case "leaguePaid": return `${actor} menandai tim Tech League “${entry.from}” lunas lewat transfer bank, dengan alasan “${entry.to}”.`;
+    case "leaguePaymentsExport": return `${actor} mengunduh CSV pembayaran Tech League (${entry.to} baris).`;
   }
 }

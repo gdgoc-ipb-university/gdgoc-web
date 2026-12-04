@@ -33,4 +33,22 @@ describe("public header viewer", () => {
     await expect(loadNavViewer()).rejects.toThrow("500");
     expect(cachedNavViewer()).toBeUndefined();
   });
+
+  it("shares one request between callers asking at once, and lets one stop waiting without the other", async () => {
+    let answer!: (response: Response) => void;
+    const fetch = vi.fn(() => new Promise<Response>((resolve) => { answer = resolve; }));
+    vi.stubGlobal("fetch", fetch);
+    const controller = new AbortController();
+    const header = loadNavViewer(controller.signal);
+    const button = loadNavViewer();
+    expect(fetch).toHaveBeenCalledTimes(1);
+    controller.abort();
+    await expect(header).rejects.toMatchObject({ name: "AbortError" });
+    answer(new Response(JSON.stringify({ user: { name: "Aldio Lisafron" } }), { status: 200 }));
+    expect(await button).toEqual({ firstName: "Aldio", initial: "A" });
+    expect(cachedNavViewer()).toEqual({ firstName: "Aldio", initial: "A" });
+    // A later call asks again.
+    void loadNavViewer();
+    expect(fetch).toHaveBeenCalledTimes(2);
+  });
 });

@@ -20,9 +20,13 @@ flowchart LR
     auth["Better Auth component<br/>HTTP routes on convex-site.gdgocipb.com"]
     botapi["Bot API<br/>GET /bot/v1/* on convex-site.gdgocipb.com"]
     gogosync["Gogo sync<br/>GET and POST /bot/v1/gogo/*"]
+    memsearch["Memory search<br/>POST /bot/v1/memory/search"]
+    paywebhook["Ngonlenin webhook<br/>POST /league/payments/ngonlenin"]
     db[("SQLite database and file storage")]
   end
+  voyage["Voyage AI<br/>voyage-4 embeddings"]
   r2[("Cloudflare R2<br/>exports")]
+  ngonlenin["Ngonlenin<br/>ngonlenin.id/api/v1, merchant gdgoc.ipb"]
 
   subgraph staging["Staging on Tsukuru, following main"]
     dev["next start on 127.0.0.1:3104"]
@@ -44,6 +48,13 @@ flowchart LR
   botapi --> db
   bot -- "Gogo sync, BOT_SYNC_KEY" --> gogosync
   gogosync --> db
+  bot -- "search, BOT_READ_KEY" --> memsearch
+  memsearch --> db
+  fns -- "fact and rule text, VOYAGE_API_KEY" --> voyage
+  memsearch -- "the search words" --> voyage
+  fns -- "create and read payments, NGONLENIN_API_KEY" --> ngonlenin
+  ngonlenin -- "payment.paid, signed with NGONLENIN_WEBHOOK_SECRET" --> paywebhook
+  paywebhook --> db
   auth --> db
   db -. "export every 6 h, then nightly" .-> r2
   browser -. "preview" .-> tunnel --> dev
@@ -98,6 +109,8 @@ The chapter's Discord bot runs from its own repository and host and reads the si
 
 Gogo's community memory, trusted teachers, channel settings and daily counts sync the other way too, under `/bot/v1/gogo/`, served by `convex/gogoSync.ts` with a key of its own, `BOT_SYNC_KEY`, so the read key stays read-only. Staff manage them on `/dashboard/gogo`. The bot keeps its own copy and works without the site; see [Gogo](GOGO.md) and [ADR 0014](decisions/0014-gogo-settings-on-the-site.md).
 
+Gogo searches that memory by meaning through `POST /bot/v1/memory/search`, with the read key (`convex/gogoMemory.ts`). Each live fact and rule has a vector from Voyage AI's `voyage-4`, made by a scheduled action whenever one is added or its text changes, and removed with it; see [Gogo](GOGO.md#search-by-meaning) and [ADR 0019](decisions/0019-gogo-memory-searched-by-meaning-with-voyage.md).
+
 One login covers both hosts. With `AUTH_COOKIE_DOMAIN` set, Better Auth writes its cookies, the OAuth state cookie included, on that parent domain, so a session started on either host is sent to both and signing out of one clears both. Sign-in started on the league asks Google to return to `SITE_URL` as usual, with an absolute league `callbackURL` that Better Auth accepts because `LEAGUE_URL` is trusted, and the callback then redirects there. The auth route also expires the host-only twin of each cookie it sets on the parent domain, left from before the change. Testing this locally needs two hosts under one parent domain, such as `www.lvh.me` and `league.lvh.me`; `localhost` subdomains cannot share a cookie.
 
 Better Auth rate-limits each auth path per client IP at 60 requests per minute, except the session reads below and the two requests of a Google sign-in. Starting the sign-in (`/sign-in/social`) and Google's return (`/callback/google`), `SIGN_IN_PATHS` in `convex/auth.ts`, are not counted (#320): members in one room share one IP address, so Better Auth's built-in 3 per 10 s on `/sign-in*` refused the fourth to press "Masuk", and requests counted together write one `rateLimit` row, where concurrent writes conflicted and answered 500. Google is the only sign-in, so neither path takes a password to guess. Linking and unlinking Discord, Discord's callback and sign-out stay limited. Requests reach Convex through a second proxy hop, which appends to `x-forwarded-for` and replaces `cf-connecting-ip`, so neither names the visitor there. The auth route therefore sets `x-gdgoc-client-ip` from the request it received (`cf-connecting-ip`, then `x-real-ip`, then the first `x-forwarded-for` entry; `src/lib/client-ip.ts`), always replacing a value the client sent, and `convex/auth.ts` reads that header first. Without a header it can trust, Better Auth puts every visitor in one shared bucket (#294).
@@ -119,6 +132,15 @@ Each path and status posts at most once every 10 minutes, and the next post coun
 - **The site:** the throttle lives in memory per server instance, since Convex may be what's down. Production runs one server, so during an outage it posts once per window.
 
 Successful requests run nothing extra. Without `INCIDENT_WEBHOOK_URL`, neither side alerts.
+
+## Tech League payments
+
+Teams pay their registration through Ngonlenin (`ngonlenin.id`, merchant `gdgoc.ipb`, #461, PRD 8.4). Actions in `convex/leaguePayments.ts` create payments with `POST /api/v1/payments` after a mutation claims the team's one active attempt, since Ngonlenin's create has no idempotency key. Ngonlenin's `payment.paid` webhook is a Convex HTTP action at `/league/payments/ngonlenin` on the deployment's site URL (`convex/ngonlenin.ts`), checked against `NGONLENIN_WEBHOOK_SECRET`. It is sent once with no retry, so a cron reads every pending payment each minute as well. Either way only Ngonlenin's own `GET /api/v1/payments/:id` marks a payment paid. The API key, `NGONLENIN_API_KEY`, is made with only the "create payment" and "read payment" permissions; without it, payment stays closed.
+
+- **Paying.** `leaguePayments.pay` is for the captain only, from 10 December (`paymentOpen`), for a team whose "Daftar" lock has not lapsed. It returns a claim or a payment that is still live, so a double tap or a second device gets the same QR; otherwise it claims a new attempt (`leaguePayments`, one row per attempt) and schedules `leaguePayments.create`. The create sends only the amount, the method and bank, the captain's name and email, our reference (`TL` and 18 characters, Ngonlenin's `externalId`) and the league's `/daftar` as the return URL, with `gatewayFeePaidByMerchant: true`, so the payer pays exactly the price. A failed call marks the claim failed at once; a claim with no answer after two minutes counts as unknown and stops blocking a new one. The amount is the lock's price, or its wave's once Program & Development sets it; with neither, the team home says the price is not set and shows no button. On staging, `LEAGUE_PAYMENT_TEST=true` on the development deployment opens payment before 10 December and charges Rp10.000 (`testAmount`, marked "harga uji") where neither price is set; a real price always wins, and production never sets it.
+- **Confirming.** The webhook checks the HMAC-SHA256 signature in constant time, refuses a timestamp more than 300 seconds off, and processes each `paymentTransactionId` once (`leaguePaymentEvents`). A paid read for another amount fails the attempt and keeps the event as `mismatch`; a paid ID no attempt has is kept as `unmatched`. Both show on the dashboard under **Perlu dicek**. The cron (`ngonlenin.poll`) reads each pending attempt until it expires and once more two minutes after, then marks it expired; a payment confirmed after expiry still counts. The team's paid state is its earliest paid attempt (`league.paidAttempt`), shown to every member through `league.mine` and to staff through `league.staffTeams`.
+- **Ready on the page.** `league.mine` returns `paymentConfigured` (the key is set) and `paymentTest` (staging's switch), and the browser adds the date, as `paymentReady`, on its own clock, so a query never reads the time and the button appears at midnight without a reload.
+- **Backup.** Staff record a bank transfer with **Tandai lunas** (see [Payments for staff](DASHBOARD.md#tech-league-teams)). Refunds, e-wallets and Indomaret are not offered.
 
 ## Bogor Run replay
 

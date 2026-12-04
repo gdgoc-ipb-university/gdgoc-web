@@ -12,7 +12,8 @@ import { cardPath } from "@/lib/member-card";
 import { siteUrl } from "@/lib/site";
 import { PixelIcon } from "../pixel-icons";
 import { LoadingPanel } from "../appreciation/shared";
-import { BackIllustration, MemberCard, PassArt, QrCode, passFont } from "../member-card-face";
+import { BackIllustration, MemberCard, PassArt, passFont } from "../member-card-face";
+import { QrCode } from "../qr-code";
 import { cardImagePng } from "./card-image";
 import { ConfirmDialog } from "./data-table";
 

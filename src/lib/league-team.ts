@@ -2,7 +2,8 @@ import { toJakartaInput } from "./assignment";
 import { toCsv } from "./assignment-export";
 import { chapterPeriod } from "./chapter";
 import { normalizeTeamName, teamNameProblem } from "./cohort";
-import { techLeague } from "./tech-league";
+import { registrationState, type RegistrationState } from "./league-registration";
+import { techLeague, waveOf, type LeagueWave } from "./tech-league";
 
 // Tech League teams (#183): a team is a group of member accounts in one track for one season.
 
@@ -72,6 +73,16 @@ export function invitePath(code: string) {
   return `/daftar?${inviteParam}=${code}`;
 }
 
+/** The line a captain sends with the invite link (#462): the team and its track, never the team code (#192). */
+export function inviteMessage(team: { name: string; trackName: string }) {
+  return `Ayo gabung ke timku, ${team.name}, untuk kategori ${team.trackName} di Tech League GDGoC IPB.`;
+}
+
+/** WhatsApp's share link carrying the line and the invite link, for browsers without a share sheet (#462). */
+export function whatsappShareUrl(message: string, link: string) {
+  return `https://wa.me/?text=${encodeURIComponent(`${message}\n${link}`)}`;
+}
+
 /**
  * The one reader of invite codes, on the server, Daftar and onboarding alike: the code in any case, with spaces or a
  * dash, or a pasted link holding `undangan=`. Null when the input holds no well-formed code.
@@ -83,7 +94,7 @@ export function inviteCodeFrom(input: string | null | undefined) {
   return inviteCodePattern.test(code) ? code : null;
 }
 
-export { normalizeTeamName, teamNameProblem };
+export { normalizeTeamName, teamNameProblem, registrationState, type RegistrationState };
 
 export type TeamStanding = "flagged" | "forming" | "complete";
 
@@ -95,24 +106,35 @@ export function teamStanding(team: { captainId?: string | null }, size: number):
 
 export const standingLabels: Record<TeamStanding, string> = { forming: "Belum lengkap", complete: "Anggota cukup", flagged: "Tanpa kapten" };
 
-export type RegistrationState = "none" | "unpaid" | "paid";
-export const registrationLabels: Record<RegistrationState, string> = { none: "Belum terdaftar", unpaid: "Terdaftar, belum lunas", paid: "Lunas" };
-export function registrationState(registration: { paid: boolean } | null): RegistrationState {
-  return !registration ? "none" : registration.paid ? "paid" : "unpaid";
-}
+/** "Daftar"'s lock on a team (#459): the wave, its price in rupiah or null while unset, the deadline to pay, and when. */
+export type RegistrationLock = { wave: LeagueWave; price: number | null; payBy: number; lockedAt: number };
+export const registrationLabels: Record<RegistrationState, string> = { none: "Belum terdaftar", pending: "Menunggu pembayaran", lapsed: "Batas bayar lewat", paid: "Terdaftar" };
 
 export type StaffTeam = {
   name: string; code: string; trackName: string; standing: TeamStanding; createdAt: number;
-  registration: { paid: boolean } | null; captain: { name: string; email: string | null } | null; members: { name: string; captain: boolean }[];
+  registration: { paid: boolean } | null; lock: RegistrationLock | null; paid?: { amount: number; paidAt: number } | null; captain: { name: string; email: string | null } | null; members: { name: string; captain: boolean }[];
 };
 
-/** Every team for staff as a spreadsheet, by track then name. The captain is the only contact, so only their email is in it. */
-export function teamsCsv(teams: StaffTeam[]) {
+/** "2026-12-07 09:30 WIB", for staff and the CSV. */
+export const jakartaStamp = (time: number) => `${toJakartaInput(time).replace("T", " ")} WIB`;
+const jakarta = jakartaStamp;
+
+/** A locked price as participants and staff read it: "Rp150.000", or that it is not set yet. */
+export function priceLabel(price: number | null) {
+  return price === null ? "Harga belum ditetapkan" : `Rp${price.toLocaleString("id-ID")}`;
+}
+
+/**
+ * Every team for staff as a spreadsheet, by track then name, with "Daftar"'s lock: wave, price (empty while unset), when
+ * and the deadline to pay. The captain is the only contact, so only their email is in it.
+ */
+export function teamsCsv(teams: StaffTeam[], now: number) {
   const rows = [...teams].sort((a, b) => a.trackName.localeCompare(b.trackName) || a.name.localeCompare(b.name, "id", { numeric: true })).map((team) => [
-    team.code, team.name, team.trackName, standingLabels[team.standing], registrationLabels[registrationState(team.registration)],
-    team.members.length, team.members.map((member) => member.name).join("; "), team.captain?.name ?? null, team.captain?.email ?? null, `${toJakartaInput(team.createdAt).replace("T", " ")} WIB`,
+    team.code, team.name, team.trackName, standingLabels[team.standing], registrationLabels[registrationState(team, now)],
+    team.lock ? waveOf(team.lock.wave).label : null, team.lock?.price ?? null, team.lock ? jakarta(team.lock.lockedAt) : null, team.lock ? jakarta(team.lock.payBy) : null,
+    team.members.length, team.members.map((member) => member.name).join("; "), team.captain?.name ?? null, team.captain?.email ?? null, jakarta(team.createdAt),
   ]);
-  return toCsv([["kode_tim", "nama_tim", "kategori", "status", "pendaftaran", "jumlah_anggota", "anggota", "kapten", "email_kapten", "dibuat"], ...rows]);
+  return toCsv([["kode_tim", "nama_tim", "kategori", "status", "pendaftaran", "gelombang", "harga", "didaftarkan", "batas_bayar", "jumlah_anggota", "anggota", "kapten", "email_kapten", "dibuat"], ...rows]);
 }
 
 export function teamsFileName(now: number) {

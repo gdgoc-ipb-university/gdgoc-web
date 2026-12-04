@@ -11,7 +11,7 @@ const ILLUSTRATIONS = new Set([
   "components/onboarding/artwork.tsx", // the onboarding campus illustration
   "components/rai/badge.tsx", // the Rising Star badge
   "components/rai/rising-star.tsx", // the /rai sky and its gate star
-  "components/member-card-face.tsx", // the member card's QR code
+  "components/qr-code.tsx", // QR codes: the member card's link and QRIS payments
   "components/pixel-clusters.tsx", // the landing's corner pixel clusters, decoration drawn from generated cells
 ]);
 const root = join(process.cwd(), "src"); // vitest runs from the repo root; jsdom has no file: import.meta.url

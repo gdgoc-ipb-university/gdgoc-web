@@ -13,8 +13,9 @@ The routes are Convex HTTP actions in `convex/gogoSync.ts`, registered in `conve
 | Channel settings, and each public channel's id, name, category and position | Private channels, threads' contents, DMs |
 | Each WIB day's counts per channel (DMs as one total), and the day's limit use | Which member Gogo answered, reacted to or chimed in on |
 | An audit trail: who changed which fact, teacher or channel, and when | A fact's text in the audit trail |
+| Each live fact's or rule's `voyage-4` vector and the text it was made from, for [search by meaning](#search-by-meaning) | A search's words, or who searched |
 
-**How long.** A deleted fact or a removed teacher stays as a tombstone, without a fact's text, for 30 days, so a bot that was away still learns of it. Audit rows are kept a year; a removed teacher's Discord id stays in them as the row's target. Daily counts and limit use are kept 90 days, and a channel gone from the server is forgotten 90 days after it went. The site has no expiry of its own for facts: it follows the bot's deletes (90 days unused, or making room at 300).
+**How long.** A deleted fact or a removed teacher stays as a tombstone, without a fact's text, for 30 days, so a bot that was away still learns of it. Audit rows are kept a year; a removed teacher's Discord id stays in them as the row's target. Daily counts and limit use are kept 90 days, and a channel gone from the server is forgotten 90 days after it went. The site has no expiry of its own for facts: it follows the bot's deletes (90 days unused, or making room at 300). A fact's vector goes in the same change as its delete or a new text.
 
 ## Staff page
 
@@ -250,3 +251,19 @@ The answer is `{ "facts": [{ "ref", "status": "created", "id", "version" } or { 
 3. **Another store:** when `storeId` differs from the stored one, keep every local fact and teacher, forget their site ids and versions, `POST /import` again, and pull from `since=0`. A 409 means this store already has them; the pull's refs match them up.
 4. **When the site is down:** keep answering from the local copy, queue changes, and retry with a growing delay. A 401, a 404 or a 400 needs a person, not a retry; a 503 needs the key fixed.
 5. **Channels:** while `channelsConfigured` is true, the site's settings decide where and how Gogo reads; otherwise, or before the first pull, `CHAT_CHANNEL_IDS` and the defaults do. Keep the last pulled settings in the store, so a restart while the site is down keeps them.
+
+## Search by meaning
+
+Gogo finds facts and rules phrased unlike the question, in Indonesian or English, with `search_memory` (gdgoc-bot#159, #489, [ADR 0019](decisions/0019-gogo-memory-searched-by-meaning-with-voyage.md)). The code is `convex/gogoMemory.ts`, with the parts that need no database in `src/lib/gogo-memory.ts`. The endpoint is part of the read API: see [Bot API](BOT_API.md#post-botv1memorysearch).
+
+- **Embeddings.** Voyage AI's `voyage-4`, 1,024 dimensions, `input_type` `document` for a fact and `query` for a search, through `POST https://api.voyageai.com/v1/embeddings` with the text in the body. A fact is embedded as its topic (unless `umum`), its text and a rule's trigger words. Nothing else of the site goes to Voyage.
+- **Kept in step.** `gogoFactVectors` holds one row per live fact or rule, apart from `gogoFacts` so the sync and this page never read vectors. `insertFact`, `updateFact` and `deleteFact` in `convex/gogoStore.ts` are the only writers of facts: a new text, topic or trigger list, or a delete, removes the old vector in the same transaction and schedules `gogoMemory.embedMissing`, once per transaction, which embeds every live fact without a vector in batches of 96. A pin or a use changes nothing.
+- **Failures.** Without `VOYAGE_API_KEY` nothing is sent. A failed run tries again after 1, 5 and 30 minutes; the daily run at 04:01 WIB embeds whatever is still missing and drops any vector whose fact is gone. Logs name the failure's kind (`key`, `limit`, `server`, `network`, `invalid`), never a fact's text or a search's words.
+- **Backfill.** Facts saved before the key was set get vectors from the daily run, or at once by running the same action:
+
+  ```sh
+  pnpm exec convex run gogoMemory:embedMissing
+  ```
+
+  For production, run it with the self-hosted variables loaded, as the README's [Convex production](../README.md#convex-production) section shows. It answers `{ "embedded": N }`.
+- **Checking the model.** `src/lib/gogo-memory.live.test.ts` asks 20 Indonesian and English questions, each phrased unlike its fact, against 12 sample facts, and checks that unrelated questions stay under the score floor. It calls Voyage, so it runs only with a key: `VOYAGE_API_KEY=… pnpm vitest run src/lib/gogo-memory.live.test.ts`. On 4 December 2026 `voyage-4` put the right fact first for 18 of 20 and in the top three for all 20; right facts scored 0.37 or more and unrelated questions 0.28 at most, so the floor is 0.33.

@@ -7,13 +7,14 @@ export type NavViewer = { firstName: string; initial: string };
 
 const FRESH_MS = 60_000;
 let cached: { viewer: NavViewer | null; at: number } | null = null;
+let pending: Promise<NavViewer | null> | null = null;
 
 /** A fresh cached answer: a viewer, null for a guest, or undefined when unknown. */
 export function cachedNavViewer(now = Date.now()): NavViewer | null | undefined {
   return cached && now - cached.at < FRESH_MS ? cached.viewer : undefined;
 }
 
-export function forgetNavViewer() { cached = null; }
+export function forgetNavViewer() { cached = null; pending = null; }
 
 /** First name and initial from the session's user name; a leading lone initial ("M. Rizky") is skipped. */
 export function navViewerFrom(data: unknown): NavViewer | null {
@@ -26,10 +27,25 @@ export function navViewerFrom(data: unknown): NavViewer | null {
   return { firstName, initial: (Array.from(firstName)[0] ?? "?").toLocaleUpperCase("id") };
 }
 
-export async function loadNavViewer(signal?: AbortSignal): Promise<NavViewer | null> {
-  const response = await fetch("/api/auth/get-session", { credentials: "same-origin", headers: { accept: "application/json" }, signal });
+async function requestNavViewer() {
+  const response = await fetch("/api/auth/get-session", { credentials: "same-origin", headers: { accept: "application/json" } });
   if (!response.ok) throw new Error(`Session check failed: ${response.status}`);
   const viewer = navViewerFrom(await response.json());
   cached = { viewer, at: Date.now() };
   return viewer;
+}
+
+/**
+ * Asks the session endpoint, sharing one request between callers that ask at once (the header and the league's main
+ * button, #460). `signal` stops waiting for this caller only; the shared request still fills the cache.
+ */
+export function loadNavViewer(signal?: AbortSignal): Promise<NavViewer | null> {
+  const request = pending ??= requestNavViewer().finally(() => { if (pending === request) pending = null; });
+  if (!signal) return request;
+  return new Promise((resolve, reject) => {
+    if (signal.aborted) return reject(signal.reason);
+    const abort = () => reject(signal.reason);
+    signal.addEventListener("abort", abort, { once: true });
+    request.then(resolve, reject).finally(() => signal.removeEventListener("abort", abort));
+  });
 }

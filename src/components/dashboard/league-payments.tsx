@@ -27,7 +27,8 @@ export function downloadCsv(text: string, name: string) {
 
 /**
  * Staff (#461): every payment attempt of the season, newest first, and the paid payments Ngonlenin reported that match
- * no attempt or not its amount. Downloading the CSV is logged for owners.
+ * no attempt or not its amount, or that paid a team twice (an expired QR paid after "Tandai lunas", say), to refund by
+ * hand. Downloading the CSV is logged for owners.
  */
 export function LeaguePayments() {
   const data = useQuery(api.leaguePayments.staffPayments, {});
@@ -37,6 +38,8 @@ export function LeaguePayments() {
   if (data === undefined) return <LoadingPanel label="Memuat pembayaran…" />;
   const { attempts, unmatched } = data;
   const paid = attempts.filter((row) => row.status === "paid");
+  const paidTwice = (team: { _id: string } | null) => team !== null && paid.filter((row) => row.team?._id === team._id).length > 1;
+  const twice = [...new Map(paid.filter((row) => paidTwice(row.team)).map((row) => [row.team!._id, row.team!])).values()];
   async function download() {
     setBusy(true); setError("");
     try { await exportPayments({}); downloadCsv(paymentsCsv(attempts), paymentsFileName(Date.now())); } catch (cause) { setError(readableError(cause)); } finally { setBusy(false); }
@@ -47,10 +50,11 @@ export function LeaguePayments() {
         <button type="button" className="button button-quiet" disabled={busy || !attempts.length} onClick={() => void download()}><PixelIcon name="download" size={18} />Unduh CSV pembayaran</button></div>
     </div>
     {error && <p className="field-error" role="alert">{error}</p>}
-    {unmatched.length > 0 && <div className="app-notice dash-league-check">
-      <h3>Perlu dicek ({unmatched.length})</h3>
-      <p>Ngonlenin melaporkan pembayaran lunas ini, tetapi tidak cocok dengan percobaan mana pun atau jumlahnya berbeda. Cek di dasbor Ngonlenin, lalu tandai tim yang membayar dengan “Tandai lunas” beserta alasannya.</p>
-      <ul className="dash-league-preview">{unmatched.map((event) => <li key={event._id}>
+    {unmatched.length + twice.length > 0 && <div className="app-notice dash-league-check">
+      <h3>Perlu dicek ({unmatched.length + twice.length})</h3>
+      {unmatched.length > 0 && <p>Ngonlenin melaporkan pembayaran lunas ini, tetapi tidak cocok dengan percobaan mana pun atau jumlahnya berbeda. Cek di dasbor Ngonlenin, lalu tandai tim yang membayar dengan “Tandai lunas” beserta alasannya.</p>}
+      {twice.length > 0 && <p>Tim ini membayar lebih dari sekali, misalnya kode yang kedaluwarsa tetap dibayar setelah ditandai lunas. Kembalikan kelebihannya secara manual.</p>}
+      <ul className="dash-league-preview">{twice.map((team) => <li key={team._id}>{team.name} <span className="dash-league-code">{team.code}</span> · dibayar dua kali, perlu refund manual</li>)}{unmatched.map((event) => <li key={event._id}>
         <span className="dash-league-code">{event.paymentTransactionId}</span> · {event.amount === null ? "jumlah tidak terbaca" : priceLabel(event.amount)} · diterima {jakartaStamp(event.receivedAt)}
         {event.outcome === "mismatch" ? ` · ${event.team?.name ?? "tim yang sudah dihapus"}, seharusnya ${priceLabel(event.expected)}` : " · tanpa percobaan"}
       </li>)}</ul>
@@ -65,7 +69,8 @@ export function LeaguePayments() {
             <td><span className="dash-table-stack">{priceLabel(row.amount)}<small>{waveOf(row.wave).label}</small></span></td>
             <td><span className="dash-table-stack">{paymentMethodText(row)}<small className="dash-league-code dash-league-id">{row.reference}</small></span></td>
             <td><span className="app-status dash-status" data-status={statusTone[row.status]}>{statusLabels[row.status]}</span>
-              {(row.confirmedVia || row.error) && <small className="dash-league-lock">{row.confirmedVia ? `Dikonfirmasi: ${confirmedText(row)}${row.reason ? `. ${row.reason}` : ""}` : row.error}</small>}</td>
+              {(row.confirmedVia || row.error) && <small className="dash-league-lock">{row.confirmedVia ? `Dikonfirmasi: ${confirmedText(row)}${row.reason ? `. ${row.reason}` : ""}` : row.error}</small>}
+              {row.status === "paid" && paidTwice(row.team) && <strong className="dash-league-lock dash-league-twice">Dibayar dua kali, perlu refund manual</strong>}</td>
             <td><span className="dash-table-stack">{jakartaStamp(row.createdAt)}<small>{row.paidAt ? `lunas ${jakartaStamp(row.paidAt)}` : row.expiresAt ? `berlaku sampai ${jakartaStamp(row.expiresAt)}` : ""}</small></span></td>
             <td>{row.paymentTransactionId ? <span className="dash-league-code dash-league-id">{row.paymentTransactionId}</span> : <span className="app-small">—</span>}</td>
           </tr>)}</tbody>

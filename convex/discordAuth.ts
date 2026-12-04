@@ -29,11 +29,13 @@ export function discordAuthOptions(settings: Pick<DiscordSettings, "clientId" | 
     } : {},
     accountLinking: { trustedProviders: ["discord"], allowDifferentEmails: true },
     before: createAuthMiddleware(async (ctx) => {
-      if (ctx.body?.provider !== "discord") return;
-      if (ctx.path === "/sign-in/social") {
+      if (ctx.path === "/sign-in/social" && ctx.body?.provider === "discord") {
         throw new APIError("FORBIDDEN", { code: "DISCORD_SIGN_IN_DISABLED", message: "Discord tidak bisa dipakai untuk masuk. Masuk dengan Google, lalu hubungkan Discord dari Profil." });
       }
       if (ctx.path !== "/link-social") return;
+      // Discord is the only account the site links. `/link-social` has no limit per IP (auth.ts ACCOUNT_PATHS, #329), so
+      // any other provider would skip the account's limit below, and Google would add a second Google login to the user.
+      if (ctx.body?.provider !== "discord") throw new APIError("FORBIDDEN", { code: "LINK_PROVIDER_REFUSED", message: "Hanya Discord yang bisa dihubungkan ke akunmu." });
       if (ctx.body.scopes?.length || ctx.body.idToken) throw new APIError("BAD_REQUEST", { code: "DISCORD_LINK_SCOPES", message: "Discord dihubungkan hanya dengan izin bawaan." });
       const session = await getSessionFromCtx(ctx);
       if (!session) return; // the endpoint answers an unauthenticated call itself

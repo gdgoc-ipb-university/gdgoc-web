@@ -1,7 +1,8 @@
 /**
- * Ngonlenin's merchant API (ngonlenin.id, merchant `gdgoc.ipb`), through which Tech League teams pay (#461, PRD 8.4,
- * D20). The shapes come from Ngonlenin's own code as read on 4 December 2026: `src/api/v1/payments.ts`,
- * `src/zod-schemas/payment.ts`, `src/client/payment/create.ts`, `Transaction.getByIdForApiKey` and `WEBHOOK.md`.
+ * Ngonlenin's merchant API (ngonlenin.id, merchant `gdgocipb` in production and `gdgocipbstaging` on staging), through
+ * which Tech League teams pay (#461, PRD 8.4, D20, ADR 0020). The shapes come from Ngonlenin's own code as read on
+ * 4 December 2026: `src/api/v1/payments.ts`, `src/zod-schemas/payment.ts`, `src/client/payment/create.ts`,
+ * `Transaction.getByIdForApiKey` and `WEBHOOK.md`.
  *
  * - Create: `POST {base}/payments` with `Authorization: Bearer <key>`. There is no idempotency key, so callers claim an
  *   attempt first (`convex/leaguePayments.ts`). `externalId` becomes AsteriPay's `RefNo`, by which Ngonlenin matches the

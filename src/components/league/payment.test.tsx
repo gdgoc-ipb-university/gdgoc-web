@@ -25,7 +25,7 @@ const team = {
   standing: "complete", size: { min: 2, max: 4 }, lock, registration: null, paid: null,
   members: [member("m1", "Rania Putri", { captain: true, you: true }), member("m2", "Bima Sakti")],
 };
-const mine = (extra: object = {}, teamExtra: object = {}) => ({ eligible: true as const, openEarly: false, paymentConfigured: true, member: false, profile, team: { ...team, ...teamExtra }, ...extra });
+const mine = (extra: object = {}, teamExtra: object = {}) => ({ eligible: true as const, openEarly: false, paymentConfigured: true, paymentTest: false, member: false, profile, team: { ...team, ...teamExtra }, ...extra });
 const attempt = (extra: object = {}) => ({
   _id: "p1", status: "pending", method: "qris", bank: null, amount: 150000, reference: "TL23456789ABCDEFGHJK", qrCode: "00020101021226670016COM.NOBUBANK.WWW01189360050300000898240214TL23456789ABCD0303UMI51440014ID.CO.QRIS.WWW0215ID20232921359410303UMI5204541153033605406150000.005802ID5912GDGOC IPB6005BOGOR6304A1B2",
   vaNumber: null, expiresAt: now + 45 * minute, createdAt: now - 15 * minute, paidAt: null, ...extra,
@@ -143,6 +143,26 @@ describe("paying on the team home", () => {
       await accessible(container);
       cleanup();
     }
+  });
+
+  it("opens early only under staging's LEAGUE_PAYMENT_TEST, marking the test amount, which a real price beats", async () => {
+    vi.setSystemTime(Date.parse("2026-12-08T10:00:00+07:00"));
+    const unpriced = { lock: { ...lock, price: null } };
+    show(mine({}, unpriced));
+    expect(within(step()).queryByRole("button")).toBeNull();
+    cleanup();
+    const { container } = show(mine({ paymentTest: true }, unpriced));
+    expect(next().textContent).toContain("Bayar Rp10.000 (harga uji) dengan QRIS atau virtual account");
+    const registration = step();
+    expect(registration.textContent).toContain("Mode uji pembayaran: harga gelombang ini belum ditetapkan, jadi situs uji ini memakai Rp10.000 untuk mencoba pembayaran.");
+    expect(registration.textContent).toContain("Biaya per timRp10.000 (harga uji)");
+    expect(registration.textContent).toContain("Biaya pendaftaran timmu Rp10.000 (harga uji), dibayar sekali oleh kapten.");
+    expect(within(registration).getByRole("button", { name: "Bayar pendaftaran" })).toBeTruthy();
+    await accessible(container);
+    cleanup();
+    show(mine({ paymentTest: true }));
+    expect(step().textContent).toContain("Biaya per timRp150.000");
+    expect(step().textContent).not.toContain("harga uji");
   });
 
   it("offers no button without Ngonlenin's key, or while the price is not set", () => {

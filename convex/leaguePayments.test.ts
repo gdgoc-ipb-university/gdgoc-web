@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { api, components, internal } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
 import schema from "./schema";
-import { claimTimeoutMs, paymentReferencePattern } from "../src/lib/league-payment";
+import { claimTimeoutMs, paymentReferencePattern, testAmount } from "../src/lib/league-payment";
 import { leagueSeason } from "../src/lib/league-team";
 import { signWebhook } from "../src/lib/ngonlenin";
 import { techLeagueFees } from "../src/lib/tech-league";
@@ -232,6 +232,31 @@ describe("paying a team's registration", () => {
     await captain.mutation(api.leaguePayments.pay, { method: "qris" });
     await runDue(t);
     expect(ngonlenin.creates[0]).toMatchObject({ amount: 175000 });
+  });
+
+  it("opens early at the test amount only where LEAGUE_PAYMENT_TEST is true, as on staging", async () => {
+    at("2026-12-04T10:00:00+07:00");
+    vi.stubEnv("LEAGUE_TEAMS_OPEN", "true");
+    const { t, ngonlenin, captain, member, teamId } = await world();
+    expect((await t.run((ctx) => ctx.db.get(teamId)))!.registrationLock).toMatchObject({ wave: "early", price: null });
+    for (const value of [undefined, "1", "false"]) {
+      if (value !== undefined) vi.stubEnv("LEAGUE_PAYMENT_TEST", value);
+      expect(await member.query(api.league.mine, {})).toMatchObject({ paymentTest: false });
+      await expect(captain.mutation(api.leaguePayments.pay, { method: "qris" })).rejects.toMatchObject(refused("CLOSED"));
+    }
+    vi.stubEnv("LEAGUE_PAYMENT_TEST", "true");
+    expect(await member.query(api.league.mine, {})).toMatchObject({ paymentTest: true });
+    await captain.mutation(api.leaguePayments.pay, { method: "qris" });
+    await runDue(t);
+    expect(ngonlenin.creates).toMatchObject([{ amount: testAmount }]);
+  });
+
+  it("charges a real price, never the test amount, while LEAGUE_PAYMENT_TEST is on", async () => {
+    vi.stubEnv("LEAGUE_PAYMENT_TEST", "true");
+    const { t, ngonlenin, captain } = await world();
+    await captain.mutation(api.leaguePayments.pay, { method: "qris" });
+    await runDue(t);
+    expect(ngonlenin.creates).toMatchObject([{ amount: 150000 }]);
   });
 
   it("refuses a team that is already paid", async () => {

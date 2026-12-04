@@ -28,6 +28,13 @@ function fail(code: string, message: string): never { throw new ConvexError({ co
 export const leagueTeamsOpenEarly = () => process.env.LEAGUE_TEAMS_OPEN === "true";
 const openEarly = leagueTeamsOpenEarly;
 
+/**
+ * `LEAGUE_PAYMENT_TEST=true` opens payment before `techLeagueFees.payment.opensAt` and charges `testAmount` where the
+ * team's wave has no price yet (#461), so Ngonlenin's sandbox can be tried on staging. Like `LEAGUE_TEAMS_OPEN`, it is
+ * for the development deployment behind staging only; production never sets it.
+ */
+export const leaguePaymentTest = () => process.env.LEAGUE_PAYMENT_TEST === "true";
+
 /** Forming and joining a team follow `techLeague.registration`; managing a team that exists does not. */
 function requireTeamRegistration() {
   const state = teamRegistrationState(Date.now(), openEarly());
@@ -134,7 +141,8 @@ function lockOf(team: Doc<"leagueTeams">) {
  * a member, for the link to the dashboard. Only the captain gets the invite code, and none while the team still holds
  * an old 22-character token (until `assignInviteCodes` runs or the captain makes one). No emails, campuses or team code (#192).
  * `paymentConfigured` says whether the deployment has Ngonlenin's API key (#461), so pages show "Bayar pendaftaran" only
- * once payment really works (`paymentReady`), and `paid` is the team's paid payment, for every member.
+ * once payment really works (`paymentReady`), and `paid` is the team's paid payment, for every member. `paymentTest`
+ * is staging's `LEAGUE_PAYMENT_TEST`: payment opens early, at the test amount while the wave has no price.
  */
 export const mine = query({
   args: {},
@@ -153,13 +161,15 @@ export const mine = query({
     // Daftar reads the window on the browser's clock; the deployment only says whether it opens early.
     const early = openEarly();
     const paymentConfigured = ngonleninConfig({ NGONLENIN_API_KEY: process.env.NGONLENIN_API_KEY }) !== null;
-    if (!row || !team) return { eligible: true as const, openEarly: early, paymentConfigured, member, profile, team: null };
+    const paymentTest = leaguePaymentTest();
+    if (!row || !team) return { eligible: true as const, openEarly: early, paymentConfigured, paymentTest, member, profile, team: null };
     const rows = await membersOf(ctx, team._id);
     const captain = team.captainId === access.user._id;
     return {
       eligible: true as const,
       openEarly: early,
       paymentConfigured,
+      paymentTest,
       member,
       profile,
       team: {

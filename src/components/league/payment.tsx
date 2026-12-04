@@ -6,7 +6,7 @@ import type { FunctionReturnType } from "convex/server";
 import { api } from "../../../convex/_generated/api";
 import { Arrow } from "@/components/icons";
 import { readableError } from "@/lib/draft-session";
-import { amountDue, bankLabel, isLive, vaBanks, type PaymentMethod, type VaBank } from "@/lib/league-payment";
+import { amountDue, bankLabel, isLive, testPriced, vaBanks, type PaymentMethod, type VaBank } from "@/lib/league-payment";
 import { priceLabel } from "@/lib/league-team";
 import { countdownLabel, deviceLabel, wibLabel } from "@/lib/league-time";
 import type { LeagueWave } from "@/lib/tech-league";
@@ -17,6 +17,10 @@ import { CopyButton } from "./team";
 type Attempt = NonNullable<FunctionReturnType<typeof api.leaguePayments.current>>;
 type Mine = Extract<FunctionReturnType<typeof api.league.mine>, { eligible: true }>;
 type Paid = NonNullable<NonNullable<Mine["team"]>["paid"]>;
+type Lock = { wave: LeagueWave; price: number | null };
+
+/** The amount due as the team home shows it; staging's test amount (`LEAGUE_PAYMENT_TEST`) reads "Rp10.000 (harga uji)". */
+export const amountLabel = (lock: Lock, test: boolean) => `${priceLabel(amountDue(lock, test))}${testPriced(lock, test) ? " (harga uji)" : ""}`;
 
 /**
  * The captain's "Bayar pendaftaran" on the team home (#461, PRD 8.4): QRIS by default or a virtual account bank, then
@@ -24,15 +28,15 @@ type Paid = NonNullable<NonNullable<Mine["team"]>["paid"]>;
  * the server: a payment still live is shown again on any device, and a paid one turns the step "Terdaftar" through
  * `league.mine`. Teammates never reach this; they see that the captain pays.
  */
-export function LeaguePayment({ lock, now }: { lock: { wave: LeagueWave; price: number | null }; now: number }) {
+export function LeaguePayment({ lock, now, test }: { lock: Lock; now: number; test: boolean }) {
   const current = useQuery(api.leaguePayments.current, {});
-  const amount = amountDue(lock);
+  const amount = amountDue(lock, test);
   if (amount === null) return <p className="field-hint">Harga gelombang timmu belum ditetapkan panitia. Tombol bayar muncul di sini begitu harganya diumumkan.</p>;
   if (current === undefined) return <p className="field-hint" role="status">Memuat pembayaran…</p>;
   if (current && isLive(current, now)) {
     return current.status === "claimed" ? <p className="league-pay-wait" role="status">Menyiapkan kode pembayaran dari Ngonlenin…</p> : <PaymentCode attempt={current} now={now} />;
   }
-  return <PayForm amount={amount} last={current} />;
+  return <PayForm amount={amountLabel(lock, test)} last={current} />;
 }
 
 /** Why the form shows again: the last code expired, or the last try did not go through. */
@@ -44,7 +48,7 @@ function lastNote(last: Attempt | null) {
   return "Kode pembayaran belum berhasil dibuat. Coba lagi; kalau gagal terus, hubungi panitia.";
 }
 
-function PayForm({ amount, last }: { amount: number; last: Attempt | null }) {
+function PayForm({ amount, last }: { amount: string; last: Attempt | null }) {
   const pay = useMutation(api.leaguePayments.pay);
   const [method, setMethod] = useState<PaymentMethod>("qris");
   const [bank, setBank] = useState<VaBank | "">("");
@@ -61,7 +65,7 @@ function PayForm({ amount, last }: { amount: number; last: Attempt | null }) {
   }
   return <form className="league-register league-pay" onSubmit={(event) => void submit(event)} noValidate>
     {note && <p className="app-notice" role="status">{note}</p>}
-    <p>Biaya pendaftaran timmu <strong>{priceLabel(amount)}</strong>, dibayar sekali oleh kapten. Kode pembayarannya berlaku 60 menit.</p>
+    <p>Biaya pendaftaran timmu <strong>{amount}</strong>, dibayar sekali oleh kapten. Kode pembayarannya berlaku 60 menit.</p>
     <fieldset className="league-track-field" disabled={busy}><legend>Cara bayar</legend>
       <div className="league-tracks league-pay-methods">
         <label className="league-track"><input type="radio" name="league-pay-method" value="qris" checked={method === "qris"} onChange={() => setMethod("qris")} />
@@ -74,7 +78,7 @@ function PayForm({ amount, last }: { amount: number; last: Attempt | null }) {
       onChange={(code) => { setBank(code); setBankError(""); }} options={vaBanks.map((item) => ({ value: item.code, label: item.label }))} />}
     <button type="submit" className="button button-blue" disabled={busy}>{busy ? "Membuat kode…" : again ? "Buat ulang" : "Bayar pendaftaran"} <Arrow /></button>
     {error && <p className="field-error" role="alert">{error}</p>}
-    <p className="field-hint">Pembayaran diproses Ngonlenin (ngonlenin.id). Kamu membayar tepat {priceLabel(amount)}; biaya layanan pembayaran ditanggung panitia.</p>
+    <p className="field-hint">Pembayaran diproses Ngonlenin (ngonlenin.id). Kamu membayar tepat {amount}; biaya layanan pembayaran ditanggung panitia.</p>
   </form>;
 }
 

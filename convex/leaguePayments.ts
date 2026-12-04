@@ -5,7 +5,7 @@ import type { Doc, Id } from "./_generated/dataModel";
 import { participantAccess, requireStaff } from "./access";
 import { logAccess } from "./accessLog";
 import { authComponent } from "./auth";
-import { myTeam, profileName } from "./league";
+import { leaguePaymentTest, myTeam, profileName } from "./league";
 import { amountDue, defaultExpiryMs, isLive, isVaBank, newPaymentReference } from "../src/lib/league-payment";
 import { jakartaStamp, leagueSeason } from "../src/lib/league-team";
 import { createPayment, ngonleninConfig } from "../src/lib/ngonlenin";
@@ -31,7 +31,8 @@ export function attemptsOf(ctx: QueryCtx | MutationCtx, teamId: Id<"leagueTeams"
  * A claim still waiting, or a payment that has not expired, is returned as it is, QR and all, whatever method this call
  * asks for, so a double tap or a second device never makes a second payment. A claim with no answer after
  * `claimTimeoutMs` is marked failed, and a new one is made. Payment needs an API key on the deployment, the day payment
- * opens, a lock from "Daftar" that has not lapsed, and a price.
+ * opens, a lock from "Daftar" that has not lapsed, and a price. Staging's `LEAGUE_PAYMENT_TEST` opens it early, at
+ * `testAmount` while the wave has no price.
  */
 export const pay = mutation({
   args: { method: v.union(v.literal("qris"), v.literal("va")), bank: v.optional(v.string()) },
@@ -39,14 +40,15 @@ export const pay = mutation({
     const { user, team } = await myTeam(ctx);
     if (team.captainId !== user._id) fail("FORBIDDEN", "Kapten timmu yang membayar pendaftaran.");
     const now = Date.now();
-    if (!ngonlenin() || !paymentOpen(now)) fail("CLOSED", "Pembayaran pendaftaran belum dibuka.");
+    const test = leaguePaymentTest();
+    if (!ngonlenin() || !paymentOpen(now, test)) fail("CLOSED", "Pembayaran pendaftaran belum dibuka.");
     const attempts = await attemptsOf(ctx, team._id);
     if (team.registration?.paid || attempts.some((attempt) => attempt.status === "paid")) fail("PAID", "Timmu sudah lunas.");
     const lock = team.registrationLock;
     if (!lock || now > payByOf(lock)) fail("NOT_REGISTERED", "Daftarkan timmu dulu di langkah Pendaftaran.");
     const live = attempts.find((attempt) => isLive(attempt, now));
     if (live) return live._id;
-    const amount = amountDue(lock);
+    const amount = amountDue(lock, test);
     if (amount === null) fail("NO_PRICE", "Harga gelombang timmu belum ditetapkan panitia.");
     if (method === "va" ? !bank || !isVaBank(bank) : bank !== undefined) fail("VALIDATION", "Pilih bank untuk virtual account.");
     for (const attempt of attempts) {

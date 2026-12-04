@@ -112,8 +112,11 @@ export const registrationLabels: Record<RegistrationState, string> = { none: "Be
 
 export type StaffTeam = {
   name: string; code: string; trackName: string; standing: TeamStanding; createdAt: number;
-  registration: { paid: boolean } | null; lock: RegistrationLock | null; paid?: { amount: number; paidAt: number } | null; captain: { name: string; email: string | null } | null; members: { name: string; captain: boolean }[];
+  registration: { paid: boolean } | null; lock: (RegistrationLock & { guidebookAccepted?: boolean | null }) | null; paid?: { amount: number; paidAt: number } | null; captain: { name: string; email: string | null } | null; members: { name: string; captain: boolean }[];
 };
+
+/** "ya" or "tidak" in the CSV, empty when unknown. */
+const yesNo = (value: boolean | null | undefined) => value == null ? null : value ? "ya" : "tidak";
 
 /** "2026-12-07 09:30 WIB", for staff and the CSV. */
 export const jakartaStamp = (time: number) => `${toJakartaInput(time).replace("T", " ")} WIB`;
@@ -131,10 +134,10 @@ export function priceLabel(price: number | null) {
 export function teamsCsv(teams: StaffTeam[], now: number) {
   const rows = [...teams].sort((a, b) => a.trackName.localeCompare(b.trackName) || a.name.localeCompare(b.name, "id", { numeric: true })).map((team) => [
     team.code, team.name, team.trackName, standingLabels[team.standing], registrationLabels[registrationState(team, now)],
-    team.lock ? waveOf(team.lock.wave).label : null, team.lock?.price ?? null, team.lock ? jakarta(team.lock.lockedAt) : null, team.lock ? jakarta(team.lock.payBy) : null,
+    team.lock ? waveOf(team.lock.wave).label : null, team.lock?.price ?? null, team.lock ? jakarta(team.lock.lockedAt) : null, team.lock ? jakarta(team.lock.payBy) : null, yesNo(team.lock?.guidebookAccepted),
     team.members.length, team.members.map((member) => member.name).join("; "), team.captain?.name ?? null, team.captain?.email ?? null, jakarta(team.createdAt),
   ]);
-  return toCsv([["kode_tim", "nama_tim", "kategori", "status", "pendaftaran", "gelombang", "harga", "didaftarkan", "batas_bayar", "jumlah_anggota", "anggota", "kapten", "email_kapten", "dibuat"], ...rows]);
+  return toCsv([["kode_tim", "nama_tim", "kategori", "status", "pendaftaran", "gelombang", "harga", "didaftarkan", "batas_bayar", "setuju_guidebook", "jumlah_anggota", "anggota", "kapten", "email_kapten", "dibuat"], ...rows]);
 }
 
 export function teamsFileName(now: number) {

@@ -105,8 +105,8 @@ function TeamRow({ team, now, onMarkPaid }: { team: Team; now: number; onMarkPai
       <span className="app-status dash-status" data-status={standingTone[team.standing]}>{standingLabels[team.standing]}</span>
       <span className="app-status dash-status" data-status={registrationTone[state]}>{registrationLabels[state]}</span>
     </span>
-    {/* "Daftar"'s lock (#459): the wave and price it locked, when, and the deadline to pay. */}
-    {team.lock && <small className="dash-league-lock">{waveOf(team.lock.wave).label} · {priceLabel(team.lock.price)} · didaftarkan {jakartaStamp(team.lock.lockedAt)} · bayar sebelum {jakartaStamp(team.lock.payBy)}</small>}
+    {/* "Daftar"'s lock (#459): the wave and price it locked, when (and whether before the guidebook), and the deadline to pay. */}
+    {team.lock && <small className="dash-league-lock">{waveOf(team.lock.wave).label} · {priceLabel(team.lock.price)} · didaftarkan {jakartaStamp(team.lock.lockedAt)}{team.lock.guidebookAccepted === false && ", sebelum guidebook terbit"} · bayar sebelum {jakartaStamp(team.lock.payBy)}</small>}
     {team.lock && state !== "paid" && <button type="button" className="text-button" aria-label={`Tandai ${team.name} lunas`} onClick={onMarkPaid}>Tandai lunas</button>}</td>
   </tr>;
 }

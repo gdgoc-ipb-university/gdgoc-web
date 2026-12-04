@@ -10,7 +10,7 @@ import {
 import { normalizeEmail } from "../src/lib/cohort";
 import { normalizeParticipant, participantPrefill, validateParticipant } from "../src/lib/league-participant";
 import { registrationBatch } from "../src/lib/league-import";
-import { payByFor, payByOf, paymentOpen, teamRegistrationClosed, teamRegistrationState, waveAt } from "../src/lib/tech-league";
+import { payByFor, payByOf, paymentOpen, teamRegistrationClosed, teamRegistrationState, techLeague, waveAt } from "../src/lib/tech-league";
 import { ngonleninConfig } from "../src/lib/ngonlenin";
 
 // Tech League teams (#183). Every function checks that the caller has a participant profile this season
@@ -132,6 +132,12 @@ function paidOf(row: Doc<"leaguePayments"> | null) {
 function lockOf(team: Doc<"leagueTeams">) {
   const lock = team.registrationLock;
   return lock ? { wave: lock.wave, price: lock.price, payBy: payByOf(lock), lockedAt: lock.lockedAt } : null;
+}
+
+/** The lock for staff, with whether the guidebook was part of what the captain accepted: null on locks from before it was kept. */
+function staffLockOf(team: Doc<"leagueTeams">) {
+  const lock = lockOf(team);
+  return lock && { ...lock, guidebookAccepted: team.registrationLock?.guidebookAccepted ?? null };
 }
 
 /**
@@ -353,8 +359,10 @@ export const rename = mutation({
 
 /**
  * "Daftar" (#459, PRD 8.4, D22): the captain registers the team, inside team registration (#455), with 2 to 4 members
- * who each have a participant profile, and the captain's acceptance of the guidebook and the terms. One write locks the
- * wave of this moment on the server's clock, its price from `techLeagueFees` (null until set) and the time of acceptance.
+ * who each have a participant profile, and the captain's acceptance of the terms, and of the guidebook once
+ * `techLeague.guidebookUrl` is set, so no one confirms reading a guidebook they cannot open. One write locks the wave of
+ * this moment on the server's clock, its price from `techLeagueFees` (null until set), the time of acceptance and
+ * whether the guidebook was part of it.
  * Once payment is open it also stores the deadline to pay (`payByFor`); before that, the deadline is counted from the day
  * payment opens each time it is read (`payByOf`), so it moves if that day does. While the lock holds, or once paid,
  * pressing again changes nothing; after the deadline passes unpaid the lock has lapsed, and Daftar locks the wave of
@@ -376,8 +384,9 @@ export const register = mutation({
     const missing: string[] = [];
     for (const row of rows) if (!(await participantOf(ctx, row.ownerId))) missing.push(await profileName(ctx, row.ownerId));
     if (missing.length) fail("INCOMPLETE", `Belum semua anggota melengkapi profil peserta: ${missing.join(", ")}.`);
-    if (!accepted) fail("VALIDATION", "Centang persetujuan guidebook dan Syarat Penggunaan untuk mendaftar.");
-    const registrationLock = { wave: wave.key, price: wave.price, ...(paymentOpen(now) && { payBy: payByFor(now) }), lockedAt: now, lockedBy: user._id, termsAcceptedAt: now };
+    const guidebookAccepted = techLeague.guidebookUrl !== null;
+    if (!accepted) fail("VALIDATION", `Centang persetujuan ${guidebookAccepted ? "guidebook dan " : ""}Syarat Penggunaan untuk mendaftar.`);
+    const registrationLock = { wave: wave.key, price: wave.price, ...(paymentOpen(now) && { payBy: payByFor(now) }), lockedAt: now, lockedBy: user._id, termsAcceptedAt: now, guidebookAccepted };
     await ctx.db.patch(team._id, { registrationLock, updatedAt: now });
     return lockOf({ ...team, registrationLock });
   },
@@ -411,7 +420,7 @@ export const staffTeams = query({
         _id: team._id, name: team.name, code: team.code, track: team.track, trackName: trackName(team.track),
         standing: teamStanding(team, rows.length), createdAt: team.createdAt, submittedAt: team.submittedAt ?? null,
         registration: team.registration ? { paid: team.registration.paid, importedAt: team.registration.importedAt } : null,
-        lock: lockOf(team), paid: paidOf(await paidAttempt(ctx, team._id)),
+        lock: staffLockOf(team), paid: paidOf(await paidAttempt(ctx, team._id)),
         captain: team.captainId ? { name: await profileName(ctx, team.captainId), email: captain?.email ?? null } : null,
         // `member` says whether the participant is a member, so staff link only members to their member page (#458).
         members: await Promise.all(rows.map(async (row) => ({

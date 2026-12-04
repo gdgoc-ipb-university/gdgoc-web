@@ -34,6 +34,7 @@ import type * as gogoSync from "../gogoSync.js";
 import type * as http from "../http.js";
 import type * as incidents from "../incidents.js";
 import type * as league from "../league.js";
+import type * as leaguePayments from "../leaguePayments.js";
 import type * as memberOprec from "../memberOprec.js";
 import type * as members from "../members.js";
 import type * as photos from "../photos.js";
@@ -72,6 +73,7 @@ declare const fullApi: ApiFromModules<{
   http: typeof http;
   incidents: typeof incidents;
   league: typeof league;
+  leaguePayments: typeof leaguePayments;
   memberOprec: typeof memberOprec;
   members: typeof members;
   photos: typeof photos;

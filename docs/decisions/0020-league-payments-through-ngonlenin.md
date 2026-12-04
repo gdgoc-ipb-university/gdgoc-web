@@ -26,4 +26,4 @@ Tech League is open to non-members, and teams register and pay on the league its
   - Ngonlenin also charges a platform fee per merchant, still to confirm (PRD section 13).
   - Settlement is T+3 to the chapter's bank account, so the treasurer reconciles the payments CSV with Ngonlenin's settlements.
 - **No sandbox.** Ngonlenin has none, so staging takes real payments through `gdgocipbstaging`. Where a wave has no price, `LEAGUE_PAYMENT_TEST` on the development deployment charges a Rp1.000 test price; production never sets it. A Rp1.000 test by virtual account costs the staging merchant more in fees than it brings in.
-- **Backup.** If Ngonlenin is down, staff record a bank transfer with "Tandai lunas" and a reason, which goes to the access log. Refunds, e-wallets and Indomaret are not offered.
+- **Backup.** If Ngonlenin is down, staff record a bank transfer with "Tandai lunas" and a reason, which goes to the access log. The site processes no refunds and offers no e-wallet or Indomaret payment; whether a refund rule exists at all is Program & Development's to decide (PRD section 13, question 4).

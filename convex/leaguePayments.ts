@@ -2,9 +2,10 @@ import { ConvexError, v } from "convex/values";
 import { internalAction, internalMutation, internalQuery, mutation, query, type MutationCtx, type QueryCtx } from "./_generated/server";
 import { internal } from "./_generated/api";
 import type { Doc, Id } from "./_generated/dataModel";
-import { participantAccess } from "./access";
+import { participantAccess, requireStaff } from "./access";
+import { logAccess } from "./accessLog";
 import { authComponent } from "./auth";
-import { myTeam } from "./league";
+import { myTeam, profileName } from "./league";
 import { amountDue, defaultExpiryMs, isLive, isVaBank, newPaymentReference } from "../src/lib/league-payment";
 import { leagueSeason } from "../src/lib/league-team";
 import { createPayment, ngonleninConfig } from "../src/lib/ngonlenin";
@@ -13,7 +14,7 @@ import { payByOf, paymentOpen } from "../src/lib/tech-league";
 // Paying a Tech League team's registration through Ngonlenin (#461, PRD 8.4, D20). Ngonlenin's create has no
 // idempotency key, so the captain's "Bayar pendaftaran" first claims the team's one active attempt in a mutation (one
 // Convex transaction, so a double tap or a second device sees the first claim), and only then does an action call
-// Ngonlenin. The webhook and the polling that mark attempts paid follow in this file's next part.
+// Ngonlenin. The webhook and the polling that mark attempts paid are `ngonlenin.ts`; staff's view is at the end.
 
 function fail(code: string, message: string): never { throw new ConvexError({ code, message }); }
 
@@ -159,5 +160,85 @@ export const current = query({
     if (!team || team.captainId !== access.user._id) return null;
     const latest = (await attemptsOf(ctx, team._id)).find((attempt) => attempt.method !== "transfer");
     return latest ? attemptView(latest) : null;
+  },
+});
+
+// ——— Staff (#461) ———
+
+/** The largest amount staff can record for one team, well above any wave's price. */
+const maxAmount = 10_000_000;
+
+/**
+ * For owners and admins: every payment attempt of the season, newest first, with its team, how a paid one was confirmed
+ * and why one failed; and the paid payments Ngonlenin reported that match no attempt, or not its amount.
+ */
+export const staffPayments = query({
+  args: {},
+  handler: async (ctx) => {
+    await requireStaff(ctx);
+    const rows = await ctx.db.query("leaguePayments").withIndex("by_season", (q) => q.eq("season", leagueSeason)).order("desc").collect();
+    const teams = new Map<Id<"leagueTeams">, Promise<Doc<"leagueTeams"> | null>>();
+    const teamOf = async (id: Id<"leagueTeams">) => {
+      if (!teams.has(id)) teams.set(id, ctx.db.get(id));
+      const team = await teams.get(id)!;
+      return team ? { _id: team._id, name: team.name, code: team.code } : null;
+    };
+    const events = (await Promise.all((["unmatched", "mismatch"] as const).map((outcome) =>
+      ctx.db.query("leaguePaymentEvents").withIndex("by_outcome", (q) => q.eq("outcome", outcome)).collect()))).flat().sort((a, b) => b.receivedAt - a.receivedAt);
+    return {
+      attempts: await Promise.all(rows.map(async (row) => ({
+        _id: row._id, team: await teamOf(row.teamId), wave: row.wave, amount: row.amount, method: row.method, bank: row.bank ?? null, status: row.status,
+        reference: row.reference, paymentTransactionId: row.paymentTransactionId ?? null, createdAt: row.createdAt, expiresAt: row.expiresAt ?? null,
+        paidAt: row.paidAt ?? null, confirmedVia: row.confirmedVia ?? null, confirmedBy: row.confirmedBy ? await profileName(ctx, row.confirmedBy) : null,
+        reason: row.reason ?? null, error: row.error ?? null,
+      }))),
+      unmatched: await Promise.all(events.map(async (event) => {
+        const attempt = event.paymentId ? await ctx.db.get(event.paymentId) : null;
+        return {
+          _id: event._id, paymentTransactionId: event.paymentTransactionId, receivedAt: event.receivedAt, outcome: event.outcome,
+          amount: event.readAmount ?? event.amount ?? null, status: event.readStatus ?? null, team: attempt ? await teamOf(attempt.teamId) : null,
+          expected: attempt?.amount ?? null,
+        };
+      })),
+    };
+  },
+});
+
+/**
+ * "Tandai lunas": staff record a team's registration paid by a backup bank transfer, with the amount received and why,
+ * as an attempt staff confirmed. It needs "Daftar"'s lock for the wave. The owners' log keeps who did it. A team already
+ * paid is refused.
+ */
+export const markPaid = mutation({
+  args: { teamId: v.id("leagueTeams"), amount: v.number(), reason: v.string() },
+  handler: async (ctx, { teamId, amount, reason }) => {
+    const { user } = await requireStaff(ctx);
+    const team = await ctx.db.get(teamId);
+    if (!team || team.season !== leagueSeason) fail("NOT_FOUND", "Tim tidak ditemukan.");
+    const why = reason.trim();
+    if (!why) fail("VALIDATION", "Tulis alasannya, misalnya bukti transfer yang diterima.");
+    if (why.length > 500) fail("VALIDATION", "Alasan maksimal 500 karakter.");
+    if (!Number.isInteger(amount) || amount < 1 || amount > maxAmount) fail("VALIDATION", "Isi jumlah yang diterima dalam rupiah.");
+    const lock = team.registrationLock;
+    if (!lock) fail("NOT_REGISTERED", "Tim ini belum menekan Daftar, jadi belum punya gelombang.");
+    if (team.registration?.paid || (await attemptsOf(ctx, teamId)).some((attempt) => attempt.status === "paid")) fail("PAID", "Tim ini sudah lunas.");
+    const now = Date.now();
+    const paymentId = await ctx.db.insert("leaguePayments", {
+      teamId, season: team.season, reference: newPaymentReference(), status: "paid", method: "transfer", amount, wave: lock.wave,
+      startedBy: user._id, createdAt: now, updatedAt: now, paidAt: now, confirmedVia: "staff", confirmedBy: user._id, reason: why,
+    });
+    await logAccess(ctx, { actorId: user._id, targetId: team.captainId ?? "", change: "leaguePaid", from: team.name, to: why });
+    return paymentId;
+  },
+});
+
+/** Logs a download of the payments CSV for owners and returns its row count; the dashboard builds the file from `staffPayments`. */
+export const exportPayments = mutation({
+  args: {},
+  handler: async (ctx) => {
+    const { user } = await requireStaff(ctx);
+    const rows = await ctx.db.query("leaguePayments").withIndex("by_season", (q) => q.eq("season", leagueSeason)).collect();
+    await logAccess(ctx, { actorId: user._id, targetId: "", change: "leaguePaymentsExport", from: "", to: String(rows.length) });
+    return rows.length;
   },
 });

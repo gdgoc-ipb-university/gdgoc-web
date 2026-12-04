@@ -48,6 +48,15 @@ describe("access log sentences", () => {
     ]);
   });
 
+  it("describes staff marking a Tech League team paid, and downloading the payments CSV (#461)", () => {
+    expect([
+      entry("leaguePaid", "Tim Hujan", "Transfer BCA 10 Des"), entry("leaguePaymentsExport", "", "12", { target: null }),
+    ].map(accessSentence)).toEqual([
+      "Aldio Lisafron menandai tim Tech League “Tim Hujan” lunas lewat transfer bank, dengan alasan “Transfer BCA 10 Des”.",
+      "Aldio Lisafron mengunduh CSV pembayaran Tech League (12 baris).",
+    ]);
+  });
+
   it("describes blocking a member card and lifting the block", () => {
     expect([entry("card", "active", "revoked"), entry("card", "revoked", "active")].map(accessSentence)).toEqual([
       "Aldio Lisafron memblokir kartu anggota Rania Putri.",

@@ -124,10 +124,12 @@ async function fixture() {
     await ctx.db.insert("gogoTeachers", { discordId: "123456789012345678", allowedAt: 1, allowedBy: "test", version: 1 });
     await ctx.db.insert("gogoChannels", { channelId: "1571107405788618853", name: "ngobrol", position: 1, envChat: true, gone: false, reads: true, chimes: true, liveliness: "normal", paused: false, version: 1, updatedAt: 1 });
     const gogoFact = await ctx.db.insert("gogoFacts", { kind: "fact", text: "Nongkrong tiap Jumat sore", topic: "acara", source: "member", triggers: [], pinned: false, createdAt: 1, lastUsedAt: 1, version: 1 });
-    return { submission, appreciation, entry, gogoFact, draftRevision: (await ctx.db.get(draft))!.revision };
+    const lock = { wave: "regular" as const, price: 150000, lockedAt: 1, lockedBy: member.id, termsAcceptedAt: 1 };
+    const leagueTeam = await ctx.db.insert("leagueTeams", { season: leagueSeason, name: "Tim Hujan", track: "software", code: "ABCDEF", inviteToken: "t", createdBy: member.id, createdAt: 1, updatedAt: 1, registrationLock: lock });
+    return { submission, appreciation, entry, gogoFact, leagueTeam, draftRevision: (await ctx.db.get(draft))!.revision };
   });
   const callers: Record<Role, Caller> = { guest: t, fresh, entrant, inactive, member, mediaSelf, media, apresiasi, grader, participant, mentor, handler, admin, owner };
-  return { t, callers, ids: { member: member.id, request, gathering, draftGathering, gatheringValues, checkIn, cohort, enrolment, team, assignment, draft, flagTask, submission: ids.submission._id as Id<"assignmentSubmissions">, submissionRevision: ids.submission.revision, appreciation: ids.appreciation, entry: ids.entry, gogoFact: ids.gogoFact, draftRevision: ids.draftRevision } };
+  return { t, callers, ids: { member: member.id, request, gathering, draftGathering, gatheringValues, checkIn, cohort, enrolment, team, assignment, draft, flagTask, submission: ids.submission._id as Id<"assignmentSubmissions">, submissionRevision: ids.submission.revision, appreciation: ids.appreciation, entry: ids.entry, gogoFact: ids.gogoFact, leagueTeam: ids.leagueTeam, draftRevision: ids.draftRevision } };
 }
 type Fixture = Awaited<ReturnType<typeof fixture>>;
 type Ids = Fixture["ids"];
@@ -151,6 +153,7 @@ const queries: [string, Any, Role[], (ids: Ids) => object][] = [
   ["assignments.slugPreview", api.assignments.slugPreview, STAFF, () => ({ slug: "tugas-baru" })],
   ["gatherings.list", api.gatherings.list, STAFF, () => ({})],
   ["league.staffTeams", api.league.staffTeams, STAFF, () => ({})],
+  ["leaguePayments.staffPayments", api.leaguePayments.staffPayments, STAFF, () => ({})],
   ["gatherings.get", api.gatherings.get, STAFF, (ids) => ({ id: ids.gathering })],
   ["discordRoles.health", api.discordRoles.health, STAFF, () => ({})],
   ["gogo.overview", api.gogo.overview, STAFF, () => ({})],
@@ -228,6 +231,8 @@ const mutations: [string, Any, Role[], (ids: Ids) => object][] = [
   ["gogo.saveChannel", api.gogo.saveChannel, STAFF, () => ({ channelId: "1571107405788618853", reads: false, chimes: false, liveliness: "quiet", paused: false, pausedUntil: null })],
   ["gogo.resetChannels", api.gogo.resetChannels, STAFF, () => ({})],
   ["league.importRegistrations", api.league.importRegistrations, STAFF, () => ({ rows: [{ email: "kapten@example.com", paid: true }] })],
+  ["leaguePayments.markPaid", api.leaguePayments.markPaid, STAFF, (ids) => ({ teamId: ids.leagueTeam, amount: 150000, reason: "Transfer BCA diterima" })],
+  ["leaguePayments.exportPayments", api.leaguePayments.exportPayments, STAFF, () => ({})],
   ["assignments.submitFlag", api.assignments.submitFlag, SOLVERS, (ids) => ({ assignmentId: ids.flagTask, flag: "GDGOC{tebak}" })],
   ["league.create", api.league.create, LEAGUE, () => ({ name: "Tim Baru", track: "software" })],
   ["league.saveProfile", api.league.saveProfile, LEAGUE_ACCOUNTS, () => ({ fullName: "Rania Putri", institutionKind: "campus", campus: "IPB University", studyProgram: "Ilmu Komputer" })],

@@ -104,7 +104,7 @@ const participantOf = (ctx: QueryCtx, ownerId: string) =>
 const memberProfileOf = (ctx: QueryCtx, ownerId: string) => ctx.db.query("memberProfiles").withIndex("by_owner", (q) => q.eq("ownerId", ownerId)).unique();
 
 /** A team member's name: their participant profile's, else their member profile's, for a member in a team who has not confirmed theirs yet. */
-async function profileName(ctx: QueryCtx, ownerId: string) {
+export async function profileName(ctx: QueryCtx, ownerId: string) {
   const participant = await participantOf(ctx, ownerId);
   if (participant) return participant.fullName;
   return (await memberProfileOf(ctx, ownerId))?.fullName || "Peserta";
@@ -401,7 +401,7 @@ export const staffTeams = query({
         _id: team._id, name: team.name, code: team.code, track: team.track, trackName: trackName(team.track),
         standing: teamStanding(team, rows.length), createdAt: team.createdAt, submittedAt: team.submittedAt ?? null,
         registration: team.registration ? { paid: team.registration.paid, importedAt: team.registration.importedAt } : null,
-        lock: lockOf(team),
+        lock: lockOf(team), paid: paidOf(await paidAttempt(ctx, team._id)),
         captain: team.captainId ? { name: await profileName(ctx, team.captainId), email: captain?.email ?? null } : null,
         // `member` says whether the participant is a member, so staff link only members to their member page (#458).
         members: await Promise.all(rows.map(async (row) => ({

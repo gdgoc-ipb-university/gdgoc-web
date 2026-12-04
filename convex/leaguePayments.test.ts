@@ -7,6 +7,7 @@ import type { Id } from "./_generated/dataModel";
 import schema from "./schema";
 import { claimTimeoutMs, paymentReferencePattern } from "../src/lib/league-payment";
 import { leagueSeason } from "../src/lib/league-team";
+import { signWebhook } from "../src/lib/ngonlenin";
 import { techLeagueFees } from "../src/lib/tech-league";
 
 const modules = import.meta.glob("./**/*.ts");
@@ -240,5 +241,174 @@ describe("paying a team's registration", () => {
       startedBy: "staff", createdAt: Date.now(), updatedAt: Date.now(), paidAt: Date.now(), confirmedVia: "staff", confirmedBy: "staff", reason: "Transfer BCA",
     }));
     await expect(captain.mutation(api.leaguePayments.pay, { method: "qris" })).rejects.toMatchObject(refused("PAID"));
+  });
+});
+
+const secret = "whsec_test";
+/** Sends Ngonlenin's `payment.paid` webhook for a payment, signed now unless told otherwise. */
+async function webhook(t: Test, body: Record<string, unknown>, { key = secret, age = 0, event = "payment.paid" } = {}) {
+  const raw = JSON.stringify(body);
+  const stamp = Math.floor(Date.now() / 1000) - age;
+  return t.fetch("/league/payments/ngonlenin", {
+    method: "POST", body: raw,
+    headers: { "content-type": "application/json", "x-ngonlenin-signature": await signWebhook(key, stamp, raw), "x-ngonlenin-timestamp": String(stamp), "x-ngonlenin-event": event },
+  });
+}
+const paidEvent = (id: string, amount = 150000) => ({ event: "payment.paid", paymentTransactionId: id, status: "paid", amount, merchantId: "m-gdgoc", orderId: null, paidAt: new Date().toISOString() });
+const events = (t: Test) => t.run((ctx) => ctx.db.query("leaguePaymentEvents").collect());
+
+/** A team whose captain has a pending QRIS payment. */
+async function pending() {
+  const setup = await world();
+  await setup.captain.mutation(api.leaguePayments.pay, { method: "qris" });
+  await runDue(setup.t);
+  const [row] = await setup.attempts();
+  return { ...setup, id: row.paymentTransactionId!, row };
+}
+
+describe("the payment webhook", () => {
+  beforeEach(() => { vi.stubEnv("NGONLENIN_WEBHOOK_SECRET", secret); });
+
+  it("marks the attempt paid once Ngonlenin's own read says paid for the amount", async () => {
+    const { t, ngonlenin, id, attempts } = await pending();
+    vi.advanceTimersByTime(5 * minute);
+    ngonlenin.pay(id);
+    const response = await webhook(t, paidEvent(id));
+    expect(response.status).toBe(200);
+    expect(ngonlenin.reads).toEqual([id]);
+    expect(await attempts()).toMatchObject([{ status: "paid", confirmedVia: "webhook", paidAt: Date.now() }]);
+    expect(await events(t)).toMatchObject([{ paymentTransactionId: id, outcome: "paid", readStatus: "paid", readAmount: 150000, amount: 150000 }]);
+  });
+
+  it("refuses a bad signature, an old timestamp and a body that is not JSON, and answers 503 without a secret", async () => {
+    const { t, ngonlenin, id, attempts } = await pending();
+    ngonlenin.pay(id);
+    expect((await webhook(t, paidEvent(id), { key: "whsec_wrong" })).status).toBe(400);
+    expect(await (await webhook(t, paidEvent(id), { age: 301 })).json()).toEqual({ error: "stale_timestamp" });
+    const unsigned = await t.fetch("/league/payments/ngonlenin", { method: "POST", body: JSON.stringify(paidEvent(id)) });
+    expect(unsigned.status).toBe(400);
+    const stamp = Math.floor(Date.now() / 1000);
+    const notJson = await t.fetch("/league/payments/ngonlenin", { method: "POST", body: "paid", headers: { "x-ngonlenin-signature": await signWebhook(secret, stamp, "paid"), "x-ngonlenin-timestamp": String(stamp) } });
+    expect(notJson.status).toBe(400);
+    vi.stubEnv("NGONLENIN_WEBHOOK_SECRET", "");
+    expect((await webhook(t, paidEvent(id))).status).toBe(503);
+    expect(ngonlenin.reads).toEqual([]);
+    expect(await events(t)).toEqual([]);
+    expect(await attempts()).toMatchObject([{ status: "pending" }]);
+  });
+
+  it("processes a payment once: a replay is answered without reading or writing again", async () => {
+    const { t, ngonlenin, id } = await pending();
+    ngonlenin.pay(id);
+    await webhook(t, paidEvent(id));
+    const again = await webhook(t, paidEvent(id));
+    expect(await again.json()).toEqual({ ok: true, duplicate: true });
+    expect(ngonlenin.reads).toHaveLength(1);
+    expect(await events(t)).toHaveLength(1);
+  });
+
+  it("does not mark a team paid for another amount, and leaves it for staff", async () => {
+    const { t, ngonlenin, id, attempts, captain } = await pending();
+    ngonlenin.pay(id, 1500);
+    // The webhook's own amount is not trusted either: only the read counts.
+    await webhook(t, paidEvent(id, 150000));
+    expect(await attempts()).toMatchObject([{ status: "failed", error: "Ngonlenin mencatat lunas Rp1.500, bukan Rp150.000." }]);
+    expect(await events(t)).toMatchObject([{ outcome: "mismatch", readAmount: 1500 }]);
+    expect(await captain.query(api.leaguePayments.current, {})).toMatchObject({ status: "failed" });
+  });
+
+  it("waits for polling when the read does not say paid yet", async () => {
+    const { t, ngonlenin, id, attempts } = await pending();
+    await webhook(t, paidEvent(id));
+    expect(await events(t)).toMatchObject([{ outcome: "unconfirmed", readStatus: "pending" }]);
+    expect(await attempts()).toMatchObject([{ status: "pending" }]);
+    ngonlenin.pay(id);
+    vi.advanceTimersByTime(minute);
+    await t.action(internal.ngonlenin.poll, {});
+    expect(await attempts()).toMatchObject([{ status: "paid", confirmedVia: "poll" }]);
+  });
+
+  it("keeps a paid payment no attempt knows as unmatched, for staff", async () => {
+    const { t, ngonlenin } = await pending();
+    // As when the create answer was lost: Ngonlenin has the payment, the league never stored its id.
+    ngonlenin.payments.set("tx-lost", { id: "tx-lost", status: "paid", amount: 150000, method: "qris", expiresAt: Date.now() + 60 * minute, paidAt: Date.now() });
+    expect((await webhook(t, paidEvent("tx-lost"))).status).toBe(200);
+    expect(await events(t)).toMatchObject([{ paymentTransactionId: "tx-lost", outcome: "unmatched", readStatus: "paid", readAmount: 150000 }]);
+  });
+
+  it("answers the dashboard's test webhook and store sales without treating them as league payments", async () => {
+    const { t, ngonlenin } = await pending();
+    const test = await webhook(t, { ...paidEvent("00000000-0000-0000-0000-000000000000", 100000), test: true });
+    expect(await test.json()).toEqual({ ok: true, test: true });
+    const sale = await webhook(t, { ...paidEvent("tx-order"), orderId: "0193f000-aaaa-7000-8000-000000000001" });
+    expect(await sale.json()).toEqual({ ok: true, ignored: true });
+    expect(ngonlenin.reads).toEqual([]);
+    expect(await events(t)).toMatchObject([{ paymentTransactionId: "tx-order", outcome: "ignored", orderId: "0193f000-aaaa-7000-8000-000000000001" }]);
+    expect((await webhook(t, paidEvent("tx-1"), { event: "payment.refunded" })).status).toBe(200);
+    expect(await events(t)).toHaveLength(1);
+  });
+});
+
+describe("polling pending payments", () => {
+  it("marks a payment paid within a minute without any webhook", async () => {
+    const { t, ngonlenin, id, attempts } = await pending();
+    await t.action(internal.ngonlenin.poll, {});
+    expect(await attempts()).toMatchObject([{ status: "pending", checkedAt: Date.now() }]);
+    vi.advanceTimersByTime(20 * minute);
+    ngonlenin.pay(id);
+    vi.advanceTimersByTime(minute);
+    await t.action(internal.ngonlenin.poll, {});
+    expect(await attempts()).toMatchObject([{ status: "paid", confirmedVia: "poll", paidAt: Date.now() - minute }]);
+    expect(ngonlenin.reads).toEqual([id, id]);
+  });
+
+  it("reads until expiry, skips the grace period, then reads once more and marks it expired", async () => {
+    const { t, ngonlenin, id, attempts } = await pending();
+    vi.advanceTimersByTime(60 * minute);
+    await t.action(internal.ngonlenin.poll, {});
+    expect(ngonlenin.reads).toEqual([]);
+    vi.advanceTimersByTime(2 * minute);
+    await t.action(internal.ngonlenin.poll, {});
+    expect(ngonlenin.reads).toEqual([id]);
+    expect(await attempts()).toMatchObject([{ status: "expired" }]);
+    // Expired attempts are not read again.
+    vi.advanceTimersByTime(minute);
+    await t.action(internal.ngonlenin.poll, {});
+    expect(ngonlenin.reads).toEqual([id]);
+  });
+
+  it("still counts a payment the gateway confirms after it expired", async () => {
+    vi.stubEnv("NGONLENIN_WEBHOOK_SECRET", secret);
+    const { t, ngonlenin, id, attempts } = await pending();
+    vi.advanceTimersByTime(62 * minute);
+    await t.action(internal.ngonlenin.poll, {});
+    expect(await attempts()).toMatchObject([{ status: "expired" }]);
+    ngonlenin.pay(id);
+    await webhook(t, paidEvent(id));
+    expect(await attempts()).toMatchObject([{ status: "paid", confirmedVia: "webhook" }]);
+  });
+
+  it("fails a payment Ngonlenin failed or cancelled, and does nothing without a key", async () => {
+    const { t, ngonlenin, id, attempts } = await pending();
+    vi.stubEnv("NGONLENIN_API_KEY", "");
+    await t.action(internal.ngonlenin.poll, {});
+    expect(ngonlenin.reads).toEqual([]);
+    vi.stubEnv("NGONLENIN_API_KEY", "ngk_test");
+    ngonlenin.payments.get(id)!.status = "cancelled";
+    await t.action(internal.ngonlenin.poll, {});
+    expect(await attempts()).toMatchObject([{ status: "failed", error: "Ngonlenin: cancelled." }]);
+  });
+
+  it("keeps trying when a read fails", async () => {
+    const { t, ngonlenin, id, attempts } = await pending();
+    ngonlenin.fail = () => new Response("Bad gateway", { status: 502 });
+    vi.advanceTimersByTime(62 * minute);
+    await t.action(internal.ngonlenin.poll, {});
+    expect(await attempts()).toMatchObject([{ status: "pending" }]);
+    ngonlenin.fail = null;
+    ngonlenin.pay(id);
+    vi.advanceTimersByTime(minute);
+    await t.action(internal.ngonlenin.poll, {});
+    expect(await attempts()).toMatchObject([{ status: "paid", confirmedVia: "poll" }]);
   });
 });

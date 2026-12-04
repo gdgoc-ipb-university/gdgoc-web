@@ -2,9 +2,9 @@
 
 - Status: Draft for review
 - Season: 2026/27, on Program & Development's timeline of 11 November 2026 (#222)
-- Date: 2026-11-24, updated 2026-12-01 with the decisions Aldio settled that day
+- Date: 2026-11-24, updated 2026-12-01 with the decisions Aldio settled that day, and 2026-12-05 when the Lead confirmed D20
 - Owners: Web Tech (Aldio) for the platform; the Director of Program & Development for the competition and its rules
-- Links: epic #33; #179, #183, #192 and #455 (shipped); #180, #181, #182, #245 and #458 to #463 (open); [ADR 0008](decisions/0008-league-subdomain-one-app-shared-login.md), [ADR 0016](decisions/0016-production-on-mitya-and-aws.md)
+- Links: epic #33; #179, #183, #192 and #455 (shipped); #180, #181, #182, #245 and #458 to #463 (open); [ADR 0008](decisions/0008-league-subdomain-one-app-shared-login.md), [ADR 0016](decisions/0016-production-on-mitya-and-aws.md), [ADR 0020](decisions/0020-league-payments-through-ngonlenin.md)
 
 This document says what `league.gdgocipb.com` must do for participants, voters, judges and the committee from now until the season closes, and in what order it ships. Where the competition's rules are not settled yet, it takes a working decision so the platform can be built, and lists it in [Decisions taken in this draft](#12-decisions-taken-in-this-draft) for Program & Development and the Lead to confirm or change. Competition rules stay theirs: this document only says how the platform carries them. On 1 December 2026 Aldio (Web Tech) settled several of them: the league is open to non-members, teams form only from 7 December, teams register and pay on the league, and the league stays on the one Convex backend. Section 12 marks each change.
 
@@ -169,7 +169,7 @@ Exists: create, join by invite code or link with confirmation, hand over, remove
 
 ### 8.4 Registration and payment
 
-Teams register and pay on the league, through Ngonlenin (`ngonlenin.id`, merchant `gdgoc.ipb`) (D7, D20). This replaces Program & Development's registration form and the import (#183). Registering and paying are two steps: "Daftar" locks the wave and its price, and the team pays later at that price (D22), so payment can ship after registration opens (section 11).
+Teams register and pay on the league, through Ngonlenin (`ngonlenin.id`, merchant `gdgocipb` in production and `gdgocipbstaging` on staging) (D7, D20). This replaces Program & Development's registration form and the import (#183). Registering and paying are two steps: "Daftar" locks the wave and its price, and the team pays later at that price (D22), so payment can ship after registration opens (section 11).
 
 The step on the team home has four states: "Belum terdaftar"; "Menunggu pembayaran" (wave and price locked, with the deadline to pay); "Terdaftar" (paid); and "Batas bayar lewat", when the window passed unpaid and the lock lapsed, so the team registers again at that day's wave unless Program & Development rules otherwise (section 13).
 
@@ -185,7 +185,7 @@ Paying:
 - **P0** A Convex action then calls `POST https://ngonlenin.id/api/v1/payments` with the Bearer API key and `amount` (the locked price, in rupiah), `method` (`qris` or `va`), `customerName` and `customerEmail` (the captain's, both required), `externalId` and `returnUrl` (the team home). `externalId` is a short reference of ours per attempt, never the team code (#192), at most 30 characters once dashes are removed, since Ngonlenin turns it into the gateway's `RefNo`. The action stores `paymentTransactionId`, the `qrCode`, `paymentUrl` or `vaNumber`, and `expiresAt` (60 minutes by default). A claim whose call fails is released, so the captain can try again.
 - **P0** Ngonlenin sends `payment.paid` to a Convex HTTP action. It checks `x-ngonlenin-signature`, `sha256=<hex>` of HMAC-SHA256 with the webhook secret over `timestamp + "." + rawBody`, in constant time, and refuses an `x-ngonlenin-timestamp` older than 5 minutes. It processes each `paymentTransactionId` once, re-reads `GET /api/v1/payments/:id`, and marks the team "Terdaftar" only when that read says paid for the locked amount. The payload (`paymentTransactionId`, `status`, `amount`, `merchantId`, `orderId`, `paidAt`) has no `externalId` or metadata, so the team is found by its stored `paymentTransactionId`.
 - **P0** The webhook is sent once, with a 10-second timeout and no retry. A scheduled job polls `GET /api/v1/payments/:id` for every pending payment, every minute until it expires and once after, so a lost webhook only delays "Terdaftar". The webhook only makes it faster.
-- **P0** The API key has only the "create payment" and "read payment" permissions, never "create transfer". The key and the webhook secret live only in Convex env. Staging uses its own key and a sandbox merchant. Without a key, the step says payment is not open yet.
+- **P0** The API key has only the "create payment" and "read payment" permissions, never "create transfer". The key and the webhook secret live only in Convex env. Staging uses its own key and its own live merchant, `gdgocipbstaging`, since Ngonlenin has no sandbox: a test there is a real payment, at the Rp1.000 test price (`LEAGUE_PAYMENT_TEST`) while a wave has no price. Without a key, the step says payment is not open yet.
 - **P0** Ngonlenin gets as little personal data as possible: the amount, the method, the captain's name and email, our reference and the return URL. No teammates, campus or phone number. `/privasi` and `/ketentuan` name Ngonlenin and this data before payment opens.
 - **P0** Once paid, every member sees "Terdaftar" with the amount, the time paid and the reference.
 - **P0** Staff get a payments table (team, wave, amount, method, status, created and paid times, `paymentTransactionId`), "Tandai lunas" for a backup bank transfer with a required reason, and a CSV export for the treasurer. Each goes to the access log.
@@ -389,7 +389,7 @@ Each is a working choice so the build can start. Confirming or changing one is a
 | D17 | Files in Cloudflare R2, falling back to the self-hosted backend's storage | R2 downloads are free and keep judges' traffic off the VM; the fallback needs no new account | Aldio |
 | D18 | Files deleted on 30 June 2027, except winners' work shown with consent | Ends with the chapter period; keeps no more than needed | Lead |
 | D19 | The participant profile is its own record (`leagueParticipants`), not `memberProfiles`. A member's is prefilled from their member profile. League functions check a participant instead of `requireMember`. Participant profiles are deleted on 30 June 2027 with the season's files | Entering a competition should not add anyone to the member roster, ask for Instagram, sync Discord roles or issue a member card; a table of its own keeps its own retention | Settled by Aldio, 1 Dec; the deletion date: Lead |
-| D20 | Ngonlenin (merchant `gdgoc.ipb`) is the payment vendor, with QRIS by default and VA as the alternative. An ADR follows once it is accepted | A licensed gateway underneath (AsteriPay, formerly iPay88 Indonesia); an API to create and read payments with a signed webhook; the merchant already exists. Fees and risks in 8.4 | Lead |
+| D20 | Ngonlenin (merchant `gdgocipb` in production, `gdgocipbstaging` on staging) is the payment vendor, with QRIS by default and VA as the alternative ([ADR 0020](decisions/0020-league-payments-through-ngonlenin.md)) | A licensed gateway underneath (AsteriPay, formerly iPay88 Indonesia); an API to create and read payments with a signed webhook; the merchant already exists. Fees and risks in 8.4 | Confirmed by the Lead, 5 Dec 2026 |
 | D21 | The league stays on the one Convex deployment, with no separate backend or database | One login across `www` and `league` needs one Better Auth on one backend (ADR 0008); teams, the import, the staff page and the access log are already there; files go straight to R2, never through Convex; a second backend doubles deploys, backups (one export at a time), env and monitoring. Separation comes from D19 and per-table retention | Settled by Aldio, 1 Dec |
 | D22 | "Daftar" locks the wave and its price on the server; the team pays within a window Program & Development sets, at that price | A team keeps the wave it registered in even when it pays later, and payment can ship after registration opens (M1b) | Settled by Aldio, 1 Dec; the window: Director P&D |
 
@@ -401,7 +401,7 @@ The platform reads these from config, so none blocks the build; each blocks the 
 2. Who may enter: membership is no longer required (D4); still open are active students of any campus, which levels, and whether vocational school students can.
 3. The payment window after "Daftar", whether it may run past the submission deadline (screening checks payment), and what happens when it passes unpaid; this draft lets the lock lapse and the team register again at that day's wave.
 4. The refund rule, if any, and whether Ngonlenin's fees sit inside the price or on top of it.
-5. For the Lead: Ngonlenin's platform fee for `gdgoc.ipb` (2.5% or 5%), and Ngonlenin's commitment to keep its v1 merchant API live until at least 30 January 2027 (D20).
+5. For the Lead: Ngonlenin's platform fee for `gdgocipb` (2.5% or 5%), and Ngonlenin's commitment to keep its v1 merchant API live until at least 30 January 2027 (D20).
 6. Team size: 2 to 4 is in the code; the old document said 3 to 5 (K4).
 7. The prizes, including the favourite's.
 8. The rubric per track and the judges, including Business Plan's (B1).

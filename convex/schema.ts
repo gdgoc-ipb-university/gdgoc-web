@@ -49,6 +49,9 @@ export const leagueWave = v.union(v.literal("early"), v.literal("regular"), v.li
 export const leaguePaymentStatus = v.union(v.literal("claimed"), v.literal("pending"), v.literal("paid"), v.literal("expired"), v.literal("failed"));
 export const leaguePaymentMethod = v.union(v.literal("qris"), v.literal("va"), v.literal("transfer"));
 export const leaguePaymentVia = v.union(v.literal("webhook"), v.literal("poll"), v.literal("staff"));
+export const leaguePaymentOutcome = v.union(
+  v.literal("received"), v.literal("paid"), v.literal("unconfirmed"), v.literal("mismatch"), v.literal("unmatched"), v.literal("ignored"),
+);
 export const discordJoinStatus = v.union(v.literal("pending"), v.literal("joined"), v.literal("failed"));
 export const gogoSource = v.union(v.literal("staff"), v.literal("trusted"), v.literal("member"));
 export const gogoKind = v.union(v.literal("fact"), v.literal("rule"));
@@ -336,6 +339,19 @@ export default defineSchema({
     .index("by_transaction", ["paymentTransactionId"])
     .index("by_status", ["status", "expiresAt"])
     .index("by_season", ["season", "createdAt"]),
+  // A `payment.paid` webhook from Ngonlenin (#461), one row per `paymentTransactionId`: the first is processed, and a
+  // replay of the same payment is answered without reading anything. `outcome` is what came of it: `received` while it
+  // is processed; `paid` once Ngonlenin's own read confirmed the attempt (`paymentId`) paid for its amount; `unconfirmed`
+  // when the read did not say paid yet (polling carries on); `mismatch` when it says paid for another amount;
+  // `unmatched` when no attempt has the id, as after a lost create answer, for staff; `ignored` for a sale in the
+  // merchant's Ngonlenin store (`orderId`), which is not the league's. `amount`, `paidAt` and `orderId` are the
+  // webhook's; `readStatus` and `readAmount` Ngonlenin's read.
+  leaguePaymentEvents: defineTable({
+    paymentTransactionId: v.string(), receivedAt: v.number(), outcome: leaguePaymentOutcome, paymentId: v.optional(v.id("leaguePayments")),
+    amount: v.optional(v.number()), paidAt: v.optional(v.number()), orderId: v.optional(v.string()), readStatus: v.optional(v.string()), readAmount: v.optional(v.number()),
+  })
+    .index("by_transaction", ["paymentTransactionId"])
+    .index("by_outcome", ["outcome", "receivedAt"]),
   // A member's linked Discord account (#242): one per member and one per Discord account. Written in the same transaction
   // as Better Auth's account row (discordLinks.ts); the dashboard, staff and the role sync (#243) read this, never Better
   // Auth's table. `username` comes from Discord on the first sync. `joinStatus` is the server join; `lastError` the last

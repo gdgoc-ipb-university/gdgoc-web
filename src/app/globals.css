@@ -1472,7 +1472,9 @@ body:has(.osd) .footer-bottom {
 /* The participant profile on Daftar (#458). The campus and program pickers use the dashboard's field look; its rules
    live in dashboard.css, which this page does not load, so the few it needs are repeated here. */
 .league-profile-form { display: grid; gap: 4px; }
-.league-profile-form .app-field, .league-profile-form .league-track-field { margin-bottom: 18px; }
+/* `fieldset.` outranks `.league-daftar .app-panel fieldset`'s reset, which left the level choice touching the next label;
+   the education pair gets the same gap below it, since its last field's margin is reset. */
+.league-profile-form .app-field, .league-profile-form fieldset.league-track-field, .league-profile-education { margin-bottom: 18px; }
 .league-levels { grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); }
 .league-profile-form .league-actions .button { margin-top: 0; }
 .league-profile-form .dash-combo-control { display: flex; align-items: stretch; height: var(--control-h); border: 1px solid var(--control-line); background: white; }

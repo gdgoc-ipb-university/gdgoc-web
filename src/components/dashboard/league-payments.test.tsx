@@ -1,0 +1,107 @@
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { cleanup, render, screen, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import axe from "axe-core";
+import { getFunctionName, type FunctionReference } from "convex/server";
+import { paymentsCsv } from "@/lib/league-payment-csv";
+import { TechLeagueTeams } from "./tech-league";
+import { ViewerContext, type DashboardViewer } from "./viewer";
+
+// Tech League payments for staff (#461), against a fake Convex.
+const at = (iso: string) => Date.parse(iso);
+const lock = { wave: "regular", price: 150000, lockedAt: at("2026-12-10T09:00:00+07:00"), payBy: at("2099-12-13T23:59:59.999+07:00") };
+const team = (id: string, name: string, code: string, extra: object = {}) => ({
+  _id: id, name, code, track: "software", trackName: "Software Development", standing: "complete", createdAt: 1, submittedAt: null, registration: null, lock, paid: null,
+  captain: { name: "Rania Putri", email: `${id}@example.com` }, members: [{ ownerId: `${id}-c`, name: "Rania Putri", captain: true, member: false }], ...extra,
+});
+const teams = [team("t1", "Tim Hujan", "ABC234"), team("t2", "Tim Pelangi", "XYZ789", { paid: { amount: 150000, paidAt: at("2026-12-10T10:20:00+07:00") } })];
+const attempt = (extra: object) => ({
+  _id: "p1", team: { _id: "t2", name: "Tim Pelangi", code: "XYZ789" }, wave: "regular", amount: 150000, method: "qris", bank: null, status: "paid", reference: "TL23456789ABCDEFGHJK",
+  paymentTransactionId: "0193a1b2-0000-7000-8000-000000000001", createdAt: at("2026-12-10T10:15:00+07:00"), expiresAt: at("2026-12-10T11:15:00+07:00"),
+  paidAt: at("2026-12-10T10:20:00+07:00"), confirmedVia: "webhook", confirmedBy: null, reason: null, error: null, ...extra,
+});
+const payments = {
+  attempts: [
+    attempt({ _id: "p3", team: { _id: "t1", name: "Tim Hujan", code: "ABC234" }, method: "va", bank: "bca", status: "failed", paymentTransactionId: null, expiresAt: null, paidAt: null, confirmedVia: null, error: "API key tidak valid (HTTP 401)" }),
+    attempt({ _id: "p2", method: "transfer", paymentTransactionId: null, expiresAt: null, confirmedVia: "staff", confirmedBy: "Aldio Lisafron", reason: "Transfer BCA 10 Des" }),
+    attempt({}),
+  ],
+  unmatched: [{ _id: "e1", paymentTransactionId: "tx-lost", receivedAt: at("2026-12-10T12:00:00+07:00"), outcome: "unmatched", amount: 150000, status: "paid", team: null, expected: null }],
+};
+const markPaid = vi.fn(async () => "p9");
+const exportPayments = vi.fn(async () => 3);
+vi.mock("convex/react", () => ({
+  useQuery: (ref: FunctionReference<"query">) => ({ "league:staffTeams": teams, "leaguePayments:staffPayments": payments } as Record<string, unknown>)[getFunctionName(ref)],
+  useMutation: (ref: FunctionReference<"mutation">) => ({ "leaguePayments:markPaid": markPaid, "leaguePayments:exportPayments": exportPayments } as Record<string, unknown>)[getFunctionName(ref)] ?? vi.fn(async () => null),
+}));
+
+const viewer = { id: "me", name: "Saya", email: "me@example.com", role: "admin", active: true, onboarded: true, reviewer: true, memberType: null, division: null, tagConfirmed: false, campus: "", studyProgram: "", instagram: "", doorHelper: false, photo: null, photoUploaded: false, techSupportHandler: false } as unknown as DashboardViewer;
+const show = () => render(<ViewerContext.Provider value={viewer}><TechLeagueTeams /></ViewerContext.Provider>);
+
+afterEach(() => { cleanup(); markPaid.mockClear(); exportPayments.mockClear(); });
+
+describe("Tech League payments for staff", () => {
+  it("lists every attempt with its team, method, status and how it was confirmed, and the payments to check", async () => {
+    const { container } = show();
+    const [, failed, transfer, qris] = within(screen.getByRole("table", { name: "Pembayaran Tech League, terbaru dulu" })).getAllByRole("row");
+    expect(failed.textContent).toContain("Virtual account BCA");
+    expect(failed.textContent).toContain("GagalAPI key tidak valid (HTTP 401)");
+    expect(transfer.textContent).toContain("Transfer bank (manual)");
+    expect(transfer.textContent).toContain("Dikonfirmasi: Panitia (Aldio Lisafron). Transfer BCA 10 Des");
+    expect(qris.textContent).toContain("Tim PelangiXYZ789Rp150.000Gelombang reguler");
+    expect(qris.textContent).toContain("LunasDikonfirmasi: Webhook");
+    expect(qris.textContent).toContain("lunas 2026-12-10 10:20 WIB");
+    expect(qris.textContent).toContain("0193a1b2-0000-7000-8000-000000000001");
+    const check = screen.getByText(/^Perlu dicek/).parentElement!;
+    expect(check.textContent).toContain("Perlu dicek (2)");
+    expect(check.textContent).toContain("tx-lost · Rp150.000 · diterima 2026-12-10 12:00 WIB · tanpa percobaan");
+    // Tim Pelangi paid by QRIS and was also marked paid by transfer: both rows and the list flag it for a refund.
+    expect(check.textContent).toContain("Tim Pelangi XYZ789 · dibayar dua kali, perlu refund manual");
+    for (const row of [transfer, qris]) expect(row.textContent).toContain("Dibayar dua kali, perlu refund manual");
+    expect(failed.textContent).not.toContain("Dibayar dua kali");
+    expect(screen.getByText(/3 percobaan/).textContent).toBe("2 lunas · Rp300.000 · 3 percobaan");
+    // Paid teams count as lunas in their track, and only an unpaid team with a lock can be marked.
+    const teamsTable = screen.getByRole("table", { name: /^Tim Tech League/ });
+    expect(within(teamsTable).getByRole("button", { name: "Tandai Tim Hujan lunas" })).toBeTruthy();
+    expect(within(teamsTable).queryByRole("button", { name: "Tandai Tim Pelangi lunas" })).toBeNull();
+    const result = await axe.run(container, { runOnly: { type: "tag", values: ["wcag2a", "wcag2aa"] }, rules: { "color-contrast": { enabled: false } } });
+    expect(result.violations.map((violation) => violation.id)).toEqual([]);
+  });
+
+  it("marks a team paid with the amount due and a required reason", async () => {
+    const user = userEvent.setup();
+    show();
+    await user.click(screen.getByRole("button", { name: "Tandai Tim Hujan lunas" }));
+    const dialog = screen.getByRole("dialog", { name: "Tandai Tim Hujan lunas" });
+    expect((within(dialog).getByRole("textbox", { name: "Jumlah diterima (Rp)" }) as HTMLInputElement).value).toBe("150000");
+    await user.click(within(dialog).getByRole("button", { name: "Tandai lunas" }));
+    expect(within(dialog).getByRole("alert").textContent).toBe("Tulis alasannya, misalnya bukti transfer yang diterima.");
+    expect(markPaid).not.toHaveBeenCalled();
+    await user.type(within(dialog).getByRole("textbox", { name: "Alasan" }), "Transfer BCA 10 Des");
+    await user.click(within(dialog).getByRole("button", { name: "Tandai lunas" }));
+    expect(markPaid).toHaveBeenCalledWith({ teamId: "t1", amount: 150000, reason: "Transfer BCA 10 Des" });
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
+
+  it("logs the CSV download, then saves every attempt", async () => {
+    const create = vi.fn((blob: Blob) => { void blob; return "blob:payments"; });
+    Object.assign(URL, { createObjectURL: create, revokeObjectURL: vi.fn() });
+    show();
+    await userEvent.click(screen.getByRole("button", { name: "Unduh CSV pembayaran" }));
+    expect(exportPayments).toHaveBeenCalledTimes(1);
+    expect(create).toHaveBeenCalledTimes(1);
+    expect(await create.mock.calls[0][0].text()).toBe(paymentsCsv(payments.attempts as Parameters<typeof paymentsCsv>[0]).replace("﻿", ""));
+  });
+});
+
+describe("the payments CSV", () => {
+  it("has one row per attempt with the method, status, times, Ngonlenin's id and who confirmed it", () => {
+    const lines = paymentsCsv(payments.attempts as Parameters<typeof paymentsCsv>[0]).replace("﻿", "").trim().split("\r\n");
+    expect(lines).toEqual([
+      "referensi,kode_tim,nama_tim,gelombang,jumlah,cara_bayar,status,dibuat,kedaluwarsa,lunas,id_ngonlenin,dikonfirmasi,alasan,catatan",
+      "TL23456789ABCDEFGHJK,ABC234,Tim Hujan,Gelombang reguler,150000,Virtual account BCA,Gagal,2026-12-10 10:15 WIB,,,,,,API key tidak valid (HTTP 401)",
+      "TL23456789ABCDEFGHJK,XYZ789,Tim Pelangi,Gelombang reguler,150000,Transfer bank (manual),Lunas,2026-12-10 10:15 WIB,,2026-12-10 10:20 WIB,,Panitia (Aldio Lisafron),Transfer BCA 10 Des,",
+      "TL23456789ABCDEFGHJK,XYZ789,Tim Pelangi,Gelombang reguler,150000,QRIS,Lunas,2026-12-10 10:15 WIB,2026-12-10 11:15 WIB,2026-12-10 10:20 WIB,0193a1b2-0000-7000-8000-000000000001,Webhook,,",
+    ]);
+  });
+});

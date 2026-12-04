@@ -30,8 +30,8 @@ const openEarly = leagueTeamsOpenEarly;
 
 /**
  * `LEAGUE_PAYMENT_TEST=true` opens payment before `techLeagueFees.payment.opensAt` and charges `testAmount` where the
- * team's wave has no price yet (#461), so Ngonlenin's sandbox can be tried on staging. Like `LEAGUE_TEAMS_OPEN`, it is
- * for the development deployment behind staging only; production never sets it.
+ * team's wave has no price yet (#461), so payment can be tried on staging, for real, through its own Ngonlenin
+ * merchant. Like `LEAGUE_TEAMS_OPEN`, it is for the development deployment behind staging only; production never sets it.
  */
 export const leaguePaymentTest = () => process.env.LEAGUE_PAYMENT_TEST === "true";
 

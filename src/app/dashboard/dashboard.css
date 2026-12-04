@@ -901,6 +901,10 @@ th[aria-sort="ascending"] .dash-sort, th[aria-sort="descending"] .dash-sort { co
 .dash-league-preview { list-style: none; padding: 0; margin: 10px 0 0; max-height: 220px; overflow: auto; font-size: 13px; border-top: 1px solid var(--line); }
 .dash-league-preview li { padding: 7px 0; border-bottom: 1px solid var(--line); overflow-wrap: anywhere; }
 .dash-league-unmatched { font-size: 15px; margin-top: 18px; }
+.dash-league-check { margin-bottom: 20px; }
+.dash-league-check h3 { margin: 0 0 6px; font-size: 15px; }
+.dash-league-check p { margin: 0; }
+.dash-league-id { font-size: 12px; letter-spacing: 0; overflow-wrap: anywhere; }
 @media (max-width: 760px) { .dash-league-tracks { grid-template-columns: 1fr; } }
 
 /* Gogo (#405): route tabs styled as the board tabs, the sync line, and the memory table. */

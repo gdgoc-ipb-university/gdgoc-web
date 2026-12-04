@@ -20,9 +20,11 @@ flowchart LR
     auth["Better Auth component<br/>HTTP routes on convex-site.gdgocipb.com"]
     botapi["Bot API<br/>GET /bot/v1/* on convex-site.gdgocipb.com"]
     gogosync["Gogo sync<br/>GET and POST /bot/v1/gogo/*"]
+    paywebhook["Ngonlenin webhook<br/>POST /league/payments/ngonlenin"]
     db[("SQLite database and file storage")]
   end
   r2[("Cloudflare R2<br/>exports")]
+  ngonlenin["Ngonlenin<br/>ngonlenin.id/api/v1, merchant gdgoc.ipb"]
 
   subgraph staging["Staging on Tsukuru, following main"]
     dev["next start on 127.0.0.1:3104"]
@@ -44,6 +46,9 @@ flowchart LR
   botapi --> db
   bot -- "Gogo sync, BOT_SYNC_KEY" --> gogosync
   gogosync --> db
+  fns -- "create and read payments, NGONLENIN_API_KEY" --> ngonlenin
+  ngonlenin -- "payment.paid, signed with NGONLENIN_WEBHOOK_SECRET" --> paywebhook
+  paywebhook --> db
   auth --> db
   db -. "export every 6 h, then nightly" .-> r2
   browser -. "preview" .-> tunnel --> dev
@@ -119,6 +124,10 @@ Each path and status posts at most once every 10 minutes, and the next post coun
 - **The site:** the throttle lives in memory per server instance, since Convex may be what's down. Production runs one server, so during an outage it posts once per window.
 
 Successful requests run nothing extra. Without `INCIDENT_WEBHOOK_URL`, neither side alerts.
+
+## Tech League payments
+
+Teams pay their registration through Ngonlenin (`ngonlenin.id`, merchant `gdgoc.ipb`, #461, PRD 8.4). Actions in `convex/leaguePayments.ts` create payments with `POST /api/v1/payments` after a mutation claims the team's one active attempt, since Ngonlenin's create has no idempotency key. Ngonlenin's `payment.paid` webhook is a Convex HTTP action at `/league/payments/ngonlenin` on the deployment's site URL (`convex/ngonlenin.ts`), checked against `NGONLENIN_WEBHOOK_SECRET`. It is sent once with no retry, so a cron reads every pending payment each minute as well. Either way only Ngonlenin's own `GET /api/v1/payments/:id` marks a payment paid. The API key, `NGONLENIN_API_KEY`, is made with only the "create payment" and "read payment" permissions; without it, payment stays closed.
 
 ## Bogor Run replay
 

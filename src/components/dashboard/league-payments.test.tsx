@@ -52,7 +52,13 @@ describe("Tech League payments for staff", () => {
     expect(qris.textContent).toContain("LunasDikonfirmasi: Webhook");
     expect(qris.textContent).toContain("lunas 2026-12-10 10:20 WIB");
     expect(qris.textContent).toContain("0193a1b2-0000-7000-8000-000000000001");
-    expect(screen.getByText(/^Perlu dicek/).parentElement!.textContent).toContain("tx-lost · Rp150.000 · diterima 2026-12-10 12:00 WIB · tanpa percobaan");
+    const check = screen.getByText(/^Perlu dicek/).parentElement!;
+    expect(check.textContent).toContain("Perlu dicek (2)");
+    expect(check.textContent).toContain("tx-lost · Rp150.000 · diterima 2026-12-10 12:00 WIB · tanpa percobaan");
+    // Tim Pelangi paid by QRIS and was also marked paid by transfer: both rows and the list flag it for a refund.
+    expect(check.textContent).toContain("Tim Pelangi XYZ789 · dibayar dua kali, perlu refund manual");
+    for (const row of [transfer, qris]) expect(row.textContent).toContain("Dibayar dua kali, perlu refund manual");
+    expect(failed.textContent).not.toContain("Dibayar dua kali");
     expect(screen.getByText(/3 percobaan/).textContent).toBe("2 lunas · Rp300.000 · 3 percobaan");
     // Paid teams count as lunas in their track, and only an unpaid team with a lock can be marked.
     const teamsTable = screen.getByRole("table", { name: /^Tim Tech League/ });

@@ -490,6 +490,19 @@ describe("payments for staff", () => {
     expect(await captain.query(api.leaguePayments.current, {})).toBeNull();
   });
 
+  it("refuses while the captain holds a live QR, and keeps a late payment of it as a second paid attempt", async () => {
+    const { t, ngonlenin, id, row, attempts } = await pending();
+    const owner = await staff(t);
+    const markPaid = () => owner.mutation(api.leaguePayments.markPaid, { teamId: row.teamId, amount: 150000, reason: "Transfer BCA 10 Des" });
+    await expect(markPaid()).rejects.toMatchObject({ data: { code: "PAYING", message: expect.stringContaining("berlaku sampai 2026-12-10 11:00 WIB") } });
+    vi.advanceTimersByTime(60 * minute);
+    await markPaid();
+    // The gateway still takes the expired QR: both payments count, for the dashboard to flag a refund.
+    ngonlenin.pay(id);
+    await webhook(t, paidEvent(id));
+    expect((await attempts()).map((attempt) => [attempt.method, attempt.status])).toEqual([["qris", "paid"], ["transfer", "paid"]]);
+  });
+
   it("refuses a team that has not pressed Daftar", async () => {
     const t = setup();
     const captain = await account(t, "kapten@example.com");

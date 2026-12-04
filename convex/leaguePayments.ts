@@ -7,7 +7,7 @@ import { logAccess } from "./accessLog";
 import { authComponent } from "./auth";
 import { myTeam, profileName } from "./league";
 import { amountDue, defaultExpiryMs, isLive, isVaBank, newPaymentReference } from "../src/lib/league-payment";
-import { leagueSeason } from "../src/lib/league-team";
+import { jakartaStamp, leagueSeason } from "../src/lib/league-team";
 import { createPayment, ngonleninConfig } from "../src/lib/ngonlenin";
 import { payByOf, paymentOpen } from "../src/lib/tech-league";
 
@@ -207,7 +207,7 @@ export const staffPayments = query({
 /**
  * "Tandai lunas": staff record a team's registration paid by a backup bank transfer, with the amount received and why,
  * as an attempt staff confirmed. It needs "Daftar"'s lock for the wave. The owners' log keeps who did it. A team already
- * paid is refused.
+ * paid is refused, and so is one whose captain still holds a live QR or VA, which they could pay within the hour.
  */
 export const markPaid = mutation({
   args: { teamId: v.id("leagueTeams"), amount: v.number(), reason: v.string() },
@@ -221,8 +221,11 @@ export const markPaid = mutation({
     if (!Number.isInteger(amount) || amount < 1 || amount > maxAmount) fail("VALIDATION", "Isi jumlah yang diterima dalam rupiah.");
     const lock = team.registrationLock;
     if (!lock) fail("NOT_REGISTERED", "Tim ini belum menekan Daftar, jadi belum punya gelombang.");
-    if (team.registration?.paid || (await attemptsOf(ctx, teamId)).some((attempt) => attempt.status === "paid")) fail("PAID", "Tim ini sudah lunas.");
+    const attempts = await attemptsOf(ctx, teamId);
+    if (team.registration?.paid || attempts.some((attempt) => attempt.status === "paid")) fail("PAID", "Tim ini sudah lunas.");
     const now = Date.now();
+    const live = attempts.find((attempt) => isLive(attempt, now));
+    if (live) fail("PAYING", `Kapten tim ini masih memegang kode bayar Ngonlenin${live.expiresAt ? ` yang berlaku sampai ${jakartaStamp(live.expiresAt)}` : " yang sedang dibuat"}. Tunggu sampai kodenya dibayar atau kedaluwarsa, supaya tim tidak membayar dua kali.`);
     const paymentId = await ctx.db.insert("leaguePayments", {
       teamId, season: team.season, reference: newPaymentReference(), status: "paid", method: "transfer", amount, wave: lock.wave,
       startedBy: user._id, createdAt: now, updatedAt: now, paidAt: now, confirmedVia: "staff", confirmedBy: user._id, reason: why,

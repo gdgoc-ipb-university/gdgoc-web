@@ -905,6 +905,7 @@ th[aria-sort="ascending"] .dash-sort, th[aria-sort="descending"] .dash-sort { co
 .dash-league-check h3 { margin: 0 0 6px; font-size: 15px; }
 .dash-league-check p { margin: 0; }
 .dash-league-id { font-size: 12px; letter-spacing: 0; overflow-wrap: anywhere; }
+.dash-league-twice { color: #9b3024; }
 @media (max-width: 760px) { .dash-league-tracks { grid-template-columns: 1fr; } }
 
 /* Gogo (#405): route tabs styled as the board tabs, the sync line, and the memory table. */

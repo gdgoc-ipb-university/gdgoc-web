@@ -1,0 +1,6 @@
+﻿referensi,kode_tim,nama_tim,gelombang,jumlah,cara_bayar,status,dibuat,kedaluwarsa,lunas,id_ngonlenin,dikonfirmasi,alasan,catatan
+TLV7KKYYKHT5KRG8PDZJ,F4WXT8,Tim Kabut,Gelombang awal,150000,QRIS,Menunggu dibayar,2026-12-04 10:30 WIB,2026-12-04 10:31 WIB,,0193a1b2-0004-7000-8000-5eab8e577670,,,
+TLRH34GE67HXV5ZAX8UA,3UNUYD,Tim Senja,Gelombang awal,150000,Transfer bank (manual),Lunas,2026-12-04 10:27 WIB,,2026-12-04 10:27 WIB,,Panitia (Aldio Lisafron),"Transfer BCA 4 Des dari kapten, bukti di grup panitia.",
+TLVCBZURARDTX4XXSY3M,EQNQCW,Tim Pelangi,Gelombang awal,150000,Virtual account BCA,Menunggu dibayar,2026-12-04 10:27 WIB,2026-12-04 11:27 WIB,,0193a1b2-0003-7000-8000-305615043962,,,
+TLT2TB9N5KFWXVU8TM4U,EQNQCW,Tim Pelangi,Gelombang awal,150000,QRIS,Kedaluwarsa,2026-12-04 10:25 WIB,2026-12-04 10:26 WIB,,0193a1b2-0002-7000-8000-c53d21246ecd,,,
+TLHJ3G6RGYNEK346DUD6,TBGSGJ,Tim Hujan,Gelombang awal,150000,QRIS,Lunas,2026-12-04 10:23 WIB,2026-12-04 11:23 WIB,2026-12-04 10:27 WIB,0193a1b2-0001-7000-8000-8a51f58f07f3,Webhook,,

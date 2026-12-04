@@ -442,6 +442,9 @@ export default defineSchema({
   // The role sync (#243, discordRoles.ts): `roles`, the managed roles the member held after the last sync, by key
   // (src/lib/discord-roles.ts); `rolesSyncedAt`, when a sync last finished; `roleError`, its last failure in Indonesian,
   // kept while retrying; `roleJobId`, the run scheduled or running; `roleRerun`, a change came in while it ran.
+  // How often an account starts linking Discord (#329): its token bucket, `discordLinkLimit` in src/lib/discord.ts.
+  // Deleted with the account.
+  discordLinkTries: defineTable({ ownerId: v.string(), tokens: v.number(), tokensAt: v.number() }).index("by_owner", ["ownerId"]),
   discordLinks: defineTable({
     ownerId: v.string(), discordId: v.string(), username: v.optional(v.string()), linkedAt: v.number(),
     joinStatus: discordJoinStatus, attempts: v.number(), lastSyncedAt: v.optional(v.number()), lastError: v.optional(v.string()),

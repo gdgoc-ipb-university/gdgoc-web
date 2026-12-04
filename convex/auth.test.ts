@@ -1,7 +1,7 @@
 import { betterAuth } from "better-auth/minimal";
 import { memoryAdapter } from "better-auth/adapters/memory";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { HEALTH_CHECKS, ipAddressOptions, rateLimit, SESSION_READS, SIGN_IN_PATHS, sessionCache } from "./auth";
+import { ACCOUNT_PATHS, HEALTH_CHECKS, ipAddressOptions, rateLimit, SESSION_READS, SIGN_IN_PATHS, sessionCache } from "./auth";
 import { CLIENT_IP_HEADER } from "../src/lib/client-ip";
 
 const base = "http://localhost:3104";
@@ -49,8 +49,22 @@ describe("auth rate limit", () => {
     expect(db.rateLimit).toEqual([]);
   });
 
-  it("leaves nothing out of the limit beyond the session reads, Google sign-in and the health check", () => {
-    expect(Object.keys(rateLimit.customRules).sort()).toEqual([...SESSION_READS, ...SIGN_IN_PATHS, ...HEALTH_CHECKS].sort());
+  it("leaves the session reads, Google sign-in, the paths a room calls together and the health check out of the limit, and nothing else", () => {
+    expect(SIGN_IN_PATHS).toEqual(["/sign-in/social", "/callback/google"]);
+    expect(ACCOUNT_PATHS).toEqual(["/link-social", "/callback/discord", "/sign-out"]);
+    for (const path of [...SIGN_IN_PATHS, ...ACCOUNT_PATHS]) expect(rateLimit.customRules[path]).toBe(false);
+    expect(Object.keys(rateLimit.customRules).sort()).toEqual([...SESSION_READS, ...SIGN_IN_PATHS, ...ACCOUNT_PATHS, ...HEALTH_CHECKS].sort());
+  });
+
+  it("answers a whole room on one IP starting a Discord link, coming back from Discord and signing out at once, without counting any (#329)", async () => {
+    const { auth, db } = setup();
+    const many = <R>(make: () => Promise<R>) => Promise.all(Array.from({ length: 80 }, make));
+    const links = await many(() => post(auth, "/link-social", { provider: "discord", callbackURL: "/dashboard/profil" }));
+    const returns = await many(() => auth.handler(new Request(`${base}/api/auth/callback/discord?error=access_denied`, { headers: { [CLIENT_IP_HEADER]: room } })));
+    const signOuts = await many(() => post(auth, "/sign-out", {}));
+    const refused = [...links, ...returns, ...signOuts].map((response) => response.status).filter((status) => status === 429 || status >= 500);
+    expect(refused).toEqual([]);
+    expect(db.rateLimit).toEqual([]);
   });
 
   it("starts a Google sign-in for a whole room on one IP at once, without counting any of them", async () => {
@@ -72,22 +86,14 @@ describe("auth rate limit", () => {
     expect((await signIn(auth, "203.0.113.8")).status).toBe(200);
   });
 
-  it.each(["/link-social", "/unlink-account", "/sign-out"])("still limits %s to 60 a minute per IP", async (path) => {
+  it("still limits Better Auth's own unlink to 60 a minute per IP, which the site doesn't use", async () => {
     const { auth, db } = setup();
     const statuses: number[] = [];
-    for (let i = 0; i < 61; i++) statuses.push((await post(auth, path, { provider: "discord", providerId: "discord", callbackURL: "/dashboard" })).status);
+    for (let i = 0; i < 61; i++) statuses.push((await post(auth, "/unlink-account", { providerId: "discord" })).status);
     expect(statuses.slice(0, 60)).not.toContain(429);
     expect(statuses[60]).toBe(429);
     expect(db.rateLimit).toHaveLength(1);
-    expect((await post(auth, path, {}, "203.0.113.8")).status).not.toBe(429);
-  });
-
-  it("still limits Discord's return to 60 a minute per IP", async () => {
-    const { auth } = setup();
-    const statuses: number[] = [];
-    for (let i = 0; i < 61; i++) statuses.push((await auth.handler(new Request(`${base}/api/auth/callback/discord?error=access_denied`, { headers: { [CLIENT_IP_HEADER]: room } }))).status);
-    expect(statuses.slice(0, 60)).not.toContain(429);
-    expect(statuses[60]).toBe(429);
+    expect((await post(auth, "/unlink-account", {}, "203.0.113.8")).status).not.toBe(429);
   });
 });
 

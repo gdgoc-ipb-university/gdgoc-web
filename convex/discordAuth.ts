@@ -1,8 +1,11 @@
 import { APIError, createAuthMiddleware, getSessionFromCtx } from "better-auth/api";
-import { discordScopes, type DiscordSettings } from "../src/lib/discord";
+import { discordScopes, linkBusyMessage, type DiscordSettings } from "../src/lib/discord";
 
-/** Why a signed-in account may not link Discord now, in Indonesian, or null. */
-export type DiscordLinkCheck = (userId: string) => Promise<string | null>;
+/**
+ * Whether a signed-in account may start linking Discord now: null, why not in Indonesian, or how long until its next try
+ * when it started too often (#329).
+ */
+export type DiscordLinkCheck = (userId: string) => Promise<string | { retryAfterMs: number } | null>;
 
 /**
  * Discord in Better Auth, for linking only (#242): Google stays the only sign-in (#241). Three locks keep Discord off
@@ -34,8 +37,12 @@ export function discordAuthOptions(settings: Pick<DiscordSettings, "clientId" | 
       if (ctx.body.scopes?.length || ctx.body.idToken) throw new APIError("BAD_REQUEST", { code: "DISCORD_LINK_SCOPES", message: "Discord dihubungkan hanya dengan izin bawaan." });
       const session = await getSessionFromCtx(ctx);
       if (!session) return; // the endpoint answers an unauthenticated call itself
-      const problem = await check(session.user.id);
-      if (problem) throw new APIError("FORBIDDEN", { code: "DISCORD_LINK_REFUSED", message: problem });
+      const answer = await check(session.user.id);
+      if (typeof answer === "string") throw new APIError("FORBIDDEN", { code: "DISCORD_LINK_REFUSED", message: answer });
+      if (answer) {
+        const seconds = Math.max(1, Math.ceil(answer.retryAfterMs / 1000));
+        throw new APIError("TOO_MANY_REQUESTS", { code: "DISCORD_LINK_BUSY", message: linkBusyMessage(seconds), retryAfter: seconds }, { "Retry-After": String(seconds) });
+      }
     }),
   };
 }

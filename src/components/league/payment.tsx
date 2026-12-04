@@ -19,7 +19,7 @@ type Mine = Extract<FunctionReturnType<typeof api.league.mine>, { eligible: true
 type Paid = NonNullable<NonNullable<Mine["team"]>["paid"]>;
 type Lock = { wave: LeagueWave; price: number | null };
 
-/** The amount due as the team home shows it; staging's test amount (`LEAGUE_PAYMENT_TEST`) reads "Rp10.000 (harga uji)". */
+/** The amount due as the team home shows it; staging's test amount (`LEAGUE_PAYMENT_TEST`) reads "Rp1.000 (harga uji)". */
 export const amountLabel = (lock: Lock, test: boolean) => `${priceLabel(amountDue(lock, test))}${testPriced(lock, test) ? " (harga uji)" : ""}`;
 
 /**

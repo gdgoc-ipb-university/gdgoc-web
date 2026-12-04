@@ -152,11 +152,11 @@ describe("paying on the team home", () => {
     expect(within(step()).queryByRole("button")).toBeNull();
     cleanup();
     const { container } = show(mine({ paymentTest: true }, unpriced));
-    expect(next().textContent).toContain("Bayar Rp10.000 (harga uji) dengan QRIS atau virtual account");
+    expect(next().textContent).toContain("Bayar Rp1.000 (harga uji) dengan QRIS atau virtual account");
     const registration = step();
-    expect(registration.textContent).toContain("Mode uji pembayaran: harga gelombang ini belum ditetapkan, jadi situs uji ini memakai Rp10.000 untuk mencoba pembayaran.");
-    expect(registration.textContent).toContain("Biaya per timRp10.000 (harga uji)");
-    expect(registration.textContent).toContain("Biaya pendaftaran timmu Rp10.000 (harga uji), dibayar sekali oleh kapten.");
+    expect(registration.textContent).toContain("Mode uji pembayaran: harga gelombang ini belum ditetapkan, jadi situs uji ini memakai Rp1.000 untuk mencoba pembayaran.");
+    expect(registration.textContent).toContain("Biaya per timRp1.000 (harga uji)");
+    expect(registration.textContent).toContain("Biaya pendaftaran timmu Rp1.000 (harga uji), dibayar sekali oleh kapten.");
     expect(within(registration).getByRole("button", { name: "Bayar pendaftaran" })).toBeTruthy();
     await accessible(container);
     cleanup();

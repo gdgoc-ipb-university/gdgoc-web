@@ -16,7 +16,7 @@ describe("/ketentuan", () => {
   it("is the indexable Syarat Penggunaan page, dated, with its canonical URL", () => {
     render(<TermsPage />);
     expect(screen.getByRole("heading", { level: 1, name: "Syarat Penggunaan" })).toBeTruthy();
-    expect(screen.getByText(/^Berlaku sejak 10 Desember 2026\./)).toBeTruthy();
+    expect(screen.getByText(/^Berlaku sejak 6 Desember 2026\./)).toBeTruthy();
     expect(metadata.title).toBe("Syarat Penggunaan");
     expect(JSON.stringify(metadata.alternates)).toContain("/ketentuan");
     expect(indexablePaths).toContain("/ketentuan");
@@ -38,8 +38,10 @@ describe("/ketentuan", () => {
     expect(text).toMatch(/mengisi profil peserta, yang tidak menjadikannya member GDGoC IPB/);
     expect(text).toMatch(/profil peserta dari halaman Daftar Tech League/);
     expect(text).toMatch(/Kapten mendaftarkan tim atas nama seluruh anggota, setelah menyatakan timnya sudah membaca guidebook dan ketentuan ini/);
-    // Payment (#461): the captain pays once through Ngonlenin, exactly the price, and the site makes no refunds.
-    expect(text).toMatch(/Biaya pendaftaran dibayar sekali oleh kapten di halaman tim sebelum batas bayar timnya, dengan QRIS atau virtual account yang diproses Ngonlenin/);
+    // Payment (#461): once it opens, the captain pays once through Ngonlenin, exactly the price, and the site makes no
+    // refunds. The terms take effect before payment opens (#502), so they name no payment date.
+    expect(text).toMatch(/Begitu pembayaran dibuka di halaman tim, biaya pendaftaran dibayar sekali oleh kapten di sana sebelum batas bayar timnya, dengan QRIS atau virtual account yang diproses Ngonlenin/);
+    expect(text).not.toMatch(/10 Desember/);
     expect(text).toMatch(/Bayar tepat sejumlah yang tertera/);
     expect(text).toMatch(/Website ini tidak memproses pengembalian dana/);
     expect(text).toMatch(/tetap milikmu/);

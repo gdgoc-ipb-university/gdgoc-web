@@ -20,9 +20,11 @@ flowchart LR
     auth["Better Auth component<br/>HTTP routes on convex-site.gdgocipb.com"]
     botapi["Bot API<br/>GET /bot/v1/* on convex-site.gdgocipb.com"]
     gogosync["Gogo sync<br/>GET and POST /bot/v1/gogo/*"]
+    memsearch["Memory search<br/>POST /bot/v1/memory/search"]
     paywebhook["Ngonlenin webhook<br/>POST /league/payments/ngonlenin"]
     db[("SQLite database and file storage")]
   end
+  voyage["Voyage AI<br/>voyage-4 embeddings"]
   r2[("Cloudflare R2<br/>exports")]
   ngonlenin["Ngonlenin<br/>ngonlenin.id/api/v1, merchant gdgoc.ipb"]
 
@@ -46,6 +48,10 @@ flowchart LR
   botapi --> db
   bot -- "Gogo sync, BOT_SYNC_KEY" --> gogosync
   gogosync --> db
+  bot -- "search, BOT_READ_KEY" --> memsearch
+  memsearch --> db
+  fns -- "fact and rule text, VOYAGE_API_KEY" --> voyage
+  memsearch -- "the search words" --> voyage
   fns -- "create and read payments, NGONLENIN_API_KEY" --> ngonlenin
   ngonlenin -- "payment.paid, signed with NGONLENIN_WEBHOOK_SECRET" --> paywebhook
   paywebhook --> db
@@ -102,6 +108,8 @@ The frontend's build compiles these two origins in as `NEXT_PUBLIC_CONVEX_URL` a
 The chapter's Discord bot runs from its own repository and host and reads the site through a read-only HTTP API: Convex HTTP actions under `/bot/v1/` on the deployment's site URL, registered in `convex/http.ts` and served by `convex/botApi.ts`. It sends `BOT_READ_KEY`, set on each Convex deployment and on the bot's host, as a bearer token; without that value every route answers 503. Responses are mapped field by field from an allowlist and never carry members' data. Paths, fields and limits are in [Bot API](BOT_API.md).
 
 Gogo's community memory, trusted teachers, channel settings and daily counts sync the other way too, under `/bot/v1/gogo/`, served by `convex/gogoSync.ts` with a key of its own, `BOT_SYNC_KEY`, so the read key stays read-only. Staff manage them on `/dashboard/gogo`. The bot keeps its own copy and works without the site; see [Gogo](GOGO.md) and [ADR 0014](decisions/0014-gogo-settings-on-the-site.md).
+
+Gogo searches that memory by meaning through `POST /bot/v1/memory/search`, with the read key (`convex/gogoMemory.ts`). Each live fact and rule has a vector from Voyage AI's `voyage-4`, made by a scheduled action whenever one is added or its text changes, and removed with it; see [Gogo](GOGO.md#search-by-meaning) and [ADR 0019](decisions/0019-gogo-memory-searched-by-meaning-with-voyage.md).
 
 One login covers both hosts. With `AUTH_COOKIE_DOMAIN` set, Better Auth writes its cookies, the OAuth state cookie included, on that parent domain, so a session started on either host is sent to both and signing out of one clears both. Sign-in started on the league asks Google to return to `SITE_URL` as usual, with an absolute league `callbackURL` that Better Auth accepts because `LEAGUE_URL` is trusted, and the callback then redirects there. The auth route also expires the host-only twin of each cookie it sets on the parent domain, left from before the change. Testing this locally needs two hosts under one parent domain, such as `www.lvh.me` and `league.lvh.me`; `localhost` subdomains cannot share a cookie.
 

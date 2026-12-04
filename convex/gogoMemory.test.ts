@@ -3,6 +3,7 @@ import { convexTest } from "convex-test";
 import betterAuthTest from "@convex-dev/better-auth/test";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { internal } from "./_generated/api";
+import type { Id } from "./_generated/dataModel";
 import type { MutationCtx } from "./_generated/server";
 import schema from "./schema";
 import { deleteFact, insertFact, updateFact } from "./gogoStore";
@@ -10,6 +11,7 @@ import { dimensions, embedText, voyageUrl } from "../src/lib/gogo-memory";
 import type { Fact } from "../src/lib/gogo";
 
 const modules = import.meta.glob("./**/*.ts");
+const readKey = "bot-key-0123456789abcdef";
 const teacherId = "123456789012345678";
 
 function setup() { const t = convexTest(schema, modules); betterAuthTest.register(t); return t; }
@@ -42,9 +44,12 @@ const add = (t: T, ...facts: Fact[]) => t.run((ctx) => Promise.all(facts.map(asy
 const vectors = (t: T) => t.run((ctx) => ctx.db.query("gogoFactVectors").collect());
 const scheduled = (t: T) => t.run((ctx) => ctx.db.system.query("_scheduled_functions").collect());
 const runScheduled = (t: T) => t.finishAllScheduledFunctions(vi.runAllTimers);
+const search = (t: T, body: unknown, authorization = `Bearer ${readKey}`) =>
+  t.fetch("/bot/v1/memory/search", { method: "POST", body: typeof body === "string" ? body : JSON.stringify(body), headers: { Authorization: authorization } });
 
 beforeEach(() => {
   vi.useFakeTimers();
+  vi.stubEnv("BOT_READ_KEY", readKey);
   vi.stubEnv("VOYAGE_API_KEY", "voyage-key");
 });
 afterEach(() => { vi.useRealTimers(); vi.unstubAllEnvs(); vi.unstubAllGlobals(); });
@@ -120,5 +125,91 @@ describe("keeping vectors in step with the facts", () => {
     await t.run(async (ctx) => { await ctx.db.patch(id!, { text: "", deletedAt: 1 }); });
     expect(await t.action(internal.gogoMemory.daily, {})).toEqual({ dropped: 1, embedded: 0 });
     expect(await vectors(t)).toEqual([]);
+  });
+});
+
+describe("POST /bot/v1/memory/search", () => {
+  async function world() {
+    const t = setup(), fake = voyage();
+    const [jumat, team, taught, gone] = await add(t,
+      plain("Komunitas sepakat ngoding bareng tiap Jumat sore di perpustakaan"),
+      plain("Channel cari-tim dipakai untuk mencari anggota tim lomba", "channel"),
+      rule,
+      plain("Fakta lama soal Jumat yang sudah dihapus"),
+    );
+    await runScheduled(t);
+    await t.run(async (ctx) => {
+      // Deleted after it was embedded, and its vector put back as if a delete had missed it.
+      const row = (await ctx.db.get(gone!))!;
+      const vector = await ctx.db.query("gogoFactVectors").withIndex("by_fact", (q) => q.eq("factId", gone!)).first();
+      await deleteFact(ctx as MutationCtx, row, 1);
+      await ctx.db.insert("gogoFactVectors", { factId: gone!, text: vector!.text, embedding: vector!.embedding });
+    });
+    fake.calls.length = 0;
+    return { t, fake, ids: { jumat: jumat as Id<"gogoFacts">, team: team as Id<"gogoFacts">, taught: taught as Id<"gogoFacts"> } };
+  }
+
+  it("answers 503 without the read key on the deployment, and 401 for a wrong key, before reading the body", async () => {
+    const { t, fake } = await world();
+    expect((await search(t, { query: "x" }, "Bearer wrong")).status).toBe(401);
+    vi.stubEnv("BOT_READ_KEY", "");
+    expect((await search(t, { query: "x" })).status).toBe(503);
+    expect(fake.calls).toEqual([]);
+  });
+
+  it("refuses a body that isn't the JSON it takes", async () => {
+    const { t } = await world();
+    for (const body of ["not json", { query: "" }, { query: "rapat", limit: 50 }]) {
+      const response = await search(t, body);
+      expect(response.status).toBe(400);
+      expect((await response.json()).error).toBe("bad_request");
+    }
+    expect((await search(t, { query: "x".repeat(5_000) })).status).toBe(413);
+  });
+
+  it("finds a fact by meaning, sends the query as a query in the body, and returns only the allowed fields", async () => {
+    const { t, fake, ids } = await world();
+    const response = await search(t, { query: "What did the server decide about weekly meetups?", limit: 3 });
+    expect(response.status).toBe(200);
+    expect(response.headers.get("Cache-Control")).toBe("no-store");
+    const body = await response.json();
+    expect(fake.calls).toEqual([{ url: voyageUrl, body: { input: ["What did the server decide about weekly meetups?"], model: "voyage-4", input_type: "query", output_dimension: 1024 } }]);
+    expect(body.meaning).toBe(true);
+    expect(Object.keys(body).sort()).toEqual(["matches", "meaning", "serverTime"]);
+    expect(body.matches).toEqual([{
+      id: ids.jumat, kind: "fact", topic: "acara", text: "Komunitas sepakat ngoding bareng tiap Jumat sore di perpustakaan", triggers: [], source: "member", pinned: false, score: 1, match: "meaning",
+    }]);
+  });
+
+  it("finds a rule by its words too, without its teacher's Discord id", async () => {
+    const { t, ids } = await world();
+    const body = await (await search(t, { query: "imphnen" })).json();
+    expect(body.matches[0]).toMatchObject({ id: ids.taught, kind: "rule", match: "both", triggers: ["imphnen"], source: "trusted" });
+    expect(JSON.stringify(body)).not.toContain(teacherId);
+  });
+
+  it("never returns a deleted fact, even with its vector left behind", async () => {
+    const { t } = await world();
+    const body = await (await search(t, { query: "Jumat", limit: 10 })).json();
+    expect(body.matches.map((match: { text: string }) => match.text)).toEqual(["Komunitas sepakat ngoding bareng tiap Jumat sore di perpustakaan"]);
+  });
+
+  it("falls back to words when Voyage is down or unset, and logs no query text", async () => {
+    const { t, fake, ids } = await world();
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    fake.down = true;
+    let body = await (await search(t, { query: "anggota tim lomba rahasia" })).json();
+    expect(body.meaning).toBe(false);
+    expect(body.matches.map((match: { id: string; match: string; score: number | null }) => [match.id, match.match, match.score])).toEqual([[ids.team, "words", null]]);
+    expect(warn.mock.calls.flat().join(" ")).not.toMatch(/rahasia|anggota/);
+    vi.stubEnv("VOYAGE_API_KEY", "");
+    body = await (await search(t, { query: "perpustakaan" })).json();
+    expect(body).toMatchObject({ meaning: false, matches: [{ id: ids.jumat, match: "words" }] });
+  });
+
+  it("leaves out matches by meaning below the floor", async () => {
+    const { t } = await world();
+    const body = await (await search(t, { query: "resep nasi goreng" })).json();
+    expect(body).toMatchObject({ meaning: true, matches: [] });
   });
 });

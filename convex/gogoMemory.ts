@@ -1,12 +1,17 @@
 import { v } from "convex/values";
-import { internalAction, internalMutation, internalQuery, type ActionCtx } from "./_generated/server";
+import { httpAction, internalAction, internalMutation, internalQuery, type ActionCtx } from "./_generated/server";
 import { internal } from "./_generated/api";
-import type { Id } from "./_generated/dataModel";
+import type { Doc, Id } from "./_generated/dataModel";
+import { admitRead, reply } from "./botApi";
 import { liveFacts } from "./gogoStore";
-import { VoyageError, embed, embedBatch, embedText, retryDelaysMs } from "../src/lib/gogo-memory";
+import {
+  VoyageError, candidates, embed, embedBatch, embedText, fuse, meaningFloor, parseSearch, retryDelaysMs, searchBodyLimit, wordsQuery,
+} from "../src/lib/gogo-memory";
 
 // Gogo's community memory searched by meaning (gdgoc-bot#159, #489, docs/GOGO.md): every live fact and rule has a
 // voyage-4 vector in gogoFactVectors, kept in step by gogoStore.ts, and the bot searches through the read API.
+
+export const searchPath = "/bot/v1/memory/search";
 
 const voyageKey = () => process.env.VOYAGE_API_KEY?.trim() || null;
 
@@ -103,4 +108,72 @@ export const daily = internalAction({
     const dropped: number = await ctx.runMutation(internal.gogoMemory.dropOrphans, {});
     return { dropped, ...(await embedAll(ctx, retryDelaysMs.length)) };
   },
+});
+
+/** A match as the bot gets it, field by field: never the teacher's Discord id, the bot's ref or who added it. */
+function matchView(fact: Doc<"gogoFacts">, score: number | null, match: "meaning" | "words" | "both") {
+  return {
+    id: fact._id as string, kind: fact.kind, topic: fact.topic, text: fact.text, triggers: [...fact.triggers], source: fact.source, pinned: fact.pinned,
+    score: score === null ? null : Math.round(score * 1000) / 1000, match,
+  };
+}
+export type MatchView = ReturnType<typeof matchView>;
+
+/** The live facts behind the vector matches, merged with the best matches by words, best first. */
+export const resolve = internalQuery({
+  args: { meaning: v.array(v.object({ id: v.id("gogoFactVectors"), score: v.number() })), query: v.string(), limit: v.number() },
+  handler: async (ctx, { meaning, query, limit }): Promise<MatchView[]> => {
+    const facts = new Map<string, Doc<"gogoFacts">>();
+    const byMeaning: { id: string; score: number }[] = [];
+    for (const { id, score } of meaning) {
+      const row = await ctx.db.get(id);
+      const fact = row && await ctx.db.get(row.factId);
+      // A vector whose fact changed since the search is stale: the fact is still found by its words.
+      if (!row || !fact || fact.deletedAt !== undefined || embedText(fact) !== row.text) continue;
+      facts.set(fact._id, fact);
+      byMeaning.push({ id: fact._id, score });
+    }
+    const byWords: string[] = [];
+    for (const fact of await ctx.db.query("gogoFacts").withSearchIndex("search_text", (q) => q.search("text", wordsQuery(query))).take(candidates)) {
+      if (fact.deletedAt !== undefined) continue;
+      facts.set(fact._id, fact);
+      byWords.push(fact._id);
+    }
+    return fuse(byMeaning, byWords, limit).map(({ id, score, match }) => matchView(facts.get(id)!, score, match));
+  },
+});
+
+/**
+ * POST /bot/v1/memory/search with the read key (docs/BOT_API.md): `{ "query": "…", "limit": 5 }` in the body. Matches by
+ * meaning when Voyage answers, by words always; `meaning` says whether the first worked. Logs no query text.
+ */
+export const search = httpAction(async (ctx, request) => {
+  const refused = await admitRead(ctx, request);
+  if (refused) return refused;
+  const raw = await request.text();
+  if (new TextEncoder().encode(raw).length > searchBodyLimit) return reply(413, { error: "too_large", message: `the body must be at most ${searchBodyLimit} bytes` });
+  let body: unknown;
+  try {
+    body = JSON.parse(raw);
+  } catch {
+    return reply(400, { error: "bad_request", message: "the body must be JSON" });
+  }
+  const parsed = parseSearch(body);
+  if (typeof parsed === "string") return reply(400, { error: "bad_request", message: parsed });
+
+  const key = voyageKey();
+  let meaning: { id: Id<"gogoFactVectors">; score: number }[] = [];
+  let byMeaning = false;
+  if (key) {
+    try {
+      const [vector] = await embed([parsed.query], "query", key);
+      const hits = await ctx.vectorSearch("gogoFactVectors", "by_embedding", { vector: vector!, limit: candidates });
+      meaning = hits.filter((hit) => hit._score >= meaningFloor).map((hit) => ({ id: hit._id, score: hit._score }));
+      byMeaning = true;
+    } catch (error) {
+      console.warn(`gogo memory: search by meaning failed (${error instanceof VoyageError ? error.kind : "unknown"}), words only`);
+    }
+  }
+  const matches: MatchView[] = await ctx.runQuery(internal.gogoMemory.resolve, { meaning, query: parsed.query, limit: parsed.limit });
+  return reply(200, { matches, meaning: byMeaning, serverTime: Date.now() });
 });

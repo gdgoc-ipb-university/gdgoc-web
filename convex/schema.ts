@@ -44,6 +44,11 @@ export const cohortStatus = v.union(v.literal("setup"), v.literal("active"), v.l
 export const cohortRole = v.object({ key: v.string(), name: v.string() });
 export const leagueTrack = v.union(v.literal("software"), v.literal("uiux"), v.literal("business"));
 export const leagueWave = v.union(v.literal("early"), v.literal("regular"), v.literal("extension"));
+// A Tech League payment attempt (#461): its status, how it is paid (QRIS or a virtual account through Ngonlenin, or a
+// backup bank transfer staff mark paid), and how a paid one was confirmed.
+export const leaguePaymentStatus = v.union(v.literal("claimed"), v.literal("pending"), v.literal("paid"), v.literal("expired"), v.literal("failed"));
+export const leaguePaymentMethod = v.union(v.literal("qris"), v.literal("va"), v.literal("transfer"));
+export const leaguePaymentVia = v.union(v.literal("webhook"), v.literal("poll"), v.literal("staff"));
 export const discordJoinStatus = v.union(v.literal("pending"), v.literal("joined"), v.literal("failed"));
 export const gogoSource = v.union(v.literal("staff"), v.literal("trusted"), v.literal("member"));
 export const gogoKind = v.union(v.literal("fact"), v.literal("rule"));
@@ -311,6 +316,26 @@ export default defineSchema({
     ownerId: v.string(), season: v.string(), fullName: v.string(), institutionKind, campus: v.string(), studyProgram: v.string(),
     completedAt: v.number(), updatedAt: v.number(),
   }).index("by_owner", ["ownerId", "season"]),
+  // One attempt to pay a Tech League team's registration (#461, PRD 8.4), and where the team's paid state comes from: a
+  // team is paid once it has a `paid` row. The captain's "Bayar pendaftaran" inserts a `claimed` row, and only then does
+  // an action ask Ngonlenin for a payment (it has no idempotency key), storing `paymentTransactionId`, the QR string or
+  // VA number and `expiresAt`, and turning the row `pending`; a failed call turns it `failed` with `error`. A claim with
+  // no answer after `claimTimeoutMs` is unknown, and the next attempt marks it failed. A `pending` row becomes `paid` when
+  // Ngonlenin's read says paid for `amount` (`confirmedVia` webhook or poll), or `expired` once a read after `expiresAt`
+  // still says pending. Staff's "Tandai lunas" for a backup transfer is a `transfer` row, paid by staff, with `reason`.
+  // `reference` is ours, sent as `externalId`; `wave` and `amount` come from the lock; `startedBy` is the captain or the
+  // staff member; `checkedAt` is the last read. Kept with the season's records.
+  leaguePayments: defineTable({
+    teamId: v.id("leagueTeams"), season: v.string(), reference: v.string(), status: leaguePaymentStatus, method: leaguePaymentMethod,
+    bank: v.optional(v.string()), amount: v.number(), wave: leagueWave, paymentTransactionId: v.optional(v.string()),
+    qrCode: v.optional(v.string()), vaNumber: v.optional(v.string()), paymentUrl: v.optional(v.string()), expiresAt: v.optional(v.number()),
+    startedBy: v.string(), createdAt: v.number(), updatedAt: v.number(), checkedAt: v.optional(v.number()), error: v.optional(v.string()),
+    paidAt: v.optional(v.number()), confirmedVia: v.optional(leaguePaymentVia), confirmedBy: v.optional(v.string()), reason: v.optional(v.string()),
+  })
+    .index("by_team", ["teamId", "createdAt"])
+    .index("by_transaction", ["paymentTransactionId"])
+    .index("by_status", ["status", "expiresAt"])
+    .index("by_season", ["season", "createdAt"]),
   // A member's linked Discord account (#242): one per member and one per Discord account. Written in the same transaction
   // as Better Auth's account row (discordLinks.ts); the dashboard, staff and the role sync (#243) read this, never Better
   // Auth's table. `username` comes from Discord on the first sync. `joinStatus` is the server join; `lastError` the last

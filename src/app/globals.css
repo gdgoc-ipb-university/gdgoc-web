@@ -1526,9 +1526,26 @@ body:has(.osd) .footer-bottom {
 .league-step-body > .league-find-team { margin-top: 20px; }
 .league-daftar .app-panel > .league-find-team-note { margin: 14px 0 0; font-size: 13px; color: var(--muted); }
 .league-daftar > .league-actions { margin-top: 28px; }
+/* The captain's payment on the Pendaftaran step (#461): the method, then the QRIS code or the VA number, and its expiry. */
+.league-step-body > .league-pay, .league-step-body > .league-pay-wait { margin-top: 20px; }
+.league-pay > .app-notice { margin: 0 0 16px; }
+.league-team-facts .league-fact-wide { grid-column: 1 / -1; }
+.league-pay fieldset { border: 0; padding: 0; margin: 16px 0 0; min-width: 0; }
+.league-pay .league-track span { display: grid; gap: 2px; }
+.league-pay .league-track small { font-size: 12px; font-weight: 400; color: var(--muted); }
+.league-pay .select-field { margin-top: 16px; }
+.league-pay > .field-hint { margin: 14px 0 0; }
+.league-pay-wait { padding: 22px; border: 1px solid #d5dcd0; background: #fffefa; }
+.league-qris { display: grid; justify-items: center; gap: 12px; margin: 0; }
+.league-qris svg { display: block; width: min(100%, 280px); height: auto; border: 1px solid var(--line); }
+.league-qris figcaption { max-width: 36ch; font-size: 14px; text-align: center; }
+.league-pay .league-va { margin-top: 0; }
+.league-va-copy { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin: 12px 0 0; }
+.league-pay .league-deadline { display: flex; flex-wrap: wrap; gap: 4px 12px; margin: 16px 0 0; font-size: 14px; }
 @media (min-width: 640px) {
   .league-daftar .app-panel { padding: 36px; }
   .league-tracks { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .league-pay-methods.league-tracks { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .league-inline-form { grid-template-columns: minmax(0, 1fr) auto; }
   .league-member-actions { flex-basis: auto; margin-left: auto; }
   .league-share { justify-items: start; }

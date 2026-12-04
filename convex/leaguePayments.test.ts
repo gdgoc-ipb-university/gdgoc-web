@@ -349,6 +349,26 @@ describe("the payment webhook", () => {
   });
 });
 
+describe("the paid state on the team home", () => {
+  it("gives every member the paid payment in league.mine, says whether payment is configured, and keeps Daftar from locking again", async () => {
+    const { t, ngonlenin, captain, member, attempts, teamId } = await pending();
+    expect(await member.query(api.league.mine, {})).toMatchObject({ paymentConfigured: true, team: { paid: null } });
+    const [row] = await attempts();
+    ngonlenin.pay(row.paymentTransactionId!);
+    await t.action(internal.ngonlenin.poll, {});
+    for (const caller of [captain, member]) {
+      expect(await caller.query(api.league.mine, {})).toMatchObject({ team: { paid: { amount: 150000, paidAt: Date.now(), reference: row.reference, method: "qris" } } });
+    }
+    // Paid after the deadline: the lock lapsed, but Daftar keeps the paid team's lock.
+    vi.advanceTimersByTime(4 * 86400000);
+    const before = (await t.run((ctx) => ctx.db.get(teamId)))!.registrationLock;
+    await captain.mutation(api.league.register, { accepted: true });
+    expect((await t.run((ctx) => ctx.db.get(teamId)))!.registrationLock).toEqual(before);
+    vi.stubEnv("NGONLENIN_API_KEY", "");
+    expect(await member.query(api.league.mine, {})).toMatchObject({ paymentConfigured: false });
+  });
+});
+
 describe("polling pending payments", () => {
   it("marks a payment paid within a minute without any webhook", async () => {
     const { t, ngonlenin, id, attempts } = await pending();

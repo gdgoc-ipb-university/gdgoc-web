@@ -66,7 +66,7 @@ describe("the league's main button (PRD 8.1)", () => {
 describe("reading league.mine for the button", () => {
   const profile = { fullName: "Rania Putri", institutionKind: "campus" as const, campus: "IPB University", studyProgram: "Ilmu Komputer" };
   const team = (fields: object = {}) => ({ _id: "t", name: "Tim", track: "software", trackName: "Software Development", captain: true, inviteCode: null, trackLocked: false, standing: "complete", size: { min: 2, max: 4 }, lock: null, registration: null, members: [], ...fields }) as never;
-  const eligible = (team: never | null, openEarly = false, paymentConfigured = true) => ({ eligible: true as const, openEarly, paymentConfigured, member: false, profile, team });
+  const eligible = (team: never | null, openEarly = false, paymentConfigured = true, paymentTest = false) => ({ eligible: true as const, openEarly, paymentConfigured, paymentTest, member: false, profile, team });
   const withoutProfile = (teamName: string | null) => ({ eligible: false as const, reason: "profile" as const, prefill: null as never, teamName });
   // Registered on 8 December, before payment opened: the server counts the deadline from 10 December.
   const lock = { wave: "early", price: null, payBy: at("2026-12-12T23:59:59.999+07:00"), lockedAt: at("2026-12-08T09:30:00+07:00") };
@@ -116,6 +116,13 @@ describe("reading league.mine for the button", () => {
       state: "teamHome", label: "Buka halaman tim", href: daftar, note: "Gelombang dan harga timmu sudah terkunci. Pembayaran segera dibuka di halaman tim.",
     });
     expect(leagueAction(visitorFromMine(unconfigured, at("2026-12-08T10:00:00+07:00"))!, at("2026-12-08T10:00:00+07:00"))?.note).toMatch(/mulai Kamis, 10 Desember 2026/);
+  });
+
+  it("opens payment early only under staging's LEAGUE_PAYMENT_TEST, and still needs the key", () => {
+    const before = at("2026-12-08T10:00:00+07:00");
+    expect(visitorFromMine(eligible(team({ lock })), before)?.paymentOpen).toBe(false);
+    expect(visitorFromMine(eligible(team({ lock }), false, true, true), before)?.paymentOpen).toBe(true);
+    expect(visitorFromMine(eligible(team({ lock }), false, false, true), before)?.paymentOpen).toBe(false);
   });
 });
 

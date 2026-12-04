@@ -1529,6 +1529,7 @@ body:has(.osd) .footer-bottom {
 /* The captain's payment on the Pendaftaran step (#461): the method, then the QRIS code or the VA number, and its expiry. */
 .league-step-body > .league-pay, .league-step-body > .league-pay-wait { margin-top: 20px; }
 .league-pay > .app-notice { margin: 0 0 16px; }
+.league-step-body > .league-test-price { margin: 0; }
 .league-team-facts .league-fact-wide { grid-column: 1 / -1; }
 .league-pay fieldset { border: 0; padding: 0; margin: 16px 0 0; min-width: 0; }
 .league-pay .league-track span { display: grid; gap: 2px; }

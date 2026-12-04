@@ -95,7 +95,7 @@ export function visitorFromMine(mine: Mine, now: number): LeagueVisitor | null {
   const paid = registration === "paid";
   return {
     signedIn: true, profile: true, team: team !== null, registered: paid || registration === "pending", paid,
-    paymentOpen: paymentReady(mine.paymentConfigured, now), payBy: team?.lock?.payBy ?? null, openEarly: mine.openEarly,
+    paymentOpen: paymentReady(mine.paymentConfigured, now, mine.paymentTest), payBy: team?.lock?.payBy ?? null, openEarly: mine.openEarly,
   };
 }
 

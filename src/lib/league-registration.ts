@@ -21,8 +21,9 @@ export function registrationState(team: { registration: { paid: boolean } | null
  * Whether a team can pay on the league at `now` (#461): payment has opened (`techLeagueFees.payment.opensAt`) and the
  * deployment has Ngonlenin's API key, which `league.mine` gives as `paymentConfigured`. The key is the server's to know;
  * the day is read on the reader's clock, like the rest of the team home, since a Convex query that read the clock
- * would keep answering "not yet" after payment opens until something else changed.
+ * would keep answering "not yet" after payment opens until something else changed. `test` is `league.mine`'s
+ * `paymentTest` (`LEAGUE_PAYMENT_TEST` on staging's development deployment), which opens payment early.
  */
-export function paymentReady(configured: boolean, now: number) {
-  return configured && paymentOpen(now);
+export function paymentReady(configured: boolean, now: number, test = false) {
+  return configured && paymentOpen(now, test);
 }

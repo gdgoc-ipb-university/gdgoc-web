@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { amountDue, claimTimeoutMs, isLive, isVaBank, newPaymentReference, paymentReferenceFrom, paymentReferencePattern, vaBanks } from "./league-payment";
+import { amountDue, claimTimeoutMs, isLive, isVaBank, newPaymentReference, paymentReferenceFrom, paymentReferencePattern, testAmount, testPriced, vaBanks } from "./league-payment";
 import { techLeagueFees } from "./tech-league";
 
 describe("league payments", () => {
@@ -14,6 +14,19 @@ describe("league payments", () => {
       // A locked price stays, whatever the wave's price is now.
       expect(amountDue({ wave: "early", price: 90000 })).toBe(90000);
     } finally { wave.price = was; }
+  });
+
+  it("charges staging's test amount only under the switch and with no price set; a real price always wins", () => {
+    const early = { wave: "early" as const, price: null };
+    expect(techLeagueFees.waves[0].price).toBeNull();
+    expect(amountDue(early)).toBeNull();
+    expect([amountDue(early, true), testPriced(early, true), testPriced(early, false)]).toEqual([testAmount, true, false]);
+    expect([amountDue({ ...early, price: 120000 }, true), testPriced({ ...early, price: 120000 }, true)]).toEqual([120000, false]);
+    const wave = techLeagueFees.waves[0];
+    try {
+      wave.price = 100000;
+      expect([amountDue(early, true), testPriced(early, true)]).toEqual([100000, false]);
+    } finally { wave.price = null; }
   });
 
   it("holds a claim until it times out and a payment until it expires", () => {

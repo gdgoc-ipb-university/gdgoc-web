@@ -8,12 +8,15 @@ import { useNow } from "@/components/dashboard/shared";
 import { Arrow } from "@/components/icons";
 import { readableError } from "@/lib/draft-session";
 import { mainHref } from "@/lib/league";
+import { amountDue, testAmount, testPriced } from "@/lib/league-payment";
+import { paymentReady } from "@/lib/league-registration";
 import { leagueTeamSize, priceLabel, registrationLabels, registrationState } from "@/lib/league-team";
 import { countdownLabel, deviceLabel, endOfDay, wibLabel } from "@/lib/league-time";
 import { dayLabel, startOfDay } from "@/lib/schedule";
 import { teamRegistrationClosed, techLeague, techLeagueFees, waveAt, waveOf, type teamRegistrationState } from "@/lib/tech-league";
 import { PixelIcon } from "../pixel-icons";
 import { LeagueLinkRow } from "./links";
+import { amountLabel, LeaguePaid, LeaguePayment } from "./payment";
 import { ParticipantProfileForm } from "./profile";
 import { LeagueTeamArea } from "./team";
 
@@ -34,6 +37,7 @@ function teamHome(mine: Mine, forming: Forming, now: number) {
   const ready = Boolean(team && team.members.length >= leagueTeamSize.min && !missing.length);
   const registration = team ? registrationState(team, now) : "none";
   const wave = waveAt(now, mine.openEarly);
+  const canPay = paymentReady(mine.paymentConfigured, now, mine.paymentTest);
   let next: Next;
   if (!team) {
     next = forming === "upcoming" ? { step: "tim", title: "Bentuk tim mulai 7 Desember", text: "Formulir tim dan kotak kode undangan dibuka di sini. Sambil menunggu, ajak calon anggota timmu melengkapi profil peserta.", at: startOfDay(techLeague.registration.opensAt), opens: true }
@@ -48,12 +52,17 @@ function teamHome(mine: Mine, forming: Forming, now: number) {
       : team.captain ? { step: "pendaftaran", title: registration === "lapsed" ? "Daftarkan timmu lagi" : "Daftarkan timmu", text: `Daftar mengunci ${wave.label.toLowerCase()} dan harganya untuk timmu. Pembayaran menyusul.`, at: endOfDay(wave.end), action: "Daftarkan tim" }
         : { step: "pendaftaran", title: "Kapten timmu yang mendaftarkan tim", text: `Timmu sudah siap. Ingatkan kaptenmu menekan Daftar sebelum ${wave.label.toLowerCase()} berakhir.`, at: endOfDay(wave.end) };
   } else if (registration === "pending" && team.lock) {
-    next = { step: "pendaftaran", title: "Bayar pendaftaran", at: team.lock.payBy,
-      text: `${now < paymentOpens ? `Pembayaran dibuka ${dayLabel(techLeagueFees.payment.opensAt)} di halaman ini.` : "Tombol bayar muncul di halaman ini begitu pembayaran dibuka."}${team.captain ? "" : " Kapten timmu yang membayar."}` };
+    const amount = amountDue(team.lock, mine.paymentTest) === null ? null : amountLabel(team.lock, mine.paymentTest);
+    const at = team.lock.payBy;
+    next = !canPay ? { step: "pendaftaran", title: "Bayar pendaftaran", at,
+      text: `${now < paymentOpens ? `Pembayaran dibuka ${dayLabel(techLeagueFees.payment.opensAt)} di halaman ini.` : "Tombol bayar muncul di halaman ini begitu pembayaran dibuka."}${team.captain ? "" : " Kapten timmu yang membayar."}` }
+      : amount === null ? { step: "pendaftaran", title: "Menunggu harga pendaftaran", at, text: "Panitia belum menetapkan harga gelombang timmu. Tombol bayar muncul di halaman ini begitu harganya diumumkan." }
+        : team.captain ? { step: "pendaftaran", title: "Bayar pendaftaran", at, text: `Bayar ${amount} dengan QRIS atau virtual account untuk menyelesaikan pendaftaran timmu.`, action: "Bayar pendaftaran" }
+          : { step: "pendaftaran", title: "Kapten timmu yang membayar pendaftaran", at, text: `Ingatkan kaptenmu membayar ${amount} sebelum batasnya. Halaman ini berubah menjadi Terdaftar begitu pembayaran diterima.` };
   } else {
     next = { step: "pendaftaran", title: "Timmu terdaftar", text: "Pengumpulan karya segera dibuka di halaman ini." };
   }
-  return { team, missing, ready, registration, wave, next };
+  return { team, missing, ready, registration, wave, next, canPay };
 }
 
 /**
@@ -83,8 +92,10 @@ export function LeagueTeamHome({ mine, forming, onInvite }: { mine: Mine; formin
         {!team && forming !== "closed" && <FindTeammates />}
       </Step>
       <Step id="pendaftaran" index={3} title="Pendaftaran" done={registration === "paid"} open={next.step === "pendaftaran"} status={registrationLabels[registration]}
-        summary={lock && registration !== "none" ? `${waveOf(lock.wave).label} · ${priceLabel(lock.price)} · bayar sebelum ${wibLabel(lock.payBy)}` : !home.ready ? `Kapten mendaftarkan tim setelah tim berisi minimal ${leagueTeamSize.min} orang dan semua profil peserta lengkap.` : undefined}>
-        {team && <Registration team={team} registration={registration} wave={home.wave} now={now} />}
+        summary={team?.paid ? `${lock ? `${waveOf(lock.wave).label} · ` : ""}${priceLabel(team.paid.amount)} · lunas ${wibLabel(team.paid.paidAt)}`
+          : lock && registration !== "none" ? `${waveOf(lock.wave).label} · ${amountLabel(lock, mine.paymentTest)} · bayar sebelum ${wibLabel(lock.payBy)}`
+            : !home.ready ? `Kapten mendaftarkan tim setelah tim berisi minimal ${leagueTeamSize.min} orang dan semua profil peserta lengkap.` : undefined}>
+        {team && <Registration team={team} registration={registration} wave={home.wave} canPay={home.canPay} test={mine.paymentTest} now={now} />}
       </Step>
     </ol>
     <LeagueLinkRow />
@@ -135,22 +146,33 @@ function Step({ id, index, title, status, summary, done = false, open, onToggle,
   </li>;
 }
 
-/** The Pendaftaran step: "Daftar" for the captain, what is locked once registered, and who acts for the team. */
-function Registration({ team, registration, wave, now }: { team: Team; registration: ReturnType<typeof registrationState>; wave: ReturnType<typeof waveAt>; now: number }) {
+/**
+ * The Pendaftaran step: "Daftar" for the captain, what is locked once registered, who acts for the team, and once
+ * payment is ready (#461) the captain's payment, or "Terdaftar" for every member once paid.
+ */
+function Registration({ team, registration, wave, canPay, test, now }: {
+  team: Team; registration: ReturnType<typeof registrationState>; wave: ReturnType<typeof waveAt>; canPay: boolean; test: boolean; now: number;
+}) {
   const register = useMutation(api.league.register);
   const [accepted, setAccepted] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  if (registration === "paid") return <p>Timmu sudah terdaftar dan lunas.</p>;
-  if (registration === "pending" && team.lock) return <>
-    <dl className="league-team-facts">
-      <div><dt>Gelombang</dt><dd>{waveOf(team.lock.wave).label}</dd></div>
-      <div><dt>Biaya per tim</dt><dd>{priceLabel(team.lock.price)}</dd></div>
-      <div><dt>Bayar sebelum</dt><dd>{wibLabel(team.lock.payBy)}</dd></div>
-    </dl>
-    <p className="field-hint">{team.lock.price === null ? "Harga gelombang ini diumumkan panitia dan tetap berlaku untuk timmu. " : ""}
-      {now < paymentOpens ? `Pembayaran dibuka ${dayLabel(techLeagueFees.payment.opensAt)} di halaman ini.` : "Tombol bayar muncul di sini begitu pembayaran dibuka."}</p>
-  </>;
+  if (registration === "paid") return team.paid ? <LeaguePaid paid={team.paid} /> : <p>Timmu sudah terdaftar dan lunas.</p>;
+  if (registration === "pending" && team.lock) {
+    const amount = amountDue(team.lock, test);
+    return <>
+      {testPriced(team.lock, test) && <p className="app-notice league-test-price">Mode uji pembayaran: harga gelombang ini belum ditetapkan, jadi situs uji ini memakai {priceLabel(testAmount)} untuk mencoba pembayaran.</p>}
+      <dl className="league-team-facts">
+        <div><dt>Gelombang</dt><dd>{waveOf(team.lock.wave).label}</dd></div>
+        <div><dt>Biaya per tim</dt><dd>{amountLabel(team.lock, test)}</dd></div>
+        <div><dt>Bayar sebelum</dt><dd>{wibLabel(team.lock.payBy)}</dd></div>
+      </dl>
+      {canPay && team.captain ? <LeaguePayment lock={team.lock} now={now} test={test} />
+        : canPay ? <p className="field-hint">Kapten timmu yang membayar pendaftaran. Halaman ini berubah menjadi Terdaftar untuk semua anggota begitu pembayaran diterima.</p>
+          : <p className="field-hint">{amount === null ? "Harga gelombang ini diumumkan panitia dan tetap berlaku untuk timmu. " : ""}
+            {now < paymentOpens ? `Pembayaran dibuka ${dayLabel(techLeagueFees.payment.opensAt)} di halaman ini.` : "Tombol bayar muncul di sini begitu pembayaran dibuka."}</p>}
+    </>;
+  }
   if (!wave) return <p>{teamRegistrationClosed.closed}</p>;
   const lapsed = registration === "lapsed" && team.lock;
   const intro = lapsed ? <p className="app-notice" role="status">Batas bayar {wibLabel(team.lock!.payBy)} sudah lewat tanpa pembayaran, jadi gelombang lamanya tidak terkunci lagi.</p> : null;

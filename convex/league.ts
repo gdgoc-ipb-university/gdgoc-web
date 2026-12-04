@@ -11,6 +11,7 @@ import { normalizeEmail } from "../src/lib/cohort";
 import { normalizeParticipant, participantPrefill, validateParticipant } from "../src/lib/league-participant";
 import { registrationBatch } from "../src/lib/league-import";
 import { payByFor, payByOf, paymentOpen, teamRegistrationClosed, teamRegistrationState, waveAt } from "../src/lib/tech-league";
+import { ngonleninConfig } from "../src/lib/ngonlenin";
 
 // Tech League teams (#183). Every function checks that the caller has a participant profile this season
 // (requireParticipant, #458), so every teammate has one, not only the captain; members and non-members alike, and none
@@ -26,6 +27,13 @@ function fail(code: string, message: string): never { throw new ConvexError({ co
  */
 export const leagueTeamsOpenEarly = () => process.env.LEAGUE_TEAMS_OPEN === "true";
 const openEarly = leagueTeamsOpenEarly;
+
+/**
+ * `LEAGUE_PAYMENT_TEST=true` opens payment before `techLeagueFees.payment.opensAt` and charges `testAmount` where the
+ * team's wave has no price yet (#461), so Ngonlenin's sandbox can be tried on staging. Like `LEAGUE_TEAMS_OPEN`, it is
+ * for the development deployment behind staging only; production never sets it.
+ */
+export const leaguePaymentTest = () => process.env.LEAGUE_PAYMENT_TEST === "true";
 
 /** Forming and joining a team follow `techLeague.registration`; managing a team that exists does not. */
 function requireTeamRegistration() {
@@ -76,7 +84,7 @@ async function invitedTeam(ctx: QueryCtx | MutationCtx, input: string) {
 }
 
 /** The caller's team this season and their row in it. */
-async function myTeam(ctx: MutationCtx) {
+export async function myTeam(ctx: MutationCtx) {
   const access = await requireParticipant(ctx);
   const row = await membershipOf(ctx, access.user._id);
   const team = row && await ctx.db.get(row.teamId);
@@ -103,10 +111,21 @@ const participantOf = (ctx: QueryCtx, ownerId: string) =>
 const memberProfileOf = (ctx: QueryCtx, ownerId: string) => ctx.db.query("memberProfiles").withIndex("by_owner", (q) => q.eq("ownerId", ownerId)).unique();
 
 /** A team member's name: their participant profile's, else their member profile's, for a member in a team who has not confirmed theirs yet. */
-async function profileName(ctx: QueryCtx, ownerId: string) {
+export async function profileName(ctx: QueryCtx, ownerId: string) {
   const participant = await participantOf(ctx, ownerId);
   if (participant) return participant.fullName;
   return (await memberProfileOf(ctx, ownerId))?.fullName || "Peserta";
+}
+
+/** A team's paid payment attempt (#461), the earliest should it ever pay twice, or null: the team's paid state. */
+export async function paidAttempt(ctx: QueryCtx | MutationCtx, teamId: Id<"leagueTeams">) {
+  const rows = await ctx.db.query("leaguePayments").withIndex("by_team", (q) => q.eq("teamId", teamId)).collect();
+  return rows.filter((row) => row.status === "paid").sort((a, b) => (a.paidAt ?? a.updatedAt) - (b.paidAt ?? b.updatedAt))[0] ?? null;
+}
+
+/** The paid attempt as every member and staff see it: the amount, when it was paid, and our reference. */
+function paidOf(row: Doc<"leaguePayments"> | null) {
+  return row ? { amount: row.amount, paidAt: row.paidAt ?? row.updatedAt, reference: row.reference, method: row.method } : null;
 }
 
 /** "Daftar"'s lock as pages read it (#459), with its deadline to pay, without who pressed it or when the terms were accepted. */
@@ -121,6 +140,9 @@ function lockOf(team: Doc<"leagueTeams">) {
  * member's member profile (#458), and the name of the team a member is already in. `member` says whether the account is
  * a member, for the link to the dashboard. Only the captain gets the invite code, and none while the team still holds
  * an old 22-character token (until `assignInviteCodes` runs or the captain makes one). No emails, campuses or team code (#192).
+ * `paymentConfigured` says whether the deployment has Ngonlenin's API key (#461), so pages show "Bayar pendaftaran" only
+ * once payment really works (`paymentReady`), and `paid` is the team's paid payment, for every member. `paymentTest`
+ * is staging's `LEAGUE_PAYMENT_TEST`: payment opens early, at the test amount while the wave has no price.
  */
 export const mine = query({
   args: {},
@@ -138,12 +160,16 @@ export const mine = query({
     const member = Boolean(access.profile?.completedAt);
     // Daftar reads the window on the browser's clock; the deployment only says whether it opens early.
     const early = openEarly();
-    if (!row || !team) return { eligible: true as const, openEarly: early, member, profile, team: null };
+    const paymentConfigured = ngonleninConfig({ NGONLENIN_API_KEY: process.env.NGONLENIN_API_KEY }) !== null;
+    const paymentTest = leaguePaymentTest();
+    if (!row || !team) return { eligible: true as const, openEarly: early, paymentConfigured, paymentTest, member, profile, team: null };
     const rows = await membersOf(ctx, team._id);
     const captain = team.captainId === access.user._id;
     return {
       eligible: true as const,
       openEarly: early,
+      paymentConfigured,
+      paymentTest,
       member,
       profile,
       team: {
@@ -151,7 +177,7 @@ export const mine = query({
         captain, inviteCode: captain && inviteCodePattern.test(team.inviteToken) ? team.inviteToken : null, trackLocked: Boolean(team.submittedAt),
         standing: teamStanding(team, rows.length), size: leagueTeamSize,
         // Registration (#459): the lock from "Daftar" and the import's record; pages read the state on their own clock.
-        lock: lockOf(team), registration: team.registration ? { paid: team.registration.paid } : null,
+        lock: lockOf(team), registration: team.registration ? { paid: team.registration.paid } : null, paid: paidOf(await paidAttempt(ctx, team._id)),
         members: await Promise.all(rows.map(async (item) => ({
           _id: item._id, name: await profileName(ctx, item.ownerId), captain: item.ownerId === team.captainId, you: item._id === row._id, joinedAt: item.joinedAt,
           profile: Boolean(await participantOf(ctx, item.ownerId)),
@@ -340,7 +366,7 @@ export const register = mutation({
     const { user, team } = await myTeam(ctx);
     if (team.captainId !== user._id) fail("FORBIDDEN", "Kapten timmu yang mendaftarkan tim.");
     const now = Date.now();
-    if (team.registration?.paid || (team.registrationLock && now <= payByOf(team.registrationLock))) return lockOf(team);
+    if (team.registration?.paid || (team.registrationLock && now <= payByOf(team.registrationLock)) || await paidAttempt(ctx, team._id)) return lockOf(team);
     requireTeamRegistration();
     // Inside the window there is always a wave; staging's early opening has none after the last one.
     const wave = waveAt(now, openEarly());
@@ -385,7 +411,7 @@ export const staffTeams = query({
         _id: team._id, name: team.name, code: team.code, track: team.track, trackName: trackName(team.track),
         standing: teamStanding(team, rows.length), createdAt: team.createdAt, submittedAt: team.submittedAt ?? null,
         registration: team.registration ? { paid: team.registration.paid, importedAt: team.registration.importedAt } : null,
-        lock: lockOf(team),
+        lock: lockOf(team), paid: paidOf(await paidAttempt(ctx, team._id)),
         captain: team.captainId ? { name: await profileName(ctx, team.captainId), email: captain?.email ?? null } : null,
         // `member` says whether the participant is a member, so staff link only members to their member page (#458).
         members: await Promise.all(rows.map(async (row) => ({

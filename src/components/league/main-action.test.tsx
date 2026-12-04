@@ -20,7 +20,7 @@ vi.mock("convex/react", () => ({
 const at = (iso: string) => Date.parse(iso);
 const profile = { fullName: "Rania Putri", institutionKind: "campus", campus: "IPB University", studyProgram: "Ilmu Komputer" };
 const team = { _id: "t", name: "Tim Hujan", track: "software", trackName: "Software Development", captain: true, inviteCode: null, trackLocked: false, standing: "complete", size: { min: 2, max: 4 }, lock: null, registration: null, members: [] };
-const participant = (fields: object) => ({ eligible: true, openEarly: false, member: false, profile, team: null, ...fields });
+const participant = (fields: object) => ({ eligible: true, openEarly: false, paymentConfigured: true, paymentTest: false, member: false, profile, team: null, ...fields });
 const renderActions = () => render(<LeagueActions guest={leagueAction(guestVisitor, Date.now())}><a href="https://example.com/ig">Pantau info di Instagram</a></LeagueActions>);
 const main = () => screen.getAllByRole("link")[0];
 /** Waits for the signed-in chunk to load and show this button. */

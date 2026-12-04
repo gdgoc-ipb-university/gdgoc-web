@@ -134,9 +134,12 @@ export function waveAt(now: number, early = false) {
   return early && now < startOfDay(techLeagueFees.waves[0].start) ? techLeagueFees.waves[0] : null;
 }
 
-/** Whether payment is open on the league at `now`, from 00:00 WIB on `payment.opensAt`. */
-export function paymentOpen(now: number) {
-  return now >= startOfDay(techLeagueFees.payment.opensAt);
+/**
+ * Whether payment is open on the league at `now`, from 00:00 WIB on `payment.opensAt`. `early` opens it at any time, and
+ * is only ever true on staging's development deployment (`LEAGUE_PAYMENT_TEST`, see the README).
+ */
+export function paymentOpen(now: number, early = false) {
+  return early || now >= startOfDay(techLeagueFees.payment.opensAt);
 }
 
 /** The deadline to pay for a team that registers at `now`: 23.59.59 WIB on the last day of the payment window. */

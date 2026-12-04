@@ -432,3 +432,75 @@ describe("polling pending payments", () => {
     expect(await attempts()).toMatchObject([{ status: "paid", confirmedVia: "poll" }]);
   });
 });
+
+/** An owner of the dashboard: a member profile and the owners' email list. */
+async function staff(t: Test) {
+  vi.stubEnv("APPRECIATION_ADMIN_EMAILS", "owner@example.com");
+  const owner = await account(t, "owner@example.com");
+  await t.run((ctx) => ctx.db.insert("memberProfiles", {
+    ownerId: owner.id, fullName: "Aldio Lisafron", campus: "IPB University", studyProgram: "Ilmu Komputer", nextStep: 4, revision: 1, updatedAt: Date.now(), memberType: "member", completedAt: Date.now(),
+  }));
+  return owner;
+}
+const accessLog = (t: Test) => t.run((ctx) => ctx.db.query("accessLog").collect());
+
+describe("payments for staff", () => {
+  beforeEach(() => { vi.stubEnv("NGONLENIN_WEBHOOK_SECRET", secret); });
+
+  it("lists every attempt with its team and how it was confirmed, and the paid payments no attempt matches", async () => {
+    const { t, ngonlenin, id, captain, member } = await pending();
+    ngonlenin.pay(id);
+    await webhook(t, paidEvent(id));
+    ngonlenin.payments.set("tx-lost", { id: "tx-lost", status: "paid", amount: 150000, method: "va", expiresAt: Date.now(), paidAt: Date.now() });
+    await webhook(t, paidEvent("tx-lost"));
+    const owner = await staff(t);
+    for (const caller of [captain, member]) await expect(caller.query(api.leaguePayments.staffPayments, {})).rejects.toThrow();
+    const { attempts, unmatched } = await owner.query(api.leaguePayments.staffPayments, {});
+    expect(attempts).toMatchObject([{ team: { name: "Tim Hujan" }, wave: "regular", amount: 150000, method: "qris", status: "paid", paymentTransactionId: id, confirmedVia: "webhook", paidAt: Date.now() }]);
+    expect(unmatched).toMatchObject([{ paymentTransactionId: "tx-lost", outcome: "unmatched", amount: 150000, status: "paid", team: null, expected: null }]);
+  });
+
+  it("shows a payment for another amount with the team and the amount expected", async () => {
+    const { t, ngonlenin, id } = await pending();
+    ngonlenin.pay(id, 1500);
+    await webhook(t, paidEvent(id));
+    const { attempts, unmatched } = await (await staff(t)).query(api.leaguePayments.staffPayments, {});
+    expect(attempts).toMatchObject([{ status: "failed", error: "Ngonlenin mencatat lunas Rp1.500, bukan Rp150.000." }]);
+    expect(unmatched).toMatchObject([{ outcome: "mismatch", amount: 1500, expected: 150000, team: { name: "Tim Hujan" } }]);
+  });
+
+  it("marks a team paid by bank transfer with a reason, logs it, and turns the team Terdaftar", async () => {
+    const { t, captain, member, teamId } = await world();
+    const owner = await staff(t);
+    const markPaid = (args: object = {}) => owner.mutation(api.leaguePayments.markPaid, { teamId: teamId as Id<"leagueTeams">, amount: 150000, reason: "Transfer BCA 10 Des, bukti di grup panitia", ...args });
+    await expect(captain.mutation(api.leaguePayments.markPaid, { teamId: teamId as Id<"leagueTeams">, amount: 150000, reason: "Lunas" })).rejects.toThrow();
+    await expect(markPaid({ reason: "   " })).rejects.toMatchObject(refused("VALIDATION"));
+    await expect(markPaid({ amount: 0 })).rejects.toMatchObject(refused("VALIDATION"));
+    await expect(markPaid({ amount: 1500.5 })).rejects.toMatchObject(refused("VALIDATION"));
+    await markPaid();
+    const [row] = await t.run((ctx) => ctx.db.query("leaguePayments").collect());
+    expect(row).toMatchObject({ status: "paid", method: "transfer", amount: 150000, wave: "regular", confirmedVia: "staff", confirmedBy: owner.id, reason: "Transfer BCA 10 Des, bukti di grup panitia", paidAt: Date.now() });
+    expect(await accessLog(t)).toMatchObject([{ actorId: owner.id, targetId: captain.id, change: "leaguePaid", from: "Tim Hujan", to: "Transfer BCA 10 Des, bukti di grup panitia" }]);
+    expect(await member.query(api.league.mine, {})).toMatchObject({ team: { paid: { amount: 150000, method: "transfer", reference: row.reference } } });
+    expect((await owner.query(api.league.staffTeams, {}))[0]).toMatchObject({ paid: { amount: 150000 } });
+    expect((await owner.query(api.leaguePayments.staffPayments, {})).attempts).toMatchObject([{ confirmedVia: "staff", confirmedBy: "Nama owner", reason: "Transfer BCA 10 Des, bukti di grup panitia" }]);
+    // Once is enough: a second mark, or the captain paying again, is refused.
+    await expect(markPaid()).rejects.toMatchObject(refused("PAID"));
+    await expect(captain.mutation(api.leaguePayments.pay, { method: "qris" })).rejects.toMatchObject(refused("PAID"));
+    expect(await captain.query(api.leaguePayments.current, {})).toBeNull();
+  });
+
+  it("refuses a team that has not pressed Daftar", async () => {
+    const t = setup();
+    const captain = await account(t, "kapten@example.com");
+    const teamId = await captain.mutation(api.league.create, { name: "Tim Hujan", track: "software" });
+    await expect((await staff(t)).mutation(api.leaguePayments.markPaid, { teamId: teamId as Id<"leagueTeams">, amount: 150000, reason: "Transfer" })).rejects.toMatchObject(refused("NOT_REGISTERED"));
+  });
+
+  it("logs each download of the payments CSV with its row count", async () => {
+    const { t } = await pending();
+    const owner = await staff(t);
+    expect(await owner.mutation(api.leaguePayments.exportPayments, {})).toBe(1);
+    expect(await accessLog(t)).toMatchObject([{ actorId: owner.id, targetId: "", change: "leaguePaymentsExport", from: "", to: "1" }]);
+  });
+});

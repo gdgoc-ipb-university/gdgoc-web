@@ -1,7 +1,6 @@
 import type { CSSProperties, ReactNode } from "react";
-import { leagueArt } from "@/lib/league-art";
 import { leagueTheme, type LeagueTheme } from "@/lib/league-theme";
-import { PixelArt } from "./pixel-art";
+import { LeagueMark } from "./mark";
 import { LeagueStage } from "./stage";
 import { ThemeSprite } from "./theme-sprite";
 
@@ -31,8 +30,9 @@ function Scene({ hero, sprite }: Required<Pick<LeagueTheme, "hero">> & Pick<Leag
 }
 
 /**
- * The home's first screen (#512): the lettermark, the title, the theme's tagline and the main button on the paper,
- * above one scene that fills the rest of the viewport. The scene is the theme's hero when it has one, drawn by Media &
+ * The home's first screen (#512): the lettermark, large, with the title, the theme's tagline and the main button on the
+ * paper, above one scene that fills the rest of the viewport. On a phone the mark stands over the copy; on a wide
+ * screen it stands beside it. The scene is the theme's hero when it has one, drawn by Media &
  * Creative; until then it is the arena stage composed from the chapter's pixel art (`LeagueStage`). Either way it is
  * still images and CSS, so the hero stays light on phones; the league never loads the main landing's 3D scene.
  */
@@ -40,14 +40,12 @@ export function ThemeHero({ heading, children }: { heading: ReactNode; children:
   const theme = leagueTheme;
   return <section className="league-hero" style={themeVars(theme)} data-theme={theme.slug} data-scene={theme.hero ? "art" : "stage"}>
     <div className="league-hero-copy">
-      <span className="league-mark" aria-hidden="true">
-        <PixelArt art={leagueArt.lettermark} priority />
-        {/* The blocks that settle into the lettermark when the page loads with motion on. */}
-        <span className="league-mark-blocks">{Array.from({ length: 9 }, (_, index) => <i key={index} />)}</span>
-      </span>
-      {heading}
-      <p className="league-tagline">{theme.tagline}</p>
-      {children}
+      <LeagueMark />
+      <div className="league-hero-text">
+        {heading}
+        <p className="league-tagline">{theme.tagline}</p>
+        {children}
+      </div>
     </div>
     {theme.hero ? <Scene hero={theme.hero} sprite={theme.sprite} /> : <LeagueStage />}
   </section>;

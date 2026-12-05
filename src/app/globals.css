@@ -1570,10 +1570,10 @@ body:has(.osd) .footer-bottom {
  */
 /* The first screen (#512): the copy on the paper, over one scene that lies behind it from the hero's top, so its sky fades into the paper. The padding keeps the copy clear of the scene's subject. */
 .league-hero { --u: 2px; position: relative; display: flex; flex-direction: column; min-height: calc(100svh - var(--league-header)); padding-bottom: calc(146 * var(--u)); background: var(--theme-surface) var(--paper-grid); background-size: 20px 20px; }
-.league-hero-copy { position: relative; z-index: 1; display: grid; justify-items: center; gap: clamp(8px, 1.6vh, 16px); padding: clamp(18px, 4vh, 44px) var(--gutter) clamp(18px, 3vh, 36px); text-align: center; }
-.league-mark { position: relative; width: clamp(48px, 4.6vw, 64px); }
-.league-mark .pixel-art, .league-stage-screen .pixel-art { width: 100%; image-rendering: auto; }
-.league-mark-blocks { display: none; position: absolute; inset: 0; grid-template: repeat(3, 1fr) / repeat(3, 1fr); }
+.league-hero-copy { position: relative; z-index: 1; display: grid; justify-content: center; justify-items: center; gap: clamp(10px, 2vh, 20px) clamp(28px, 3.4vw, 56px); padding: clamp(18px, 4vh, 44px) var(--gutter) clamp(18px, 3vh, 36px); text-align: center; }
+.league-hero-text { display: grid; justify-items: inherit; gap: clamp(8px, 1.6vh, 16px); }
+.league-mark { display: block; width: clamp(104px, 31vw, 148px); height: auto; overflow: visible; }
+.league-stage-screen .pixel-art { width: 100%; image-rendering: auto; }
 .league-hero h1 { font: 400 clamp(44px, 9.4vw, 96px)/.95 var(--font-vcr), var(--font-pixel), monospace; letter-spacing: 0; text-transform: uppercase; }
 .league-tagline { max-width: 32ch; color: var(--theme-accent); font-size: clamp(15px, 1.5vw, 19px); font-weight: 500; line-height: 1.4; text-wrap: balance; }
 .league-hero-action { display: flex; flex-direction: column-reverse; align-items: center; gap: 12px; margin-top: clamp(4px, 1vh, 12px); }
@@ -1682,7 +1682,14 @@ body:has(.osd) .footer-bottom {
 /* The hero's scale steps up only where the viewport is tall enough for the copy and the scene together. */
 @media (min-width: 720px) { .league-stage { --gap: 74; } .league-stage-trophy { left: calc(50% + 36 * var(--u)); } .league-portal-blocks { --k: 1; } }
 @media (min-width: 720px) and (min-height: 780px) { .league-hero { --u: 3px; } }
-@media (min-width: 900px) { .league-tagline, .league-hero-action .league-status-note, .league-story-line { max-width: none; } }
+@media (min-width: 900px) {
+  .league-tagline, .league-hero-action .league-status-note, .league-story-line { max-width: none; }
+  /* Wide screens: the mark beside the copy, which reads from the left. */
+  .league-hero-copy { grid-template-columns: auto auto; align-items: center; justify-items: start; text-align: left; }
+  .league-mark { width: clamp(200px, 19vw, 280px); }
+  .league-hero-action { align-items: flex-start; }
+  .league-hero-action .league-actions { justify-content: flex-start; }
+}
 @media (min-width: 1080px) { .league-tracks-art { grid-template-columns: repeat(3, auto); } }
 /* Wide screens lay the road across the page: Gogo at its left, the signs standing along it on posts. */
 @media (min-width: 960px) {

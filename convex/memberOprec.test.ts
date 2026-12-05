@@ -153,7 +153,7 @@ describe("the first completion of a kenalan", () => {
 });
 
 describe("the Tech League path while the oprec is closed", () => {
-  it("goes through from 00:00 WIB on 7 December to the end of 6 January, marked joinedVia league", async () => {
+  it("goes through from 00:00 WIB on 7 December to the end of 4 January, marked joinedVia league", async () => {
     const t = setup();
     // Test sessions last an hour, so each account signs in at its own moment.
     const newcomerAt = async (iso: string, email: string) => {
@@ -164,8 +164,8 @@ describe("the Tech League path while the oprec is closed", () => {
     };
     expect(await refusal(finish(await newcomerAt("2026-12-06T23:59:59+07:00", "awal@example.com"), "league"))).toMatchObject({ code: "OPREC_CLOSED" });
     expect(await finish(await newcomerAt("2026-12-07T00:00:00+07:00", "pertama@example.com"), "league")).toMatchObject({ joinedVia: "league", memberType: "member", completedAt: Date.now() });
-    expect(await finish(await newcomerAt("2027-01-06T23:59:59+07:00", "terakhir@example.com"), "league")).toMatchObject({ joinedVia: "league" });
-    expect(await refusal(finish(await newcomerAt("2027-01-07T00:00:00+07:00", "telat@example.com"), "league"))).toMatchObject({ code: "OPREC_CLOSED" });
+    expect(await finish(await newcomerAt("2027-01-04T23:59:59+07:00", "terakhir@example.com"), "league")).toMatchObject({ joinedVia: "league" });
+    expect(await refusal(finish(await newcomerAt("2027-01-05T00:00:00+07:00", "telat@example.com"), "league"))).toMatchObject({ code: "OPREC_CLOSED" });
   });
 
   it("is only for the league path: a plain kenalan during the window is still refused", async () => {

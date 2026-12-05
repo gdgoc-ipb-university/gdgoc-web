@@ -24,7 +24,7 @@ describe("the league's main button (PRD 8.1)", () => {
     expect(step({}, before)).toEqual({ state: "teamsUpcoming", label: "Tim dibentuk mulai 7 Desember", href: daftar });
     expect(step({}, at("2026-12-06T23:59:59.999+07:00"))?.state).toBe("teamsUpcoming");
     expect(step({}, at("2026-12-07T00:00:00+07:00"))).toEqual({ state: "formTeam", label: "Bentuk tim", href: daftar });
-    expect(step({}, at("2027-01-06T23:59:59.999+07:00"))?.state).toBe("formTeam");
+    expect(step({}, at("2027-01-04T23:59:59.999+07:00"))?.state).toBe("formTeam");
     expect(step({}, after)).toBeNull();
     // Staging's development deployment forms teams early.
     expect(step({ openEarly: true }, before)?.state).toBe("formTeam");
@@ -38,7 +38,7 @@ describe("the league's main button (PRD 8.1)", () => {
 
   it("sends a team that cannot register yet, or any more, to its team home with the day, date, hour and WIB", () => {
     expect(step({ team: true }, before)).toEqual({ state: "teamHome", label: "Buka halaman tim", href: daftar, note: "Pendaftaran tim dibuka Senin, 7 Desember 2026, 00.00 WIB." });
-    expect(step({ team: true }, after)).toEqual({ state: "teamHome", label: "Buka halaman tim", href: daftar, note: "Pendaftaran tim sudah ditutup Rabu, 6 Januari 2027, 23.59 WIB." });
+    expect(step({ team: true }, after)).toEqual({ state: "teamHome", label: "Buka halaman tim", href: daftar, note: "Pendaftaran tim sudah ditutup Senin, 4 Januari 2027, 23.59 WIB." });
     expect(step({ team: true, openEarly: true }, before)?.state).toBe("register");
   });
 

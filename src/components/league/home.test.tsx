@@ -49,7 +49,7 @@ describe("league team home", () => {
     expect(step("Tim").textContent).toContain("Tim Hujan · Software Development · 2 dari 4 anggota");
     const registration = step("Pendaftaran");
     expect(registration.textContent).toContain("Belum terdaftar");
-    expect(registration.textContent).toContain("Sekarang Gelombang awal, sampai Rabu, 9 Desember 2026, 23.59 WIB. Biaya per tim: Harga belum ditetapkan.");
+    expect(registration.textContent).toContain("Sekarang Gelombang awal, sampai Rabu, 9 Desember 2026, 23.59 WIB. Biaya per tim: Rp69.000.");
     await user.click(within(registration).getByRole("button", { name: "Daftar" }));
     expect(register).not.toHaveBeenCalled();
     expect(within(registration).getByRole("alert").textContent).toContain("Centang persetujuan");
@@ -66,7 +66,8 @@ describe("league team home", () => {
     expect(next().textContent).toContain("Sebelum Sabtu, 12 Desember 2026, 23.59 WIB");
     const registration = step("Pendaftaran");
     expect(registration.textContent).toContain("Menunggu pembayaran");
-    expect(registration.textContent).toContain("Gelombang awal · Harga belum ditetapkan · bayar sebelum Sabtu, 12 Desember 2026, 23.59 WIB");
+    // The lock was made while prices were null, so it reads its wave's price as the guidebooks set it.
+    expect(registration.textContent).toContain("Gelombang awal · Rp69.000 · bayar sebelum Sabtu, 12 Desember 2026, 23.59 WIB");
     expect(within(registration).queryByRole("button", { name: "Daftar" })).toBeNull();
     await accessible(container);
   });

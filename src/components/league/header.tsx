@@ -1,0 +1,77 @@
+"use client";
+
+import { useEffect, useRef, useSyncExternalStore } from "react";
+import Link from "next/link";
+import { usePathname } from "next/navigation";
+import { useNavViewer } from "@/components/header";
+import { Arrow } from "@/components/icons";
+import { MotionSwitch } from "@/components/motion-switch";
+import { PixelIcon } from "@/components/pixel-icons";
+import { leagueHref, mainHref } from "@/lib/league";
+import { leagueLogo } from "@/lib/league-logo";
+import { teamRegistrationState } from "@/lib/tech-league";
+
+/** The menu's links: the league's two content pages, and the way back to the chapter's site. */
+const LINKS = [
+  { path: "/jadwal", label: "Jadwal", href: leagueHref("/jadwal") },
+  { path: "/faq", label: "Tanya jawab", href: leagueHref("/faq") },
+  { path: null, label: "Situs GDGoC IPB", href: mainHref("/") },
+] as const;
+
+/**
+ * The header's one button, which follows the visitor like the home's main button (#460): a guest registers, or signs
+ * in once team registration has closed; someone signed in opens Dashboard Peserta. It goes by the session alone, so it
+ * costs the page no query.
+ */
+export function headerAction(signedIn: boolean, closed: boolean) {
+  if (signedIn) return { label: "Dashboard Peserta", href: leagueHref("/peserta") };
+  return { label: closed ? "Masuk" : "Daftar", href: leagueHref("/daftar") };
+}
+
+/** Whether team registration has closed, on this browser's clock; the page itself is rendered as if it had not. */
+const noChange = () => () => {};
+const closedNow = () => teamRegistrationState(Date.now()) === "closed";
+
+/**
+ * The league's header (#512): slim, with the Tech League lockup leading to the league's home, one primary button, and
+ * a small menu that holds the other links and the motion switch. The menu is a `<details>`, so it opens without
+ * JavaScript and from the keyboard on every league page; script only closes it on Escape, on a click outside and
+ * after a link is followed. The chapter's own logo stays on the chapter's site.
+ */
+export function LeagueHeader() {
+  const pathname = usePathname();
+  const viewer = useNavViewer();
+  const action = headerAction(Boolean(viewer), useSyncExternalStore(noChange, closedNow, () => false));
+  const menu = useRef<HTMLDetailsElement>(null);
+  const close = () => { if (menu.current) menu.current.open = false; };
+
+  useEffect(() => {
+    const key = (event: KeyboardEvent) => {
+      if (event.key !== "Escape" || !menu.current?.open) return;
+      menu.current.open = false;
+      menu.current.querySelector("summary")?.focus();
+    };
+    const outside = (event: PointerEvent) => { if (menu.current?.open && !menu.current.contains(event.target as Node)) menu.current.open = false; };
+    window.addEventListener("keydown", key);
+    window.addEventListener("pointerdown", outside);
+    return () => { window.removeEventListener("keydown", key); window.removeEventListener("pointerdown", outside); };
+  }, []);
+
+  return <header className="league-header">
+    <Link href={leagueHref("/")} className="league-header-brand" aria-label="Tech League, beranda">
+      {/* eslint-disable-next-line @next/next/no-img-element -- the logo's own SVG, which needs no optimiser */}
+      <img src={leagueLogo.lockup.src} width={leagueLogo.lockup.width} height={leagueLogo.lockup.height} alt="" fetchPriority="high" />
+    </Link>
+    {/* A narrow phone has room for the first word only; the link's name stays whole. */}
+    <Link href={action.href} className="button button-blue league-header-action" aria-label={viewer ? `Buka Dashboard Peserta, masuk sebagai ${viewer.firstName}` : undefined} aria-current={viewer && /\/peserta(\/|$)/.test(pathname) ? "page" : undefined}>
+      {viewer ? <span>Dashboard<span className="league-header-wide"> Peserta</span></span> : action.label} <Arrow />
+    </Link>
+    <details ref={menu} className="league-menu">
+      <summary aria-label="Menu"><PixelIcon name="menu" size={20} /><PixelIcon name="close" size={20} /></summary>
+      <nav aria-label="Navigasi Tech League">
+        {LINKS.map(({ path, label, href }) => <Link key={label} href={href} aria-current={path && pathname.replace(/\/$/, "").endsWith(path) ? "page" : undefined} onClick={close}>{label}</Link>)}
+        <MotionSwitch />
+      </nav>
+    </details>
+  </header>;
+}

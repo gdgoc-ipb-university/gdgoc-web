@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import type { ReactNode } from "react";
-import { Header } from "@/components/header";
 import { LeagueFooter } from "@/components/league/footer";
+import { LeagueHeader } from "@/components/league/header";
 import { PesertaShell } from "@/components/league/peserta";
 import { MemberProvider } from "@/components/member-provider";
 import "../../dashboard/apresiasi.css";
@@ -12,7 +12,7 @@ export const metadata: Metadata = { title: "Dashboard Peserta Tech League", robo
 export default function PesertaLayout({ children }: { children: ReactNode }) {
   return <>
     <a className="skip-link" href="#main">Lewati ke konten</a>
-    <Header league />
+    <LeagueHeader />
     <main id="main" className="appreciation-page league-daftar league-peserta section-width">
       <MemberProvider><PesertaShell>{children}</PesertaShell></MemberProvider>
     </main>

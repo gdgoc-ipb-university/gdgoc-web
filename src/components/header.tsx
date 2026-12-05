@@ -74,12 +74,15 @@ export function useNavViewer() {
   return viewer;
 }
 
-/** The site header. On the league (`league`) it links the league's sections, the main site and its dashboard instead. */
+/**
+ * The site header. On the league (`league`) it links the league's sections and the main site, and its button opens
+ * Dashboard Peserta (#512) for someone signed in, or Daftar to sign in; the chapter's member dashboard is linked from
+ * there and from the league's footer, under its own name.
+ */
 export function Header({ league = false }: { league?: boolean }) {
   const pathname = usePathname();
   const home = !league && pathname === "/";
-  const inDashboard = !league && pathname.startsWith("/dashboard");
-  const dashboard = league ? mainHref("/dashboard") : "/dashboard";
+  const inDashboard = league ? /\/peserta(\/|$)/.test(pathname) : pathname.startsWith("/dashboard");
   const [open, setOpen] = useState(false);
   const trigger = useRef<HTMLButtonElement>(null);
   const bar = useRef<HTMLElement>(null);
@@ -98,11 +101,12 @@ export function Header({ league = false }: { league?: boolean }) {
   }, [open]);
 
   // Guests sign in from the dashboard's login page; members go straight in. Before the check it simply says Dashboard.
+  const [name, dashboard] = league ? ["Dashboard Peserta", leagueHref(viewer ? "/peserta" : "/daftar")] : ["Dashboard", "/dashboard"];
   const cta = viewer
-    ? { label: `Buka dashboard, masuk sebagai ${viewer.firstName}`, body: <><span className="nav-avatar" aria-hidden="true">{viewer.initial}</span><span className="nav-cta-text"><small>Hai, {viewer.firstName}</small>Dashboard</span></> }
+    ? { label: `Buka ${league ? name : "dashboard"}, masuk sebagai ${viewer.firstName}`, body: <><span className="nav-avatar" aria-hidden="true">{viewer.initial}</span><span className="nav-cta-text"><small>Hai, {viewer.firstName}</small>{name}</span></> }
     : viewer === null
-      ? { label: "Masuk ke dashboard dengan Google", body: <>Masuk <Arrow /></> }
-      : { label: undefined, body: <>Dashboard <Arrow /></> };
+      ? { label: league ? "Masuk ke Tech League dengan Google" : "Masuk ke dashboard dengan Google", body: <>Masuk <Arrow /></> }
+      : { label: undefined, body: <>{name} <Arrow /></> };
 
   return (
     <header ref={bar} className="header">
@@ -110,7 +114,7 @@ export function Header({ league = false }: { league?: boolean }) {
         <BrandLogo preload />
       </Link>
       <>
-        {/* On phones a signed-in member reaches the dashboard in one tap, without opening the menu. */}
+        {/* On phones someone signed in reaches their dashboard in one tap, without opening the menu. */}
         {viewer && <Link href={dashboard} className="nav-quick" aria-label={cta.label} aria-current={inDashboard ? "page" : undefined}><span className="nav-avatar" aria-hidden="true">{viewer.initial}</span></Link>}
         <button
           ref={trigger}

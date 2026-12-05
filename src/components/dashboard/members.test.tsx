@@ -10,7 +10,7 @@ import { MembersPage } from "./members";
 import { ViewerContext, type DashboardViewer } from "./viewer";
 
 // The members page against a fake Convex: the list is cut and sorted the way `dashboard.members` does it.
-type Row = { ownerId: string; fullName: string; email: string; campus: string; studyProgram: string; role: "owner" | "admin" | "member"; active: boolean; joinedAt: number; memberType: "member" | "core" | "bod" | null; division: string | null; reviewer: boolean; techSupportHandler?: boolean; tagConfirmed: boolean; reviewsByTag: boolean; card?: { number: string; revoked: boolean } | null; photo?: string | null; photoUploaded?: boolean; instagramChangedAt?: number | null; discord?: { username: string | null; linkedAt: number; joinStatus: "pending" | "joined" | "failed"; lastError: string | null } | null; joinedVia?: "league" | null };
+type Row = { ownerId: string; fullName: string; email: string; campus: string; studyProgram: string; role: "owner" | "admin" | "member"; active: boolean; joinedAt: number; memberType: "member" | "core" | "bod" | null; division: string | null; reviewer: boolean; techSupportHandler?: boolean; techSupportByTag?: boolean; tagConfirmed: boolean; reviewsByTag: boolean; card?: { number: string; revoked: boolean } | null; photo?: string | null; photoUploaded?: boolean; instagramChangedAt?: number | null; discord?: { username: string | null; linkedAt: number; joinStatus: "pending" | "joined" | "failed"; lastError: string | null } | null; joinedVia?: "league" | null };
 const names = ["Adi", "Bima", "Citra", "Dewi", "Eka", "Fajar", "Gita", "Hana", "Indra", "Joko", "Kiki", "Lina", "Mira", "Nadia", "Oki", "Putri", "Qori", "Rania", "Sari", "Tono", "Umar", "Vina", "Wati", "Xena", "Yusuf", "Zahra", "Agus", "Bayu", "Cahya", "Dina"];
 const rows: Row[] = names.map((fullName, index) => ({
   ownerId: `u${index}`, fullName, email: `${fullName.toLowerCase()}@example.com`, campus: "IPB University", studyProgram: "Ilmu Komputer",
@@ -207,6 +207,28 @@ describe("members table", () => {
     expect(dialog.textContent).toContain("Jadikan Dina pengelola Tech Support?");
     await user.click(within(dialog).getByRole("button", { name: /Jadikan pengelola Tech Support|Ya/ }));
     expect(setTechSupportHandler).toHaveBeenCalledWith({ ownerId: "u29", handler: true });
+  });
+
+  it("shows confirmed Technical members handling Tech Support by division, without offering the grant", async () => {
+    // Yusuf's Technical Core Team tag is confirmed by staff, so he handles it by tag; Xena chose hers and is not yet confirmed.
+    const [yusuf, xena] = [rows[24], rows[23]];
+    rows[24] = { ...yusuf, memberType: "core", division: "Technical", tagConfirmed: true, techSupportByTag: true };
+    rows[23] = { ...xena, memberType: "core", division: "Technical" };
+    try {
+      const user = userEvent.setup();
+      show("owner");
+      const row = (name: string) => bodyRows().find((item) => within(item).queryByText(name))!;
+      expect(within(row("Yusuf")).getByText("Tech Support · divisi Technical")).toBeTruthy();
+      expect(within(row("Xena")).queryByText(/Tech Support/)).toBeNull();
+      await user.click(screen.getByRole("button", { name: "Kelola Yusuf" }));
+      const menu = screen.getByRole("menu", { name: "Kelola Yusuf" });
+      expect(within(within(menu).getByRole("group", { name: "Akses" })).getAllByRole("menuitem").map((item) => item.textContent)).toEqual(["Jadikan admin", "Jadikan peninjau apresiasi"]);
+      await user.keyboard("{Escape}");
+      // Confirming a self-declared Technical tag says what it opens.
+      await user.click(screen.getByRole("button", { name: "Kelola Xena" }));
+      await user.click(screen.getByRole("menuitem", { name: "Konfirmasi peran komunitas" }));
+      expect((await screen.findByRole("alertdialog")).textContent).toContain("Core Team dan BoD Technical yang terkonfirmasi bisa mengelola antrean Tech Support.");
+    } finally { rows[24] = yusuf; rows[23] = xena; }
   });
 
   it("blocks a member's card from the status group, after asking", async () => {

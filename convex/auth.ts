@@ -41,9 +41,14 @@ type ReviewerProfile = {
 /** The division that prepares Apresiasi posts; its Core Team and BoD review by tag. */
 export const REVIEW_DIVISION = "Media & Creative";
 
+/** A Core Team or BoD tag in `division` that staff set or confirmed. Self-declared tags never count. */
+export function confirmedInDivision(profile: ReviewerProfile, division: string) {
+  return Boolean(profile?.tagConfirmedAt) && (profile?.memberType === "core" || profile?.memberType === "bod") && profile?.division === division;
+}
+
 /** A Media & Creative Core Team or BoD tag that staff set or confirmed. Self-declared tags never count. */
 export function reviewsByTag(profile: ReviewerProfile) {
-  return Boolean(profile?.tagConfirmedAt) && (profile?.memberType === "core" || profile?.memberType === "bod") && profile?.division === REVIEW_DIVISION;
+  return confirmedInDivision(profile, REVIEW_DIVISION);
 }
 
 /**
@@ -101,10 +106,17 @@ export const SESSION_READS = ["/get-session", "/convex/token", "/convex/jwks", "
  */
 export const SIGN_IN_PATHS = ["/sign-in/social", "/callback/google"] as const;
 
+/**
+ * Better Auth's health check, which Uptime Kuma calls every minute straight on the Convex site URL (#472). It takes no
+ * input and reads nothing, so it skips the rate limit too. Counted, it cost three more Convex calls per check, and on
+ * 30 Nov 2026 it answered 429 and posted a sign-in alert while sign-in worked.
+ */
+export const HEALTH_CHECKS = ["/ok"] as const;
+
 /** Every other path keeps the database rate limit per client IP: linking and unlinking Discord, its callback, sign-out. */
 export const rateLimit = {
   enabled: true, storage: "database", window: 60, max: 60,
-  customRules: Object.fromEntries([...SESSION_READS, ...SIGN_IN_PATHS].map((path) => [path, false])),
+  customRules: Object.fromEntries([...SESSION_READS, ...SIGN_IN_PATHS, ...HEALTH_CHECKS].map((path) => [path, false])),
 } satisfies BetterAuthOptions["rateLimit"];
 
 /**

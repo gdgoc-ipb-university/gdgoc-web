@@ -92,7 +92,7 @@ export function TechSupportQueue() {
   const [filter, setFilter] = useState<Filter>("open");
   const [handling, setHandling] = useState<Request | null>(null);
   if (!viewer.techSupportHandler) {
-    return <div className="app-panel"><h2>Khusus pengelola Tech Support.</h2><p>Antrean ini dibuka untuk admin dan anggota yang ditunjuk pemilik sebagai pengelola Tech Support.</p><Link className="button button-blue" href="/dashboard/tech-support">Ke Tech Support</Link></div>;
+    return <div className="app-panel"><h2>Khusus pengelola Tech Support.</h2><p>Antrean ini dibuka untuk admin, Core Team dan BoD divisi Technical yang perannya sudah dikonfirmasi pengurus, serta anggota yang ditunjuk pemilik sebagai pengelola Tech Support.</p><Link className="button button-blue" href="/dashboard/tech-support">Ke Tech Support</Link></div>;
   }
   if (data === undefined) return <LoadingPanel label="Memuat antrean…" />;
   const overdue = data.requests.filter((request) => isOverdue(request, now)).length;

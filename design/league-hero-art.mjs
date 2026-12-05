@@ -3,8 +3,9 @@
 //
 //   node design/league-hero-art.mjs
 //
-// - hero-bg: the arena background with its flat sky cut out, so the sky bands behind it show through. It reads its
-//   own master, design/league/hero-bg.svg, and fills from the top row through the sky's colours only.
+// - hero-arena: the arena background with its flat sky cut out, so the sky bands behind it show through. It reads its
+//   own master, design/league/hero-arena.svg, and fills from the top row through the sky's colours only. A changed
+//   piece takes a new file name, since browsers keep a file for hours under the same one.
 // - hero-sky: the sky bands that rise toward the screen's edges around the copy, 640 × 170, drawn across the hero's
 //   full width and standing on the background's horizon (its row 85).
 // - banner-software, banner-business, banner-uiux: a flagpole with a yellow flag and a banner in the track's colour,
@@ -64,7 +65,7 @@ async function read(name, width, height) {
 
 // The background without its flat sky: fill from the top row through the sky's colours (and anything already clear).
 const sky = new Set(["#90b6d5", "#faada5", "#fdd4a2", "#f8dcb7"]);
-const background = await read("hero-bg", 305, 203);
+const background = await read("hero-arena", 305, 203);
 const queue = [];
 for (let x = 0; x < background.width; x++) queue.push([x, 0]);
 const seen = new Uint8Array(background.width * background.height);
@@ -77,7 +78,7 @@ while (queue.length) {
   background.clear(x, y);
   queue.push([x + 1, y], [x - 1, y], [x, y + 1], [x, y - 1]);
 }
-await write("hero-bg", background);
+await write("hero-arena", background);
 
 // The sky bands: a bowl around the copy, flat under the scene and rising toward the edges, drawn across the page's
 // full width. Each band is the curve moved 18 columns in from the one above it; above the first lies the page's paper,

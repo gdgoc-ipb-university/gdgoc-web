@@ -1677,8 +1677,12 @@ body:has(.osd) .footer-bottom {
 .league-header-chapter::after { width: 2px; height: 24px; background: var(--ink); opacity: .22; content: ""; }
 @media (min-width: 640px) { .league-header-chapter { display: flex; align-items: center; gap: 14px; } }
 .league-header-brand img { display: block; width: auto; height: 28px; }
-/* The wordmark on its pixel grid: 1.5 screen pixels per grid pixel on phones, 2 from 761 px. */
+/* The league's lettermark, then its wordmark on its pixel grid: 1 screen pixel per grid pixel on narrow phones, 1.5 on wider ones, 2 from 761 px. */
+.league-header-league { display: flex; align-items: center; gap: 8px; }
+.league-header-brand .league-header-mark { width: auto; height: 26px; }
 .league-header-brand .league-header-wordmark { width: 170px; height: 21px; image-rendering: pixelated; }
+/* Narrow phones: the lockup at one screen pixel per grid pixel, so the button still fits beside it. */
+@media (max-width: 479px) { .league-header-league { gap: 6px; } .league-header-brand .league-header-mark { height: 20px; } .league-header-brand .league-header-wordmark { width: 113px; height: 14px; } }
 .league-header-action { gap: 10px; min-height: 40px; padding: 0 14px; box-shadow: 3px 3px 0 var(--ink); white-space: nowrap; }
 .league-menu { position: relative; }
 .league-menu summary { display: grid; place-items: center; width: 40px; height: 40px; border: 1px solid var(--ink); list-style: none; cursor: pointer; }
@@ -1690,7 +1694,7 @@ body:has(.osd) .footer-bottom {
 .league-menu nav a { padding: 11px 12px; font-size: 14px; font-weight: 500; }
 .league-menu nav a:hover, .league-menu nav a[aria-current="page"] { background: #172d430f; }
 .league-menu .motion-switch { justify-content: space-between; min-height: 40px; margin-top: 6px; }
-@media (min-width: 761px) { .league-header-brand img { height: 32px; } .league-header-brand .league-header-wordmark { width: 226px; height: 28px; } .league-header { gap: 14px; } }
+@media (min-width: 761px) { .league-header-brand img { height: 32px; } .league-header-brand .league-header-wordmark { width: 226px; height: 28px; } .league-header-brand .league-header-mark { height: 32px; } .league-header { gap: 14px; } }
 @media (max-width: 479px) { .league-header-wide { display: none; } }
 .league-home { overflow-x: clip; background: var(--paper-grid); background-size: 20px 20px; }
 .pixel-art { display: block; width: calc(var(--w) * var(--u)); max-width: none; height: auto; image-rendering: pixelated; }

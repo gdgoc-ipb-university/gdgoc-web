@@ -1,6 +1,7 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import axe from "axe-core";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { leagueLogo } from "@/lib/league-logo";
 import { forgetNavViewer } from "@/lib/nav-viewer";
 import { headerAction, LeagueHeader } from "./header";
 
@@ -22,7 +23,7 @@ describe("the league's header (#512)", () => {
     const home = screen.getByRole("link", { name: "Tech League GDGoC IPB, beranda" });
     expect(home.getAttribute("href")).toBe("/league");
     const logos = [...home.querySelectorAll("img")].map((logo) => logo.getAttribute("src"));
-    expect(logos).toEqual([expect.stringContaining("gdgoc-ipb.svg"), "/brand/tech-league-wordmark.svg"]);
+    expect(logos).toEqual([expect.stringContaining("gdgoc-ipb.svg"), leagueLogo.mark.src, "/brand/tech-league-wordmark.svg"]);
     expect(home.querySelector(".league-header-chapter img")?.getAttribute("src")).toContain("gdgoc-ipb.svg");
     const result = await axe.run(container, { rules: { "color-contrast": { enabled: false } } });
     expect(result.violations.map((violation) => violation.id)).toEqual([]);

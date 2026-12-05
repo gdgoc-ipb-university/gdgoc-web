@@ -42,14 +42,14 @@ export function ThemeHero({ heading, children }: { heading: ReactNode; children:
   const theme = leagueTheme;
   return <section className="league-hero" style={themeVars(theme)} data-theme={theme.slug} data-scene={theme.hero ? "art" : "stage"}>
     <div className="league-hero-copy">
-      <LeagueMark />
+      {/* The league's crest (#543): the large lettermark between two laurels, with sparks off its top corners. */}
+      <div className="league-crest" aria-hidden="true">
+        <PixelArt art={leagueArt.laurel} className="league-laurel" priority />
+        <LeagueMark />
+        <PixelArt art={leagueArt.laurel} className="league-laurel league-laurel-right" priority />
+      </div>
       <div className="league-hero-text">
-        {/* The title between two laurels, then the season's line on a slab (the Lead's mockup, #543). */}
-        <div className="league-title">
-          <PixelArt art={leagueArt.laurel} className="league-laurel" priority />
-          {heading}
-          <PixelArt art={leagueArt.laurel} className="league-laurel league-laurel-right" priority />
-        </div>
+        {heading}
         <p className="league-tagline">{theme.tagline}</p>
         {children}
       </div>

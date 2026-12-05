@@ -1611,26 +1611,25 @@ body:has(.osd) .footer-bottom {
 /* The first screen (#512): the copy on the paper, over one scene that lies behind it from the hero's top, so its sky fades into the paper. The padding keeps the copy clear of the scene's subject. */
 .league-hero { --u: 2px; position: relative; display: flex; flex-direction: column; min-height: calc(100svh - var(--league-header)); background: var(--theme-surface) var(--paper-grid); background-size: 20px 20px; }
 /*
- * The copy (the Lead's mockup, #543): the large lettermark, then the title between two laurels, the season's line on a blue slab, one line on what to do, the main button between two
- * sparks and the registration note, all on one centred axis. Phones stack the mark above it; wide screens put the mark
- * beside it. --p is the props' pixel: the laurels and the sparks.
+ * The copy (the Lead's mockup, #543, laid out afresh): the league's crest, the large lettermark between two gold
+ * laurels with sparks off its top corners, then the title, the season's line on a blue slab, one line on what to do,
+ * the main button and the registration note. Phones stack the crest above the copy, centred; wide screens put the crest
+ * beside the copy, which reads from one left edge. --p is the crest's pixel: the laurels and the sparks.
  */
-.league-hero-copy { --p: 1px; position: relative; z-index: 1; display: grid; justify-items: center; gap: clamp(8px, 1.6vh, 14px); padding: clamp(18px, 3.4vh, 36px) var(--gutter) clamp(12px, 2vh, 24px); text-align: center; }
-.league-hero-text { display: grid; justify-items: center; gap: clamp(10px, 1.8vh, 16px); }
-.league-mark { display: block; width: clamp(88px, 26vw, 148px); height: auto; overflow: visible; }
-.league-title { display: flex; align-items: center; justify-content: center; gap: clamp(6px, 1.6vw, 22px); }
-.league-laurel { --u: var(--p); flex: none; }
-@media (max-width: 599px) { .league-title .league-laurel { width: auto; height: 52px; } }
-.league-laurel-right { transform: scaleX(-1); }
-.league-hero h1 { font: 400 clamp(40px, 8.4vw, 88px)/.95 var(--font-vcr), var(--font-pixel), monospace; letter-spacing: 0; text-transform: uppercase; }
-.league-tagline { margin-top: -4px; padding: 7px 16px 5px; border: 2px solid var(--ink); background: var(--theme-accent); box-shadow: 0 0 0 2px var(--yellow), 4px 4px 0 2px var(--ink); color: var(--theme-ink); font: 400 clamp(13px, 1.5vw, 19px)/1.25 var(--font-vcr), var(--font-pixel), monospace; text-wrap: balance; }
-.league-hero-lead { max-width: 44ch; color: var(--ink); font-size: clamp(14px, 1.2vw, 16px); line-height: 1.5; text-wrap: balance; }
+.league-hero-copy { --p: 1px; position: relative; z-index: 1; display: grid; justify-items: center; gap: clamp(12px, 2.4vh, 22px); padding: clamp(18px, 3.4vh, 36px) var(--gutter) clamp(12px, 2vh, 24px); text-align: center; }
+.league-hero-text { display: grid; justify-items: center; gap: clamp(10px, 1.8vh, 16px); min-width: 0; }
+.league-crest { position: relative; display: grid; place-items: center; padding: 0 calc(30 * var(--p)); }
+.league-crest::before, .league-crest::after { position: absolute; top: calc(-2 * var(--p)); width: calc(9 * var(--p) * 2); height: calc(14 * var(--p) * 2); background: url(/league/art/spark.webp) 0 0 / 100% 100%; image-rendering: pixelated; content: ""; }
+.league-crest::before { left: calc(22 * var(--p)); transform: scaleX(-1) rotate(0); }
+.league-crest::after { right: calc(22 * var(--p)); }
+.league-mark { display: block; width: clamp(112px, 30vw, 150px); height: auto; overflow: visible; }
+.league-laurel { --u: var(--p); position: absolute; bottom: calc(-6 * var(--p)); left: 0; }
+.league-laurel-right { right: 0; left: auto; transform: scaleX(-1); }
+.league-hero h1 { font: 400 clamp(40px, 5.4vw, 84px)/.95 var(--font-vcr), var(--font-pixel), monospace; letter-spacing: 0; text-transform: uppercase; }
+.league-tagline { padding: 7px 14px 5px; border: 2px solid var(--ink); background: var(--theme-accent); box-shadow: 0 0 0 2px var(--yellow), 4px 4px 0 2px var(--ink); color: var(--theme-ink); font: 400 clamp(13px, 1.3vw, 18px)/1.25 var(--font-vcr), var(--font-pixel), monospace; text-wrap: balance; }
+.league-hero-lead { max-width: 50ch; color: var(--ink); font-size: clamp(14px, 1.2vw, 16px); line-height: 1.5; text-wrap: balance; }
 .league-hero-action { display: flex; flex-direction: column-reverse; align-items: center; gap: 10px; margin-top: clamp(2px, .8vh, 8px); }
-.league-hero-action .league-actions { position: relative; justify-content: center; margin: 0; }
-/* The main button's sparks, three rays each side, in the props' pixels. */
-.league-hero-action .league-actions::before, .league-hero-action .league-actions::after { position: absolute; top: 50%; width: calc(9 * var(--p) * 2); height: calc(14 * var(--p) * 2); margin-top: calc(-7 * var(--p) * 2); background: url(/league/art/spark.webp) 0 0 / 100% 100%; image-rendering: pixelated; content: ""; }
-.league-hero-action .league-actions::before { right: calc(100% + 12px); transform: scaleX(-1); }
-.league-hero-action .league-actions::after { left: calc(100% + 12px); }
+.league-hero-action .league-actions { justify-content: center; margin: 0; }
 .league-hero-action .button { min-width: 200px; font-size: 15px; }
 .league-hero-action .league-status-note { max-width: 46ch; color: var(--muted); font-size: 14px; line-height: 1.5; text-wrap: balance; }
 
@@ -1718,7 +1717,7 @@ body:has(.osd) .footer-bottom {
 .league-cloud-b { bottom: calc(166 * var(--a)); left: calc(326 * var(--a) - 26 * var(--g)); }
 .league-cloud-c { bottom: calc(191 * var(--a)); left: calc(303 * var(--a) - 32 * var(--g)); }
 @media (min-width: 900px) { .league-cloud { display: block; } }
-@media (min-width: 1200px) { .league-banner, .league-bush { display: block; } }
+@media (min-width: 1200px) { .league-banner, .league-bush { display: block; } .league-hero-copy { --p: 2px; } }
 .league-stage-bg { position: absolute; top: 0; left: 0; }
 .league-stage-trophy { position: absolute; bottom: calc(36 * var(--u)); left: calc(185 * var(--u) - 27 * var(--t)); width: calc(54 * var(--t)); }
 /* Gogo's three poses side by side in one strip: waving, a heart under the pointer, thumbs up while pressed. */
@@ -1759,10 +1758,12 @@ body:has(.osd) .footer-bottom {
 @media (min-width: 720px) and (min-height: 780px) { .league-hero { --u: 3px; } .league-stage { --g: 2px; } }
 @media (min-width: 900px) {
   .league-story-line { max-width: none; }
-  /* Wide screens: the mark beside the copy. The copy stays centred on its own axis, so the laurels flank the title
-     and the sparks the button evenly. */
-  .league-hero-copy { --p: 1.5px; grid-template-columns: auto auto; justify-content: center; align-items: center; column-gap: clamp(40px, 5vw, 96px); }
-  .league-mark { width: clamp(200px, 19vw, 280px); }
+  /* Wide screens: the crest beside the copy, which reads from one left edge. */
+  .league-hero-copy { --p: 1.5px; grid-template-columns: auto minmax(0, 620px); justify-content: center; align-items: center; column-gap: clamp(32px, 4.4vw, 84px); text-align: left; }
+  .league-hero-text { justify-items: start; }
+  .league-mark { width: clamp(170px, 17vw, 250px); }
+  .league-hero-action { align-items: flex-start; }
+  .league-hero-action .league-actions { justify-content: flex-start; }
 }
 @media (min-width: 1080px) { .league-tracks-art { grid-template-columns: repeat(3, auto); } }
 /* Wide screens lay the road across the page: Gogo at its left, the signs standing along it on posts. */

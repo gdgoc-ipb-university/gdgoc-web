@@ -5,7 +5,7 @@ import { components } from "./_generated/api";
 import type { Doc } from "./_generated/dataModel";
 import { authComponent, isOwner, isReviewer, reviewsByTag } from "./auth";
 import { logAccess, tagValue } from "./accessLog";
-import { dashboardAccess, handlesTechSupport, isActive, requireMember, requireStaff, roleOf } from "./access";
+import { dashboardAccess, handlesTechSupport, handlesTechSupportByTag, isActive, requireMember, requireStaff, roleOf } from "./access";
 import { memberType } from "./schema";
 import { syncBoardVisibility } from "./bogorRun";
 import { clearPhoto, photoUrl } from "./photos";
@@ -56,12 +56,14 @@ async function memberRow(ctx: QueryCtx | MutationCtx, profile: Doc<"memberProfil
     memberType: profile.memberType ?? null, division: profile.division ?? null,
     // The granted permission only; owners and admins review by role and are not flagged here.
     reviewer: Boolean(profile.appreciationReviewer),
-    // The granted Tech Support queue only; owners and admins handle it by role.
+    // The granted Tech Support queue only; owners and admins handle it by role, and Technical tags below.
     techSupportHandler: Boolean(profile.techSupportHandler),
     // "league" for a member who finished the kenalan through Tech League's path (#464), which the closed member oprec lets in.
     joinedVia: profile.joinedVia ?? null,
     // Staff set or confirmed the community tag; a confirmed Media & Creative Core Team or BoD tag reviews Apresiasi too.
     tagConfirmed: Boolean(profile.tagConfirmedAt), reviewsByTag: !isActive(role, profile) ? false : reviewsByTag(profile),
+    // A confirmed Technical Core Team or BoD tag handles the Tech Support queue, while the account is active.
+    techSupportByTag: !isActive(role, profile) ? false : handlesTechSupportByTag(profile),
     // The member card, once they have opened it, and whether staff blocked it (cards.setRevoked).
     card: card ? { number: card.number, revoked: Boolean(card.revokedAt) } : null,
     // Their photo, and whether they uploaded it, which staff can remove (photos.removeFor).
@@ -392,7 +394,10 @@ export const setReviewer = mutation({
   },
 });
 
-/** Owners grant or revoke the Tech Support queue for an active member, like Apresiasi review. Owners and admins handle it by role. */
+/**
+ * Owners grant or revoke the Tech Support queue for an active member, like Apresiasi review. Owners and admins handle it
+ * by role, and confirmed Technical Core Team and BoD by tag; a grant to one of them still counts once they leave Technical.
+ */
 export const setTechSupportHandler = mutation({
   args: { ownerId: v.string(), handler: v.boolean() },
   handler: async (ctx, args) => {

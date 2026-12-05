@@ -57,6 +57,7 @@ describe("Dokumen", () => {
     const { container } = show("dokumen");
     const section = screen.getByRole("region", { name: "Dokumen pendaftaran" });
     expect(section.textContent).toContain("Belum dibuka");
+    expect(section.querySelector("img")?.getAttribute("src")).toBe("/league/art/object-clipboard.png");
     expect(within(section).getAllByRole("listitem").map((item) => item.textContent)).toEqual([
       "Bukti pelajar atau mahasiswa aktif: kartu pelajar, KTM, atau surat keterangan aktif.",
       "Bukti mengikuti Instagram @gdgoc.ipb.",
@@ -83,6 +84,7 @@ describe("Karya", () => {
     const { container } = show("karya");
     const section = screen.getByRole("region", { name: "Pengumpulan karya" });
     expect(section.textContent).toContain("Dibuka 21 Desember 2026");
+    expect([section.querySelector("img")?.getAttribute("src"), section.querySelector("img")?.getAttribute("alt")]).toEqual(["/league/art/object-rocket.png", ""]);
     expect(section.textContent).toContain("Unggahan ditutup Rabu, 6 Januari 2027, 23.59 WIB.");
     expect(section.textContent).toContain("Dibuka Senin, 21 Desember 2026, 00.00 WIB");
     expect(section.textContent).toContain("13 hari 14 jam lagi");
@@ -106,6 +108,7 @@ describe("Karya", () => {
     show("karya");
     const open = screen.getByRole("region", { name: "Pengumpulan karya" });
     expect(open.textContent).toContain("Sedang disiapkan");
+    expect(open.querySelector("img")?.getAttribute("src")).toBe("/league/art/object-hourglass.png");
     expect(open.textContent).toContain("Batasnya tetap Rabu, 6 Januari 2027, 23.59 WIB");
     expect(open.textContent).not.toContain("Dibuka Senin");
     cleanup();
@@ -123,6 +126,7 @@ describe("Bantuan", () => {
     expect(within(section).getByRole("link", { name: "Instagram @gdgoc.ipb" }).getAttribute("href")).toMatch(/^https:\/\/www\.instagram\.com\//);
     expect(section.textContent).toContain("Narahubung Software Development untuk Tim Hujan ditampilkan di sini setelah ditetapkan panitia.");
     expect(section.textContent).not.toMatch(/\d{8,}/);
+    expect(section.querySelector("img")?.getAttribute("src")).toBe("/league/art/gogo-megaphone.png");
     expect(within(section).queryByRole("link", { name: /^Tanya helpdesk/ })).toBeNull();
     await accessible(container);
   });

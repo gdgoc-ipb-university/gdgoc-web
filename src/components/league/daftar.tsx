@@ -4,13 +4,14 @@ import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useConvexAuth, useQuery } from "convex/react";
 import { api } from "../../../convex/_generated/api";
-import { GoogleMark, LoadingPanel } from "@/components/appreciation/shared";
+import { GoogleMark } from "@/components/appreciation/shared";
 import { useNow } from "@/components/dashboard/shared";
 import { Arrow } from "@/components/icons";
 import { authClient } from "@/lib/auth-client";
 import { leagueHref, mainHref } from "@/lib/league";
 import { inviteParam, invitePath } from "@/lib/league-team";
 import { teamRegistrationClosed, teamRegistrationState } from "@/lib/tech-league";
+import { gogoMoods, PesertaArt, PesertaWaiting } from "./peserta-art";
 import { ParticipantProfileForm } from "./profile";
 import { SignOut } from "./sign-out";
 import { LeagueTeamArea } from "./team";
@@ -50,12 +51,12 @@ export function LeagueRegistration() {
     window.history.replaceState(null, "", code ? `?${inviteParam}=${encodeURIComponent(code)}` : window.location.pathname);
   }
 
-  if (isLoading || (isAuthenticated && (viewer === undefined || mine === undefined))) return <LoadingPanel label="Menghubungkan akunmu…" />;
+  if (isLoading || (isAuthenticated && (viewer === undefined || mine === undefined))) return <PesertaWaiting label="Menghubungkan akunmu…" />;
   if (!viewer || !mine || (!mine.eligible && mine.reason === "signedOut")) return <SignIn invite={invite} />;
   const hello = <h1>Halo, {(mine.eligible ? mine.profile.fullName : viewer.name).split(/\s+/)[0]}.</h1>;
   if (!mine.eligible && mine.reason === "deactivated") return <>
     <header className="league-member"><p className="eyebrow">TECH LEAGUE 2026/27</p>{hello}</header>
-    <p className="app-panel" role="status">Akun ini sedang dinonaktifkan, jadi belum bisa ikut Tech League. Hubungi admin GDGoC IPB.</p>
+    <div className="app-panel league-peserta-waiting" role="status"><PesertaArt art={gogoMoods.problem} /><span>Akun ini sedang dinonaktifkan, jadi belum bisa ikut Tech League. Hubungi admin GDGoC IPB.</span></div>
     <div className="league-actions"><SignOut /></div>
   </>;
   if (!mine.eligible) return <>
@@ -75,7 +76,7 @@ export function LeagueRegistration() {
     <div className="league-actions"><a className="text-button" href={leagueHref("/jadwal")}>Lihat jadwal <Arrow /></a><SignOut /></div>
   </>;
   // With no invite open the participant is on the way to the dashboard.
-  if (!invite) return <LoadingPanel label="Membuka Dashboard Peserta…" />;
+  if (!invite) return <PesertaWaiting label="Membuka Dashboard Peserta…" />;
   return <>
     <header className="league-member">
       <p className="eyebrow">TECH LEAGUE 2026/27</p>

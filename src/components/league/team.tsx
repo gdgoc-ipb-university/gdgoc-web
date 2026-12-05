@@ -11,6 +11,7 @@ import { leagueHref } from "@/lib/league";
 import { formatInviteCode, inviteCodeFrom, inviteMessage, invitePath, leagueTeamSize, leagueTracks, whatsappShareUrl, type LeagueTrack } from "@/lib/league-team";
 import { dayLabel } from "@/lib/schedule";
 import { techLeague, type teamRegistrationState } from "@/lib/tech-league";
+import { gogoMoods, PesertaArt } from "./peserta-art";
 
 type Mine = FunctionReturnType<typeof api.league.mine>;
 type Team = NonNullable<Extract<Mine, { eligible: true }>["team"]>;
@@ -79,6 +80,7 @@ function InviteConfirm({ input, team, onClose }: { input: string; team: Team | n
   return <section className="app-panel league-invite" aria-labelledby="league-invite-title">
     <p className="eyebrow">UNDANGAN TIM</p>
     {!invite ? <>
+      <PesertaArt art={gogoMoods.problem} />
       <h2 id="league-invite-title">Kode undangan ini tidak berlaku.</h2>
       <p>Periksa lagi kodenya, atau minta kode terbaru ke kapten timmu. Kode lama berhenti berlaku saat kapten menggantinya.</p>
     </> : <>

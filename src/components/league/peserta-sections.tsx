@@ -9,17 +9,20 @@ import { leagueHref } from "@/lib/league";
 import { registrationState } from "@/lib/league-team";
 import { countdownLabel, deviceLabel, windowLabels } from "@/lib/league-time";
 import { dayLabel, startOfDay, windowState } from "@/lib/schedule";
+import { leagueArt, type LeagueArt } from "@/lib/league-art";
 import { techLeague } from "@/lib/tech-league";
 import { LeagueLinks } from "./links";
 import { usePeserta } from "./peserta";
+import { gogoMoods, PesertaArt } from "./peserta-art";
 
 /**
  * Dashboard Peserta's sections that are not built yet (#512): each says what it will hold and when it opens, from the
  * season's settings and Program & Development's guidebooks, and never offers an action that does nothing. Dokumen is
  * #520, Karya is #180 and Bantuan is #521; each replaces its placeholder here.
  */
-function Section({ id, title, status, children }: { id: string; title: string; status?: string; children: ReactNode }) {
+function Section({ id, title, status, art, children }: { id: string; title: string; status?: string; art: LeagueArt; children: ReactNode }) {
   return <section className="app-panel league-peserta-section" aria-labelledby={id}>
+    <PesertaArt art={art} />
     <div className="league-peserta-section-head"><h2 id={id}>{title}</h2>{status && <span className="app-status">{status}</span>}</div>
     {children}
   </section>;
@@ -32,7 +35,7 @@ const guidebook = () => techLeague.guidebookUrl ? <a href={techLeague.guidebookU
 export function PesertaDocuments() {
   const { mine: { team } } = usePeserta();
   const book = guidebook();
-  return <Section id="peserta-dokumen-title" title="Dokumen pendaftaran" status="Belum dibuka">
+  return <Section id="peserta-dokumen-title" title="Dokumen pendaftaran" status="Belum dibuka" art={leagueArt.objectClipboard}>
     <p>Panitia memeriksa tiga dokumen dari setiap anggota sebelum tim dinyatakan diterima. Unggahannya belum dibuka; tanggalnya diumumkan di halaman ini dan di Instagram @gdgoc.ipb.</p>
     <h3>Siapkan untuk setiap anggota</h3>
     <ol className="league-peserta-list">
@@ -58,7 +61,7 @@ export function PesertaWorks() {
   const [countdown, device] = [countdownLabel(opensAt, now), deviceLabel(opensAt)];
   const registration = team ? registrationState(team, now) : "none";
   const book = guidebook();
-  return <Section id="peserta-karya-title" title="Pengumpulan karya" status={state === "upcoming" ? `Dibuka ${dayLabel(techLeague.submission.opensAt)}` : state === "open" ? "Sedang disiapkan" : "Sudah ditutup"}>
+  return <Section id="peserta-karya-title" title="Pengumpulan karya" art={state === "open" ? leagueArt.objectHourglass : leagueArt.objectRocket} status={state === "upcoming" ? `Dibuka ${dayLabel(techLeague.submission.opensAt)}` : state === "open" ? "Sedang disiapkan" : "Sudah ditutup"}>
     <p>{state === "upcoming" ? `Timmu mengunggah karya dan posternya di sini. Unggahan ditutup ${closes}.`
       : state === "open" ? `Unggahan karya sedang kami siapkan di halaman ini. Batasnya tetap ${closes}; kabar terbarunya ada di Instagram @gdgoc.ipb.`
         : `Pengumpulan karya dan poster ditutup ${closes}.`}</p>
@@ -79,8 +82,8 @@ export function PesertaWorks() {
  */
 export function PesertaHelp() {
   const { mine: { team } } = usePeserta();
-  return <Section id="peserta-bantuan-title" title="Bantuan">
-    <p>Jawaban untuk pertanyaan yang sering muncul ada di Tanya jawab, yang diperbarui panitia selama musim berjalan.</p>
+  return <Section id="peserta-bantuan-title" title="Bantuan" art={gogoMoods.act}>
+    <p>Jawaban untuk pertanyaan yang sering muncul ada di Tanya jawab.</p>
     <div className="league-actions">
       <Link className="button button-quiet" href={leagueHref("/faq")}>Buka Tanya jawab <Arrow /></Link>
       <LeagueLinks />

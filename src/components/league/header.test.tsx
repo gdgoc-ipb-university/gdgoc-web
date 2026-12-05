@@ -2,7 +2,6 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-li
 import axe from "axe-core";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { forgetNavViewer } from "@/lib/nav-viewer";
-import { leagueLogo } from "@/lib/league-logo";
 import { headerAction, LeagueHeader } from "./header";
 
 const route = vi.hoisted(() => ({ pathname: "/league" }));
@@ -18,12 +17,12 @@ beforeEach(() => {
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); vi.useRealTimers(); });
 
 describe("the league's header (#512)", () => {
-  it("leads with the chapter's logo beside the Tech League lockup, to the league's home (#541)", async () => {
+  it("leads with the chapter's logo beside the Tech League wordmark, to the league's home (#541)", async () => {
     const { container } = render(<LeagueHeader />);
     const home = screen.getByRole("link", { name: "Tech League GDGoC IPB, beranda" });
     expect(home.getAttribute("href")).toBe("/league");
     const logos = [...home.querySelectorAll("img")].map((logo) => logo.getAttribute("src"));
-    expect(logos).toEqual([expect.stringContaining("gdgoc-ipb.svg"), leagueLogo.lockup.src]);
+    expect(logos).toEqual([expect.stringContaining("gdgoc-ipb.svg"), "/brand/tech-league-wordmark.svg"]);
     expect(home.querySelector(".league-header-chapter img")?.getAttribute("src")).toContain("gdgoc-ipb.svg");
     const result = await axe.run(container, { rules: { "color-contrast": { enabled: false } } });
     expect(result.violations.map((violation) => violation.id)).toEqual([]);

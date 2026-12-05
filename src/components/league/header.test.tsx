@@ -1,0 +1,82 @@
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import axe from "axe-core";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { forgetNavViewer } from "@/lib/nav-viewer";
+import { leagueLogo } from "@/lib/league-logo";
+import { headerAction, LeagueHeader } from "./header";
+
+const route = vi.hoisted(() => ({ pathname: "/league" }));
+vi.mock("next/navigation", () => ({ usePathname: () => route.pathname }));
+
+let session: unknown = null;
+const menu = () => document.querySelector<HTMLDetailsElement>("details.league-menu")!;
+
+beforeEach(() => {
+  route.pathname = "/league"; session = null; forgetNavViewer();
+  vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify(session), { status: 200 })));
+});
+afterEach(() => { cleanup(); vi.unstubAllGlobals(); vi.useRealTimers(); });
+
+describe("the league's header (#512)", () => {
+  it("leads with the Tech League lockup to the league's home, not the chapter's logo", async () => {
+    const { container } = render(<LeagueHeader />);
+    const home = screen.getByRole("link", { name: "Tech League, beranda" });
+    expect(home.getAttribute("href")).toBe("/league");
+    expect(home.querySelector("img")?.getAttribute("src")).toBe(leagueLogo.lockup.src);
+    expect(container.textContent).not.toMatch(/Google Developer Group|GDGoC IPB — beranda/);
+    const result = await axe.run(container, { rules: { "color-contrast": { enabled: false } } });
+    expect(result.violations.map((violation) => violation.id)).toEqual([]);
+  });
+
+  it("has one primary button outside the menu: Daftar for a guest, the team page once signed in", async () => {
+    render(<LeagueHeader />);
+    const header = screen.getByRole("banner");
+    const outside = () => within(header).getAllByRole("link").filter((link) => !menu().contains(link)).map((link) => [link.textContent?.trim(), link.getAttribute("href")]);
+    expect(outside()).toEqual([["", "/league"], ["Daftar", "/league/daftar"]]);
+    cleanup(); forgetNavViewer();
+    session = { session: { id: "s" }, user: { name: "Aldio Lisafron" } };
+    render(<LeagueHeader />);
+    const team = await waitFor(() => screen.getByRole("link", { name: "Buka halaman tim, masuk sebagai Aldio" }));
+    expect([team.textContent?.trim(), team.getAttribute("href")]).toEqual(["Halaman tim", "/league/daftar"]);
+  });
+
+  it("says Masuk to a guest once team registration has closed", () => {
+    expect(headerAction(false, false).label).toBe("Daftar");
+    expect(headerAction(false, true)).toEqual({ label: "Masuk", href: "/league/daftar" });
+    expect(headerAction(true, true).label).toBe("Halaman tim");
+    vi.useFakeTimers({ now: Date.parse("2027-01-05T00:00:00+07:00"), toFake: ["Date"] });
+    render(<LeagueHeader />);
+    expect(screen.getByRole("link", { name: "Masuk" }).getAttribute("href")).toBe("/league/daftar");
+  });
+
+  it("keeps the other links and the motion switch in a menu that needs no script to open", () => {
+    route.pathname = "/league/jadwal";
+    render(<LeagueHeader />);
+    expect(menu().tagName).toBe("DETAILS");
+    expect(menu().querySelector("summary")?.getAttribute("aria-label")).toBe("Menu");
+    const nav = within(menu()).getByRole("navigation", { name: "Navigasi Tech League", hidden: true });
+    expect(within(nav).getAllByRole("link", { hidden: true }).map((link) => [link.textContent, link.getAttribute("href"), link.getAttribute("aria-current")])).toEqual([
+      ["Jadwal", "/league/jadwal", "page"], ["Tanya jawab", "/league/faq", null], ["Situs GDGoC IPB", "/", null],
+    ]);
+    expect(within(nav).getByRole("switch", { name: "Animasi", hidden: true })).toBeTruthy();
+  });
+
+  it("closes the menu on Escape with focus back on it, on a click outside, and after a link", () => {
+    render(<><LeagueHeader /><main>Isi</main></>);
+    const summary = menu().querySelector("summary")!;
+    menu().open = true;
+    fireEvent.keyDown(window, { key: "Escape" });
+    expect([menu().open, document.activeElement]).toEqual([false, summary]);
+    menu().open = true;
+    fireEvent.pointerDown(within(menu()).getByRole("switch", { name: "Animasi" }));
+    expect(menu().open).toBe(true);
+    fireEvent.pointerDown(screen.getByText("Isi"));
+    expect(menu().open).toBe(false);
+    menu().open = true;
+    const stay = (event: Event) => event.preventDefault(); // jsdom cannot navigate; the link's own click handler still runs
+    document.addEventListener("click", stay, { capture: true });
+    fireEvent.click(within(menu()).getByRole("link", { name: "Tanya jawab" }));
+    document.removeEventListener("click", stay, { capture: true });
+    expect(menu().open).toBe(false);
+  });
+});

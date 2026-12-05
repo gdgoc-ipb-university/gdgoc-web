@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { Header } from "@/components/header";
 import { JsonLd } from "@/components/json-ld";
 import { LeagueLanding } from "@/components/league/landing";
-import { LeagueFooter } from "@/components/league/footer";
+import { LeaguePortal } from "@/components/league/portal";
 import { breadcrumbJsonLd } from "@/lib/breadcrumb";
 import { canonical } from "@/lib/site";
 import { techLeague, techLeagueJsonLd } from "@/lib/tech-league";
@@ -10,7 +10,7 @@ import { techLeague, techLeagueJsonLd } from "@/lib/tech-league";
 /**
  * The old Tech League page. Where the league has its own host, the proxy answers this path with a 301 to the league
  * root, so this page is only seen where NEXT_PUBLIC_LEAGUE_URL is unset (local development, previews). It shows the
- * league's home.
+ * league's home; the portal leads on to the pages under /league.
  */
 export const metadata: Metadata = {
   title: "Tech League",
@@ -27,6 +27,6 @@ export default function TechLeaguePage() {
     <JsonLd data={breadcrumbJsonLd([{ name: "Program", path: "/program" }, { name: "Tech League", path: techLeague.path }])} />
     <Header />
     <main id="main" className="league-home"><LeagueLanding /></main>
-    <LeagueFooter />
+    <LeaguePortal from="/" />
   </>;
 }

@@ -127,3 +127,4 @@ Never force-push this branch, and never open a pull request from it.
 | `issue-532/league-art` | #532 Tech League home: the arena hero as one background with Gogo and the trophy, at 1440, 1920 and 390, and the redrawn category scenes at 1440 | #533 |
 | `issue-541/header-textmark` | #541 Tech League text mark beside the logo in the league header at 1440, 1100, 390 and 360, and the main site unchanged at 1440 | #542 |
 | `issue-543/hero-mockup` | #543 Tech League hero from the Lead's mockup: the mockup, then the hero at 1440, 1920 and 390 | #544 |
+| `issue-545/header-mark` | #545 the league header with the lettermark before the wordmark at 1440, 390 and 360 | #546 |

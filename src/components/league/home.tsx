@@ -16,8 +16,10 @@ import { countdownLabel, deviceLabel, endOfDay, wibLabel } from "@/lib/league-ti
 import { dayLabel, startOfDay } from "@/lib/schedule";
 import { teamRegistrationClosed, techLeague, techLeagueFees, waveAt, waveOf, type teamRegistrationState } from "@/lib/tech-league";
 import { PixelIcon } from "../pixel-icons";
+import { leagueArt, type LeagueArt } from "@/lib/league-art";
 import { LeagueLinkRow } from "./links";
 import { amountLabel, LeaguePaid, LeaguePayment } from "./payment";
+import { gogoMoods, PesertaArt, type GogoMood } from "./peserta-art";
 import { ParticipantProfileForm } from "./profile";
 import { LeagueTeamArea } from "./team";
 
@@ -67,7 +69,9 @@ function teamHome(mine: Mine, forming: Forming, now: number) {
     next = now < submissionOpens ? { step: "pendaftaran", title: "Timmu terdaftar", text: "Pengumpulan karya dibuka di menu Karya. Sambil menunggu, kerjakan karya timmu.", at: submissionOpens, opens: true }
       : { step: "pendaftaran", title: "Timmu terdaftar", text: "Pengumpulan karya sedang disiapkan di menu Karya." };
   }
-  return { team, missing, ready, registration, wave, next, canPay };
+  // Gogo beside the next step: something to do, done once paid, a closed door, or waiting on a day or a teammate.
+  const mood: GogoMood = next.action ? "act" : registration === "paid" ? "done" : next.at ? "wait" : "problem";
+  return { team, missing, ready, registration, wave, next, canPay, mood };
 }
 
 /**
@@ -90,12 +94,12 @@ export function LeagueTeamHome({ mine, forming, onInvite, section }: { mine: Min
       : !home.ready ? `Kapten mendaftarkan tim setelah tim berisi minimal ${leagueTeamSize.min} orang dan semua profil peserta lengkap.` : undefined;
   if (section === "pendaftaran") return <ol className="league-steps" aria-label="Langkah pendaftaran">
     <Step id="pendaftaran" index={3} title="Pendaftaran" done={registration === "paid"} open={next.step === "pendaftaran"} status={registrationLabels[registration]} summary={registrationSummary}
-      link={home.ready ? undefined : { href: leagueHref("/peserta"), label: "Buka Status Tim" }}>
+      link={home.ready ? undefined : { href: leagueHref("/peserta"), label: "Buka Status Tim" }} art={registration === "paid" ? gogoMoods.done : home.ready ? undefined : leagueArt.objectTicket}>
       {team && <Registration team={team} registration={registration} wave={home.wave} canPay={home.canPay} test={mine.paymentTest} now={now} />}
     </Step>
   </ol>;
   return <>
-    <NextStep next={next} now={now} />
+    <NextStep next={next} now={now} mood={home.mood} />
     <ol className="league-steps" aria-label="Langkah tim">
       <Step id="profil" index={1} title="Profil" done open={shown === "profil"} onToggle={toggle("profil")} toggleLabel="Ubah profil"
         status="Lengkap" summary={`${mine.profile.fullName} · ${mine.profile.campus}`}>
@@ -128,10 +132,11 @@ function FindTeammates() {
   </section>;
 }
 
-function NextStep({ next, now }: { next: Next; now: number }) {
+function NextStep({ next, now, mood }: { next: Next; now: number; mood: GogoMood }) {
   const countdown = next.at ? countdownLabel(next.at, now) : null;
   const device = next.at ? deviceLabel(next.at) : null;
   return <section className="app-panel league-next" aria-labelledby="league-next-title">
+    <PesertaArt art={gogoMoods[mood]} />
     <p className="eyebrow">LANGKAH BERIKUTNYA</p>
     <h2 id="league-next-title">{next.title}</h2>
     <p>{next.text}</p>
@@ -144,11 +149,13 @@ function NextStep({ next, now }: { next: Next; now: number }) {
   </section>;
 }
 
-/** A step of the team: its standing in one line, and its body when open. `link` leads to the section that holds the step. */
-function Step({ id, index, title, status, summary, done = false, open, onToggle, toggleLabel, link, children }: {
-  id: StepKey; index: number; title: string; status: string; summary?: string; done?: boolean; open: boolean; onToggle?: () => void; toggleLabel?: string; link?: { href: string; label: string }; children: ReactNode;
+/** A step of the team: its standing in one line, and its body when open. `link` leads to the section that holds the step, and `art`
+ * stands beside the step where it is the whole page. */
+function Step({ id, index, title, status, summary, done = false, open, onToggle, toggleLabel, link, art, children }: {
+  id: StepKey; index: number; title: string; status: string; summary?: string; done?: boolean; open: boolean; onToggle?: () => void; toggleLabel?: string; link?: { href: string; label: string }; art?: LeagueArt; children: ReactNode;
 }) {
   return <li className="league-step" id={`league-step-${id}`} data-done={done} data-open={open}>
+    {art && <PesertaArt art={art} />}
     <div className="league-step-head">
       <span className="league-step-number" aria-hidden="true">{done ? <PixelIcon name="check" size={14} /> : `0${index}`}</span>
       <h2 id={`league-step-${id}-title`}>{title}</h2>

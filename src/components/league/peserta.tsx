@@ -6,7 +6,6 @@ import { usePathname, useRouter } from "next/navigation";
 import { useConvexAuth, useQuery } from "convex/react";
 import type { FunctionReturnType } from "convex/server";
 import { api } from "../../../convex/_generated/api";
-import { LoadingPanel } from "@/components/appreciation/shared";
 import { useNow } from "@/components/dashboard/shared";
 import { Arrow } from "@/components/icons";
 import { leagueHref, mainHref } from "@/lib/league";
@@ -15,6 +14,7 @@ import { invitePath } from "@/lib/league-team";
 import { teamRegistrationState } from "@/lib/tech-league";
 import { PixelIcon } from "../pixel-icons";
 import { LeagueTeamHome } from "./home";
+import { PesertaWaiting } from "./peserta-art";
 import { SignOut } from "./sign-out";
 
 type Mine = Extract<FunctionReturnType<typeof api.league.mine>, { eligible: true }>;
@@ -46,7 +46,7 @@ export function PesertaShell({ children }: { children: ReactNode }) {
   const participant = !waiting && mine?.eligible ? mine : null;
   useEffect(() => { if (!waiting && !participant) router.replace(leagueHref("/daftar")); }, [waiting, participant, router]);
 
-  if (waiting) return <LoadingPanel label="Menghubungkan akunmu…" />;
+  if (waiting) return <PesertaWaiting label="Menghubungkan akunmu…" />;
   if (!participant) return <p className="app-panel" role="status">Dashboard Peserta terbuka setelah kamu masuk dan melengkapi profil peserta. <a href={leagueHref("/daftar")}>Buka Daftar</a></p>;
   return <PesertaContext.Provider value={{ mine: participant, forming }}>
     <header className="league-member">

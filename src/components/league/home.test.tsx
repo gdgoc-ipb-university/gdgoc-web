@@ -34,6 +34,8 @@ const next = () => screen.getByRole("region", { name: screen.getByText("LANGKAH 
 const section = (name: "status" | "pendaftaran") => document.querySelector<HTMLElement>(`[data-section="${name}"]`)!;
 /** A step where its body is: Pendaftaran on its own page, the others on Status Tim. */
 const step = (title: string) => within(section(title === "Pendaftaran" ? "pendaftaran" : "status")).getByRole("heading", { level: 2, name: title }).closest("li")!;
+/** The illustration beside an element's words, by file name. */
+const art = (element: Element) => element.querySelector("img.league-peserta-art")?.getAttribute("src")?.replace("/league/art/", "") ?? null;
 const accessible = async (container: HTMLElement) => {
   const result = await axe.run(container, { runOnly: { type: "tag", values: ["wcag2a", "wcag2aa", "wcag21aa", "wcag22aa"] }, rules: { "color-contrast": { enabled: false } } });
   expect(result.violations.map(({ id, nodes }) => ({ id, elements: nodes.map((node) => node.html) }))).toEqual([]);
@@ -170,6 +172,24 @@ describe("league team home", () => {
       expect([guidebook.getAttribute("href"), guidebook.getAttribute("target")]).toEqual(["https://example.com/guidebook", "_blank"]);
     } finally {
       Object.assign(techLeague, { guidebookUrl: url });
+    }
+  });
+
+  it("stands Gogo beside the next step by what it asks: something to do, waiting, done, or a closed door", () => {
+    const paid = { amount: 69000, paidAt: Date.parse("2026-12-10T10:00:00+07:00"), reference: "TL23456789ABCDEFGHJK", method: "qris" };
+    const cases = [
+      [mine(), "open", "gogo-megaphone.png", null],
+      [mine({ team: { ...team, captain: false, lock: early } }), "open", "gogo-idle.png", null],
+      [mine({ team: { ...team, lock: early, paid } }), "open", "gogo-thumbs-up.png", "gogo-thumbs-up.png"],
+      [mine({ team: null }), "closed", "gogo-detective.png", "object-ticket.png"],
+      [mine({ team: null }), "upcoming", "gogo-idle.png", "object-ticket.png"],
+    ] as const;
+    for (const [data, forming, gogo, registration] of cases) {
+      show(data, forming);
+      expect([forming, art(next()), art(step("Pendaftaran"))]).toEqual([forming, gogo, registration]);
+      // Decoration: the words beside it say everything.
+      expect(next().querySelector("img")?.getAttribute("alt")).toBe("");
+      cleanup();
     }
   });
 

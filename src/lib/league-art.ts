@@ -13,6 +13,16 @@ export const leagueArt = {
   /** Gogo in three poses side by side, each 128 wide: waving, heart, thumbs up. */
   gogoPoses: art("gogo-poses", 384, 128, "Mascot Pixel 03 Wave 1765:10237, 04 Heart 1765:10241, 05 Thumbs up 1765:10245"),
   gogoRun: art("gogo-run", 128, 128, "Mascot Pixel 01 Run 1765:10229"),
+  /** Gogo for Dashboard Peserta's states, each cut to its drawn pixels: waiting, done, a problem, something to do. */
+  gogoIdle: art("gogo-idle", 79, 113, "Mascot Pixel 02 Idle 1765:10233"),
+  gogoThumbsUp: art("gogo-thumbs-up", 81, 113, "Mascot Pixel 05 Thumbs up 1765:10245"),
+  gogoDetective: art("gogo-detective", 83, 110, "Mascot Pixel 07 Detective 1765:10253"),
+  gogoMegaphone: art("gogo-megaphone", 88, 109, "Mascot Pixel 06 Megaphone 1765:10249"),
+  /** One object per section of Dashboard Peserta. */
+  objectTicket: art("object-ticket", 47, 56, "Pixel Objects 14 Tiket 687:9011"),
+  objectClipboard: art("object-clipboard", 44, 60, "Pixel Objects 02 Clipboard review 687:8999"),
+  objectRocket: art("object-rocket", 53, 57, "Pixel Objects 39 Roket 689:9016"),
+  objectHourglass: art("object-hourglass", 46, 58, "Pixel Objects 34 Jam pasir 689:9011"),
   sceneSoftware: art("scene-software", 151, 102, "Archive V1 scene 16 Arena kompetisi 692:9308"),
   sceneUiux: art("scene-uiux", 138, 108, "Archive V1 scene 07 Studio prototipe UI UX 692:9300"),
   sceneBusiness: art("scene-business", 147, 111, "Archive V1 scene 17 Panggung pitching 692:9309"),

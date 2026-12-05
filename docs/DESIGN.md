@@ -166,7 +166,7 @@ The league keeps the chapter's pixel base and adds a theme that changes each sea
 
 ## League redesign: one scene per screen — December 2026
 
-Direction A, "Satu adegan besar", chosen on 5 December 2026 (#512): big illustrations in a spacious layout, the chapter's pixel art, motion that means something, and a footer that is a way into the next page. It covers the league's public pages; Daftar, the team home and the pay step stay plain forms.
+Direction A, "Satu adegan besar", chosen on 5 December 2026 (#512): big illustrations in a spacious layout, the chapter's pixel art, motion that means something, and a footer that is a way into the next page. It covers the league's public pages; Daftar and Dashboard Peserta keep plain forms inside the same framing (see "Dashboard Peserta" below).
 
 **Layout.** One idea per screen. A screen is at least one viewport tall and holds one illustration that takes more than half of it, one short heading in VCR OSD Mono capitals, at most one line of supporting text in the body font, and at most one button. No window cards, badges, stickers or scattered decoration: what is not the illustration, the heading, the line or the button is left out. The home's only button is the hero's, which follows the visitor (`leagueAction`) with its note on where registration stands, and it is in the first viewport at 360 × 800. The paper is the cream grid; ink is navy `#172d43`; the four Google colours carry the art and the track labels. Text is Indonesian, short, and comes from `src/lib/tech-league.ts` and `src/lib/league-prices.ts`, never from the component.
 
@@ -198,3 +198,20 @@ Direction A, "Satu adegan besar", chosen on 5 December 2026 (#512): big illustra
 | Gogo's run as a loop | 4 to 6 frames of 128 × 128 px side by side | Gogo running the road as it scrolls |
 | A pixel signpost and a pixel trophy on a clean grid | Signpost about 48 × 64 px, trophy 64 × 64 px | The exports `deco-sign-*` and `deco-trophy-pixel` are antialiased |
 | One scene for each of Jadwal and the questions | 160 × 128 px, like the category scenes | So those pages open with an illustration too |
+
+## Dashboard Peserta — December 2026
+
+The participant's pages on the league host (#512), at `/peserta`: Status Tim, Pendaftaran, Dokumen, Karya and Bantuan, the names Program & Development's guidebooks use. It is a tool, so the redesign shows at its edges and the work stays plain.
+
+**Framing.** The league's paper, type and square panels. One heading, "Dashboard Peserta", with a greeting and one line about the section in view. No eyebrow above it, no cards inside cards, no decoration between fields.
+
+**Menu.** Five sections, each a page. On a phone the menu is a bar along the bottom of the screen with an icon and a label per section, in reach of a thumb; from 760 px it is a row of tabs under the greeting. The section in view carries a blue edge and `aria-current`.
+
+**Illustrations.** One calm piece beside a section's heading or a state, at one art pixel per CSS pixel so the words keep the page, floated to the right and never above the first action. An object per section: the ticket for Pendaftaran, the clipboard for Dokumen, the rocket for Karya (the hourglass while it is being prepared). Gogo for states: megaphone when there is something to do, standing by when waiting on a day or a teammate, thumbs up when done, the detective for a problem such as an invite code that no longer works. Every piece is decoration with empty alternative text; the words beside it say everything.
+
+**Plain parts.** Forms, the pay step, the receipt and lists carry no illustration and no motion: labels above fields, one primary button, errors in words beside the field.
+
+**Placeholders.** A section that is not built says what it will hold and when it opens, from `src/lib/tech-league.ts`, and offers nothing that does nothing. Once its opening day comes without the feature, it says the feature is being prepared instead of repeating the date.
+
+**Motion.** Only with the motion switch on and no system request for reduced motion: a section settles in over 0.24 s when the menu opens it, Gogo hops once beside the next step, and Gogo keeps hopping while the page waits on the account. Nothing else moves.
+

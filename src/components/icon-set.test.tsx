@@ -13,6 +13,7 @@ const ILLUSTRATIONS = new Set([
   "components/rai/rising-star.tsx", // the /rai sky and its gate star
   "components/qr-code.tsx", // QR codes: the member card's link and QRIS payments
   "components/pixel-clusters.tsx", // the landing's corner pixel clusters, decoration drawn from generated cells
+  "components/league/mark.tsx", // the Tech League lettermark in the league's hero, the logo's own shapes
 ]);
 const root = join(process.cwd(), "src"); // vitest runs from the repo root; jsdom has no file: import.meta.url
 const sources = (dir: string): string[] => readdirSync(dir).flatMap((name) => {

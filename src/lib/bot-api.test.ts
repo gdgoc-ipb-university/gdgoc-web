@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { bearerKey, botRateLimit, eventContent, keyMatches, parseSince, programEvents, programViews, requestsAvailable, siteLinks } from "./bot-api";
+import { bearerKey, botRateLimit, eventContent, eventView, keyMatches, parseSince, programEvents, programViews, requestsAvailable, siteLinks } from "./bot-api";
 import { catalyst } from "./catalyst";
 import { programs } from "./programs";
 import { techLeague } from "./tech-league";
@@ -44,13 +44,24 @@ describe("links", () => {
     expect(siteLinks({ SITE_URL: "https://staging.example" }).program("tech-league")).toBe(`https://staging.example${techLeague.path}`);
     expect(siteLinks({ SITE_URL: "not a url" }).page("/program")).toBe("https://www.gdgocipb.com/program");
   });
+
+  it("give each program's full schedule: the league's /jadwal, or the program's page", () => {
+    const staging = siteLinks({ SITE_URL: "https://staging.example", LEAGUE_URL: "https://league.staging.example/" });
+    expect(staging.schedule("tech-league")).toBe("https://league.staging.example/jadwal");
+    expect(siteLinks({ SITE_URL: "https://staging.example" }).schedule("tech-league")).toBe("https://staging.example/league/jadwal");
+    expect(staging.schedule("catalyst")).toBe(`https://staging.example${catalyst.path}`);
+    expect(staging.schedule("study-jam")).toBeNull();
+  });
 });
 
 describe("programs", () => {
   it("are the /program list, in its order", () => {
     const views = programViews(siteLinks({ SITE_URL: "https://staging.example" }));
     expect(views.map((view) => view.id)).toEqual(programs.map((program) => program.id));
-    expect(views[0]).toEqual({ id: "catalyst", name: "GDGoC Catalyst", description: programs[0].audience, schedule: programs[0].schedule, url: "https://staging.example/program/catalyst" });
+    expect(views[0]).toEqual({
+      id: "catalyst", name: "GDGoC Catalyst", description: programs[0].audience, schedule: programs[0].schedule,
+      url: "https://staging.example/program/catalyst", scheduleUrl: "https://staging.example/program/catalyst",
+    });
   });
 });
 
@@ -72,6 +83,15 @@ describe("events", () => {
       "catalyst/pendaftaran-oprec", "catalyst/pengumuman-peserta", "catalyst/sembilan-sesi-daring-setiap-hari-minggu", "catalyst/showcase-dan-awarding-capstone",
     ]);
     expect(new Set(events.map((event) => event.id)).size).toBe(events.length);
+  });
+});
+
+describe("event views", () => {
+  it("mark every timeline item as a milestone, not an event with a card", () => {
+    const links = siteLinks({ SITE_URL: "https://staging.example" });
+    const views = programEvents(false).map((event) => eventView(event, links, null));
+    expect(views.length).toBeGreaterThan(techLeague.timeline.length);
+    expect(views.every((view) => view.kind === "milestone")).toBe(true);
   });
 });
 

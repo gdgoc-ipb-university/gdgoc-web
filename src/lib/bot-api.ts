@@ -63,6 +63,15 @@ export function siteLinks(env: SiteEnv) {
       const href = programs.find((program) => program.id === id)?.href;
       return href ? `${site}${href}` : null;
     },
+    /**
+     * The page with a program's full schedule: Tech League's /jadwal, on the league host or under /league on the main
+     * site where there is none; another program's own page, which shows its timeline, or null like `program`.
+     */
+    schedule: (id: string) => {
+      if (id === "tech-league") return league ? `${league}/jadwal` : `${site}/league/jadwal`;
+      const href = programs.find((program) => program.id === id)?.href;
+      return href ? `${site}${href}` : null;
+    },
   };
 }
 export type SiteLinks = ReturnType<typeof siteLinks>;
@@ -71,6 +80,7 @@ export type SiteLinks = ReturnType<typeof siteLinks>;
 export function programViews(links: SiteLinks) {
   return programs.map((program) => ({
     id: program.id, name: program.title, description: program.audience, schedule: program.schedule, url: links.program(program.id),
+    scheduleUrl: links.schedule(program.id),
   }));
 }
 
@@ -110,12 +120,19 @@ export function eventContent(event: ProgramEvent) {
 }
 
 /**
+ * What an event is to the bot (#538): a `milestone` is a dated step of a program's schedule, which the bot announces as
+ * the schedule changing rather than one by one; an `event` has a page or a registration of its own and gets a card.
+ * Every item `programEvents` serves comes from a program's timeline, so each is a milestone.
+ */
+export type EventKind = "event" | "milestone";
+
+/**
  * An event as the bot gets it, with its program's page and when the site first served it as it is now (null for the
- * events already there when the API first ran).
+ * events already there when the API first ran). `kind` is not in `eventContent`, so adding it moved no event.
  */
 export function eventView(event: ProgramEvent, links: SiteLinks, updatedAt: number | null) {
   return {
-    id: event.id, program: event.program, title: event.title, phase: event.phase, note: event.note,
+    id: event.id, kind: "milestone" as EventKind, program: event.program, title: event.title, phase: event.phase, note: event.note,
     start: event.start, end: event.end, startsAt: event.startsAt, endsAt: event.endsAt, url: links.program(event.program), updatedAt,
   };
 }

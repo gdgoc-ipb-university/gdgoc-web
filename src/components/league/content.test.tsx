@@ -3,7 +3,8 @@ import { cleanup, render, screen } from "@testing-library/react";
 import { faqText } from "@/lib/faq";
 import type { LeagueLinkUrls } from "@/lib/league-status";
 import { techLeague } from "@/lib/tech-league";
-import { leagueFaq, TechLeagueContent, techLeagueFaq } from "./content";
+import { leagueFaq, techLeagueFaq } from "./content";
+import { LeagueLanding } from "./landing";
 import { LeagueLinks } from "./links";
 
 // A guest, so the main button stays the one the page renders.
@@ -20,9 +21,9 @@ const answer = (urls: LeagueLinkUrls, question: string) => leagueFaq(urls).find(
 describe("league landing (#460)", () => {
   it("tells anyone they can enter, with no member-only wording and no registration form", () => {
     expect(techLeague).not.toHaveProperty("registrationUrl");
-    const { container } = render(<TechLeagueContent />);
+    const { container } = render(<LeagueLanding />);
     const text = container.textContent ?? "";
-    expect(text).toContain("Terbuka untuk siapa saja, member GDGoC IPB atau bukan.");
+    expect(text).toContain("Terbuka untuk siapa saja, member GDGoC IPB atau bukan, dalam tim 2 sampai 4 orang.");
     expect(text).not.toMatch(/sebagai member|Form pendaftaran/);
     expect(screen.getByRole("link", { name: /^Daftar/ }).getAttribute("href")).toBe("/league/daftar");
     // Every link is still null, so none of their buttons shows.

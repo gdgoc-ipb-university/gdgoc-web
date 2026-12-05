@@ -1,7 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, render } from "@testing-library/react";
 import { paletteChecks, themeAsset, type LeagueTheme } from "@/lib/league-theme";
-import { TechLeagueContent } from "./content";
+import { LeagueSchedule } from "./content";
+import { LeagueLanding } from "./landing";
 
 // A whole theme, every optional part included, swapped in by replacing `leagueTheme` alone: no other file changes.
 const fixture = vi.hoisted(() => {
@@ -34,29 +35,28 @@ describe("swapping the season theme (#463)", () => {
     expect(paletteChecks(fixture).every(({ ratio }) => ratio >= 4.5)).toBe(true);
   });
 
-  it("shows the new name, tagline, colours, hero scene at 1× and 2×, and sprite loop in the cabinet", () => {
-    const { container } = render(<TechLeagueContent />);
+  it("shows the new tagline, colours, hero scene at 1× and 2×, and sprite loop in place of the composed stage", () => {
+    const { container } = render(<LeagueLanding />);
     const hero = container.querySelector<HTMLElement>(".league-hero")!;
     expect(hero.dataset.theme).toBe("pasar-malam");
-    expect(hero.querySelector(".league-marquee")?.textContent).toBe("Pasar Malam");
     expect(hero.querySelector(".league-tagline")?.textContent).toBe(fixture.tagline);
     expect(hero.style.getPropertyValue("--theme-accent")).toBe("#7a2e8c");
     expect(hero.style.getPropertyValue("--theme-surface")).toBe("#f7f0fa");
 
-    const art = hero.querySelector("img")!;
+    const art = hero.querySelector(".league-scene img")!;
     expect([art.getAttribute("src"), art.getAttribute("srcset"), art.getAttribute("alt"), art.getAttribute("width"), art.getAttribute("fetchpriority")]).toEqual([
       "/league/themes/pasar-malam/hero.png", "/league/themes/pasar-malam/hero.png 1x, /league/themes/pasar-malam/hero@2x.png 2x", fixture.hero.alt, "480", "high",
     ]);
     const sprite = hero.querySelector<HTMLElement>(".league-sprite")!;
     expect(sprite.style.getPropertyValue("--sprite")).toBe("url(/league/themes/pasar-malam/sprite.png)");
     expect(sprite.hasAttribute("data-play")).toBe(true);
-    // The scene takes the menu's place.
-    expect(hero.querySelector(".league-menu")).toBeNull();
-    expect(hero.querySelector(".league-screen")?.getAttribute("data-scene")).toBe("art");
+    // The drawn scene takes the stage's place.
+    expect(hero.dataset.scene).toBe("art");
+    expect(hero.querySelector(".league-stage")).toBeNull();
   });
 
   it("repeats the pattern tile along every divider at twice its size", () => {
-    const { container } = render(<TechLeagueContent />);
+    const { container } = render(<LeagueSchedule />);
     const dividers = [...container.querySelectorAll<HTMLElement>(".league-divider")];
     expect(dividers.length).toBeGreaterThan(0);
     for (const divider of dividers) {

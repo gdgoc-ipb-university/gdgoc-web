@@ -4,7 +4,7 @@ import { useEffect, useRef, useSyncExternalStore, type ReactNode } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useExperience } from "@/components/experience-provider";
-import { createPush } from "@/lib/league-portal";
+import { createPush, portalProgress } from "@/lib/league-portal";
 import { reducedMotionQuery } from "@/lib/motion";
 
 function subscribe(notify: () => void) {
@@ -25,6 +25,10 @@ const typing = (target: EventTarget | null) => target instanceof HTMLElement && 
  * swipe or a key that scrolls down has become a push, and `--push` on the footer shows how far it is. Both ways then
  * navigate with the "portal" transition type, which the pages' view transition reads. The listeners are passive and
  * never stop a scroll, so the visitor can always scroll back up.
+ *
+ * The blocks follow the scroll through a scroll-driven animation in CSS. A browser without those gets the same motion
+ * from here: `--p`, how far the visitor is through the portal, written once per frame while it is on screen, which
+ * the stylesheet uses to place the same animation (`data-scrub`).
  */
 export function PortalLink({ href, children }: { href: string; children: ReactNode }) {
   const router = useRouter();
@@ -37,7 +41,17 @@ export function PortalLink({ href, children }: { href: string; children: ReactNo
     if (!moving) return;
     const push = createPush();
     let touchY: number | null = null, gone = false;
-    const show = (pushed: number) => link.current?.closest("footer")?.style.setProperty("--push", String(pushed));
+    const portal = link.current?.closest<HTMLElement>(".league-portal") ?? null;
+    const show = (pushed: number) => portal?.style.setProperty("--push", String(pushed));
+    // Scroll-driven animations where the browser has them; otherwise the same animation, placed from here.
+    const scrub = portal !== null && typeof CSS !== "undefined" && typeof CSS.supports === "function" && !CSS.supports("animation-timeline", "view()");
+    let frame = 0;
+    const place = () => {
+      frame = 0;
+      const { top, height } = portal!.getBoundingClientRect();
+      portal!.style.setProperty("--p", portalProgress(top, height, window.innerHeight).toFixed(4));
+    };
+    if (scrub) { portal.dataset.scrub = ""; place(); }
     const feed = (amount: number, end = atEnd()) => {
       if (gone) return;
       const pushed = push.input(amount, end, performance.now());
@@ -54,14 +68,21 @@ export function PortalLink({ href, children }: { href: string; children: ReactNo
       touchY = y;
     };
     const key = (event: KeyboardEvent) => { if (downKeys.has(event.key) && !event.shiftKey && !typing(event.target)) feed(120); };
-    const scroll = () => { if (!atEnd()) { push.left(); show(0); } };
+    const scroll = () => {
+      if (!atEnd()) { push.left(); show(0); }
+      if (scrub && !frame) frame = requestAnimationFrame(place);
+    };
     const options = { passive: true } as const;
     window.addEventListener("wheel", wheel, options);
     window.addEventListener("touchstart", touchStart, options);
     window.addEventListener("touchmove", touchMove, options);
     window.addEventListener("keydown", key);
     window.addEventListener("scroll", scroll, options);
+    if (scrub) window.addEventListener("resize", scroll);
     return () => {
+      cancelAnimationFrame(frame);
+      window.removeEventListener("resize", scroll);
+      if (scrub) { delete portal.dataset.scrub; portal.style.removeProperty("--p"); }
       window.removeEventListener("wheel", wheel);
       window.removeEventListener("touchstart", touchStart);
       window.removeEventListener("touchmove", touchMove);

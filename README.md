@@ -160,7 +160,7 @@ A single Next.js App Router frontend (`src/`) on a Convex backend (`convex/`), m
 | `dashboard/` | Signed-in workspace: `tugas` (assignments), `anggota` (members, the access log, and bulk card printing at `anggota/cetak`), `apresiasi`, `papan-skor` (Bogor Run leaderboard), `program` (cohorts with their rosters, teams and role mentors), `kartu` (the member card), `kehadiran` (gatherings and check-in), `tech-support` (mentor requests and the handlers' queue), `profil` (profile and photo) |
 | `onboarding/` | Four-screen first-visit flow |
 | `tentang/`, `tim/`, `bergabung/`, `program/` (the hub, `catalyst/`, `tech-league/`, `tech-support/`), `privasi/`, `ketentuan/` | Public pages, each listed in `indexablePaths`; `ketentuan/` holds the terms of use, linked beside Privasi in every footer and sign-in note and named on the Google sign-in app's branding page |
-| `league/` (the landing and `daftar/`) | Tech League, served at its own host by the rewrite in `next.config.ts`; `src/proxy.ts` keeps it off the main host |
+| `league/` (the home, `jadwal/`, `faq/` and `daftar/`) | Tech League, served at its own host by the rewrite in `next.config.ts`; `src/proxy.ts` keeps it off the main host |
 | `environment/` | Full Three.js scene; `noindex`, used by the still-capture scripts |
 | `rai/` | Unlinked easter egg that unlocks the blue dino skin |
 | `k/[token]/` | The page a member card's QR opens: whether the card is valid, and the whole card for staff and its holder; `noindex`, rendered per request |

@@ -3,7 +3,7 @@ import { renderToString } from "react-dom/server";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { cleanup, render, screen } from "@testing-library/react";
 import { techLeagueFees, type LeagueWaveFee } from "@/lib/tech-league";
-import { TechLeagueContent } from "./content";
+import { LeagueSchedule } from "./content";
 import { LeaguePrices } from "./prices";
 
 vi.mock("@/components/header", () => ({ useNavViewer: () => null }));
@@ -14,21 +14,23 @@ const priced: LeagueWaveFee[] = techLeagueFees.waves.map((wave, index) => ({ ...
 const at = (wib: string) => Date.parse(`${wib}+07:00`);
 const clock = (time: number) => vi.useFakeTimers({ now: time, toFake: ["Date", "setInterval", "clearInterval"] });
 
-describe("the landing's price block (#463)", () => {
-  it("is on the landing with the guidebooks' prices per team, and leaves with its divider once registration closes", () => {
+describe("the price block (#463)", () => {
+  it("is on the Jadwal page with the guidebooks' prices per team, and leaves with its divider once registration closes", () => {
     clock(at("2026-12-08T10:00:00"));
-    const { container } = render(<TechLeagueContent />);
+    const { container } = render(<LeagueSchedule />);
     const block = screen.getByRole("heading", { level: 2, name: "Biaya pendaftaran" }).closest("section")!;
     expect(Array.from(block.querySelectorAll("li"), (item) => item.textContent)).toEqual([
       "Gelombang awalBerlaku sekarangRp69.0007–9 Desember 2026",
       "Gelombang regulerRp79.00010 Desember 2026 – 4 Januari 2027",
     ]);
-    expect(container.querySelectorAll(".league-divider")).toHaveLength(4);
+    // The old landing's `#biaya` links land here.
+    expect(block.id).toBe("biaya");
+    expect(container.querySelectorAll(".league-divider")).toHaveLength(1);
     cleanup();
     clock(at("2027-01-05T00:00:00"));
-    const after = render(<TechLeagueContent />).container;
+    const after = render(<LeagueSchedule />).container;
     expect(screen.queryByRole("heading", { name: "Biaya pendaftaran" })).toBeNull();
-    expect(after.querySelectorAll(".league-divider")).toHaveLength(3);
+    expect(after.querySelectorAll(".league-divider")).toHaveLength(0);
   });
 
   it("lists each wave's price per team, marking the one that applies now in words", async () => {

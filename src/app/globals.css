@@ -1654,3 +1654,4 @@ body:has(.osd) .footer-bottom {
  * for every piece on a screen, so the grid never mixes. `PixelArt` sets --w, a piece's width in art pixels.
  */
 .pixel-art { display: block; width: calc(var(--w) * var(--u)); max-width: none; height: auto; image-rendering: pixelated; }
+.league-detail { padding-bottom: 72px; }

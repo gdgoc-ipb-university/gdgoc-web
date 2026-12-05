@@ -24,8 +24,8 @@ const PAGES = [
 ] as const;
 /** The league's own links (#179): its sections, and the way back to the main site. */
 const LEAGUE_LINKS = [
-  { id: "jadwal", label: "Jadwal", href: `${leagueHref("/")}#jadwal` },
-  { id: "faq", label: "Pertanyaan umum", href: `${leagueHref("/")}#faq` },
+  { id: "jadwal", label: "Jadwal", href: leagueHref("/jadwal") },
+  { id: "faq", label: "Tanya jawab", href: leagueHref("/faq") },
   { id: "site", label: "Situs GDGoC IPB", href: mainHref("/") },
 ];
 const ACCENTS = ["blue", "red", "yellow", "green"] as const;

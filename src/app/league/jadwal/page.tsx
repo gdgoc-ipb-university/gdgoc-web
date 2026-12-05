@@ -1,0 +1,27 @@
+import type { Metadata } from "next";
+import { Header } from "@/components/header";
+import { JsonLd } from "@/components/json-ld";
+import { LeagueSchedule } from "@/components/league/content";
+import { LeagueFooter } from "@/components/league/footer";
+import { breadcrumbJsonLd } from "@/lib/breadcrumb";
+import { leaguePageMetadata, leaguePageUrl } from "@/lib/league-pages";
+import { techLeague } from "@/lib/tech-league";
+
+/** The league's full timeline by phase and its price per wave (#512), which the landing carried until the redesign. */
+export const metadata: Metadata = leaguePageMetadata("/jadwal", "Jadwal dan biaya Tech League", "Jadwal lengkap Tech League GDGoC IPB 2026/27 per tahap, dari registrasi sampai awarding, dan biaya pendaftaran per tim tiap gelombang.");
+
+// The current wave depends on the date, so the page is rebuilt at most hourly.
+export const revalidate = 3600;
+
+export default function LeagueSchedulePage() {
+  return <>
+    <JsonLd data={breadcrumbJsonLd([{ name: "Tech League", path: techLeague.url }, { name: "Jadwal dan biaya", path: leaguePageUrl("/jadwal") }])} />
+    <a className="skip-link" href="#main">Lewati ke konten</a>
+    <Header league />
+    <main id="main" className="league-page league-detail section-width">
+      <h1>Jadwal dan biaya</h1>
+      <LeagueSchedule />
+    </main>
+    <LeagueFooter />
+  </>;
+}

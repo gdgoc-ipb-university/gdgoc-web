@@ -58,8 +58,8 @@ function RegistrationStatus() {
 }
 
 /**
- * What the league shows about the competition: the season theme's hero with the brief, the registration state, then
- * categories, prices per wave once set, schedule by phase and FAQ between the theme's dividers.
+ * The league's home: the season theme's hero with the brief, the registration state, then the categories. The
+ * schedule, the prices and the questions are on pages of their own (#512).
  */
 export function TechLeagueContent() {
   return <>
@@ -76,10 +76,12 @@ export function TechLeagueContent() {
       <h2 id="league-categories">Kategori</h2>
       <ul className="league-categories">{techLeague.categories.map((category) => <li key={category}><PixelIcon name={trackLooks[category].icon} size={32} /><span>{category}</span></li>)}</ul>
     </section>
+  </>;
+}
 
-    {techLeagueFees.waves.some((wave) => wave.price !== null) && <LeaguePrices renderedAt={currentFeeStage()} waves={techLeagueFees.waves} before={<ThemeDivider />} />}
-
-    <ThemeDivider />
+/** The full timeline by phase, then the price per wave once set: the Jadwal page (#512). */
+export function LeagueSchedule() {
+  return <>
     <section id="jadwal" aria-labelledby="league-timeline">
       <h2 id="league-timeline">Jadwal</h2>
       {phases.map((phase) => <div key={phase} className="league-phase">
@@ -91,11 +93,17 @@ export function TechLeagueContent() {
       </div>)}
       <p className="league-note">Jadwal dapat berubah. Perubahan diumumkan di Instagram GDGoC IPB dan di halaman ini.</p>
     </section>
+    {techLeagueFees.waves.some((wave) => wave.price !== null) && <LeaguePrices renderedAt={currentFeeStage()} waves={techLeagueFees.waves} before={<ThemeDivider />} />}
+  </>;
+}
 
-    <ThemeDivider />
-    <section id="faq" aria-labelledby="league-faq">
-      <h2 id="league-faq">Pertanyaan umum</h2>
-      <Faq items={techLeagueFaq} className="league-faq" />
-    </section>
+/** The questions, then the guidebook, rubric and helpdesk once each is set: the FAQ page (#512). */
+export function LeagueQuestions() {
+  return <>
+    <Faq items={techLeagueFaq} className="league-faq" />
+    <div className="league-actions">
+      <LeagueLinks />
+      <a className="text-button" href={communityLinks.instagram} target="_blank" rel="noreferrer">Pantau info di Instagram <Arrow external /></a>
+    </div>
   </>;
 }

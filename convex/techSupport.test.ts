@@ -141,6 +141,63 @@ describe("Tech Support requests", () => {
     expect(await admin.query(api.dashboard.viewer, {})).toMatchObject({ techSupportHandler: true });
   });
 
+  it("opens the queue to confirmed Technical Core Team and BoD by tag, only while they stay in Technical and active", async () => {
+    const { t, owner, admin, member } = await world();
+    const core = await account(t, "tech@example.com", "Tekno Core");
+    const bod = await account(t, "techbod@example.com", "Tekno BoD");
+    const self = await account(t, "techself@example.com", "Tekno Sendiri");
+    const media = await account(t, "media@example.com", "Media Core");
+    await admin.mutation(api.dashboard.setMemberType, { ownerId: core.id, memberType: "core", division: "Technical" });
+    await owner.mutation(api.dashboard.setMemberType, { ownerId: bod.id, memberType: "bod", division: "Technical" });
+    await owner.mutation(api.dashboard.setMemberType, { ownerId: media.id, memberType: "core", division: "Media & Creative" });
+    // A tag the member chose before tags were staff-assigned (#156) counts for nothing until staff confirm it.
+    await t.run(async (ctx) => {
+      const profile = await ctx.db.query("memberProfiles").withIndex("by_owner", (q) => q.eq("ownerId", self.id)).unique();
+      await ctx.db.patch(profile!._id, { memberType: "core", division: "Technical" });
+    });
+    const id = await member.mutation(api.techSupport.submit, { values: values() });
+
+    for (const caller of [core, bod]) {
+      expect((await caller.query(api.techSupport.queue, {})).requests).toHaveLength(1);
+      expect(await caller.query(api.dashboard.viewer, {})).toMatchObject({ techSupportHandler: true });
+    }
+    await core.mutation(api.techSupport.handle, { id, status: "matched", mentorName: "Dika", note: "" });
+    expect((await core.query(api.techSupport.queue, {})).requests[0]).toMatchObject({ status: "matched", handledBy: "Tekno Core" });
+    for (const caller of [self, media, member]) {
+      await expect(caller.query(api.techSupport.queue, {})).rejects.toThrow(/pengelola Tech Support/);
+      await expect(caller.mutation(api.techSupport.handle, { id, status: "closed", mentorName: "Dika", note: "" })).rejects.toThrow(/pengelola Tech Support/);
+      expect(await caller.query(api.dashboard.viewer, {})).toMatchObject({ techSupportHandler: false });
+    }
+    // Owners see the Technical members as handling it by tag, not as granted, and nothing was logged as a grant.
+    const row = async (ownerId: string) => {
+      const found = await owner.query(api.dashboard.member, { ownerId });
+      return { techSupportHandler: found!.techSupportHandler, techSupportByTag: found!.techSupportByTag };
+    };
+    expect(await row(core.id)).toEqual({ techSupportHandler: false, techSupportByTag: true });
+    expect(await row(self.id)).toEqual({ techSupportHandler: false, techSupportByTag: false });
+    expect(await t.run((ctx) => ctx.db.query("accessLog").collect())).not.toContainEqual(expect.objectContaining({ targetId: core.id, change: "techSupportHandler" }));
+
+    // Leaving Technical ends it, and coming back brings it back.
+    await admin.mutation(api.dashboard.setMemberType, { ownerId: core.id, memberType: "core", division: "Community & External" });
+    await expect(core.query(api.techSupport.queue, {})).rejects.toThrow(/pengelola Tech Support/);
+    expect(await row(core.id)).toEqual({ techSupportHandler: false, techSupportByTag: false });
+    await admin.mutation(api.dashboard.setMemberType, { ownerId: core.id, memberType: "core", division: "Technical" });
+    expect((await core.query(api.techSupport.queue, {})).requests).toHaveLength(1);
+    // So does deactivation, until the account is active again.
+    await admin.mutation(api.dashboard.setActive, { ownerId: core.id, active: false });
+    await expect(core.query(api.techSupport.queue, {})).rejects.toThrow(/dinonaktifkan/);
+    expect(await core.query(api.dashboard.viewer, {})).toMatchObject({ techSupportHandler: false });
+    expect(await row(core.id)).toEqual({ techSupportHandler: false, techSupportByTag: false });
+    await admin.mutation(api.dashboard.setActive, { ownerId: core.id, active: true });
+    expect(await core.query(api.dashboard.viewer, {})).toMatchObject({ techSupportHandler: true });
+
+    // An owner's grant still works on its own, and outlasts the tag: moved out of Technical, a granted member keeps the queue.
+    await owner.mutation(api.dashboard.setTechSupportHandler, { ownerId: bod.id, handler: true });
+    await owner.mutation(api.dashboard.setMemberType, { ownerId: bod.id, memberType: "bod", division: "" });
+    expect((await bod.query(api.techSupport.queue, {})).requests).toHaveLength(1);
+    expect(await row(bod.id)).toEqual({ techSupportHandler: true, techSupportByTag: false });
+  });
+
   it("lets only owners grant the queue, to active members who are not staff, and logs each change", async () => {
     const { t, owner, admin, handler, member } = await world();
     await expect(admin.mutation(api.dashboard.setTechSupportHandler, { ownerId: member.id, handler: true })).rejects.toThrow(/Hanya pemilik/);

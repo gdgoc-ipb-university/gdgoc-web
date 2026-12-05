@@ -16,7 +16,7 @@ import { leagueSeason } from "../src/lib/league-team";
 
 const modules = import.meta.glob("./**/*.ts");
 const page = { numItems: 10, cursor: null };
-const ROLES = ["guest", "fresh", "entrant", "inactive", "member", "mediaSelf", "media", "apresiasi", "grader", "participant", "mentor", "handler", "admin", "owner"] as const;
+const ROLES = ["guest", "fresh", "entrant", "inactive", "member", "mediaSelf", "media", "apresiasi", "grader", "participant", "mentor", "handler", "technicalSelf", "technical", "admin", "owner"] as const;
 type Role = typeof ROLES[number];
 /** Every message a guard throws; a refusal for any other reason would hide a broken matrix row. */
 const DENIED = /Masuk kembali|Selesaikan perkenalan|Lengkapi profil peserta|dinonaktifkan|hanya untuk|Hanya pemilik/;
@@ -25,8 +25,8 @@ const OWNER: Role[] = ["owner"];
 const STAFF: Role[] = ["admin", "owner"];
 const GRADERS: Role[] = ["grader", "admin", "owner"];
 const APRESIASI: Role[] = ["apresiasi", "media", "admin", "owner"];
-const HANDLERS: Role[] = ["handler", "admin", "owner"];
-const MEMBERS: Role[] = ["member", "mediaSelf", "media", "apresiasi", "grader", "participant", "mentor", "handler", "admin", "owner"];
+const HANDLERS: Role[] = ["handler", "technical", "admin", "owner"];
+const MEMBERS: Role[] = ["member", "mediaSelf", "media", "apresiasi", "grader", "participant", "mentor", "handler", "technicalSelf", "technical", "admin", "owner"];
 /** Flag tasks (#240): members solve them; staff set the flag, so they don't. */
 const SOLVERS: Role[] = MEMBERS.filter((role) => role !== "admin" && role !== "owner");
 /**
@@ -77,6 +77,9 @@ async function fixture() {
   const mentor = await account(t, "mentorrole@example.com", "Mentor Peran");
   // Community & External staff granted the Tech Support queue.
   const handler = await account(t, "handler@example.com", "Pengelola Tech Support");
+  // Technical Core Team: one self-declared, one confirmed by staff (which opens the Tech Support queue).
+  const technicalSelf = await account(t, "technicalself@example.com", "Teknis Sendiri");
+  const technical = await account(t, "technical@example.com", "Teknis Terkonfirmasi");
   const cohort = await t.mutation(internal.cohorts.seedCatalyst, {});
   const enrolment = await t.run(async (ctx) => {
     const id = await ctx.db.insert("enrolments", { cohortId: cohort, email: "participant@example.com", name: "Peserta", role: "hacker", status: "active", importedAt: Date.now(), importedBy: "test" });
@@ -88,12 +91,15 @@ async function fixture() {
   await t.run(async (ctx) => {
     const profile = await ctx.db.query("memberProfiles").withIndex("by_owner", (q) => q.eq("ownerId", mediaSelf.id)).unique();
     await ctx.db.patch(profile!._id, { memberType: "core", division: "Media & Creative" });
+    const tech = await ctx.db.query("memberProfiles").withIndex("by_owner", (q) => q.eq("ownerId", technicalSelf.id)).unique();
+    await ctx.db.patch(tech!._id, { memberType: "core", division: "Technical" });
   });
   await owner.mutation(api.dashboard.setRole, { ownerId: admin.id, role: "admin" });
   await owner.mutation(api.dashboard.setReviewer, { ownerId: apresiasi.id, reviewer: true });
   await owner.mutation(api.dashboard.setTechSupportHandler, { ownerId: handler.id, handler: true });
   await owner.mutation(api.dashboard.setActive, { ownerId: inactive.id, active: false });
   await owner.mutation(api.dashboard.setMemberType, { ownerId: media.id, memberType: "core", division: "Media & Creative" });
+  await owner.mutation(api.dashboard.setMemberType, { ownerId: technical.id, memberType: "core", division: "Technical" });
   const due = new Date(Date.now() + 55 * 3600000).toISOString().slice(0, 16);
   const assignment = await owner.mutation(api.assignments.create, { values: { title: "Tugas", description: "Kerjakan.", dueAt: due }, publish: true });
   const draft = await owner.mutation(api.assignments.create, { values: { title: "Draft", description: "Belum.", dueAt: due }, publish: false });
@@ -128,7 +134,7 @@ async function fixture() {
     const leagueTeam = await ctx.db.insert("leagueTeams", { season: leagueSeason, name: "Tim Hujan", track: "software", code: "ABCDEF", inviteToken: "t", createdBy: member.id, createdAt: 1, updatedAt: 1, registrationLock: lock });
     return { submission, appreciation, entry, gogoFact, leagueTeam, draftRevision: (await ctx.db.get(draft))!.revision };
   });
-  const callers: Record<Role, Caller> = { guest: t, fresh, entrant, inactive, member, mediaSelf, media, apresiasi, grader, participant, mentor, handler, admin, owner };
+  const callers: Record<Role, Caller> = { guest: t, fresh, entrant, inactive, member, mediaSelf, media, apresiasi, grader, participant, mentor, handler, technicalSelf, technical, admin, owner };
   return { t, callers, ids: { member: member.id, request, gathering, draftGathering, gatheringValues, checkIn, cohort, enrolment, team, assignment, draft, flagTask, submission: ids.submission._id as Id<"assignmentSubmissions">, submissionRevision: ids.submission.revision, appreciation: ids.appreciation, entry: ids.entry, gogoFact: ids.gogoFact, leagueTeam: ids.leagueTeam, draftRevision: ids.draftRevision } };
 }
 type Fixture = Awaited<ReturnType<typeof fixture>>;

@@ -1,8 +1,9 @@
 import type { Metadata } from "next";
-import { Header } from "@/components/header";
 import { JsonLd } from "@/components/json-ld";
 import { LeagueSchedule } from "@/components/league/content";
-import { LeagueFooter } from "@/components/league/footer";
+import { LeagueHeader } from "@/components/league/header";
+import { LeaguePageFrame } from "@/components/league/page-frame";
+import { LeaguePortal } from "@/components/league/portal";
 import { breadcrumbJsonLd } from "@/lib/breadcrumb";
 import { leaguePageMetadata, leaguePageUrl } from "@/lib/league-pages";
 import { techLeague } from "@/lib/tech-league";
@@ -17,11 +18,13 @@ export default function LeagueSchedulePage() {
   return <>
     <JsonLd data={breadcrumbJsonLd([{ name: "Tech League", path: techLeague.url }, { name: "Jadwal dan biaya", path: leaguePageUrl("/jadwal") }])} />
     <a className="skip-link" href="#main">Lewati ke konten</a>
-    <Header league />
-    <main id="main" className="league-page league-detail section-width">
-      <h1>Jadwal dan biaya</h1>
-      <LeagueSchedule />
-    </main>
-    <LeagueFooter />
+    <LeaguePageFrame>
+      <LeagueHeader />
+      <main id="main" className="league-page league-detail section-width">
+        <h1>Jadwal dan biaya</h1>
+        <LeagueSchedule />
+      </main>
+    </LeaguePageFrame>
+    <LeaguePortal from="/jadwal" />
   </>;
 }

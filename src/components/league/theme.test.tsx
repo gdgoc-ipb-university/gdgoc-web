@@ -3,7 +3,9 @@ import { join, relative } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, render, screen } from "@testing-library/react";
 import { leagueTheme } from "@/lib/league-theme";
-import { TechLeagueContent } from "./content";
+import { LeagueSchedule } from "./content";
+import { LeagueLanding } from "./landing";
+import { stageAlt } from "./stage";
 import { ThemeSprite } from "./theme-sprite";
 
 vi.mock("@/components/header", () => ({ useNavViewer: () => null }));
@@ -25,35 +27,43 @@ const sources = (dir: string): string[] => readdirSync(dir).flatMap((name) => {
   return /\.(tsx?|css)$/.test(name) && !/\.test\.tsx?$/.test(name) ? [path] : [];
 });
 
-describe("Level Select on the landing (#463)", () => {
-  it("frames the title in the cabinet, with the theme's name, tagline and colours, and no art", () => {
-    const { container } = render(<TechLeagueContent />);
+describe("the season theme on the home (#463, #512)", () => {
+  it("sets the title and the theme's colours over the composed stage while the theme has no drawn scene", () => {
+    const { container } = render(<LeagueLanding />);
     const hero = container.querySelector<HTMLElement>(".league-hero")!;
-    expect(hero.querySelector(".league-marquee")?.textContent).toBe("Level Select");
-    expect(hero.querySelector("h1")?.textContent).toBe("Tech League.");
-    expect(hero.querySelector(".league-tagline")?.textContent).toBe(leagueTheme.tagline);
+    expect(hero.querySelector("h1")?.textContent).toBe("Tech League");
+    // The hero leaves the season's line out since the Lead's mockup (#543); the eyebrow names the tracks instead.
+    expect(hero.querySelector(".league-tagline")).toBeNull();
+    expect(hero.querySelector(".league-hero-eyebrow")?.textContent).toBe("Software DevelopmentUI/UX DesignBusiness Plan");
     expect(hero.style.getPropertyValue("--theme-accent")).toBe(leagueTheme.palette.accent);
-    expect(hero.querySelector("img, .league-sprite")).toBeNull();
-    // The level menu stands in for the hero scene, hidden from assistive tech: the categories follow as content.
-    const menu = hero.querySelector(".league-menu")!;
-    expect(menu.getAttribute("aria-hidden")).toBe("true");
-    expect([...menu.querySelectorAll(".league-menu-name")].map((item) => item.textContent)).toEqual(["Software Development", "UI/UX Design", "Business Plan"]);
-    expect(screen.getByRole("heading", { level: 2, name: "Kategori" })).toBeTruthy();
+    expect(hero.dataset.scene).toBe("stage");
+    expect(hero.querySelector(".league-scene, .league-sprite")).toBeNull();
+    // The stage is one image to assistive tech: described once, every piece inside it decoration.
+    const stage = screen.getByRole("img", { name: stageAlt });
+    expect(stage.classList.contains("league-stage")).toBe(true);
+    expect([...stage.querySelectorAll("img")].every((piece) => piece.getAttribute("alt") === "")).toBe(true);
+    // The arena's background is the page's largest paint: the one piece fetched at high priority; no piece of the hero is lazy.
+    expect([...stage.querySelectorAll('img[fetchpriority="high"]')].map((piece) => piece.className)).toEqual(["pixel-art league-stage-bg"]);
+    expect(hero.querySelector('img[loading="lazy"]')).toBeNull();
+    // The lettermark above the title is decoration too: the title says the name.
+    expect(hero.querySelector(".league-mark")?.getAttribute("aria-hidden")).toBe("true");
   });
 
-  it("divides the sections with a pixel line while the theme has no pattern", () => {
-    const { container } = render(<TechLeagueContent />);
+  it("divides the Jadwal page's sections with a pixel line while the theme has no pattern", () => {
+    const { container } = render(<LeagueSchedule />);
     const dividers = [...container.querySelectorAll<HTMLElement>(".league-divider")];
-    // Before the categories; the schedule and the questions moved to pages of their own.
     expect(dividers.map((divider) => [divider.dataset.pattern, divider.nextElementSibling?.tagName])).toEqual([["line", "SECTION"]]);
     expect(dividers.every((divider) => divider.getAttribute("aria-hidden") === "true")).toBe(true);
   });
 
-  it("keeps the theme off the status box and its main button", () => {
-    const { container } = render(<TechLeagueContent />);
-    const status = container.querySelector<HTMLElement>(".league-status")!;
-    expect(status.closest("[style]")).toBeNull();
-    expect(status.querySelector("[style]")).toBeNull();
+  it("keeps the theme's colours off the main button and its note", () => {
+    const { container } = render(<LeagueLanding />);
+    const action = container.querySelector<HTMLElement>(".league-hero-action")!;
+    expect(action.hasAttribute("style")).toBe(false);
+    expect(action.querySelector("[style]")).toBeNull();
+    const rules = [...themeBlock().matchAll(/([^{}]+)\{([^}]*)\}/g)].filter((rule) => /league-hero-action|\.button/.test(rule[1]));
+    expect(rules.length).toBeGreaterThan(0);
+    for (const rule of rules) expect(rule[2]).not.toMatch(/--theme-/);
   });
 });
 

@@ -33,6 +33,11 @@ export const techLeague = {
   categories: ["Software Development", "UI/UX Design", "Business Plan"],
   // Early and regular registration. The works deadline, 6 January, is `timeline`'s, not this.
   registration: { opensAt: "2026-12-07", closesAt: "2027-01-04" },
+  /**
+   * When teams hand in their work on Dashboard Peserta's Karya section (#512, PRD 8.6): uploads open on 21 December
+   * and close with `timeline`'s works deadline, 23.59 WIB on its day. Karya and a paid team's next step read these.
+   */
+  submission: { opensAt: "2026-12-21", closesAt: "2027-01-06" },
   timeline: [
     { phase: "Registrasi", label: "Registrasi gelombang awal", start: "2026-12-07", end: "2026-12-09" },
     { phase: "Registrasi", label: "Registrasi reguler", start: "2026-12-10", end: "2027-01-04" },

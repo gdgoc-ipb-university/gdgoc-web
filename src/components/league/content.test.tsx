@@ -3,7 +3,8 @@ import { cleanup, render, screen } from "@testing-library/react";
 import { faqText } from "@/lib/faq";
 import type { LeagueLinkUrls } from "@/lib/league-status";
 import { techLeague } from "@/lib/tech-league";
-import { leagueFaq, TechLeagueContent, techLeagueFaq } from "./content";
+import { leagueFaq, techLeagueFaq } from "./content";
+import { LeagueLanding } from "./landing";
 import { LeagueLinks } from "./links";
 
 // A guest, so the main button stays the one the page renders.
@@ -18,11 +19,13 @@ const all = { guidebookUrl: "https://example.com/guidebook", rubricUrl: "https:/
 const answer = (urls: LeagueLinkUrls, question: string) => leagueFaq(urls).find((item) => item.question === question)!.answer;
 
 describe("league landing (#460)", () => {
-  it("tells anyone they can enter, with no member-only wording and no registration form", () => {
+  it("says who can enter, with no member-only wording and no registration form", () => {
     expect(techLeague).not.toHaveProperty("registrationUrl");
-    const { container } = render(<TechLeagueContent />);
+    const { container } = render(<LeagueLanding />);
     const text = container.textContent ?? "";
-    expect(text).toContain("Terbuka untuk siapa saja, member GDGoC IPB atau bukan.");
+    // Who may enter is the guidebooks' rule, not "anyone"; membership in the chapter is not required.
+    expect(text).toContain("Terbuka untuk siswa aktif SMA/SMK sederajat dan mahasiswa aktif D3, D4, atau S1 di Indonesia, dalam tim 2 sampai 4 orang. Tidak harus member GDGoC IPB.");
+    expect(text).not.toMatch(/siapa saja|siapa pun/);
     expect(text).not.toMatch(/sebagai member|Form pendaftaran/);
     expect(screen.getByRole("link", { name: /^Daftar/ }).getAttribute("href")).toBe("/league/daftar");
     // Every link is still null, so none of their buttons shows.
@@ -44,7 +47,7 @@ describe("league landing (#460)", () => {
   it("walks through the steps in the FAQ and adds the links once set, the helpdesk in place of Instagram", () => {
     expect(techLeagueFaq).toEqual(leagueFaq(none));
     expect(faqText(answer(none, "Siapa yang bisa ikut?"))).toContain("Siapa saja, member GDGoC IPB atau bukan.");
-    expect(faqText(answer(none, "Bagaimana cara mendaftar?"))).toBe("Pilih Daftar, masuk dengan akun Google, lalu lengkapi profil peserta. Mulai Senin, 7 Desember 2026, 00.00 WIB, bentuk tim atau bergabung dengan kode atau tautan undangan dari kaptenmu. Setelah tim berisi 2 sampai 4 orang dan profil semua anggota lengkap, kapten mendaftarkan tim, lalu membayar biaya pendaftaran di halaman tim.");
+    expect(faqText(answer(none, "Bagaimana cara mendaftar?"))).toBe("Pilih Daftar, masuk dengan akun Google, lalu lengkapi profil peserta. Mulai Senin, 7 Desember 2026, 00.00 WIB, bentuk tim atau bergabung dengan kode atau tautan undangan dari kaptenmu. Setelah tim berisi 2 sampai 4 orang dan profil semua anggota lengkap, kapten mendaftarkan tim, lalu membayar biaya pendaftaran di Dashboard Peserta.");
     expect(answer(none, "Di mana aturan lengkapnya?")).toEqual(["Di guidebook Tech League, yang ditautkan di halaman ini setelah terbit."]);
     expect(answer(none, "Saya punya pertanyaan lain.")).toContainEqual(expect.objectContaining({ text: "Instagram @gdgoc.ipb" }));
 

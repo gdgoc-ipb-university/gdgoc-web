@@ -68,7 +68,7 @@ describe("the league landing's main button (#460)", () => {
     viewer = { firstName: "Rania", initial: "R" };
     mine = participant({ team });
     renderActions();
-    expect(await button("Buka halaman tim")).toBe(main());
+    expect(await button("Buka Dashboard Peserta")).toBe(main());
     expect(screen.getByText("Pendaftaran tim dibuka Senin, 7 Desember 2026, 00.00 WIB.")).toBeTruthy();
     cleanup();
     vi.setSystemTime(at("2026-12-08T09:00:00+07:00"));
@@ -82,8 +82,8 @@ describe("the league landing's main button (#460)", () => {
     mine = participant({ team: { ...team, lock } });
     vi.setSystemTime(at("2026-12-08T10:00:00+07:00"));
     const { container } = renderActions();
-    expect(await button("Buka halaman tim")).toBe(main());
-    expect(screen.getByText("Gelombang dan harga timmu sudah terkunci. Pembayaran dibuka di halaman tim mulai Kamis, 10 Desember 2026, 00.00 WIB.")).toBeTruthy();
+    expect(await button("Buka Dashboard Peserta")).toBe(main());
+    expect(screen.getByText("Gelombang dan harga timmu sudah terkunci. Pembayaran dibuka di Dashboard Peserta mulai Kamis, 10 Desember 2026, 00.00 WIB.")).toBeTruthy();
     const result = await axe.run(container, { runOnly: { type: "tag", values: ["wcag2a", "wcag2aa", "wcag21aa", "wcag22aa"] }, rules: { "color-contrast": { enabled: false } } });
     expect(result.violations).toEqual([]);
     cleanup();

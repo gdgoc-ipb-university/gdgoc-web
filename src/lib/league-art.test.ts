@@ -4,10 +4,15 @@ import { describe, expect, it } from "vitest";
 import { leagueArt } from "./league-art";
 
 const folder = join(process.cwd(), "public/league/art");
-/** A PNG's size, from its header. */
+/** A PNG's or a lossless WebP's size, from its header. */
 const size = (file: string) => {
-  const png = readFileSync(join(folder, file));
-  return { width: png.readUInt32BE(16), height: png.readUInt32BE(20), bytes: png.length };
+  const data = readFileSync(join(folder, file));
+  if (file.endsWith(".webp")) {
+    expect([file, data.toString("ascii", 12, 16)]).toEqual([file, "VP8L"]);
+    const bits = data.readUInt32LE(21);
+    return { width: (bits & 0x3fff) + 1, height: ((bits >> 14) & 0x3fff) + 1, bytes: data.length };
+  }
+  return { width: data.readUInt32BE(16), height: data.readUInt32BE(20), bytes: data.length };
 };
 
 describe("the league's pixel art (#512)", () => {
@@ -19,8 +24,8 @@ describe("the league's pixel art (#512)", () => {
 
   it("ships each piece at its natural grid, a few kilobytes at most", () => {
     for (const file of readdirSync(folder)) expect([file, size(file).bytes < 8 * 1024]).toEqual([file, true]);
-    // Scenes are drawn on 160 × 128 and Gogo on 128 × 128 in Figma; a scene is cut to its drawn pixels.
-    for (const scene of [leagueArt.sceneSoftware, leagueArt.sceneUiux, leagueArt.sceneBusiness]) expect(scene.width <= 160 && scene.height <= 128).toBe(true);
+    // The category scenes are cut to their drawn pixels on grids of their own, about 265 wide; Gogo is 128 × 128 in Figma.
+    for (const scene of [leagueArt.sceneSoftware, leagueArt.sceneUiux, leagueArt.sceneBusiness]) expect(scene.width <= 288 && scene.height <= 160).toBe(true);
     expect([leagueArt.gogoRun.width, leagueArt.gogoPoses.width / 3, leagueArt.gogoPoses.height]).toEqual([128, 128, 128]);
   });
 });

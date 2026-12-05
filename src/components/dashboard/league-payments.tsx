@@ -59,7 +59,7 @@ export function LeaguePayments() {
         {event.outcome === "mismatch" ? ` · ${event.team?.name ?? "tim yang sudah dihapus"}, seharusnya ${priceLabel(event.expected)}` : " · tanpa percobaan"}
       </li>)}</ul>
     </div>}
-    {!attempts.length ? <div className="app-empty"><h2>Belum ada pembayaran.</h2><p>Percobaan bayar muncul di sini begitu kapten menekan Bayar pendaftaran di halaman timnya.</p></div>
+    {!attempts.length ? <div className="app-empty"><h2>Belum ada pembayaran.</h2><p>Percobaan bayar muncul di sini begitu kapten menekan Bayar pendaftaran di Dashboard Peserta.</p></div>
       : <div className="dash-table-wrap" role="region" aria-labelledby="league-payments-caption" tabIndex={0}>
         <table className="dash-table">
           <caption id="league-payments-caption" className="sr-only">Pembayaran Tech League, terbaru dulu</caption>

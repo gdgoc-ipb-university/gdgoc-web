@@ -8,6 +8,8 @@ const after = at("2027-01-07T00:00:00+07:00");
 const visitor = (fields: Partial<LeagueVisitor>): LeagueVisitor => ({ ...guestVisitor, signedIn: true, profile: true, ...fields });
 const step = (fields: Partial<LeagueVisitor>, now: number) => leagueAction(visitor(fields), now);
 const daftar = "/league/daftar";
+const peserta = "/league/peserta";
+const pendaftaran = "/league/peserta/pendaftaran";
 
 describe("the league's main button (PRD 8.1)", () => {
   it("asks a signed-out visitor to register until team registration closes", () => {
@@ -21,9 +23,9 @@ describe("the league's main button (PRD 8.1)", () => {
   });
 
   it("says when teams form before 7 December, then asks to form a team until registration closes", () => {
-    expect(step({}, before)).toEqual({ state: "teamsUpcoming", label: "Tim dibentuk mulai 7 Desember", href: daftar });
+    expect(step({}, before)).toEqual({ state: "teamsUpcoming", label: "Tim dibentuk mulai 7 Desember", href: peserta });
     expect(step({}, at("2026-12-06T23:59:59.999+07:00"))?.state).toBe("teamsUpcoming");
-    expect(step({}, at("2026-12-07T00:00:00+07:00"))).toEqual({ state: "formTeam", label: "Bentuk tim", href: daftar });
+    expect(step({}, at("2026-12-07T00:00:00+07:00"))).toEqual({ state: "formTeam", label: "Bentuk tim", href: peserta });
     expect(step({}, at("2027-01-04T23:59:59.999+07:00"))?.state).toBe("formTeam");
     expect(step({}, after)).toBeNull();
     // Staging's development deployment forms teams early.
@@ -31,26 +33,26 @@ describe("the league's main button (PRD 8.1)", () => {
   });
 
   it("asks a team that has not registered to finish registering, and a teammate without a profile to complete it first", () => {
-    expect(step({ team: true }, during)).toEqual({ state: "register", label: "Selesaikan pendaftaran", href: daftar });
+    expect(step({ team: true }, during)).toEqual({ state: "register", label: "Selesaikan pendaftaran", href: peserta });
     expect(step({ team: true, profile: false }, during)?.state).toBe("profile");
     expect(step({ team: true, profile: false }, before)?.state).toBe("profile");
   });
 
   it("sends a team that cannot register yet, or any more, to its team home with the day, date, hour and WIB", () => {
-    expect(step({ team: true }, before)).toEqual({ state: "teamHome", label: "Buka halaman tim", href: daftar, note: "Pendaftaran tim dibuka Senin, 7 Desember 2026, 00.00 WIB." });
-    expect(step({ team: true }, after)).toEqual({ state: "teamHome", label: "Buka halaman tim", href: daftar, note: "Pendaftaran tim sudah ditutup Senin, 4 Januari 2027, 23.59 WIB." });
+    expect(step({ team: true }, before)).toEqual({ state: "teamHome", label: "Buka Dashboard Peserta", href: peserta, note: "Pendaftaran tim dibuka Senin, 7 Desember 2026, 00.00 WIB." });
+    expect(step({ team: true }, after)).toEqual({ state: "teamHome", label: "Buka Dashboard Peserta", href: peserta, note: "Pendaftaran tim sudah ditutup Senin, 4 Januari 2027, 23.59 WIB." });
     expect(step({ team: true, openEarly: true }, before)?.state).toBe("register");
   });
 
   it("asks a registered team to pay once payment opens, with its deadline when known", () => {
     expect(step({ team: true, registered: true }, at("2026-12-08T10:00:00+07:00"))).toEqual({
-      state: "teamHome", label: "Buka halaman tim", href: daftar, note: "Gelombang dan harga timmu sudah terkunci. Pembayaran dibuka di halaman tim mulai Kamis, 10 Desember 2026, 00.00 WIB.",
+      state: "teamHome", label: "Buka Dashboard Peserta", href: peserta, note: "Gelombang dan harga timmu sudah terkunci. Pembayaran dibuka di Dashboard Peserta mulai Kamis, 10 Desember 2026, 00.00 WIB.",
     });
     // Past the day without Ngonlenin's key (#461): no date in the past.
-    expect(step({ team: true, registered: true }, during)?.note).toBe("Gelombang dan harga timmu sudah terkunci. Pembayaran segera dibuka di halaman tim.");
-    expect(step({ team: true, registered: true, paymentOpen: true }, during)).toEqual({ state: "pay", label: "Bayar pendaftaran", href: daftar });
+    expect(step({ team: true, registered: true }, during)?.note).toBe("Gelombang dan harga timmu sudah terkunci. Pembayaran segera dibuka di Dashboard Peserta.");
+    expect(step({ team: true, registered: true, paymentOpen: true }, during)).toEqual({ state: "pay", label: "Bayar pendaftaran", href: pendaftaran });
     expect(step({ team: true, registered: true, paymentOpen: true, payBy: at("2026-12-12T23:59:00+07:00") }, during)).toEqual({
-      state: "pay", label: "Bayar pendaftaran", href: daftar, note: "Bayar sebelum Sabtu, 12 Desember 2026, 23.59 WIB.",
+      state: "pay", label: "Bayar pendaftaran", href: pendaftaran, note: "Bayar sebelum Sabtu, 12 Desember 2026, 23.59 WIB.",
     });
     // A locked price can still be paid after registration closes.
     expect(step({ team: true, registered: true, paymentOpen: true }, after)?.state).toBe("pay");
@@ -58,7 +60,7 @@ describe("the league's main button (PRD 8.1)", () => {
 
   it("sends a paid team to its team home until submissions open", () => {
     for (const now of [during, after]) {
-      expect(step({ team: true, registered: true, paid: true, paymentOpen: true }, now)).toEqual({ state: "teamHome", label: "Buka halaman tim", href: daftar, note: "Timmu sudah terdaftar dan lunas." });
+      expect(step({ team: true, registered: true, paid: true, paymentOpen: true }, now)).toEqual({ state: "teamHome", label: "Buka Dashboard Peserta", href: peserta, note: "Timmu sudah terdaftar dan lunas." });
     }
   });
 });
@@ -102,9 +104,9 @@ describe("reading league.mine for the button", () => {
     const button = (mine: Parameters<typeof visitorFromMine>[0], now: number) => leagueAction(visitorFromMine(mine, now)!, now);
     expect(button(withoutProfile("Tim Hujan"), during)?.label).toBe("Lengkapi profil");
     expect(button(eligible(team({ lock })), at("2026-12-08T10:00:00+07:00"))).toEqual({
-      state: "teamHome", label: "Buka halaman tim", href: daftar, note: "Gelombang dan harga timmu sudah terkunci. Pembayaran dibuka di halaman tim mulai Kamis, 10 Desember 2026, 00.00 WIB.",
+      state: "teamHome", label: "Buka Dashboard Peserta", href: peserta, note: "Gelombang dan harga timmu sudah terkunci. Pembayaran dibuka di Dashboard Peserta mulai Kamis, 10 Desember 2026, 00.00 WIB.",
     });
-    expect(button(eligible(team({ lock })), during)).toEqual({ state: "pay", label: "Bayar pendaftaran", href: daftar, note: "Bayar sebelum Sabtu, 12 Desember 2026, 23.59 WIB." });
+    expect(button(eligible(team({ lock })), during)).toEqual({ state: "pay", label: "Bayar pendaftaran", href: pendaftaran, note: "Bayar sebelum Sabtu, 12 Desember 2026, 23.59 WIB." });
     expect(button(eligible(team({ lock })), at("2026-12-13T00:00:00+07:00"))?.state).toBe("register");
     expect(button(eligible(team({ lock, registration: { paid: true } })), during)?.note).toBe("Timmu sudah terdaftar dan lunas.");
   });
@@ -113,7 +115,7 @@ describe("reading league.mine for the button", () => {
     const unconfigured = eligible(team({ lock }), false, false);
     expect(visitorFromMine(unconfigured, during)).toMatchObject({ registered: true, paymentOpen: false });
     expect(leagueAction(visitorFromMine(unconfigured, during)!, during)).toEqual({
-      state: "teamHome", label: "Buka halaman tim", href: daftar, note: "Gelombang dan harga timmu sudah terkunci. Pembayaran segera dibuka di halaman tim.",
+      state: "teamHome", label: "Buka Dashboard Peserta", href: peserta, note: "Gelombang dan harga timmu sudah terkunci. Pembayaran segera dibuka di Dashboard Peserta.",
     });
     expect(leagueAction(visitorFromMine(unconfigured, at("2026-12-08T10:00:00+07:00"))!, at("2026-12-08T10:00:00+07:00"))?.note).toMatch(/mulai Kamis, 10 Desember 2026/);
   });

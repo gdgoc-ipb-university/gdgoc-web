@@ -1,18 +1,19 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { useRouter } from "next/navigation";
 import { useConvexAuth, useQuery } from "convex/react";
 import { api } from "../../../convex/_generated/api";
-import { GoogleMark, LoadingPanel } from "@/components/appreciation/shared";
+import { GoogleMark } from "@/components/appreciation/shared";
 import { useNow } from "@/components/dashboard/shared";
 import { Arrow } from "@/components/icons";
 import { authClient } from "@/lib/auth-client";
 import { leagueHref, mainHref } from "@/lib/league";
 import { inviteParam, invitePath } from "@/lib/league-team";
-import { forgetNavViewer } from "@/lib/nav-viewer";
 import { teamRegistrationClosed, teamRegistrationState } from "@/lib/tech-league";
-import { LeagueTeamHome } from "./home";
+import { gogoMoods, PesertaArt, PesertaWaiting } from "./peserta-art";
 import { ParticipantProfileForm } from "./profile";
+import { SignOut } from "./sign-out";
 import { LeagueTeamArea } from "./team";
 
 /** Where Google returns after sign-in started here: this page, with the invite being opened, on the league host (#179). */
@@ -26,38 +27,43 @@ function inviteInUrl() {
 }
 
 /**
- * "Daftar" on the league: a visitor signs in with Google, fills in the participant profile here (#458), never member
- * onboarding, and forms or joins a team (#183) while team registration is open (#455). The profile is open before
- * 7 December; an invite they opened, by link or code, waits in the address until the profile is saved. The window is
- * read on this browser's clock each minute, so the forms appear at 00:00 WIB without a reload; `league.mine` only says
- * whether the deployment opens it early (staging). Submissions arrive in #180.
+ * "Daftar" on the league, the entry to Dashboard Peserta (#512): a visitor signs in with Google, fills in the
+ * participant profile here (#458), never member onboarding, and opens an invite, by link or code, which waits in the
+ * address until the profile is saved (#183). A participant whose profile is complete and who has no invite open
+ * continues to the dashboard, where the team forms and registers. The window is read on this browser's clock each
+ * minute, so an invite can be accepted at 00:00 WIB without a reload; `league.mine` only says whether the deployment
+ * opens it early (staging).
  */
 export function LeagueRegistration() {
+  const router = useRouter();
   const { isLoading, isAuthenticated } = useConvexAuth();
   const viewer = useQuery(api.auth.viewer, isAuthenticated ? {} : "skip");
   const mine = useQuery(api.league.mine, isAuthenticated ? {} : "skip");
   const registration = teamRegistrationState(useNow(), mine?.eligible === true && mine.openEarly);
   const [invite, setInvite] = useState<string | null>(null);
   useEffect(() => { const invite = inviteInUrl(); if (invite) requestAnimationFrame(() => setInvite(invite)); }, []);
+  const participant = mine?.eligible === true;
+  // The address is read as well as the state, which is set a frame after the first render.
+  useEffect(() => { if (participant && !invite && !inviteInUrl()) router.replace(leagueHref("/peserta")); }, [participant, invite, router]);
   /** Opens or closes an invite and keeps the address in step, so a reload shows the same thing. */
   function openInvite(code: string | null) {
     setInvite(code);
     window.history.replaceState(null, "", code ? `?${inviteParam}=${encodeURIComponent(code)}` : window.location.pathname);
   }
 
-  if (isLoading || (isAuthenticated && (viewer === undefined || mine === undefined))) return <LoadingPanel label="Menghubungkan akunmu…" />;
+  if (isLoading || (isAuthenticated && (viewer === undefined || mine === undefined))) return <PesertaWaiting label="Menghubungkan akunmu…" />;
   if (!viewer || !mine || (!mine.eligible && mine.reason === "signedOut")) return <SignIn invite={invite} />;
   const hello = <h1>Halo, {(mine.eligible ? mine.profile.fullName : viewer.name).split(/\s+/)[0]}.</h1>;
   if (!mine.eligible && mine.reason === "deactivated") return <>
     <header className="league-member"><p className="eyebrow">TECH LEAGUE 2026/27</p>{hello}</header>
-    <p className="app-panel" role="status">Akun ini sedang dinonaktifkan, jadi belum bisa ikut Tech League. Hubungi admin GDGoC IPB.</p>
+    <div className="app-panel league-peserta-waiting" role="status"><PesertaArt art={gogoMoods.problem} /><span>Akun ini sedang dinonaktifkan, jadi belum bisa ikut Tech League. Hubungi admin GDGoC IPB.</span></div>
     <div className="league-actions"><SignOut /></div>
   </>;
   if (!mine.eligible) return <>
     <header className="league-member">
       <p className="eyebrow">TECH LEAGUE 2026/27</p>
       {hello}
-      <p className="league-lead">{mine.teamName ? `Kamu sudah ada di ${mine.teamName}. Konfirmasi profil pesertamu untuk membuka halaman tim.`
+      <p className="league-lead">{mine.teamName ? `Kamu sudah ada di ${mine.teamName}. Konfirmasi profil pesertamu untuk membuka Dashboard Peserta.`
         : mine.prefill.fromMember ? "Kami isi profil pesertamu dari profil member-mu. Periksa, lalu konfirmasi."
           : "Lengkapi profil pesertamu dulu, lalu bentuk tim atau bergabung dengan kode undangan dari kaptenmu."}</p>
     </header>
@@ -67,19 +73,19 @@ export function LeagueRegistration() {
       <p>Profil ini khusus Tech League dan tidak menjadikanmu member GDGoC IPB. Rekan setim melihat namamu; panitia melihat seluruh isinya.</p>
       <ParticipantProfileForm initial={mine.prefill.values} fromMember={mine.prefill.fromMember} submitLabel={mine.prefill.fromMember ? "Konfirmasi profil" : "Simpan profil"} />
     </section>
-    <div className="league-actions"><a className="text-button" href={leagueHref("/")}>Lihat jadwal <Arrow /></a><SignOut /></div>
+    <div className="league-actions"><a className="text-button" href={leagueHref("/jadwal")}>Lihat jadwal <Arrow /></a><SignOut /></div>
   </>;
+  // With no invite open the participant is on the way to the dashboard.
+  if (!invite) return <PesertaWaiting label="Membuka Dashboard Peserta…" />;
   return <>
     <header className="league-member">
       <p className="eyebrow">TECH LEAGUE 2026/27</p>
       {hello}
-      <p className="league-lead">{invite ? registration === "open" ? "Bentuk timmu di sini, atau bergabung dengan kode undangan dari kaptenmu." : teamRegistrationClosed[registration]
-        : "Halaman timmu selama Tech League: langkah berikutnya, tenggatnya, dan keadaan timmu selalu ada di sini."}</p>
+      <p className="league-lead">{registration === "open" ? "Bergabung dengan kode undangan dari kaptenmu, atau bentuk timmu sendiri di Dashboard Peserta." : teamRegistrationClosed[registration]}</p>
     </header>
-    {invite ? <LeagueTeamArea invite={invite} onInvite={openInvite} registration={registration} /> : <LeagueTeamHome mine={mine} forming={registration} onInvite={openInvite} />}
+    <LeagueTeamArea invite={invite} onInvite={openInvite} registration={registration} />
     <div className="league-actions">
-      <a className="text-button" href={leagueHref("/")}>Lihat jadwal <Arrow /></a>
-      {mine.member && <a className="text-button" href={mainHref("/dashboard")}>Buka dashboard <Arrow /></a>}
+      <a className="text-button" href={leagueHref("/peserta")}>Dashboard Peserta <Arrow /></a>
       <SignOut />
     </div>
   </>;
@@ -109,19 +115,4 @@ function SignIn({ invite }: { invite: string | null }) {
     {error && <p role="alert" className="field-error">{error}</p>}
     <p className="app-small">Kami memakai nama dan email Google untuk mengelola akunmu. <a href={mainHref("/privasi")}>Lihat penggunaan data</a> dan <a href={mainHref("/ketentuan")}>syarat penggunaan</a>.</p>
   </section>;
-}
-
-/** Signing out here clears the shared cookies, so it signs out of the main site too. */
-function SignOut() {
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState("");
-  async function signOut() {
-    setBusy(true); setError("");
-    try { const result = await authClient.signOut(); if (result.error) throw result.error; forgetNavViewer(); window.location.assign(leagueHref("/")); }
-    catch { setError("Belum bisa keluar. Periksa koneksi, lalu coba lagi."); setBusy(false); }
-  }
-  return <>
-    <button type="button" className="text-button" onClick={() => void signOut()} disabled={busy}>{busy ? "Sebentar…" : "Keluar"}</button>
-    {error && <p className="field-error" role="alert">{error}</p>}
-  </>;
 }

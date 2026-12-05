@@ -1,6 +1,8 @@
 /**
- * Whether onboarding's community screen offers the WhatsApp group. It is paused for now: while false, only the Discord
- * card shows there. The invite stays in `communityLinks`, and setting this to true shows the card again.
+ * Whether the community WhatsApp group takes new members. It's full since 5 December 2026: a WhatsApp Community holds
+ * at most 2,000 members (#530). While false, onboarding shows only the Discord card, and /bergabung says the group is
+ * full and points to the Discord server, with no invite link. The invite stays in `communityLinks`, and setting this to
+ * true offers the group again.
  */
 export const whatsappGroupOpen = false;
 

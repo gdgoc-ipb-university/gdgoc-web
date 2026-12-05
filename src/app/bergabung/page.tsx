@@ -9,7 +9,7 @@ import { OprecClosedNotice } from "@/components/oprec-closed-notice";
 import { PixelIcon } from "@/components/pixel-icons";
 import { breadcrumbJsonLd } from "@/lib/breadcrumb";
 import { catalyst, currentOprecState } from "@/lib/catalyst";
-import { communityLinks } from "@/lib/community";
+import { communityLinks, whatsappGroupOpen } from "@/lib/community";
 import { faqJsonLd, type FaqItem } from "@/lib/faq";
 import { memberOprecStatus } from "@/lib/member-oprec-status";
 import { dayLabel, rangeLabel } from "@/lib/schedule";
@@ -20,8 +20,7 @@ const path = "/bergabung";
 
 export const metadata: Metadata = {
   title: "Cara bergabung",
-  description:
-    "Cara bergabung dengan GDGoC IPB: daftar jadi member dengan akun Google, gabung grup WhatsApp dan server Discord, ikut bootcamp GDGoC Catalyst, atau berkompetisi di Tech League.",
+  description: `Cara bergabung dengan GDGoC IPB: daftar jadi member dengan akun Google, gabung ${whatsappGroupOpen ? "grup WhatsApp dan " : ""}server Discord, ikut bootcamp GDGoC Catalyst, atau berkompetisi di Tech League.`,
   ...canonical(path),
 };
 
@@ -32,7 +31,7 @@ export const revalidate = 3600;
 /** While the member oprec is closed (#464), a missed Catalyst points to the community and the next batch instead. */
 const faq = (oprecOpen: boolean): FaqItem[] => [
   { question: "Apakah harus mahasiswa IPB?", answer: ["Tidak. Member GDGoC IPB terbuka untuk umum: mahasiswa dari kampus mana pun dan siswa SMA/SMK, dari jurusan apa pun."] },
-  { question: "Apakah ada biaya untuk bergabung?", answer: ["Tidak. Daftar jadi member serta bergabung di grup WhatsApp dan server Discord tidak dipungut biaya. GDGoC Catalyst juga gratis."] },
+  { question: "Apakah ada biaya untuk bergabung?", answer: [`Tidak. Daftar jadi member serta bergabung di ${whatsappGroupOpen ? "grup WhatsApp dan " : ""}server Discord tidak dipungut biaya. GDGoC Catalyst juga gratis.`] },
   { question: "Apa bedanya member dan peserta Catalyst?", answer: ["Member mengikuti kabar dan kegiatan komunitas. Peserta Catalyst mendaftar lewat oprec, lalu mengikuti sembilan sesi bootcamp dan mengerjakan capstone dalam tim."] },
   { question: "Bagaimana kalau saya terlewat pendaftaran Catalyst?", answer: [oprecOpen
     ? "Kamu tetap bisa bergabung sebagai member dan ikut Study Jam serta kegiatan komunitas lainnya. Program berikutnya diumumkan di "
@@ -86,8 +85,10 @@ export default async function JoinPage() {
           <li><div>
             <PixelIcon name="whatsapp" size={32} />
             <h3>Grup WhatsApp komunitas</h3>
-            <p>Kabar kegiatan dan obrolan komunitas dalam satu tempat.</p>
-            <a className="button button-quiet" href={communityLinks.whatsapp} target="_blank" rel="noreferrer">Gabung grup WhatsApp <Arrow external /></a>
+            {whatsappGroupOpen ? <>
+              <p>Kabar kegiatan dan obrolan komunitas dalam satu tempat.</p>
+              <a className="button button-quiet" href={communityLinks.whatsapp} target="_blank" rel="noreferrer">Gabung grup WhatsApp <Arrow external /></a>
+            </> : <p><strong>Sudah penuh.</strong> WhatsApp Community hanya bisa menampung 2.000 anggota, jadi grup ini tidak bisa menerima anggota baru. Kabar kegiatan dan obrolan komunitas sekarang ada di <a href={communityLinks.discord} target="_blank" rel="noreferrer">server Discord</a>.</p>}
           </div></li>
           <li><div>
             <PixelIcon name="discord" size={32} />

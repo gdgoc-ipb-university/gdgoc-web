@@ -77,7 +77,27 @@ describe("public header", () => {
 
   it("leaves Bergabung and Twibbon out of the Tech League header", () => {
     render(<Header league />);
-    expect(within(nav()).getAllByRole("link").map((link) => link.textContent?.trim())).toEqual(["Jadwal", "Tanya jawab", "Situs GDGoC IPB", "Dashboard"]);
+    expect(within(nav()).getAllByRole("link").map((link) => link.textContent?.trim())).toEqual(["Jadwal", "Tanya jawab", "Situs GDGoC IPB", "Dashboard Peserta"]);
+  });
+
+  it("opens Dashboard Peserta from the Tech League header for someone signed in, and Daftar to sign in (#512)", async () => {
+    route.pathname = "/league/peserta/karya";
+    const { unmount } = render(<Header league />);
+    const guest = await waitFor(() => within(nav()).getByRole("link", { name: "Masuk ke Tech League dengan Google" }));
+    expect([guest.getAttribute("href"), guest.textContent?.trim()]).toEqual(["/league/daftar", "Masuk"]);
+    unmount();
+    session = { session: { id: "s" }, user: { name: "Sari Dewi" } };
+    forgetNavViewer();
+    render(<Header league />);
+    const [quick, cta] = await waitFor(() => {
+      const found = screen.getAllByRole("link", { name: "Buka Dashboard Peserta, masuk sebagai Sari" });
+      expect(found).toHaveLength(2);
+      return found;
+    });
+    expect([cta.getAttribute("href"), cta.textContent, cta.getAttribute("aria-current")]).toEqual(["/league/peserta", "SHai, SariDashboard Peserta", "page"]);
+    expect(quick.getAttribute("href")).toBe("/league/peserta");
+    // The chapter's member dashboard is not behind an unnamed "Dashboard" on the league.
+    expect(within(nav()).queryByRole("link", { name: /^Dashboard$/ })).toBeNull();
   });
 
   it("keeps the phone menu closing on Escape and on a link, with focus back on the toggle", async () => {

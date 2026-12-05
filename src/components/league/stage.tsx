@@ -17,7 +17,7 @@ const props: [string, LeagueArt][] = [
  * the screen's edges, then an arena stage at dusk with Istana Bogor, Gunung Salak and IPB's AHN building, drawn as one
  * background on its own grid with its sky cut away. On it stand Gogo and the trophy from the chapter's Figma, and
  * around it clouds, the three track banners on flagpoles and bushes. Gogo changes pose under the pointer or a finger,
- * in CSS alone. It is one image to assistive tech.
+ * in CSS alone, and the Chrome dino runs laps along the track while motion is on. It is one image to assistive tech.
  */
 export function LeagueStage() {
   return <div className="league-stage" role="img" aria-label={stageAlt}>
@@ -25,6 +25,8 @@ export function LeagueStage() {
     <div className="league-stage-art">
       <PixelArt art={leagueArt.heroBackground} className="league-stage-bg" priority="high" />
       {props.map(([name, piece]) => <PixelArt key={name} art={piece} className={`league-prop league-${name.replace(" ", " league-")}`} priority />)}
+      {/* The Chrome dino from Bogor Run, running laps along the track's upper lane, behind the podium. */}
+      <span className="league-dino" />
       <PixelArt art={leagueArt.trophy} className="league-stage-trophy" priority />
       <PixelArt art={leagueArt.gogoPoses} className="league-gogo" priority />
     </div>

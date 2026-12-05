@@ -1,8 +1,6 @@
 import type { CSSProperties, ReactNode } from "react";
-import { leagueArt } from "@/lib/league-art";
 import { leagueTheme, type LeagueTheme } from "@/lib/league-theme";
 import { LeagueMark } from "./mark";
-import { PixelArt } from "./pixel-art";
 import { LeagueStage } from "./stage";
 import { ThemeSprite } from "./theme-sprite";
 
@@ -42,12 +40,7 @@ export function ThemeHero({ heading, children }: { heading: ReactNode; children:
   const theme = leagueTheme;
   return <section className="league-hero" style={themeVars(theme)} data-theme={theme.slug} data-scene={theme.hero ? "art" : "stage"}>
     <div className="league-hero-copy">
-      {/* The league's crest (#543): the large lettermark between two laurels, with sparks off its top corners. */}
-      <div className="league-crest" aria-hidden="true">
-        <PixelArt art={leagueArt.laurel} className="league-laurel" priority />
-        <LeagueMark />
-        <PixelArt art={leagueArt.laurel} className="league-laurel league-laurel-right" priority />
-      </div>
+      <LeagueMark />
       <div className="league-hero-text">
         {heading}
         {children}

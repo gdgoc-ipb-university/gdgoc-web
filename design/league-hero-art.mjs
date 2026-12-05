@@ -10,7 +10,6 @@
 // - banner-software, banner-business, banner-uiux: a flagpole with a yellow flag and a banner in the track's colour,
 //   with the track's icon from Pixelarticons (src/components/pixel-icons.tsx).
 // - pole-flag: the same pole and flag without a banner.
-// - spark: three short rays beside the main button.
 import { readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -139,10 +138,3 @@ const flagOnly = await flagpole();
 const narrow = grid(20, 116);
 for (let y = 0; y < 116; y++) for (let x = 0; x < 20; x++) { const c = flagOnly.get(x, y); if (c) narrow.set(x, y, c); }
 await write("pole-flag", narrow);
-
-// Three rays pointing right, for the right of the main button; the left one is the same, mirrored in CSS.
-const spark = grid(9, 14);
-for (const [x, y] of [[0, 3], [1, 3], [2, 2], [3, 2], [4, 1], [5, 1], [6, 0], [7, 0]]) spark.rect(x, y, 1, 2, gold);
-spark.rect(1, 6, 8, 2, gold);
-for (const [x, y] of [[0, 9], [1, 9], [2, 10], [3, 10], [4, 11], [5, 11], [6, 12], [7, 12]]) spark.rect(x, y, 1, 2, gold);
-await write("spark", spark);

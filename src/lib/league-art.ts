@@ -30,11 +30,10 @@ export const leagueArt = {
   sceneBusiness: art("scene-business.webp", 268, 148, "design/league/scene-business.svg"),
   /** The hero's arena at dusk without Gogo or the trophy, which stand on its podium as pieces of their own. */
   heroBackground: art("hero-bg.webp", 305, 203, "design/league/hero-bg.svg"),
-  /** The hero's props, after the Lead's mockup of 5 December 2026 (#543): the sky bands around the copy, the laurels
-   * beside the title, clouds, the three track banners on flagpoles, a flag alone, bushes and the main button's sparks.
+  /** The hero's props, after the Lead's mockup of 5 December 2026 (#543): the sky bands around the copy, clouds,
+   * the three track banners on flagpoles, a flag alone and bushes.
    * The geometric ones are drawn by `design/league-hero-art.mjs`; all have their masters in `design/league/`. */
   heroSky: art("hero-sky.webp", 640, 170, "design/league/hero-sky.svg"),
-  laurel: art("laurel.webp", 40, 83, "design/league/laurel.svg"),
   cloudBig: art("cloud-big.webp", 65, 24, "design/league/cloud-big.svg"),
   cloudSmall: art("cloud-small.webp", 52, 17, "design/league/cloud-small.svg"),
   bannerSoftware: art("banner-software.webp", 36, 116, "design/league/banner-software.svg"),
@@ -42,7 +41,7 @@ export const leagueArt = {
   bannerUiux: art("banner-uiux.webp", 36, 116, "design/league/banner-uiux.svg"),
   poleFlag: art("pole-flag.webp", 20, 116, "design/league/pole-flag.svg"),
   bush: art("bush.webp", 49, 22, "design/league/bush.svg"),
-  spark: art("spark.webp", 9, 14, "design/league/spark.svg"),
+
   trophy: art("trophy", 54, 53, "Pixel Objects 18 Piala 687:9015"),
   /** Not pixel art on a grid: resized from the vector mark and shown smooth, at up to half its size. */
   lettermark: art("lettermark", 212, 200, "Tech League lettermark 2350:89889"),

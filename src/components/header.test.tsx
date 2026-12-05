@@ -32,11 +32,8 @@ describe("public header", () => {
     expect(result.violations.map((violation) => violation.id)).toEqual([]);
   });
 
-  it("carries the motion switch inside the menu, on the main site and on the league", () => {
-    const main = render(<Header />);
-    expect(within(nav()).getByRole("switch", { name: "Animasi" })).toBeTruthy();
-    main.unmount();
-    render(<Header league />);
+  it("carries the motion switch inside the menu", () => {
+    render(<Header />);
     expect(within(nav()).getByRole("switch", { name: "Animasi" })).toBeTruthy();
   });
 
@@ -73,11 +70,6 @@ describe("public header", () => {
     render(<Header />);
     expect(within(nav()).getByRole("link", { name: "Twibbon" }).getAttribute("aria-current")).toBe("page");
     expect(within(nav()).getByRole("link", { name: "Bergabung" }).getAttribute("aria-current")).toBeNull();
-  });
-
-  it("leaves Bergabung and Twibbon out of the Tech League header", () => {
-    render(<Header league />);
-    expect(within(nav()).getAllByRole("link").map((link) => link.textContent?.trim())).toEqual(["Jadwal", "Tanya jawab", "Situs GDGoC IPB", "Dashboard"]);
   });
 
   it("keeps the phone menu closing on Escape and on a link, with focus back on the toggle", async () => {

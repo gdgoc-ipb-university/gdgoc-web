@@ -98,8 +98,8 @@ describe("the allowlist", () => {
     const body = await response.json();
     expect(keys(body)).toEqual(["programs", "serverTime"]);
     expect(body.programs.map((program: { id: string }) => program.id)).toEqual(programs.map((program) => program.id));
-    for (const program of body.programs) expect(keys(program)).toEqual(["description", "id", "name", "schedule", "url"]);
-    expect(body.programs[1]).toMatchObject({ id: "tech-league", url: "https://league.staging.example/" });
+    for (const program of body.programs) expect(keys(program)).toEqual(["description", "id", "name", "schedule", "scheduleUrl", "url"]);
+    expect(body.programs[1]).toMatchObject({ id: "tech-league", url: "https://league.staging.example/", scheduleUrl: "https://league.staging.example/jadwal" });
     expect(body.programs[3]).toMatchObject({ id: "study-jam", url: null });
   });
 
@@ -108,10 +108,10 @@ describe("the allowlist", () => {
     expect(keys(body)).toEqual(["events", "serverTime"]);
     expect(body.events).toHaveLength(programEvents().length);
     for (const event of body.events) {
-      expect(keys(event)).toEqual(["end", "endsAt", "id", "note", "phase", "program", "start", "startsAt", "title", "updatedAt", "url"]);
+      expect(keys(event)).toEqual(["end", "endsAt", "id", "kind", "note", "phase", "program", "start", "startsAt", "title", "updatedAt", "url"]);
     }
-    // Events already there when the API first runs count as old.
-    expect(body.events[0]).toMatchObject({ id: "tech-league/registrasi-gelombang-awal", url: `${site}/program/tech-league`, updatedAt: null });
+    // Events already there when the API first runs count as old. Timeline steps are milestones (#538).
+    expect(body.events[0]).toMatchObject({ id: "tech-league/registrasi-gelombang-awal", kind: "milestone", url: `${site}/program/tech-league`, updatedAt: null });
   });
 
   it("sends only these fields from /cohorts, and nothing about who made them or who is in them", async () => {
@@ -279,7 +279,7 @@ describe("changes since a time", () => {
     const body = await (await get(t, `/bot/v1/changes?since=${since}`)).json();
     expect(body.events.map((event: { id: string }) => event.id)).toEqual(["tech-league/final-daring", "tech-league/awarding-luring"]);
     for (const event of body.events) {
-      expect(keys(event)).toEqual(["end", "endsAt", "id", "note", "phase", "program", "start", "startsAt", "title", "updatedAt", "url"]);
+      expect(keys(event)).toEqual(["end", "endsAt", "id", "kind", "note", "phase", "program", "start", "startsAt", "title", "updatedAt", "url"]);
       expect(event.updatedAt).toBeGreaterThan(since);
     }
     const { events } = await (await get(t, "/bot/v1/events")).json();

@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
-import { Header } from "@/components/header";
 import { JsonLd } from "@/components/json-ld";
+import { LeagueHeader } from "@/components/league/header";
 import { LeagueLanding } from "@/components/league/landing";
 import { MovedAnchors } from "@/components/league/moved-anchors";
 import { LeaguePageFrame } from "@/components/league/page-frame";
@@ -33,7 +33,7 @@ export default function LeaguePage() {
     <MovedAnchors />
     <a className="skip-link" href="#main">Lewati ke konten</a>
     <LeaguePageFrame>
-      <Header league />
+      <LeagueHeader />
       <main id="main" className="league-home"><LeagueLanding /></main>
     </LeaguePageFrame>
     <LeaguePortal from="/" />

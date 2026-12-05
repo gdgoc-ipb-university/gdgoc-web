@@ -39,7 +39,8 @@ export function LeagueLanding() {
 
     <section className="league-story" aria-labelledby="league-categories">
       <h2 id="league-categories">Tiga kategori</h2>
-      <p className="league-story-line">Terbuka untuk siapa saja, member GDGoC IPB atau bukan, dalam tim {leagueTeamSize.min} sampai {leagueTeamSize.max} orang.</p>
+      {/* Who may enter is Program & Development's rule in the guidebooks; chapter membership is not part of it. */}
+      <p className="league-story-line">Terbuka untuk siswa aktif SMA/SMK sederajat dan mahasiswa aktif D3, D4, atau S1 di Indonesia, dalam tim {leagueTeamSize.min} sampai {leagueTeamSize.max} orang. Tidak harus member GDGoC IPB.</p>
       <ul className="league-tracks-art">{techLeague.categories.map((category) => <li key={category} data-color={trackLooks[category].color}>
         <PixelArt art={trackLooks[category].scene} alt={trackLooks[category].alt} />
         <span>{category}</span>

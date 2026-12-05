@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { createPush, portalBlocks, pushDistance } from "./league-portal";
+import { createPush, portalBlocks, portalProgress, pushDistance } from "./league-portal";
 
 describe("the portal's push (#512)", () => {
   it("opens the next page on a fresh push at the end of the page", () => {
@@ -50,16 +50,54 @@ describe("the portal's push (#512)", () => {
 });
 
 describe("the portal's blocks (#512)", () => {
-  it("draws four streams, one per colour, each from its own corner, growing toward the corner", () => {
-    const blocks = portalBlocks();
-    expect(blocks).toHaveLength(44);
+  const blocks = portalBlocks();
+  const radius = (block: { x: number; y: number }) => Math.hypot(block.x, block.y);
+
+  it("draws a fixed tunnel: nine rings of eight blocks, in the four colours", () => {
+    expect(blocks).toHaveLength(72);
     expect(blocks).toEqual(portalBlocks());
-    for (const [color, x, y] of [["blue", -1, -1], ["green", 1, -1], ["red", -1, 1], ["yellow", 1, 1]] as const) {
-      const stream = blocks.filter((block) => block.color === color);
-      expect(stream).toHaveLength(11);
-      expect(stream.every((block) => Math.sign(block.x) === x && Math.sign(block.y) === y)).toBe(true);
-      expect(stream.map((block) => block.size)).toEqual([...stream.map((block) => block.size)].sort((a, b) => a - b));
-      expect(stream.every((block) => block.size % 12 === 0)).toBe(true);
-    }
+    const colours = Object.fromEntries(["blue", "green", "red", "yellow"].map((color) => [color, blocks.filter((block) => block.color === color).length]));
+    for (const count of Object.values(colours)) expect(count).toBeGreaterThanOrEqual(14);
+    // Blocks stand all the way round the doorway, not in a few streams.
+    const sides = [[1, 1], [1, -1], [-1, 1], [-1, -1]].map(([x, y]) => blocks.filter((block) => Math.sign(block.x || 1) === x && Math.sign(block.y || 1) === y).length);
+    for (const count of sides) expect(count).toBeGreaterThanOrEqual(12);
+  });
+
+  it("makes blocks small by the doorway and very large at the edges, where some are cropped", () => {
+    const ordered = [...blocks].sort((a, b) => radius(a) - radius(b));
+    const area = (block: { width: number; height: number }) => block.width * block.height;
+    const mean = (list: typeof blocks) => list.reduce((sum, block) => sum + area(block), 0) / list.length;
+    expect(mean(ordered.slice(48))).toBeGreaterThan(mean(ordered.slice(24, 48)) * 4);
+    expect(mean(ordered.slice(24, 48))).toBeGreaterThan(mean(ordered.slice(0, 24)) * 4);
+    // At rest on a 16:9 screen, 50vmax by 28vmax from the centre, several blocks straddle an edge and are cropped by it.
+    const straddles = (at: number, size: number, edge: number) => Math.abs(at) - size / 2 < edge && Math.abs(at) + size / 2 > edge;
+    expect(blocks.filter((block) => straddles(block.x * block.to, block.width * block.to, 50) || straddles(block.y * block.to, block.height * block.to, 28)).length).toBeGreaterThanOrEqual(8);
+    expect(Math.max(...blocks.map((block) => block.width))).toBeGreaterThan(20);
+    // The far blocks are dimmer than the near ones.
+    expect(ordered[0].light).toBeLessThan(ordered[71].light);
+  });
+
+  it("moves every block toward the centre along its own line, the near ones furthest, and keeps the wall whole", () => {
+    for (const block of blocks) expect(block.to > 0.3 && block.to < 1).toBe(true);
+    const ordered = [...blocks].sort((a, b) => radius(a) - radius(b));
+    expect(ordered.map((block) => block.to)).toEqual([...ordered.map((block) => block.to)].sort((a, b) => b - a));
+    // No block overtakes another on the way in, and the outermost still reach the screen's corners at the end.
+    const ends = ordered.map((block) => radius(block) * block.to);
+    expect(ends).toEqual([...ends].sort((a, b) => a - b));
+    const last = ordered[71];
+    expect(radius(last) * last.to + (Math.max(last.width, last.height) * last.to) / 2).toBeGreaterThan(58);
+    // The outermost ring starts beyond the corners and comes in.
+    expect(radius(last) - Math.max(last.width, last.height) / 2).toBeGreaterThan(71);
+  });
+});
+
+describe("the portal's progress (#512)", () => {
+  it("runs from 0 as the portal's top enters the screen to 1 at its end", () => {
+    expect(portalProgress(900, 1500, 800)).toBe(0);
+    expect(portalProgress(800, 1500, 800)).toBe(0);
+    expect(portalProgress(50, 1500, 800)).toBe(0.5);
+    expect(portalProgress(-700, 1500, 800)).toBe(1);
+    expect(portalProgress(-900, 1500, 800)).toBe(1);
+    expect(portalProgress(0, 0, 800)).toBe(0);
   });
 });

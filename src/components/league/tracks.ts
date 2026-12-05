@@ -7,7 +7,7 @@ import type { techLeague } from "@/lib/tech-league";
  * is its illustration on the home (#512), with the one line that describes it.
  */
 export const trackLooks: Record<(typeof techLeague.categories)[number], { icon: PixelIconName; color: "blue" | "yellow" | "green"; scene: LeagueArt; alt: string }> = {
-  "Software Development": { icon: "code", color: "blue", scene: leagueArt.sceneSoftware, alt: "Dua peserta mengapit monitor besar yang menampilkan kode." },
-  "UI/UX Design": { icon: "brush", color: "yellow", scene: leagueArt.sceneUiux, alt: "Rancangan layar ponsel di samping jendela desain, pensil, dan palet warna." },
-  "Business Plan": { icon: "notebook", color: "green", scene: leagueArt.sceneBusiness, alt: "Seorang peserta mempresentasikan rencana di layar besar kepada penonton." },
+  "Software Development": { icon: "code", color: "blue", scene: leagueArt.sceneSoftware, alt: "Dua peserta bekerja sama: satu menulis kode di laptop, satu lagi menunjukkan aplikasinya berhasil berjalan di ponsel." },
+  "UI/UX Design": { icon: "brush", color: "yellow", scene: leagueArt.sceneUiux, alt: "Seorang desainer mengubah wireframe menjadi tampilan aplikasi yang jadi di layar besar." },
+  "Business Plan": { icon: "notebook", color: "green", scene: leagueArt.sceneBusiness, alt: "Seorang peserta mempresentasikan rencana usaha dengan grafik pertumbuhan kepada pendengar." },
 };

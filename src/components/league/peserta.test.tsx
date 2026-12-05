@@ -91,6 +91,14 @@ describe("Dashboard Peserta", () => {
     expect(router.push.mock.calls[0][0]).toMatch(/^\/league\/daftar\?undangan=/);
   });
 
+  it("waits with Gogo while the account is read", () => {
+    render(<PesertaShell><PesertaStatus /></PesertaShell>);
+    const waiting = screen.getByRole("status");
+    expect(waiting.textContent).toBe("Menghubungkan akunmu…");
+    expect(waiting.querySelector("img")?.getAttribute("src")).toBe("/league/art/gogo-idle.png");
+    expect(router.replace).not.toHaveBeenCalled();
+  });
+
   it("sends anyone signed out or without a participant profile to Daftar, with a link in case that fails", () => {
     for (const answer of [{ eligible: false, reason: "signedOut" }, { eligible: false, reason: "profile", prefill: { fromMember: false, values: {} }, teamName: null }]) {
       queries["league:mine"] = answer;

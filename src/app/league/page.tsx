@@ -4,6 +4,7 @@ import { JsonLd } from "@/components/json-ld";
 import { LeagueLanding } from "@/components/league/landing";
 import { MovedAnchors } from "@/components/league/moved-anchors";
 import { LeagueFooter } from "@/components/league/footer";
+import { MovedAnchors } from "@/components/league/moved-anchors";
 import { breadcrumbJsonLd } from "@/lib/breadcrumb";
 import { leagueUrl } from "@/lib/league";
 import { openGraph } from "@/lib/site";

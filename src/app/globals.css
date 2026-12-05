@@ -1612,8 +1612,8 @@ body:has(.osd) .footer-bottom {
 .league-hero { --u: 2px; position: relative; display: flex; flex-direction: column; min-height: calc(100svh - var(--league-header)); background: var(--theme-surface) var(--paper-grid); background-size: 20px 20px; }
 /*
  * The copy (the Lead's mockup, #543): the large lettermark, then the title between two laurels, the season's line on a blue slab, one line on what to do, the main button between two
- * sparks and the registration note. Phones stack it centred; wide screens put the mark beside the copy, which reads
- * from the left. --p is the props' pixel: the laurels and the sparks.
+ * sparks and the registration note, all on one centred axis. Phones stack the mark above it; wide screens put the mark
+ * beside it. --p is the props' pixel: the laurels and the sparks.
  */
 .league-hero-copy { --p: 1px; position: relative; z-index: 1; display: grid; justify-items: center; gap: clamp(8px, 1.6vh, 14px); padding: clamp(18px, 3.4vh, 36px) var(--gutter) clamp(12px, 2vh, 24px); text-align: center; }
 .league-hero-text { display: grid; justify-items: center; gap: clamp(10px, 1.8vh, 16px); }
@@ -1759,13 +1759,10 @@ body:has(.osd) .footer-bottom {
 @media (min-width: 720px) and (min-height: 780px) { .league-hero { --u: 3px; } .league-stage { --g: 2px; } }
 @media (min-width: 900px) {
   .league-story-line { max-width: none; }
-  /* Wide screens: the mark beside the copy, which reads from the left. */
-  .league-hero-copy { --p: 1.5px; grid-template-columns: auto auto; justify-content: center; align-items: center; column-gap: clamp(48px, 6vw, 110px); text-align: left; }
-  .league-hero-text { justify-items: start; }
-  .league-title { justify-content: flex-start; }
+  /* Wide screens: the mark beside the copy. The copy stays centred on its own axis, so the laurels flank the title
+     and the sparks the button evenly. */
+  .league-hero-copy { --p: 1.5px; grid-template-columns: auto auto; justify-content: center; align-items: center; column-gap: clamp(40px, 5vw, 96px); }
   .league-mark { width: clamp(200px, 19vw, 280px); }
-  .league-hero-action { align-items: flex-start; }
-  .league-hero-action .league-actions { justify-content: flex-start; }
 }
 @media (min-width: 1080px) { .league-tracks-art { grid-template-columns: repeat(3, auto); } }
 /* Wide screens lay the road across the page: Gogo at its left, the signs standing along it on posts. */

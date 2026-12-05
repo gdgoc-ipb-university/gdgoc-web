@@ -1612,9 +1612,9 @@ body:has(.osd) .footer-bottom {
 .league-hero { --u: 2px; position: relative; display: flex; flex-direction: column; min-height: calc(100svh - var(--league-header)); background: var(--theme-surface) var(--paper-grid); background-size: 20px 20px; }
 /*
  * The copy (the Lead's mockup, #543, laid out afresh): the league's crest, the large lettermark between two gold
- * laurels with sparks off its top corners, then the title, the season's line on a blue slab, one line on what to do,
- * the main button and the registration note. Phones stack the crest above the copy, centred; wide screens put the crest
- * beside the copy, which reads from one left edge. --p is the crest's pixel: the laurels and the sparks.
+ * laurels with sparks off its top corners, then the three tracks as an eyebrow, the title, one line on what to do,
+ * and the main button with the countdown to registration's closing. Phones stack the crest above the copy, centred;
+ * wide screens put the crest beside the copy, which reads from one left edge. --p is the crest's pixel.
  */
 .league-hero-copy { --p: 1px; position: relative; z-index: 1; display: grid; justify-items: center; gap: clamp(12px, 2.4vh, 22px); padding: clamp(18px, 3.4vh, 36px) var(--gutter) clamp(12px, 2vh, 24px); text-align: center; }
 .league-hero-text { display: grid; justify-items: center; gap: clamp(10px, 1.8vh, 16px); min-width: 0; }
@@ -1625,13 +1625,26 @@ body:has(.osd) .footer-bottom {
 .league-mark { display: block; width: clamp(112px, 30vw, 150px); height: auto; overflow: visible; }
 .league-laurel { --u: var(--p); position: absolute; bottom: calc(-6 * var(--p)); left: 0; }
 .league-laurel-right { right: 0; left: auto; transform: scaleX(-1); }
-.league-hero h1 { font: 400 clamp(40px, 5.4vw, 84px)/.95 var(--font-vcr), var(--font-pixel), monospace; letter-spacing: 0; text-transform: uppercase; }
-.league-tagline { padding: 7px 14px 5px; border: 2px solid var(--ink); background: var(--theme-accent); box-shadow: 0 0 0 2px var(--yellow), 4px 4px 0 2px var(--ink); color: var(--theme-ink); font: 400 clamp(13px, 1.3vw, 18px)/1.25 var(--font-vcr), var(--font-pixel), monospace; text-wrap: balance; }
+.league-hero-eyebrow { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px 18px; color: var(--ink); font: 400 clamp(11px, 1vw, 13px)/1.2 var(--font-vcr), var(--font-pixel), monospace; letter-spacing: .08em; text-transform: uppercase; }
+.league-hero-eyebrow span { display: inline-flex; align-items: center; gap: 8px; }
+.league-hero-eyebrow span::before { width: 8px; height: 8px; background: var(--track); box-shadow: 1px 1px 0 var(--ink); content: ""; }
+.league-hero-eyebrow [data-color="blue"] { --track: var(--google-blue); }
+.league-hero-eyebrow [data-color="yellow"] { --track: var(--yellow); }
+.league-hero-eyebrow [data-color="green"] { --track: var(--green); }
+.league-hero h1 { font: 400 clamp(44px, 6vw, 96px)/.95 var(--font-vcr), var(--font-pixel), monospace; letter-spacing: 0; text-transform: uppercase; }
 .league-hero-lead { max-width: 50ch; color: var(--ink); font-size: clamp(14px, 1.2vw, 16px); line-height: 1.5; text-wrap: balance; }
-.league-hero-action { display: flex; flex-direction: column-reverse; align-items: center; gap: 10px; margin-top: clamp(2px, .8vh, 8px); }
+.league-hero-action { display: flex; flex-direction: column; align-items: center; gap: 14px 28px; margin-top: clamp(2px, .8vh, 8px); }
 .league-hero-action .league-actions { justify-content: center; margin: 0; }
 .league-hero-action .button { min-width: 200px; font-size: 15px; }
 .league-hero-action .league-status-note { max-width: 46ch; color: var(--muted); font-size: 14px; line-height: 1.5; text-wrap: balance; }
+/* The countdown, in the arcade's boxes: the days, hours, minutes and seconds left, each over its unit. */
+.league-countdown { display: grid; justify-items: center; gap: 6px; }
+.league-countdown-label { color: var(--muted); font: 400 11px/1 var(--font-vcr), var(--font-pixel), monospace; letter-spacing: .08em; text-transform: uppercase; }
+.league-countdown-units { display: flex; gap: 6px; }
+.league-countdown-unit { display: grid; justify-items: center; gap: 3px; min-width: 50px; padding: 6px 6px 5px; border: 2px solid var(--ink); background: #fff; box-shadow: 3px 3px 0 var(--ink); }
+.league-countdown-unit b { color: var(--ink); font: 400 24px/1 var(--font-vcr), var(--font-pixel), monospace; font-variant-numeric: tabular-nums; }
+.league-countdown-unit small { color: var(--muted); font: 400 9px/1 var(--font-vcr), var(--font-pixel), monospace; letter-spacing: .08em; text-transform: uppercase; }
+.league-countdown-closed { color: var(--muted); font: 400 13px/1.2 var(--font-vcr), var(--font-pixel), monospace; text-transform: uppercase; }
 
 /* A theme's drawn hero scene and its sprite loop, on the stage's grid: one art pixel is --u, and the scene stands centred on the hero's bottom edge. */
 .league-hero[data-scene="art"] { padding-bottom: calc(146 * var(--u)); }
@@ -1715,7 +1728,7 @@ body:has(.osd) .footer-bottom {
 .league-bush-b { left: calc(330 * var(--a) - 24 * var(--g)); }
 .league-cloud-a { bottom: calc(160 * var(--a)); left: calc(2 * var(--a) - 32 * var(--g)); }
 .league-cloud-b { bottom: calc(166 * var(--a)); left: calc(326 * var(--a) - 26 * var(--g)); }
-.league-cloud-c { bottom: calc(191 * var(--a)); left: calc(303 * var(--a) - 32 * var(--g)); }
+.league-cloud-c { bottom: calc(200 * var(--a)); left: calc(336 * var(--a) - 32 * var(--g)); }
 @media (min-width: 900px) { .league-cloud { display: block; } }
 @media (min-width: 1200px) { .league-banner, .league-bush { display: block; } .league-hero-copy { --p: 2px; } }
 .league-stage-bg { position: absolute; top: 0; left: 0; }
@@ -1761,8 +1774,10 @@ body:has(.osd) .footer-bottom {
   /* Wide screens: the crest beside the copy, which reads from one left edge. */
   .league-hero-copy { --p: 1.5px; grid-template-columns: auto minmax(0, 620px); justify-content: center; align-items: center; column-gap: clamp(32px, 4.4vw, 84px); text-align: left; }
   .league-hero-text { justify-items: start; }
+  .league-hero-eyebrow { justify-content: flex-start; }
   .league-mark { width: clamp(170px, 17vw, 250px); }
-  .league-hero-action { align-items: flex-start; }
+  .league-hero-action { flex-direction: row; align-items: flex-end; }
+  .league-countdown { justify-items: start; }
   .league-hero-action .league-actions { justify-content: flex-start; }
 }
 @media (min-width: 1080px) { .league-tracks-art { grid-template-columns: repeat(3, auto); } }

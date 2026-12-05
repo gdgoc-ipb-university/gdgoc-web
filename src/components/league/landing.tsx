@@ -1,9 +1,11 @@
 import { currentFeeStage } from "@/lib/league-prices";
 import { currentGuestAction } from "@/lib/league-status";
 import { leagueTeamSize } from "@/lib/league-team";
-import { windowLabels } from "@/lib/league-time";
+import { endOfDay, windowLabels } from "@/lib/league-time";
+import { startOfDay } from "@/lib/schedule";
 import { leagueArt } from "@/lib/league-art";
 import { currentRegistrationState, techLeague, techLeagueFees } from "@/lib/tech-league";
+import { LeagueCountdown } from "./countdown";
 import { FeeHeadline } from "./fee-headline";
 import { LeagueActions } from "./main-action";
 import { PixelArt } from "./pixel-art";
@@ -23,9 +25,17 @@ function HeroAction() {
     closed: `Pendaftaran tim sudah ditutup ${closes}.`,
   }[currentRegistrationState()];
   const guest = currentGuestAction();
+  // The sentence is for assistive tech; the eye reads the countdown beside the button.
   return <div className="league-hero-action" role="status">
-    {guest ? <LeagueActions guest={{ ...guest, label: guest.label === "Daftar" ? "Daftar Sekarang" : guest.label, note }} /> : <><p className="league-status-note">{note}</p><LeagueActions guest={null} /></>}
+    <p className="visually-hidden">{note}</p>
+    <LeagueActions guest={guest && { ...guest, label: guest.label === "Daftar" ? "Daftar Sekarang" : guest.label }} />
+    <LeagueCountdown opensAt={startOfDay(techLeague.registration.opensAt)} closesAt={endOfDay(techLeague.registration.closesAt)} />
   </div>;
+}
+
+/** The eyebrow over the title: the three tracks, each after a square in its colour. */
+function TrackEyebrow() {
+  return <p className="league-hero-eyebrow">{techLeague.categories.map((category) => <span key={category} data-color={trackLooks[category].color}>{category}</span>)}</p>;
 }
 
 /**
@@ -35,7 +45,7 @@ function HeroAction() {
  */
 export function LeagueLanding() {
   return <>
-    <ThemeHero heading={<h1>Tech League</h1>}>
+    <ThemeHero heading={<><TrackEyebrow /><h1>Tech League</h1></>}>
       <p className="league-hero-lead">Wujudkan ide, bangun solusi, dan unjukkan kemampuanmu di kompetisi teknologi dari GDGoC IPB.</p>
       <HeroAction />
     </ThemeHero>

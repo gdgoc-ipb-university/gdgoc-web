@@ -41,7 +41,7 @@ export const themeAsset = (slug: string, file: string) => `/league/themes/${slug
 export const leagueTheme: LeagueTheme = {
   slug: "agentic-era",
   name: "Agentic Era",
-  tagline: "Lomba Karya Teknologi Mahasiswa & Pelajar",
+  tagline: "Agentic Era: Human-AI Collaboration in the Digital Economy",
   palette: { accent: "#2464e8", ink: "#ffffff", surface: "#faf9f2" },
 };
 

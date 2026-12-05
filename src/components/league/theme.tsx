@@ -50,7 +50,6 @@ export function ThemeHero({ heading, children }: { heading: ReactNode; children:
       </div>
       <div className="league-hero-text">
         {heading}
-        <p className="league-tagline">{theme.tagline}</p>
         {children}
       </div>
     </div>

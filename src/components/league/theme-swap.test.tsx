@@ -35,11 +35,10 @@ describe("swapping the season theme (#463)", () => {
     expect(paletteChecks(fixture).every(({ ratio }) => ratio >= 4.5)).toBe(true);
   });
 
-  it("shows the new tagline, colours, hero scene at 1× and 2×, and sprite loop in place of the composed stage", () => {
+  it("shows the new colours, hero scene at 1× and 2×, and sprite loop in place of the composed stage", () => {
     const { container } = render(<LeagueLanding />);
     const hero = container.querySelector<HTMLElement>(".league-hero")!;
     expect(hero.dataset.theme).toBe("pasar-malam");
-    expect(hero.querySelector(".league-tagline")?.textContent).toBe(fixture.tagline);
     expect(hero.style.getPropertyValue("--theme-accent")).toBe("#7a2e8c");
     expect(hero.style.getPropertyValue("--theme-surface")).toBe("#f7f0fa");
 

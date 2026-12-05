@@ -24,7 +24,7 @@ function HeroAction() {
   }[currentRegistrationState()];
   const guest = currentGuestAction();
   return <div className="league-hero-action" role="status">
-    {guest ? <LeagueActions guest={{ ...guest, note }} /> : <><p className="league-status-note">{note}</p><LeagueActions guest={null} /></>}
+    {guest ? <LeagueActions guest={{ ...guest, label: guest.label === "Daftar" ? "Daftar Sekarang" : guest.label, note }} /> : <><p className="league-status-note">{note}</p><LeagueActions guest={null} /></>}
   </div>;
 }
 
@@ -35,7 +35,10 @@ function HeroAction() {
  */
 export function LeagueLanding() {
   return <>
-    <ThemeHero heading={<h1>Tech League</h1>}><HeroAction /></ThemeHero>
+    <ThemeHero heading={<h1>Tech League</h1>}>
+      <p className="league-hero-lead">Wujudkan ide, bangun solusi, dan unjukkan kemampuanmu di kompetisi teknologi dari GDGoC IPB.</p>
+      <HeroAction />
+    </ThemeHero>
 
     <section className="league-story" aria-labelledby="league-categories">
       <h2 id="league-categories">Tiga kategori</h2>

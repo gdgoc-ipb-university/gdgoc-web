@@ -37,7 +37,8 @@ describe("league theme (#463)", () => {
   });
 
   it("ships Agentic Era without art of its own, so the home shows the composed stage", () => {
-    expect(leagueTheme).toEqual({ slug: "agentic-era", name: "Agentic Era", tagline: expect.stringContaining("Agentic Era"), palette: expect.any(Object) });
+    // The hero's line under the title is the Lead's, from the mockup of 5 December 2026 (#543); the season keeps its name.
+    expect(leagueTheme).toEqual({ slug: "agentic-era", name: "Agentic Era", tagline: "Lomba Karya Teknologi Mahasiswa & Pelajar", palette: expect.any(Object) });
     expect(themeFiles(leagueTheme)).toEqual([]);
   });
 });

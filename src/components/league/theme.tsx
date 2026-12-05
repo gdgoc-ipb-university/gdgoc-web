@@ -1,6 +1,8 @@
 import type { CSSProperties, ReactNode } from "react";
+import { leagueArt } from "@/lib/league-art";
 import { leagueTheme, type LeagueTheme } from "@/lib/league-theme";
 import { LeagueMark } from "./mark";
+import { PixelArt } from "./pixel-art";
 import { LeagueStage } from "./stage";
 import { ThemeSprite } from "./theme-sprite";
 
@@ -42,9 +44,12 @@ export function ThemeHero({ heading, children }: { heading: ReactNode; children:
     <div className="league-hero-copy">
       <LeagueMark />
       <div className="league-hero-text">
-        {/* The league's header carries the league's own logo, so the chapter is named here. */}
-        <p className="eyebrow">GDGoC IPB · 2026/27</p>
-        {heading}
+        {/* The title between two laurels, then the season's line on a slab (the Lead's mockup, #543). */}
+        <div className="league-title">
+          <PixelArt art={leagueArt.laurel} className="league-laurel" priority />
+          {heading}
+          <PixelArt art={leagueArt.laurel} className="league-laurel league-laurel-right" priority />
+        </div>
         <p className="league-tagline">{theme.tagline}</p>
         {children}
       </div>

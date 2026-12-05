@@ -71,7 +71,7 @@ export async function requireStaff(ctx: QueryCtx | MutationCtx) {
   return access;
 }
 
-/** The division that runs Tech Support; its Core Team and BoD handle the queue by tag, as Media & Creative review Apresiasi. */
+/** The division that supplies Tech Support's mentors; its Core Team and BoD handle the queue by tag, as Media & Creative review Apresiasi. */
 export const TECH_SUPPORT_DIVISION = "Technical";
 
 /** A Technical Core Team or BoD tag that staff set or confirmed. Self-declared tags never count. */

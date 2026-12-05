@@ -6,7 +6,8 @@ import { getFunctionName, type FunctionReference } from "convex/server";
 import { techLeague } from "@/lib/tech-league";
 import { LeagueTeamHome } from "./home";
 
-// The team home on Daftar (#459) against a fake Convex, on a fixed clock.
+// The team's steps in Dashboard Peserta (#459, #512) against a fake Convex, on a fixed clock: Status Tim and Pendaftaran
+// are rendered together, each in its own wrapper, as the two pages the menu opens.
 const register = vi.fn(async () => null);
 const queries: Record<string, unknown> = {};
 vi.mock("convex/react", () => ({
@@ -26,10 +27,13 @@ const early = { wave: "early", price: null, payBy: Date.parse("2026-12-12T23:59:
 function show(data: ReturnType<typeof mine>, forming: "upcoming" | "open" | "closed" = "open") {
   queries["league:mine"] = data;
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  return render(<LeagueTeamHome mine={data as any} forming={forming} onInvite={() => {}} />);
+  const steps = (section: "status" | "pendaftaran") => <div data-section={section}><LeagueTeamHome mine={data as any} forming={forming} onInvite={() => {}} section={section} /></div>;
+  return render(<>{steps("status")}{steps("pendaftaran")}</>);
 }
 const next = () => screen.getByRole("region", { name: screen.getByText("LANGKAH BERIKUTNYA").nextElementSibling!.textContent! });
-const step = (title: string) => screen.getByRole("heading", { level: 2, name: title }).closest("li")!;
+const section = (name: "status" | "pendaftaran") => document.querySelector<HTMLElement>(`[data-section="${name}"]`)!;
+/** A step where its body is: Pendaftaran on its own page, the others on Status Tim. */
+const step = (title: string) => within(section(title === "Pendaftaran" ? "pendaftaran" : "status")).getByRole("heading", { level: 2, name: title }).closest("li")!;
 const accessible = async (container: HTMLElement) => {
   const result = await axe.run(container, { runOnly: { type: "tag", values: ["wcag2a", "wcag2aa", "wcag21aa", "wcag22aa"] }, rules: { "color-contrast": { enabled: false } } });
   expect(result.violations.map(({ id, nodes }) => ({ id, elements: nodes.map((node) => node.html) }))).toEqual([]);
@@ -47,6 +51,12 @@ describe("league team home", () => {
     expect(next().textContent).toContain("2 hari 14 jam lagi");
     expect(step("Profil").textContent).toContain("Rania Putri · IPB University");
     expect(step("Tim").textContent).toContain("Tim Hujan · Software Development · 2 dari 4 anggota");
+    // Status Tim says where registration stands and links its section; the next step leads there too.
+    const standing = within(section("status")).getByRole("heading", { level: 2, name: "Pendaftaran" }).closest("li")!;
+    expect(standing.textContent).toContain("Belum terdaftar");
+    expect(standing.querySelector(".league-step-body")).toBeNull();
+    expect(within(standing).getByRole("link", { name: /^Buka Pendaftaran/ }).getAttribute("href")).toBe("/league/peserta/pendaftaran");
+    expect(within(next()).getByRole("link", { name: /^Daftarkan tim/ }).getAttribute("href")).toBe("/league/peserta/pendaftaran");
     const registration = step("Pendaftaran");
     expect(registration.textContent).toContain("Belum terdaftar");
     expect(registration.textContent).toContain("Sekarang Gelombang awal, sampai Rabu, 9 Desember 2026, 23.59 WIB. Biaya per tim: Rp69.000.");
@@ -62,7 +72,7 @@ describe("league team home", () => {
   it("shows a registered team its locked wave, price and deadline, and when payment opens", async () => {
     const { container } = show(mine({ team: { ...team, captain: false, lock: early } }));
     expect(next().textContent).toContain("Bayar pendaftaran");
-    expect(next().textContent).toContain("Pembayaran dibuka 10 Desember 2026 di halaman ini. Kapten timmu yang membayar.");
+    expect(next().textContent).toContain("Pembayaran dibuka 10 Desember 2026 di menu Pendaftaran. Kapten timmu yang membayar.");
     expect(next().textContent).toContain("Sebelum Sabtu, 12 Desember 2026, 23.59 WIB");
     const registration = step("Pendaftaran");
     expect(registration.textContent).toContain("Menunggu pembayaran");
@@ -91,6 +101,7 @@ describe("league team home", () => {
     expect(tim.textContent).toContain("1 profil belum lengkap");
     expect(within(tim).getAllByRole("listitem")[2].textContent).toContain("Profil peserta belum lengkap");
     expect(step("Pendaftaran").textContent).toContain("Kapten mendaftarkan tim setelah tim berisi minimal 2 orang dan semua profil peserta lengkap.");
+    expect(within(step("Pendaftaran")).getByRole("link", { name: /^Buka Status Tim/ }).getAttribute("href")).toBe("/league/peserta");
 
     cleanup();
     show(mine({ team: { ...waiting, members: waiting.members.slice(0, 2) } }));
@@ -102,6 +113,7 @@ describe("league team home", () => {
     vi.setSystemTime(Date.parse("2026-12-04T18:00:00+07:00"));
     const { container } = show(mine({ team: null }), "upcoming");
     expect(next().textContent).toContain("Bentuk tim mulai 7 Desember");
+    expect(within(next()).queryByRole("link")).toBeNull();
     expect(next().textContent).toContain("Dibuka Senin, 7 Desember 2026, 00.00 WIB");
     expect(next().textContent).toContain("2 hari 6 jam lagi");
     expect(step("Tim").textContent).toContain("Dibuka 7 Desember 2026");
@@ -164,7 +176,7 @@ describe("league team home", () => {
   it("links the guidebook, rubric and helpdesk once each is set (#460)", () => {
     const urls = { guidebookUrl: techLeague.guidebookUrl, rubricUrl: techLeague.rubricUrl, helpdeskUrl: techLeague.helpdeskUrl };
     const { container } = show(mine());
-    expect(container.querySelector(":scope > .league-actions")).toBeNull();
+    expect(container.querySelector(".league-actions")).toBeNull();
     cleanup();
     Object.assign(techLeague, { rubricUrl: "https://example.com/rubrik", helpdeskUrl: "https://example.com/helpdesk" });
     try {

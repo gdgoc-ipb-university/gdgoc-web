@@ -32,7 +32,7 @@ export function LeaguePrices({ renderedAt, waves, before }: { renderedAt: number
         <strong className="league-fee-amount">{row.amount ?? "Segera diumumkan"}</strong>
         <time dateTime={row.start}>{row.dates}</time>
       </li>)}</ol>
-      <p className="league-note">Biaya per tim, dibayar sekali oleh kapten di halaman tim. Gelombang dan harganya terkunci saat kapten menekan Daftar. Setiap gelombang berakhir pukul 23.59 WIB di hari terakhirnya.</p>
+      <p className="league-note">Biaya per tim, dibayar sekali oleh kapten di Dashboard Peserta. Gelombang dan harganya terkunci saat kapten menekan Daftar. Setiap gelombang berakhir pukul 23.59 WIB di hari terakhirnya.</p>
     </section>
   </>;
 }

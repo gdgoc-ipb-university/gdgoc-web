@@ -35,10 +35,11 @@ function show(data: ReturnType<typeof mine>, current: unknown = null) {
   queries["league:mine"] = data;
   queries["leaguePayments:current"] = current;
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  return render(<LeagueTeamHome mine={data as any} forming="open" onInvite={() => {}} />);
+  const steps = (section: "status" | "pendaftaran") => <div data-section={section}><LeagueTeamHome mine={data as any} forming="open" onInvite={() => {}} section={section} /></div>;
+  return render(<>{steps("status")}{steps("pendaftaran")}</>);
 }
 const next = () => screen.getByRole("region", { name: screen.getByText("LANGKAH BERIKUTNYA").nextElementSibling!.textContent! });
-const step = () => screen.getByRole("heading", { level: 2, name: "Pendaftaran" }).closest("li")!;
+const step = () => within(document.querySelector<HTMLElement>('[data-section="pendaftaran"]')!).getByRole("heading", { level: 2, name: "Pendaftaran" }).closest("li")!;
 const accessible = async (container: HTMLElement) => {
   const result = await axe.run(container, { runOnly: { type: "tag", values: ["wcag2a", "wcag2aa", "wcag21aa", "wcag22aa"] }, rules: { "color-contrast": { enabled: false } } });
   expect(result.violations.map(({ id, nodes }) => ({ id, elements: nodes.map((node) => node.html) }))).toEqual([]);
@@ -52,7 +53,7 @@ describe("paying on the team home", () => {
     const user = userEvent.setup();
     const { container } = show(mine());
     expect(next().textContent).toContain("Bayar Rp150.000 dengan QRIS atau virtual account");
-    expect(within(next()).getByRole("link", { name: /^Bayar pendaftaran/ }).getAttribute("href")).toBe("#league-step-pendaftaran");
+    expect(within(next()).getByRole("link", { name: /^Bayar pendaftaran/ }).getAttribute("href")).toBe("/league/peserta/pendaftaran");
     const registration = step();
     expect(registration.textContent).toContain("Biaya per timRp150.000");
     expect((within(registration).getByRole("radio", { name: /^QRIS/ }) as HTMLInputElement).checked).toBe(true);
@@ -169,7 +170,7 @@ describe("paying on the team home", () => {
 
   it("offers no button without Ngonlenin's key, or while the price is not set", () => {
     show(mine({ paymentConfigured: false }));
-    expect(next().textContent).toContain("Tombol bayar muncul di halaman ini begitu pembayaran dibuka.");
+    expect(next().textContent).toContain("Tombol bayar muncul di menu Pendaftaran begitu pembayaran dibuka.");
     expect(within(step()).queryByRole("button")).toBeNull();
     cleanup();
     const wave = techLeagueFees.waves[0];

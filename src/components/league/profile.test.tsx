@@ -15,6 +15,8 @@ vi.mock("convex/react", () => ({
   useQuery: (ref: FunctionReference<"query">, args: unknown) => args === "skip" ? undefined : queries[getFunctionName(ref)],
   useMutation: (ref: FunctionReference<"mutation">) => getFunctionName(ref) === "league:saveProfile" ? saveProfile : vi.fn(async () => null),
 }));
+const replace = vi.fn();
+vi.mock("next/navigation", () => ({ useRouter: () => ({ replace }) }));
 vi.mock("@/lib/auth-client", () => ({ authClient: { signOut: vi.fn(), signIn: { social: vi.fn() } } }));
 
 const accessible = async (container: HTMLElement) => {
@@ -25,7 +27,7 @@ const accessible = async (container: HTMLElement) => {
 const combo = (name: RegExp) => screen.getByRole("combobox", { name, hidden: true }) as HTMLInputElement;
 const member = { fullName: "Rania Putri", institutionKind: "campus", campus: "IPB University", studyProgram: "Ilmu Komputer" } as const;
 
-afterEach(() => { cleanup(); saveProfile.mockReset(); for (const key of Object.keys(queries)) delete queries[key]; });
+afterEach(() => { cleanup(); saveProfile.mockReset(); replace.mockClear(); window.history.replaceState(null, "", "/"); for (const key of Object.keys(queries)) delete queries[key]; });
 
 describe("participant profile form", () => {
   it("shows a member their member profile's answers to confirm, and saves them as they are", async () => {
@@ -87,7 +89,7 @@ describe("Daftar", () => {
     queries["auth:viewer"] = viewer;
     queries["league:mine"] = { eligible: false, reason: "profile", prefill: { fromMember: true, values: member }, teamName: "Tim Hujan" };
     render(<LeagueRegistration />);
-    expect(screen.getByText("Kamu sudah ada di Tim Hujan. Konfirmasi profil pesertamu untuk membuka halaman tim.")).toBeTruthy();
+    expect(screen.getByText("Kamu sudah ada di Tim Hujan. Konfirmasi profil pesertamu untuk membuka Dashboard Peserta.")).toBeTruthy();
     expect(screen.getByRole("button", { name: "Konfirmasi profil" })).toBeTruthy();
   });
 
@@ -99,16 +101,30 @@ describe("Daftar", () => {
     expect(screen.queryByRole("button", { name: /profil/ })).toBeNull();
   });
 
-  it("greets a participant by their profile name and links the dashboard only for members", () => {
+  it("sends a participant with a complete profile on to Dashboard Peserta, and nobody else", () => {
     queries["auth:viewer"] = viewer;
-    queries["league:mine"] = { ...eligible, profile: { ...member, fullName: "Putri Rania" } };
+    queries["league:mine"] = { eligible: false, reason: "profile", prefill: { fromMember: false, values: { fullName: "Rania Putri", campus: "", studyProgram: "" } }, teamName: null };
     render(<LeagueRegistration />);
-    expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("Halo, Putri.");
-    expect(screen.queryByRole("link", { name: /Buka dashboard/ })).toBeNull();
+    expect(replace).not.toHaveBeenCalled();
     cleanup();
-    queries["league:mine"] = { ...eligible, member: true };
+    queries["league:mine"] = eligible;
     render(<LeagueRegistration />);
-    expect(screen.getByRole("link", { name: /Buka dashboard/ })).toBeTruthy();
+    expect(replace).toHaveBeenCalledWith("/league/peserta");
+    expect(screen.getByRole("status").textContent).toContain("Membuka Dashboard Peserta");
+    expect(screen.queryByRole("heading", { level: 1 })).toBeNull();
+  });
+
+  it("keeps an invite in the address open on Daftar for a participant, greeted by their profile name", async () => {
+    window.history.replaceState(null, "", "/daftar?undangan=ABCD2345");
+    queries["auth:viewer"] = viewer;
+    queries["league:mine"] = { ...eligible, member: true, profile: { ...member, fullName: "Putri Rania" } };
+    queries["league:invite"] = null;
+    render(<LeagueRegistration />);
+    expect((await screen.findByRole("heading", { level: 1 })).textContent).toBe("Halo, Putri.");
+    expect(replace).not.toHaveBeenCalled();
+    expect(screen.getByRole("link", { name: /^Dashboard Peserta/ }).getAttribute("href")).toBe("/league/peserta");
+    // The chapter's member dashboard is linked from Dashboard Peserta, not from an invite.
+    expect(screen.queryByRole("link", { name: /dashboard member/i })).toBeNull();
   });
 
   it("says to sign in without asking anyone to become a member", () => {

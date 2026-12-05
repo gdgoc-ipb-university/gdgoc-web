@@ -45,7 +45,7 @@ describe("league landing (#460)", () => {
   it("walks through the steps in the FAQ and adds the links once set, the helpdesk in place of Instagram", () => {
     expect(techLeagueFaq).toEqual(leagueFaq(none));
     expect(faqText(answer(none, "Siapa yang bisa ikut?"))).toContain("Siapa saja, member GDGoC IPB atau bukan.");
-    expect(faqText(answer(none, "Bagaimana cara mendaftar?"))).toBe("Pilih Daftar, masuk dengan akun Google, lalu lengkapi profil peserta. Mulai Senin, 7 Desember 2026, 00.00 WIB, bentuk tim atau bergabung dengan kode atau tautan undangan dari kaptenmu. Setelah tim berisi 2 sampai 4 orang dan profil semua anggota lengkap, kapten mendaftarkan tim, lalu membayar biaya pendaftaran di halaman tim.");
+    expect(faqText(answer(none, "Bagaimana cara mendaftar?"))).toBe("Pilih Daftar, masuk dengan akun Google, lalu lengkapi profil peserta. Mulai Senin, 7 Desember 2026, 00.00 WIB, bentuk tim atau bergabung dengan kode atau tautan undangan dari kaptenmu. Setelah tim berisi 2 sampai 4 orang dan profil semua anggota lengkap, kapten mendaftarkan tim, lalu membayar biaya pendaftaran di Dashboard Peserta.");
     expect(answer(none, "Di mana aturan lengkapnya?")).toEqual(["Di guidebook Tech League, yang ditautkan di halaman ini setelah terbit."]);
     expect(answer(none, "Saya punya pertanyaan lain.")).toContainEqual(expect.objectContaining({ text: "Instagram @gdgoc.ipb" }));
 

@@ -40,7 +40,7 @@ describe("/ketentuan", () => {
     expect(text).toMatch(/Kapten mendaftarkan tim atas nama seluruh anggota, setelah menyatakan timnya sudah membaca ketentuan ini, juga guidebook jika sudah terbit/);
     // Payment (#461): once it opens, the captain pays once through Ngonlenin, exactly the price, and the site makes no
     // refunds. The terms take effect before payment opens (#502), so they name no payment date.
-    expect(text).toMatch(/Begitu pembayaran dibuka di halaman tim, biaya pendaftaran dibayar sekali oleh kapten di sana sebelum batas bayar timnya, dengan QRIS atau virtual account yang diproses Ngonlenin/);
+    expect(text).toMatch(/Begitu pembayaran dibuka di Dashboard Peserta, biaya pendaftaran dibayar sekali oleh kapten di sana sebelum batas bayar timnya, dengan QRIS atau virtual account yang diproses Ngonlenin/);
     expect(text).not.toMatch(/10 Desember/);
     expect(text).toMatch(/Bayar tepat sejumlah yang tertera/);
     expect(text).toMatch(/Website ini tidak memproses pengembalian dana/);

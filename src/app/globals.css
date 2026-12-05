@@ -1610,10 +1610,9 @@ body:has(.osd) .footer-bottom {
  */
 /* The first screen (#512): the copy on the paper, over one scene that lies behind it from the hero's top, so its sky fades into the paper. The padding keeps the copy clear of the scene's subject. */
 .league-hero { --u: 2px; position: relative; display: flex; flex-direction: column; min-height: calc(100svh - var(--league-header)); background: var(--theme-surface) var(--paper-grid); background-size: 20px 20px; }
-.league-hero-copy { position: relative; z-index: 1; display: grid; justify-items: center; gap: clamp(8px, 1.6vh, 16px); padding: clamp(18px, 4vh, 44px) var(--gutter) clamp(18px, 3vh, 36px); text-align: center; }
-.league-mark { position: relative; width: clamp(48px, 4.6vw, 64px); }
-.league-mark .pixel-art { width: 100%; image-rendering: auto; }
-.league-mark-blocks { display: none; position: absolute; inset: 0; grid-template: repeat(3, 1fr) / repeat(3, 1fr); }
+.league-hero-copy { position: relative; z-index: 1; display: grid; justify-content: center; justify-items: center; gap: clamp(10px, 2vh, 20px) clamp(28px, 3.4vw, 56px); padding: clamp(18px, 4vh, 44px) var(--gutter) clamp(18px, 3vh, 36px); text-align: center; }
+.league-hero-text { display: grid; justify-items: inherit; gap: clamp(8px, 1.6vh, 16px); }
+.league-mark { display: block; width: clamp(104px, 31vw, 148px); height: auto; overflow: visible; }
 .league-hero h1 { font: 400 clamp(44px, 9.4vw, 96px)/.95 var(--font-vcr), var(--font-pixel), monospace; letter-spacing: 0; text-transform: uppercase; }
 .league-tagline { max-width: 32ch; color: var(--theme-accent); font-size: clamp(15px, 1.5vw, 19px); font-weight: 500; line-height: 1.4; text-wrap: balance; }
 .league-hero-action { display: flex; flex-direction: column-reverse; align-items: center; gap: 12px; margin-top: clamp(4px, 1vh, 12px); }
@@ -1649,7 +1648,24 @@ body:has(.osd) .footer-bottom {
  * The league's pixel art (#512, docs/DESIGN.md). One art pixel is --u on screen: a whole number of CSS pixels, the same
  * for every piece on a screen, so the grid never mixes. `PixelArt` sets --w, a piece's width in art pixels.
  */
-:root { --league-header: 88px; }
+/* The league's header (#512): slim, with the Tech League lockup, one primary button that follows the visitor, and a small menu (a <details>, so it opens without script) for the other links and the motion switch. */
+:root { --league-header: 56px; }
+.league-header { position: sticky; top: 0; z-index: 20; display: flex; align-items: center; gap: 10px; height: var(--league-header); padding: 0 var(--gutter); border-bottom: 1px solid #172d430c; background: var(--paper); }
+.league-header-brand { margin-right: auto; }
+.league-header-brand img { display: block; width: auto; height: 28px; }
+.league-header-action { gap: 10px; min-height: 40px; padding: 0 14px; box-shadow: 3px 3px 0 var(--ink); white-space: nowrap; }
+.league-menu { position: relative; }
+.league-menu summary { display: grid; place-items: center; width: 40px; height: 40px; border: 1px solid var(--ink); list-style: none; cursor: pointer; }
+.league-menu summary::-webkit-details-marker { display: none; }
+.league-menu summary:hover { background: #172d430f; }
+.league-menu summary svg:last-child, .league-menu[open] summary svg:first-child { display: none; }
+.league-menu[open] summary svg:last-child { display: block; }
+.league-menu nav { position: absolute; top: calc(100% + 9px); right: 0; display: grid; gap: 2px; width: max-content; min-width: 216px; padding: 8px; border: 1px solid var(--ink); background: var(--paper); box-shadow: 4px 4px 0 var(--ink); }
+.league-menu nav a { padding: 11px 12px; font-size: 14px; font-weight: 500; }
+.league-menu nav a:hover, .league-menu nav a[aria-current="page"] { background: #172d430f; }
+.league-menu .motion-switch { justify-content: space-between; min-height: 40px; margin-top: 6px; }
+@media (min-width: 761px) { .league-header-brand img { height: 32px; } .league-header { gap: 14px; } }
+@media (max-width: 479px) { .league-header-wide { display: none; } }
 .league-home { overflow-x: clip; background: var(--paper-grid); background-size: 20px 20px; }
 .pixel-art { display: block; width: calc(var(--w) * var(--u)); max-width: none; height: auto; image-rendering: pixelated; }
 
@@ -1709,9 +1725,15 @@ body:has(.osd) .footer-bottom {
 .league-signs span { font-size: clamp(14px, 1.1vw, 16px); font-weight: 500; line-height: 1.35; }
 
 /* The hero's scale steps up only where the viewport is tall enough for the copy and the scene together. */
-@media (min-width: 720px) { .league-portal-blocks { --k: 1; } }
 @media (min-width: 720px) and (min-height: 780px) { .league-hero { --u: 3px; } .league-stage { --g: 2px; } }
-@media (min-width: 900px) { .league-tagline, .league-hero-action .league-status-note, .league-story-line { max-width: none; } }
+@media (min-width: 900px) {
+  .league-tagline, .league-hero-action .league-status-note, .league-story-line { max-width: none; }
+  /* Wide screens: the mark beside the copy, which reads from the left. */
+  .league-hero-copy { grid-template-columns: auto auto; align-items: center; justify-items: start; text-align: left; }
+  .league-mark { width: clamp(200px, 19vw, 280px); }
+  .league-hero-action { align-items: flex-start; }
+  .league-hero-action .league-actions { justify-content: flex-start; }
+}
 @media (min-width: 1080px) { .league-tracks-art { grid-template-columns: repeat(3, auto); } }
 /* Wide screens lay the road across the page: Gogo at its left, the signs standing along it on posts. */
 @media (min-width: 960px) {
@@ -1726,28 +1748,31 @@ body:has(.osd) .footer-bottom {
 @media (min-width: 1420px) { .league-story { --u: 3px; } .league-story:not(.league-road-story) { padding-inline: 24px; } .league-tracks-art { column-gap: 32px; } }
 @media (min-width: 1420px) and (min-resolution: 2dppx) { .league-tracks-art { --u: 1.5px; } }
 @media (min-width: 2200px) and (min-height: 1100px) { .league-hero { --u: 4px; } .league-stage { --g: 3px; --t: 2px; } }
-@media (max-width: 760px) { :root { --league-header: 75px; } }
 
 /*
- * The portal footer (#512): blocks in the four Google colours around a glowing doorway, under the heading and the one
- * link, which is stretched over the whole stage. The quiet links sit above that stretch, along the bottom edge.
+ * The portal footer (#512): a tunnel of blocks in the four Google colours with a glowing doorway at its far end, under
+ * the heading across the middle and the one link, which is stretched over the whole stage. Blocks are placed and sized
+ * in vmax from the stage's centre, so the edges crop the large ones on any screen. At rest the tunnel is as it stands
+ * at the end of the scroll: every block drawn in by its own share (--to) and the doorway open. The quiet links follow
+ * below it.
  */
 .league-portal { position: relative; background: #0d1d2e; color: #fff; }
-.league-portal-stage { position: sticky; top: var(--league-header); display: grid; grid-template-rows: 1fr auto; justify-items: center; height: calc(100svh - var(--league-header)); min-height: 440px; padding: clamp(40px, 9vh, 96px) var(--gutter) 76px; overflow: hidden; text-align: center; }
-.league-portal h2 { position: relative; max-width: 13ch; font: 400 clamp(40px, 9vw, 96px)/1 var(--font-vcr), var(--font-pixel), monospace; letter-spacing: 0; text-transform: uppercase; text-wrap: balance; }
-.league-portal-blocks { --k: .5; position: absolute; inset: 0; z-index: -1; pointer-events: none; transform-origin: 50% 52%; }
-.league-portal-blocks i { --dx: calc(var(--x) * max(50vw, 280px)); --dy: calc(var(--y) * 46svh); position: absolute; top: 52%; left: 50%; width: calc(var(--size) * var(--k)); height: calc(var(--size) * var(--k)); margin: calc(var(--size) * var(--k) / -2); background: var(--google-blue); transform: translate(calc(var(--dx) * .8), calc(var(--dy) * .8)); }
-.league-portal-blocks [data-color="green"] { background: var(--green); }
-.league-portal-blocks [data-color="red"] { background: var(--red); }
-.league-portal-blocks [data-color="yellow"] { background: var(--yellow); }
-.league-portal-door { position: absolute; top: 52%; left: 50%; width: calc(72px * var(--k)); height: calc(96px * var(--k)); margin: calc(-48px * var(--k)) 0 0 calc(-36px * var(--k)); background: #fff6d8; box-shadow: 0 0 0 6px #ffe08a, 0 0 0 calc(6px + 12px * var(--k)) #35588d, 0 0 0 calc(6px + 30px * var(--k)) #1d3a61, 0 0 0 calc(6px + 54px * var(--k)) #142a45; }
+.league-portal-stage { position: sticky; top: var(--league-header); isolation: isolate; display: grid; place-content: center; justify-items: center; gap: clamp(14px, 3vh, 32px); height: calc(100svh - var(--league-header)); min-height: 440px; padding: 24px var(--gutter); overflow: hidden; text-align: center; }
+.league-portal h2 { --edge: clamp(3px, .36vw, 6px); position: relative; font: 400 min(14vw, max(64px, 9vw), 150px)/.95 var(--font-vcr), var(--font-pixel), monospace; letter-spacing: 0; text-transform: uppercase; text-wrap: balance; text-shadow: var(--edge) 0 #0d1d2e, calc(-1 * var(--edge)) 0 #0d1d2e, 0 var(--edge) #0d1d2e, 0 calc(-1 * var(--edge)) #0d1d2e, var(--edge) var(--edge) #0d1d2e, calc(-1 * var(--edge)) var(--edge) #0d1d2e, var(--edge) calc(-1 * var(--edge)) #0d1d2e, calc(-1 * var(--edge)) calc(-1 * var(--edge)) #0d1d2e, calc(2 * var(--edge)) calc(2 * var(--edge)) #0d1d2e; }
+.league-portal-blocks { position: absolute; inset: 0; z-index: -1; pointer-events: none; }
+.league-portal-blocks i { --c: var(--google-blue); position: absolute; top: 50%; left: 50%; width: calc(var(--w) * 1vmax); height: calc(var(--h) * 1vmax); margin: calc(var(--h) * -.5vmax) 0 0 calc(var(--w) * -.5vmax); background: color-mix(in srgb, var(--c) calc(var(--light) * 100%), #0d1d2e); transform: translate(calc(var(--x) * var(--to) * 1vmax), calc(var(--y) * var(--to) * 1vmax)) scale(var(--to)); }
+.league-portal-blocks [data-color="green"] { --c: var(--green); }
+.league-portal-blocks [data-color="red"] { --c: var(--red); }
+.league-portal-blocks [data-color="yellow"] { --c: var(--yellow); }
+.league-portal-door { position: absolute; top: 50%; left: 50%; width: 7vmax; height: 9.4vmax; margin: -4.7vmax 0 0 -3.5vmax; background: #fff6d8; box-shadow: 0 0 0 .5vmax #ffe08a, 0 0 0 1.2vmax #f9ab00, 0 0 0 1.8vmax #0d1d2e, 0 0 0 2.3vmax #35588d; transform: scale(1.8); }
 .league-portal-link { display: inline-flex; align-items: center; gap: 10px; padding: 10px 14px; background: linear-gradient(var(--yellow) 0 0) 0 100% / calc(var(--push, 0) * 100%) 3px no-repeat #0d1d2e; font: 400 clamp(14px, 1.4vw, 18px)/1.2 var(--font-vcr), var(--font-pixel), monospace; letter-spacing: .08em; text-transform: uppercase; }
 .league-portal-link::after { position: absolute; inset: 0; content: ""; }
 .league-portal-link:focus-visible { outline-color: var(--yellow); }
-.league-portal-links { position: absolute; inset: auto 0 0; z-index: 1; display: flex; flex-wrap: wrap; justify-content: center; gap: 4px 20px; padding: 8px var(--gutter) max(14px, env(safe-area-inset-bottom)); background: #0d1d2e; color: #b8c4d0; font-size: 12px; }
-.league-portal-links a { display: inline-flex; align-items: center; gap: 4px; padding-block: 4px; }
-.league-portal-links a:hover { color: #fff; text-decoration: underline; text-underline-offset: 3px; }
-.league-portal-links a:focus-visible { outline-color: var(--yellow); outline-offset: 2px; }
+.league-portal-foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0 24px; padding: 8px var(--gutter) max(10px, env(safe-area-inset-bottom)); background: #0d1d2e; color: #b8c4d0; font-size: 12px; }
+.league-portal-foot nav { display: flex; flex-wrap: wrap; gap: 0 18px; }
+.league-portal-foot a { display: inline-flex; align-items: center; gap: 4px; padding-block: 5px; }
+.league-portal-foot a:hover { color: #fff; text-decoration: underline; text-underline-offset: 3px; }
+.league-portal-foot a:focus-visible { outline-color: var(--yellow); outline-offset: 2px; }
 .league-detail { padding-bottom: 72px; }
 
 /*
@@ -1756,45 +1781,43 @@ body:has(.osd) .footer-bottom {
  * scroll also needs scroll-driven animations, so a browser without them gets the still screen, not a dead runway.
  */
 @media (prefers-reduced-motion: no-preference) {
-  /* On load, nine blocks fly in and settle as a mosaic over the lettermark, then clear to show it. */
-  [data-motion="on"] .league-mark-blocks { display: grid; pointer-events: none; }
-  [data-motion="on"] .league-mark-blocks i { --at: calc(var(--n) * 40ms); background: var(--google-blue); opacity: 0; animation: league-block .42s steps(6) var(--at) backwards, league-block-clear .2s steps(2) calc(.78s + var(--at) / 3) backwards; }
-  [data-motion="on"] .league-mark-blocks i:nth-child(4n + 2) { background: var(--red); }
-  [data-motion="on"] .league-mark-blocks i:nth-child(4n + 3) { background: var(--yellow); }
-  [data-motion="on"] .league-mark-blocks i:nth-child(4n) { background: var(--green); }
-  [data-motion="on"] .league-mark .pixel-art { animation: league-mark-show .76s steps(1); }
+  /* On load the lettermark assembles from its own shapes: the faces close in one after another, then the loose blocks arrive from the left, and the covered copy shows once the letter is whole. */
+  [data-motion="on"] .league-mark > * { animation: league-mark-in .36s steps(6) calc(var(--d) * 1ms) backwards; }
+  [data-motion="on"] .league-mark > [data-part="under"] { animation: league-mark-under 1s steps(1) backwards; }
   /* Dashboard Peserta: a section settles in when the menu opens it, and Gogo hops once beside the next step or while waiting. */
   [data-motion="on"] .league-peserta-menu ~ :not(.league-actions) { animation: league-peserta-in .24s steps(4) backwards; }
   [data-motion="on"] .league-next .league-peserta-art { animation: league-peserta-hop .5s steps(5) .3s; }
   [data-motion="on"] .league-peserta-waiting .league-peserta-art { animation: league-peserta-hop .9s steps(5) infinite; }
   /* Gogo hops under the pointer, in whole art pixels. */
   [data-motion="on"] .league-gogo:hover { animation: league-hop .36s steps(1); }
-  /* A push past the end of the page draws the blocks in and opens the doorway. */
-  [data-motion="on"] .league-portal-blocks { transform: scale(calc(1 - var(--push, 0) * .18)); transition: transform .18s; }
-  [data-motion="on"] .league-portal-door { transform: scale(calc(1 + var(--push, 0) * .9)); transition: transform .18s; }
+  /* A push past the end of the page draws the blocks in and opens the doorway further. */
+  [data-motion="on"] .league-portal-blocks { transform: scale(calc(1 - var(--push, 0) * .14)); transition: transform .18s; }
+  [data-motion="on"] .league-portal-door { scale: calc(1 + var(--push, 0) * .6); transition: scale .18s; }
   /* The portal's navigation: the old page's stage flies into the doorway until its light fills the screen, then clears. */
   ::view-transition-group(.portal-out) { z-index: 1; }
-  /* The doorway sits 48% of the stage's height above the footer's end. */
-  ::view-transition-old(.portal-out) { transform-origin: 50% calc(100% - (100svh - var(--league-header)) * .48); animation: portal-out .72s both; }
+  /* The doorway is the middle of the stage, which ends where the portal ends. */
+  ::view-transition-old(.portal-out) { transform-origin: 50% calc(100% - max(440px, 100svh - var(--league-header)) * .5); animation: portal-out .72s both; }
   ::view-transition-new(.portal-in) { animation: none; }
   @supports (animation-timeline: view()) {
     /* The signs light up one after another as the road comes into view. */
     [data-motion="on"] .league-signs li { animation: league-sign linear both; animation-timeline: view(); animation-range: entry calc(20% + var(--n) * 14%) entry calc(90% + var(--n) * 14%); }
-    /* The portal is half a screen taller than its stage, and the blocks close in on the doorway through that runway. */
-    [data-motion="on"] .league-portal { min-height: calc(150svh - var(--league-header)); view-timeline: --portal block; }
-    [data-motion="on"] .league-portal-blocks i { animation: portal-converge linear both; animation-timeline: --portal; animation-range: entry 0% contain 100%; }
+    /* The portal is most of a screen taller than its stage. Through that runway every block travels toward the doorway and shrinks, and the doorway grows: transforms only, on a fixed set of elements. */
+    [data-motion="on"] .league-portal { min-height: calc(185svh - var(--league-header)); view-timeline: --portal block; }
+    [data-motion="on"] .league-portal-blocks i, [data-motion="on"] .league-portal-door { animation: portal-fly linear both; animation-timeline: --portal; animation-range: entry 0% contain 100%; }
+    [data-motion="on"] .league-portal-door { animation-name: portal-door; }
   }
+  /* Without scroll-driven animations the same animation is held still and placed by --p, which `PortalLink` writes as the visitor scrolls. */
+  [data-motion="on"] .league-portal[data-scrub] { min-height: calc(185svh - var(--league-header)); }
+  [data-motion="on"] .league-portal[data-scrub] .league-portal-blocks i, [data-motion="on"] .league-portal[data-scrub] .league-portal-door { animation: portal-fly 1s linear calc(var(--p, 0) * -1s) both paused; }
+  [data-motion="on"] .league-portal[data-scrub] .league-portal-door { animation-name: portal-door; }
 }
-.league-mark-blocks i:nth-child(1) { --n: 5; --fx: -220%; --fy: -260%; } .league-mark-blocks i:nth-child(2) { --n: 2; --fx: -40%; --fy: -340%; } .league-mark-blocks i:nth-child(3) { --n: 7; --fx: 240%; --fy: -220%; }
-.league-mark-blocks i:nth-child(4) { --n: 0; --fx: -320%; --fy: -120%; } .league-mark-blocks i:nth-child(5) { --n: 8; --fx: 60%; --fy: -420%; } .league-mark-blocks i:nth-child(6) { --n: 3; --fx: 340%; --fy: -140%; }
-.league-mark-blocks i:nth-child(7) { --n: 6; --fx: -260%; --fy: -300%; } .league-mark-blocks i:nth-child(8) { --n: 1; --fx: 120%; --fy: -380%; } .league-mark-blocks i:nth-child(9) { --n: 4; --fx: 280%; --fy: -330%; }
 .league-signs li:nth-child(2) { --n: 1; } .league-signs li:nth-child(3) { --n: 2; } .league-signs li:nth-child(4) { --n: 3; } .league-signs li:nth-child(5) { --n: 4; }
-@keyframes league-block { from { opacity: 1; transform: translate(var(--fx), var(--fy)); } to { opacity: 1; transform: none; } }
-@keyframes league-block-clear { from { opacity: 1; } to { opacity: 0; } }
-@keyframes league-mark-show { from { opacity: 0; } to { opacity: 0; } }
+@keyframes league-mark-in { from { opacity: 0; translate: calc(var(--fx) * 1px) calc(var(--fy) * 1px); } 34% { opacity: 1; } }
+@keyframes league-mark-under { from { opacity: 0; } }
 @keyframes league-peserta-in { from { opacity: 0; transform: translateY(8px); } }
 @keyframes league-peserta-hop { 40% { transform: translateY(-6px); } }
 @keyframes league-hop { 0%, 75% { transform: translateY(calc(-4 * var(--g))); } 25%, 50% { transform: translateY(calc(-7 * var(--g))); } }
 @keyframes league-sign { from { box-shadow: 0 0 0 var(--track, var(--google-blue)); opacity: .4; transform: translateY(10px); } }
-@keyframes portal-converge { from { transform: translate(calc(var(--dx) * 1.5), calc(var(--dy) * 1.5)) scale(1.3); } to { transform: translate(calc(var(--dx) * .58), calc(var(--dy) * .58)) scale(.72); } }
+@keyframes portal-fly { from { transform: translate(calc(var(--x) * 1vmax), calc(var(--y) * 1vmax)); } }
+@keyframes portal-door { from { transform: none; } }
 @keyframes portal-out { 0% { transform: none; animation-timing-function: cubic-bezier(.6, 0, .9, .4); } 62% { opacity: 1; transform: scale(30); } 100% { opacity: 0; transform: scale(30); } }

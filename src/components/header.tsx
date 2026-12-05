@@ -7,7 +7,6 @@ import { Arrow } from "./icons";
 import { BrandLogo } from "./brand-logo";
 import { MotionSwitch } from "./motion-switch";
 import { PixelIcon } from "./pixel-icons";
-import { leagueHref, mainHref } from "@/lib/league";
 import { cachedNavViewer, loadNavViewer, type NavViewer } from "@/lib/nav-viewer";
 
 type SectionId = "community" | "explore" | "join";
@@ -22,12 +21,6 @@ const PAGES = [
   { label: "Bergabung", href: "/bergabung" },
   { label: "Twibbon", href: "/twibbon" },
 ] as const;
-/** The league's own links (#179): its sections, and the way back to the main site. */
-const LEAGUE_LINKS = [
-  { id: "jadwal", label: "Jadwal", href: leagueHref("/jadwal") },
-  { id: "faq", label: "Tanya jawab", href: leagueHref("/faq") },
-  { id: "site", label: "Situs GDGoC IPB", href: mainHref("/") },
-];
 const ACCENTS = ["blue", "red", "yellow", "green"] as const;
 type Accent = (typeof ACCENTS)[number];
 
@@ -74,15 +67,12 @@ export function useNavViewer() {
   return viewer;
 }
 
-/**
- * The site header. On the league (`league`) it links the league's sections and the main site, and its button opens
- * Dashboard Peserta (#512) for someone signed in, or Daftar to sign in; the chapter's member dashboard is linked from
- * there and from the league's footer, under its own name.
- */
-export function Header({ league = false }: { league?: boolean }) {
+/** The chapter site's header. Tech League's host has its own, `LeagueHeader` (#512). */
+export function Header() {
   const pathname = usePathname();
-  const home = !league && pathname === "/";
-  const inDashboard = league ? /\/peserta(\/|$)/.test(pathname) : pathname.startsWith("/dashboard");
+  const home = pathname === "/";
+  const inDashboard = pathname.startsWith("/dashboard");
+  const dashboard = "/dashboard";
   const [open, setOpen] = useState(false);
   const trigger = useRef<HTMLButtonElement>(null);
   const bar = useRef<HTMLElement>(null);
@@ -101,20 +91,19 @@ export function Header({ league = false }: { league?: boolean }) {
   }, [open]);
 
   // Guests sign in from the dashboard's login page; members go straight in. Before the check it simply says Dashboard.
-  const [name, dashboard] = league ? ["Dashboard Peserta", leagueHref(viewer ? "/peserta" : "/daftar")] : ["Dashboard", "/dashboard"];
   const cta = viewer
-    ? { label: `Buka ${league ? name : "dashboard"}, masuk sebagai ${viewer.firstName}`, body: <><span className="nav-avatar" aria-hidden="true">{viewer.initial}</span><span className="nav-cta-text"><small>Hai, {viewer.firstName}</small>{name}</span></> }
+    ? { label: `Buka dashboard, masuk sebagai ${viewer.firstName}`, body: <><span className="nav-avatar" aria-hidden="true">{viewer.initial}</span><span className="nav-cta-text"><small>Hai, {viewer.firstName}</small>Dashboard</span></> }
     : viewer === null
-      ? { label: league ? "Masuk ke Tech League dengan Google" : "Masuk ke dashboard dengan Google", body: <>Masuk <Arrow /></> }
-      : { label: undefined, body: <>{name} <Arrow /></> };
+      ? { label: "Masuk ke dashboard dengan Google", body: <>Masuk <Arrow /></> }
+      : { label: undefined, body: <>Dashboard <Arrow /></> };
 
   return (
     <header ref={bar} className="header">
-      <Link href={league ? leagueHref("/") : "/"} className="brand" aria-label={league ? "Tech League GDGoC IPB — beranda" : "GDGoC IPB — beranda"}>
+      <Link href="/" className="brand" aria-label="GDGoC IPB — beranda">
         <BrandLogo preload />
       </Link>
       <>
-        {/* On phones someone signed in reaches their dashboard in one tap, without opening the menu. */}
+        {/* On phones a signed-in member reaches the dashboard in one tap, without opening the menu. */}
         {viewer && <Link href={dashboard} className="nav-quick" aria-label={cta.label} aria-current={inDashboard ? "page" : undefined}><span className="nav-avatar" aria-hidden="true">{viewer.initial}</span></Link>}
         <button
           ref={trigger}
@@ -128,14 +117,12 @@ export function Header({ league = false }: { league?: boolean }) {
           <PixelIcon name={open ? "close" : "menu"} size={24} />
         </button>
         <nav id="site-nav" className="navigation" aria-label="Navigasi utama" data-open={open} data-accent={accent}>
-          {league ? LEAGUE_LINKS.map(({ id, label, href }) => <Link key={id} href={href} onClick={() => setOpen(false)}>{label}</Link>) : <>
-            {SECTIONS.map(({ id, label, href }) => (
-              <Link key={id} href={href ?? (home ? `#${id}` : `/#${id}`)} aria-current={href && pathname === href ? "page" : active === id ? "location" : undefined} onClick={() => setOpen(false)}>
-                {label}
-              </Link>
-            ))}
-            {PAGES.map(({ label, href }) => <Link key={href} href={href} aria-current={pathname === href ? "page" : undefined} onClick={() => setOpen(false)}>{label}</Link>)}
-          </>}
+          {SECTIONS.map(({ id, label, href }) => (
+            <Link key={id} href={href ?? (home ? `#${id}` : `/#${id}`)} aria-current={href && pathname === href ? "page" : active === id ? "location" : undefined} onClick={() => setOpen(false)}>
+              {label}
+            </Link>
+          ))}
+          {PAGES.map(({ label, href }) => <Link key={href} href={href} aria-current={pathname === href ? "page" : undefined} onClick={() => setOpen(false)}>{label}</Link>)}
           <MotionSwitch />
           <Link
             href={dashboard}

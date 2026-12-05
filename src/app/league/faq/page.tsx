@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
-import { Header } from "@/components/header";
 import { JsonLd } from "@/components/json-ld";
 import { LeagueQuestions, techLeagueFaq } from "@/components/league/content";
+import { LeagueHeader } from "@/components/league/header";
 import { LeaguePageFrame } from "@/components/league/page-frame";
 import { LeaguePortal } from "@/components/league/portal";
 import { breadcrumbJsonLd } from "@/lib/breadcrumb";
@@ -18,7 +18,7 @@ export default function LeagueFaqPage() {
     <JsonLd data={breadcrumbJsonLd([{ name: "Tech League", path: techLeague.url }, { name: "Tanya jawab", path: leaguePageUrl("/faq") }])} />
     <a className="skip-link" href="#main">Lewati ke konten</a>
     <LeaguePageFrame>
-      <Header league />
+      <LeagueHeader />
       <main id="main" className="league-page league-detail section-width">
         <h1>Tanya jawab</h1>
         <LeagueQuestions />

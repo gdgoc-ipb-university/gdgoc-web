@@ -22,18 +22,24 @@ describe("the portal footer (#512)", () => {
   it("leads each page to the next with a heading and one ordinary link", () => {
     for (const [from, heading, name, href] of [["/", "Catat tanggalnya.", "Terus gulir untuk jadwal", "/league/jadwal"], ["/jadwal", "Masih ada pertanyaan?", "Terus gulir untuk tanya jawab", "/league/faq"], ["/faq", "Siap bertanding?", "Terus gulir untuk daftar", "/league/daftar"]] as const) {
       render(<LeaguePortal from={from} />);
-      const footer = screen.getByRole("contentinfo");
-      expect(within(footer).getByRole("heading", { level: 2 }).textContent).toBe(heading);
-      expect(within(footer).getByRole("link", { name }).getAttribute("href")).toBe(href);
-      // The blocks and the doorway are decoration.
-      expect(footer.querySelector(".league-portal-blocks")?.getAttribute("aria-hidden")).toBe("true");
+      const portal = screen.getByRole("region", { name: heading });
+      expect(within(portal).getByRole("heading", { level: 2 }).textContent).toBe(heading);
+      expect(within(portal).getByRole("link", { name }).getAttribute("href")).toBe(href);
+      // The blocks and the doorway are decoration: a fixed set of elements, however far the visitor scrolls.
+      const blocks = portal.querySelector(".league-portal-blocks")!;
+      expect(blocks.getAttribute("aria-hidden")).toBe("true");
+      expect([blocks.querySelectorAll("i").length, blocks.querySelectorAll(".league-portal-door").length]).toEqual([72, 1]);
       cleanup();
     }
   });
 
-  it("keeps the chapter's ordinary links in a quiet row", () => {
+  it("keeps the chapter's ordinary links in a quiet footer under the composition, not on it", () => {
     render(<LeaguePortal from="/" />);
-    const links = within(screen.getByRole("navigation", { name: "Tautan GDGoC IPB" })).getAllByRole("link");
+    const footer = screen.getByRole("contentinfo");
+    expect(footer.textContent).toContain("Tech League · GDGoC IPB");
+    expect(document.querySelector(".league-portal")!.contains(footer)).toBe(false);
+    expect(document.querySelector(".league-portal")!.compareDocumentPosition(footer) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    const links = within(within(footer).getByRole("navigation", { name: "Tautan GDGoC IPB" })).getAllByRole("link");
     expect(links.map((link) => [link.textContent?.trim(), link.getAttribute("href")])).toEqual([
       ["Situs GDGoC IPB", "/"], ["Privasi", "/privasi"], ["Syarat", "/ketentuan"], ["@gdgoc.ipb", communityLinks.instagram], ["Discord", communityLinks.discord],
     ]);
@@ -49,7 +55,7 @@ describe("the portal footer (#512)", () => {
     render(<LeaguePortal from="/" />);
     wheel(40);
     expect(push).not.toHaveBeenCalled();
-    expect(screen.getByRole("contentinfo").style.getPropertyValue("--push")).toBe("0.4");
+    expect(document.querySelector<HTMLElement>(".league-portal")!.style.getPropertyValue("--push")).toBe("0.4");
     wheel(70);
     expect(push).toHaveBeenCalledExactlyOnceWith("/league/jadwal", { transitionTypes: ["portal"] });
     // One navigation, however long the wheel keeps turning.

@@ -42,10 +42,7 @@ export function ThemeHero({ heading, children }: { heading: ReactNode; children:
     <div className="league-hero-copy">
       <LeagueMark />
       <div className="league-hero-text">
-        {/* The league's header carries the league's own logo, so the chapter is named here. */}
-        <p className="eyebrow">GDGoC IPB · 2026/27</p>
         {heading}
-        <p className="league-tagline">{theme.tagline}</p>
         {children}
       </div>
     </div>

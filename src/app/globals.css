@@ -1648,3 +1648,9 @@ body:has(.osd) .footer-bottom {
   .league-menu, .league-deck { display: none; }
 }
 /* End of the league season theme. */
+
+/*
+ * The league's pixel art (#512, docs/DESIGN.md). One art pixel is --u on screen: a whole number of CSS pixels, the same
+ * for every piece on a screen, so the grid never mixes. `PixelArt` sets --w, a piece's width in art pixels.
+ */
+.pixel-art { display: block; width: calc(var(--w) * var(--u)); max-width: none; height: auto; image-rendering: pixelated; }

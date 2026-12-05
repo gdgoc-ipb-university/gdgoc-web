@@ -1,7 +1,7 @@
 import { betterAuth } from "better-auth/minimal";
 import { memoryAdapter } from "better-auth/adapters/memory";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { ipAddressOptions, rateLimit, SESSION_READS, SIGN_IN_PATHS, sessionCache } from "./auth";
+import { HEALTH_CHECKS, ipAddressOptions, rateLimit, SESSION_READS, SIGN_IN_PATHS, sessionCache } from "./auth";
 import { CLIENT_IP_HEADER } from "../src/lib/client-ip";
 
 const base = "http://localhost:3104";
@@ -46,10 +46,19 @@ describe("auth rate limit", () => {
     expect(db.rateLimit).toEqual([]);
   });
 
+  it("answers the health check without counting it, past 60 a minute (#472)", async () => {
+    expect(HEALTH_CHECKS).toEqual(["/ok"]);
+    const { auth, db } = setup();
+    const statuses: number[] = [];
+    for (let i = 0; i < 70; i++) statuses.push((await auth.handler(new Request(`${base}/api/auth/ok`, { headers: { [CLIENT_IP_HEADER]: room } }))).status);
+    expect(statuses.every((status) => status === 200)).toBe(true);
+    expect(db.rateLimit).toEqual([]);
+  });
+
   it("leaves starting a Google sign-in and Google's return out of the limit, and nothing else", () => {
     expect(SIGN_IN_PATHS).toEqual(["/sign-in/social", "/callback/google"]);
     for (const path of SIGN_IN_PATHS) expect(rateLimit.customRules[path]).toBe(false);
-    expect(Object.keys(rateLimit.customRules).sort()).toEqual([...SESSION_READS, ...SIGN_IN_PATHS].sort());
+    expect(Object.keys(rateLimit.customRules).sort()).toEqual([...SESSION_READS, ...SIGN_IN_PATHS, ...HEALTH_CHECKS].sort());
   });
 
   it("starts a Google sign-in for a whole room on one IP at once, without counting any of them", async () => {

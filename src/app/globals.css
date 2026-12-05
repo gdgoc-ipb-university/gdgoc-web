@@ -1652,10 +1652,49 @@ body:has(.osd) .footer-bottom {
 .league-gogo:hover { object-position: 50% 0; }
 .league-gogo:active { object-position: 100% 0; }
 
+/* The story screens: one heading, at most one line, and one big illustration each. */
+.league-story { --u: 2px; display: grid; align-content: center; justify-items: center; gap: clamp(28px, 5vh, 56px); min-height: 100svh; padding: clamp(72px, 12vh, 128px) var(--gutter); text-align: center; }
+.league-story h2 { font: 400 clamp(34px, 6vw, 72px)/1 var(--font-vcr), var(--font-pixel), monospace; letter-spacing: 0; text-transform: uppercase; text-wrap: balance; }
+.league-story-line { max-width: 52ch; margin-top: calc(clamp(28px, 5vh, 56px) * -0.6); color: var(--muted); font-size: clamp(15px, 1.4vw, 18px); line-height: 1.5; text-wrap: balance; }
+.league-tracks-art { display: grid; gap: clamp(40px, 6vh, 64px) clamp(24px, 3.4vw, 72px); margin: 0; padding: 0; list-style: none; }
+.league-tracks-art li { display: grid; justify-items: center; gap: 18px; }
+.league-tracks-art span, .league-signs li { border: 2px solid var(--ink); background: #fff; box-shadow: 4px 4px 0 var(--track, var(--google-blue)); }
+.league-tracks-art span { padding: 9px 14px 6px; font: 400 clamp(16px, 1.5vw, 20px)/1 var(--font-vcr), var(--font-pixel), monospace; text-transform: uppercase; }
+.league-home [data-color="yellow"] { --track: var(--yellow); }
+.league-home [data-color="green"] { --track: var(--green); }
+.league-home [data-color="red"] { --track: var(--red); }
+
+/* The road: on phones it runs down the left edge past five signs in a column, with Gogo at its start. */
+.league-road-story { padding-inline: 0; }
+.league-road-story > :not(.league-road) { margin-inline: var(--gutter); }
+.league-road { --road: calc(14 * var(--u)); position: relative; display: grid; justify-items: start; width: 100%; padding: 0 var(--gutter) 24px calc(var(--gutter) + var(--road) + 22px); }
+.league-road::before {
+  position: absolute; top: calc(96 * var(--u)); bottom: 0; left: var(--gutter); width: var(--road); content: "";
+  background: repeating-linear-gradient(#fff9ea 0 calc(8 * var(--u)), transparent 0 calc(16 * var(--u))) 50% 0 / calc(2 * var(--u)) 100% no-repeat, #36566d;
+}
+.league-runner { margin: 0 0 8px calc(-1 * var(--road) - 50px); }
+.league-signs { display: grid; gap: 18px; width: 100%; margin: 0; padding: 0; list-style: none; text-align: left; }
+.league-signs li { position: relative; display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 14px; padding: 12px 16px 10px; }
+.league-signs li::before { position: absolute; top: 50%; right: 100%; width: 22px; height: 4px; margin: -2px 2px 0 0; background: var(--ink); content: ""; }
+.league-signs time { font: 400 clamp(24px, 2.6vw, 40px)/1 var(--font-vcr), var(--font-pixel), monospace; text-transform: uppercase; white-space: nowrap; }
+.league-signs span { font-size: clamp(14px, 1.1vw, 16px); font-weight: 500; line-height: 1.35; }
+
 /* The hero's scale steps up only where the viewport is tall enough for the copy and the scene together. */
 @media (min-width: 720px) { .league-stage { --gap: 74; } .league-stage-trophy { left: calc(50% + 36 * var(--u)); } }
 @media (min-width: 720px) and (min-height: 780px) { .league-hero { --u: 3px; } }
-@media (min-width: 900px) { .league-tagline, .league-hero-action .league-status-note { max-width: none; } }
+@media (min-width: 900px) { .league-tagline, .league-hero-action .league-status-note, .league-story-line { max-width: none; } }
+@media (min-width: 1080px) { .league-tracks-art { grid-template-columns: repeat(3, auto); } }
+/* Wide screens lay the road across the page: Gogo at its left, the signs standing along it on posts. */
+@media (min-width: 960px) {
+  .league-road { --post: 84px; display: flex; align-items: flex-end; gap: clamp(8px, 2vw, 32px); padding: 0 var(--gutter) calc(var(--road) + 10px) 0; }
+  .league-road::before { inset: auto 0 0; width: auto; height: var(--road); background: repeating-linear-gradient(90deg, #fff9ea 0 calc(8 * var(--u)), transparent 0 calc(16 * var(--u))) 0 50% / 100% calc(2 * var(--u)) no-repeat, #36566d; }
+  .league-runner { flex: none; margin: 0 0 calc(-1 * var(--road) + 4px) clamp(0px, 4vw, 96px); }
+  .league-signs { grid-template-columns: repeat(5, minmax(0, 1fr)); gap: clamp(12px, 2vw, 32px); padding-bottom: var(--post); text-align: center; }
+  .league-signs li { flex-direction: column; align-items: center; gap: 8px; padding: 20px 10px 16px; }
+  .league-signs li::before { top: calc(100% + 6px); right: auto; left: 50%; width: 6px; height: calc(var(--post) - 6px); margin: 0 0 0 -3px; }
+}
+/* From here three scenes fit side by side at three pixels, with a narrower gutter. */
+@media (min-width: 1420px) { .league-story { --u: 3px; } .league-story:not(.league-road-story) { padding-inline: 24px; } .league-tracks-art { column-gap: 32px; } }
 @media (min-width: 2200px) and (min-height: 1100px) { .league-hero { --u: 4px; } }
 @media (max-width: 760px) { :root { --league-header: 75px; } }
 .league-detail { padding-bottom: 72px; }

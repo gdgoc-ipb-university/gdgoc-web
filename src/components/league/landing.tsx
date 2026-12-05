@@ -1,11 +1,18 @@
-import { PixelIcon } from "@/components/pixel-icons";
+import { currentFeeStage } from "@/lib/league-prices";
 import { currentGuestAction } from "@/lib/league-status";
 import { leagueTeamSize } from "@/lib/league-team";
 import { windowLabels } from "@/lib/league-time";
-import { currentRegistrationState, techLeague } from "@/lib/tech-league";
+import { leagueArt } from "@/lib/league-art";
+import { currentRegistrationState, techLeague, techLeagueFees } from "@/lib/tech-league";
+import { FeeHeadline } from "./fee-headline";
 import { LeagueActions } from "./main-action";
+import { PixelArt } from "./pixel-art";
 import { ThemeHero } from "./theme";
 import { trackLooks } from "./tracks";
+
+const months = ["Jan", "Feb", "Mar", "Apr", "Mei", "Jun", "Jul", "Agu", "Sep", "Okt", "Nov", "Des"];
+/** "7 Des" for a YYYY-MM-DD day: what fits on a signpost. The full dates are on the Jadwal page. */
+export const signDate = (date: string) => `${Number(date.slice(8))} ${months[Number(date.slice(5, 7)) - 1]}`;
 
 /** The main button, which follows the visitor (#460), over one line on where registration stands. */
 function HeroAction() {
@@ -21,15 +28,33 @@ function HeroAction() {
   </div>;
 }
 
-/** The league's home (#512): the hero with the main button over its scene, then the three categories. */
+/**
+ * The league's home (#512), one idea per screen: the hero with the main button, the three categories as three large
+ * scenes, then the price per team now and the season's five dates as signposts on a road Gogo runs along. The full
+ * timeline, the prices per wave and the questions live on their own pages, which the portal footer leads to.
+ */
 export function LeagueLanding() {
   return <>
     <ThemeHero heading={<h1>Tech League</h1>}><HeroAction /></ThemeHero>
 
-    <section className="league-page section-width" aria-labelledby="league-categories">
-      <h2 id="league-categories">Kategori</h2>
-      <p>Terbuka untuk siapa saja, member GDGoC IPB atau bukan, dalam tim {leagueTeamSize.min} sampai {leagueTeamSize.max} orang.</p>
-      <ul className="league-categories">{techLeague.categories.map((category) => <li key={category}><PixelIcon name={trackLooks[category].icon} size={32} /><span>{category}</span></li>)}</ul>
+    <section className="league-story" aria-labelledby="league-categories">
+      <h2 id="league-categories">Tiga kategori</h2>
+      <p className="league-story-line">Terbuka untuk siapa saja, member GDGoC IPB atau bukan, dalam tim {leagueTeamSize.min} sampai {leagueTeamSize.max} orang.</p>
+      <ul className="league-tracks-art">{techLeague.categories.map((category) => <li key={category} data-color={trackLooks[category].color}>
+        <PixelArt art={trackLooks[category].scene} alt={trackLooks[category].alt} />
+        <span>{category}</span>
+      </li>)}</ul>
+    </section>
+
+    <section className="league-story league-road-story" aria-labelledby="league-fees">
+      <FeeHeadline renderedAt={currentFeeStage()} waves={techLeagueFees.waves} />
+      <div className="league-road">
+        <PixelArt art={leagueArt.gogoRun} className="league-runner" />
+        <ol className="league-signs">{techLeague.milestones.map((step, index) => <li key={step.label} data-color={["blue", "yellow", "green", "blue", "red"][index % 5]}>
+          <time dateTime={step.start}>{signDate(step.start)}</time>
+          <span>{step.label}</span>
+        </li>)}</ol>
+      </div>
     </section>
   </>;
 }

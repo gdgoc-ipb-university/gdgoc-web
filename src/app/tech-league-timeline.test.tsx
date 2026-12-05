@@ -9,6 +9,7 @@ import LeaguePage from "./league/page";
 import ProgramPage from "./program/page";
 
 vi.mock("@/components/header", () => ({ Header: () => null, useNavViewer: () => null }));
+vi.mock("@/components/league/header", () => ({ LeagueHeader: () => null }));
 vi.mock("@/components/join-footer", () => ({ JoinFooter: () => null }));
 vi.mock("@/components/league/footer", () => ({ LeagueFooter: () => null }));
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push() {} }) }));

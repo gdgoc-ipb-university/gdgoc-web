@@ -1648,7 +1648,24 @@ body:has(.osd) .footer-bottom {
  * The league's pixel art (#512, docs/DESIGN.md). One art pixel is --u on screen: a whole number of CSS pixels, the same
  * for every piece on a screen, so the grid never mixes. `PixelArt` sets --w, a piece's width in art pixels.
  */
-:root { --league-header: 88px; }
+/* The league's header (#512): slim, with the Tech League lockup, one primary button that follows the visitor, and a small menu (a <details>, so it opens without script) for the other links and the motion switch. */
+:root { --league-header: 56px; }
+.league-header { position: sticky; top: 0; z-index: 20; display: flex; align-items: center; gap: 10px; height: var(--league-header); padding: 0 var(--gutter); border-bottom: 1px solid #172d430c; background: var(--paper); }
+.league-header-brand { margin-right: auto; }
+.league-header-brand img { display: block; width: auto; height: 28px; }
+.league-header-action { gap: 10px; min-height: 40px; padding: 0 14px; box-shadow: 3px 3px 0 var(--ink); white-space: nowrap; }
+.league-menu { position: relative; }
+.league-menu summary { display: grid; place-items: center; width: 40px; height: 40px; border: 1px solid var(--ink); list-style: none; cursor: pointer; }
+.league-menu summary::-webkit-details-marker { display: none; }
+.league-menu summary:hover { background: #172d430f; }
+.league-menu summary svg:last-child, .league-menu[open] summary svg:first-child { display: none; }
+.league-menu[open] summary svg:last-child { display: block; }
+.league-menu nav { position: absolute; top: calc(100% + 9px); right: 0; display: grid; gap: 2px; width: max-content; min-width: 216px; padding: 8px; border: 1px solid var(--ink); background: var(--paper); box-shadow: 4px 4px 0 var(--ink); }
+.league-menu nav a { padding: 11px 12px; font-size: 14px; font-weight: 500; }
+.league-menu nav a:hover, .league-menu nav a[aria-current="page"] { background: #172d430f; }
+.league-menu .motion-switch { justify-content: space-between; min-height: 40px; margin-top: 6px; }
+@media (min-width: 761px) { .league-header-brand img { height: 32px; } .league-header { gap: 14px; } }
+@media (max-width: 479px) { .league-header-wide { display: none; } }
 .league-home { overflow-x: clip; background: var(--paper-grid); background-size: 20px 20px; }
 .pixel-art { display: block; width: calc(var(--w) * var(--u)); max-width: none; height: auto; image-rendering: pixelated; }
 
@@ -1731,7 +1748,6 @@ body:has(.osd) .footer-bottom {
 @media (min-width: 1420px) { .league-story { --u: 3px; } .league-story:not(.league-road-story) { padding-inline: 24px; } .league-tracks-art { column-gap: 32px; } }
 @media (min-width: 1420px) and (min-resolution: 2dppx) { .league-tracks-art { --u: 1.5px; } }
 @media (min-width: 2200px) and (min-height: 1100px) { .league-hero { --u: 4px; } .league-stage { --g: 3px; --t: 2px; } }
-@media (max-width: 760px) { :root { --league-header: 75px; } }
 
 /*
  * The portal footer (#512): a tunnel of blocks in the four Google colours with a glowing doorway at its far end, under

@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { whatsappGroupOpen } from "@/lib/community";
 import { discordJoinLabels, discordLinkedDate } from "@/lib/discord";
 import { Feedback, joinLine, serverLink, useDiscord } from "../discord-link";
 import { PixelIcon } from "../pixel-icons";
@@ -16,7 +17,7 @@ export function DiscordPanel() {
   const told = !error && shown?.live;
   return <section className="app-panel dash-discord-panel" aria-labelledby="profile-discord" aria-busy={state === undefined}>
     <h2 id="profile-discord"><span className="dash-discord-mark" aria-hidden="true"><PixelIcon name="discord" size={22} /></span>Discord</h2>
-    <p>Server Discord GDGoC IPB dipakai bersama grup WhatsApp: ngobrol, kabar kegiatan, dan kanal khusus member. Hubungkan akunmu supaya kamu langsung masuk ke server.</p>
+    <p>Server Discord GDGoC IPB {whatsappGroupOpen ? "dipakai bersama grup WhatsApp" : "jadi tempat komunitas berkumpul"}: ngobrol, kabar kegiatan, dan kanal khusus member. Hubungkan akunmu supaya kamu langsung masuk ke server.</p>
     <Feedback notice={shown} error={confirm ? "" : error} />
     {state === undefined ? <p className="app-small" role="status">Memuat Discord…</p>
       : link ? <>

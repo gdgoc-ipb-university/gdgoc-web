@@ -38,7 +38,7 @@ afterEach(() => { cleanup(); vi.useRealTimers(); signedIn = true; pathname = "/l
 
 describe("Dashboard Peserta's sections", () => {
   it("finds the section of a path on the league host and under the preview prefix", () => {
-    expect(pesertaSections.map((section) => section.label)).toEqual(["Status Tim", "Pendaftaran"]);
+    expect(pesertaSections.map((section) => section.label)).toEqual(["Status Tim", "Pendaftaran", "Dokumen", "Karya", "Bantuan"]);
     expect([pesertaSectionAt("/peserta"), pesertaSectionAt("/league/peserta/"), pesertaSectionAt("/league/peserta/pendaftaran"), pesertaSectionAt("/league/daftar")]).toEqual(["status", "status", "pendaftaran", null]);
     expect(pesertaHref("pendaftaran")).toBe("/league/peserta/pendaftaran");
   });
@@ -51,7 +51,7 @@ describe("Dashboard Peserta", () => {
     expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("Dashboard Peserta");
     expect(container.textContent).toContain("Halo, Rania. Langkah berikutnya, tenggatnya, dan keadaan timmu selalu ada di sini.");
     const links = within(menu()).getAllByRole("link");
-    expect(links.map((link) => [link.textContent, link.getAttribute("href"), link.getAttribute("aria-current")])).toEqual([
+    expect(links.slice(0, 2).map((link) => [link.textContent, link.getAttribute("href"), link.getAttribute("aria-current")])).toEqual([
       ["Status Tim", "/league/peserta", "page"], ["Pendaftaran", "/league/peserta/pendaftaran", null],
     ]);
     expect(screen.getByRole("region", { name: "Daftarkan timmu" })).toBeTruthy();

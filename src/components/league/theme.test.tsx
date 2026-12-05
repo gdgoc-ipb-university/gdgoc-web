@@ -40,8 +40,8 @@ describe("the season theme on the home (#463, #512)", () => {
     const stage = screen.getByRole("img", { name: stageAlt });
     expect(stage.classList.contains("league-stage")).toBe(true);
     expect([...stage.querySelectorAll("img")].every((piece) => piece.getAttribute("alt") === "")).toBe(true);
-    // Gogo is the page's largest paint: the one piece fetched at high priority; no piece of the hero is lazy.
-    expect([...stage.querySelectorAll('img[fetchpriority="high"]')].map((piece) => piece.className)).toEqual(["pixel-art league-gogo"]);
+    // The arena's background is the page's largest paint: the one piece fetched at high priority; no piece of the hero is lazy.
+    expect([...stage.querySelectorAll('img[fetchpriority="high"]')].map((piece) => piece.className)).toEqual(["pixel-art league-stage-bg"]);
     expect(hero.querySelector('img[loading="lazy"]')).toBeNull();
     // The lettermark above the title is decoration too: the title says the name.
     expect(hero.querySelector(".league-mark")?.getAttribute("aria-hidden")).toBe("true");

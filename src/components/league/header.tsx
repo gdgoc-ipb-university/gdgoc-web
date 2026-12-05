@@ -3,12 +3,12 @@
 import { useEffect, useRef, useSyncExternalStore } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import { BrandLogo } from "@/components/brand-logo";
 import { useNavViewer } from "@/components/header";
 import { Arrow } from "@/components/icons";
 import { MotionSwitch } from "@/components/motion-switch";
 import { PixelIcon } from "@/components/pixel-icons";
 import { leagueHref, mainHref } from "@/lib/league";
-import { leagueLogo } from "@/lib/league-logo";
 import { teamRegistrationState } from "@/lib/tech-league";
 
 /** The menu's links: the league's two content pages, and the way back to the chapter's site. */
@@ -33,10 +33,14 @@ const noChange = () => () => {};
 const closedNow = () => teamRegistrationState(Date.now()) === "closed";
 
 /**
- * The league's header (#512): slim, with the Tech League lockup leading to the league's home, one primary button, and
- * a small menu that holds the other links and the motion switch. The menu is a `<details>`, so it opens without
- * JavaScript and from the keyboard on every league page; script only closes it on Escape, on a click outside and
- * after a link is followed. The chapter's own logo stays on the chapter's site.
+ * The league's header (#512): slim, with the chapter's logo and the Tech League wordmark side by side leading to the
+ * league's home (#541, the Lead, 5 December 2026), one primary button, and a small menu that holds the other links and
+ * the motion switch. The wordmark is the "Tech League" lettering of the league's logo on its 113 × 14 pixel grid
+ * (`public/brand/tech-league-wordmark.svg`); the hero carries the lettermark. Phones narrower than 640 px keep the
+ * wordmark alone, since the logo, the wordmark and the button do not fit together there; the menu's "Situs GDGoC IPB"
+ * still leads to the chapter. The menu is a `<details>`, so it opens
+ * without JavaScript and from the keyboard on every league page; script only closes it on Escape, on a click outside
+ * and after a link is followed.
  */
 export function LeagueHeader() {
   const pathname = usePathname();
@@ -58,9 +62,10 @@ export function LeagueHeader() {
   }, []);
 
   return <header className="league-header">
-    <Link href={leagueHref("/")} className="league-header-brand" aria-label="Tech League, beranda">
-      {/* eslint-disable-next-line @next/next/no-img-element -- the logo's own SVG, which needs no optimiser */}
-      <img src={leagueLogo.lockup.src} width={leagueLogo.lockup.width} height={leagueLogo.lockup.height} alt="" fetchPriority="high" />
+    <Link href={leagueHref("/")} className="league-header-brand" aria-label="Tech League GDGoC IPB, beranda">
+      <span className="league-header-chapter"><BrandLogo /></span>
+      {/* eslint-disable-next-line @next/next/no-img-element -- the lettering's own SVG on its pixel grid, which needs no optimiser */}
+      <img className="league-header-wordmark" src="/brand/tech-league-wordmark.svg" width={113} height={14} alt="" fetchPriority="high" />
     </Link>
     {/* A narrow phone has room for the first word only; the link's name stays whole. */}
     <Link href={action.href} className="button button-blue league-header-action" aria-label={viewer ? `Buka Dashboard Peserta, masuk sebagai ${viewer.firstName}` : undefined} aria-current={viewer && /\/peserta(\/|$)/.test(pathname) ? "page" : undefined}>

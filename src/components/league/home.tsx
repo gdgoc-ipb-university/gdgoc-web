@@ -1,13 +1,14 @@
 "use client";
 
 import { useState, type ReactNode } from "react";
+import Link from "next/link";
 import { useMutation } from "convex/react";
 import type { FunctionReturnType } from "convex/server";
 import { api } from "../../../convex/_generated/api";
 import { useNow } from "@/components/dashboard/shared";
 import { Arrow } from "@/components/icons";
 import { readableError } from "@/lib/draft-session";
-import { mainHref } from "@/lib/league";
+import { leagueHref, mainHref } from "@/lib/league";
 import { amountDue, testAmount } from "@/lib/league-payment";
 import { paymentReady } from "@/lib/league-registration";
 import { leagueTeamSize, priceLabel, registrationLabels, registrationState } from "@/lib/league-team";
@@ -29,6 +30,8 @@ type Next = { step: StepKey; title: string; text: string; at?: number; opens?: b
 
 const paymentOpens = startOfDay(techLeagueFees.payment.opensAt);
 const registrationCloses = endOfDay(techLeague.registration.closesAt);
+/** The Pendaftaran section of Dashboard Peserta, where the step itself is. */
+const pendaftaranHref = leagueHref("/peserta/pendaftaran");
 
 /** Each step's standing and the next action, from the server's data read on this browser's clock. */
 function teamHome(mine: Mine, forming: Forming, now: number) {
@@ -55,29 +58,40 @@ function teamHome(mine: Mine, forming: Forming, now: number) {
     const amount = amountDue(team.lock, mine.paymentTest) === null ? null : amountLabel(team.lock, mine.paymentTest);
     const at = team.lock.payBy;
     next = !canPay ? { step: "pendaftaran", title: "Bayar pendaftaran", at,
-      text: `${now < paymentOpens ? `Pembayaran dibuka ${dayLabel(techLeagueFees.payment.opensAt)} di halaman ini.` : "Tombol bayar muncul di halaman ini begitu pembayaran dibuka."}${team.captain ? "" : " Kapten timmu yang membayar."}` }
-      : amount === null ? { step: "pendaftaran", title: "Menunggu harga pendaftaran", at, text: "Panitia belum menetapkan harga gelombang timmu. Tombol bayar muncul di halaman ini begitu harganya diumumkan." }
+      text: `${now < paymentOpens ? `Pembayaran dibuka ${dayLabel(techLeagueFees.payment.opensAt)} di menu Pendaftaran.` : "Tombol bayar muncul di menu Pendaftaran begitu pembayaran dibuka."}${team.captain ? "" : " Kapten timmu yang membayar."}` }
+      : amount === null ? { step: "pendaftaran", title: "Menunggu harga pendaftaran", at, text: "Panitia belum menetapkan harga gelombang timmu. Tombol bayar muncul di menu Pendaftaran begitu harganya diumumkan." }
         : team.captain ? { step: "pendaftaran", title: "Bayar pendaftaran", at, text: `Bayar ${amount} dengan QRIS atau virtual account untuk menyelesaikan pendaftaran timmu.`, action: "Bayar pendaftaran" }
-          : { step: "pendaftaran", title: "Kapten timmu yang membayar pendaftaran", at, text: `Ingatkan kaptenmu membayar ${amount} sebelum batasnya. Halaman ini berubah menjadi Terdaftar begitu pembayaran diterima.` };
+          : { step: "pendaftaran", title: "Kapten timmu yang membayar pendaftaran", at, text: `Ingatkan kaptenmu membayar ${amount} sebelum batasnya. Status timmu berubah menjadi Terdaftar begitu pembayaran diterima.` };
   } else {
-    next = { step: "pendaftaran", title: "Timmu terdaftar", text: "Pengumpulan karya segera dibuka di halaman ini." };
+    next = { step: "pendaftaran", title: "Timmu terdaftar", text: "Pengumpulan karya segera dibuka di Dashboard Peserta." };
   }
   return { team, missing, ready, registration, wave, next, canPay };
 }
 
 /**
- * The team's home on the league's Daftar (#459, PRD 8.5): "Langkah berikutnya" with the one action, its deadline in WIB
- * and a countdown, then the Profil, Tim and Pendaftaran steps. The step of the next action is open; finished steps are
- * one line that opens on request, then the guidebook, rubric and helpdesk links once set (#460). Everything comes from
- * `league.mine`, read on this browser's clock each minute.
+ * The team's steps in Dashboard Peserta (#459, #512, PRD 8.5), one section of its menu at a time. "status" is Status
+ * Tim: "Langkah berikutnya" with the one action, its deadline in WIB and a countdown, then the Profil and Tim steps, a
+ * line on where registration stands, and the guidebook, rubric and helpdesk links once set (#460). "pendaftaran" is the
+ * Pendaftaran step on its own page, where the next action leads when it is that step's. The step of the next action is
+ * open; finished steps are one line that opens on request. Everything comes from `league.mine`, read on this browser's
+ * clock each minute.
  */
-export function LeagueTeamHome({ mine, forming, onInvite }: { mine: Mine; forming: Forming; onInvite: (code: string | null) => void }) {
+export function LeagueTeamHome({ mine, forming, onInvite, section }: { mine: Mine; forming: Forming; onInvite: (code: string | null) => void; section: "status" | "pendaftaran" }) {
   const now = useNow();
   const [shown, setShown] = useState<StepKey | null>(null);
   const home = teamHome(mine, forming, now);
   const { team, next, registration } = home;
   const toggle = (step: StepKey) => () => setShown((current) => current === step ? null : step);
   const lock = team?.lock;
+  const registrationSummary = team?.paid ? `${lock ? `${waveOf(lock.wave).label} · ` : ""}${priceLabel(team.paid.amount)} · lunas ${wibLabel(team.paid.paidAt)}`
+    : lock && registration !== "none" ? `${waveOf(lock.wave).label} · ${amountLabel(lock, mine.paymentTest)} · bayar sebelum ${wibLabel(lock.payBy)}`
+      : !home.ready ? `Kapten mendaftarkan tim setelah tim berisi minimal ${leagueTeamSize.min} orang dan semua profil peserta lengkap.` : undefined;
+  if (section === "pendaftaran") return <ol className="league-steps" aria-label="Langkah pendaftaran">
+    <Step id="pendaftaran" index={3} title="Pendaftaran" done={registration === "paid"} open={next.step === "pendaftaran"} status={registrationLabels[registration]} summary={registrationSummary}
+      link={home.ready ? undefined : { href: leagueHref("/peserta"), label: "Buka Status Tim" }}>
+      {team && <Registration team={team} registration={registration} wave={home.wave} canPay={home.canPay} test={mine.paymentTest} now={now} />}
+    </Step>
+  </ol>;
   return <>
     <NextStep next={next} now={now} />
     <ol className="league-steps" aria-label="Langkah tim">
@@ -91,12 +105,8 @@ export function LeagueTeamHome({ mine, forming, onInvite }: { mine: Mine; formin
         <LeagueTeamArea invite={null} onInvite={onInvite} registration={forming} />
         {!team && forming !== "closed" && <FindTeammates />}
       </Step>
-      <Step id="pendaftaran" index={3} title="Pendaftaran" done={registration === "paid"} open={next.step === "pendaftaran"} status={registrationLabels[registration]}
-        summary={team?.paid ? `${lock ? `${waveOf(lock.wave).label} · ` : ""}${priceLabel(team.paid.amount)} · lunas ${wibLabel(team.paid.paidAt)}`
-          : lock && registration !== "none" ? `${waveOf(lock.wave).label} · ${amountLabel(lock, mine.paymentTest)} · bayar sebelum ${wibLabel(lock.payBy)}`
-            : !home.ready ? `Kapten mendaftarkan tim setelah tim berisi minimal ${leagueTeamSize.min} orang dan semua profil peserta lengkap.` : undefined}>
-        {team && <Registration team={team} registration={registration} wave={home.wave} canPay={home.canPay} test={mine.paymentTest} now={now} />}
-      </Step>
+      <Step id="pendaftaran" index={3} title="Pendaftaran" done={registration === "paid"} open={false} status={registrationLabels[registration]} summary={registrationSummary}
+        link={{ href: pendaftaranHref, label: "Buka Pendaftaran" }}>{null}</Step>
     </ol>
     <LeagueLinkRow />
   </>;
@@ -127,12 +137,14 @@ function NextStep({ next, now }: { next: Next; now: number }) {
       <span>{next.opens ? "Dibuka" : "Sebelum"} <strong>{wibLabel(next.at)}</strong>{device && <> ({device})</>}</span>
       {countdown && <span className="league-countdown">{countdown}</span>}
     </p>}
-    {next.action && <a className="button button-blue" href={`#league-step-${next.step}`}>{next.action} <Arrow /></a>}
+    {next.action && (next.step === "pendaftaran" ? <Link className="button button-blue" href={pendaftaranHref}>{next.action} <Arrow /></Link>
+      : <a className="button button-blue" href={`#league-step-${next.step}`}>{next.action} <Arrow /></a>)}
   </section>;
 }
 
-function Step({ id, index, title, status, summary, done = false, open, onToggle, toggleLabel, children }: {
-  id: StepKey; index: number; title: string; status: string; summary?: string; done?: boolean; open: boolean; onToggle?: () => void; toggleLabel?: string; children: ReactNode;
+/** A step of the team: its standing in one line, and its body when open. `link` leads to the section that holds the step. */
+function Step({ id, index, title, status, summary, done = false, open, onToggle, toggleLabel, link, children }: {
+  id: StepKey; index: number; title: string; status: string; summary?: string; done?: boolean; open: boolean; onToggle?: () => void; toggleLabel?: string; link?: { href: string; label: string }; children: ReactNode;
 }) {
   return <li className="league-step" id={`league-step-${id}`} data-done={done} data-open={open}>
     <div className="league-step-head">
@@ -140,6 +152,7 @@ function Step({ id, index, title, status, summary, done = false, open, onToggle,
       <h2 id={`league-step-${id}-title`}>{title}</h2>
       <span className="app-status" data-status={done ? "published" : open ? "revision" : undefined}>{status}</span>
       {onToggle && <button type="button" className="text-button" aria-expanded={open} aria-controls={`league-step-${id}-body`} onClick={onToggle}>{open ? "Tutup" : toggleLabel}</button>}
+      {link && <Link className="text-button" href={link.href}>{link.label} <Arrow /></Link>}
     </div>
     {summary && <p className="league-step-summary">{summary}</p>}
     {open && <div className="league-step-body" id={`league-step-${id}-body`}>{children}</div>}

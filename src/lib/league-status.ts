@@ -22,7 +22,7 @@ export type LeagueVisitor = {
   paid: boolean;
   /**
    * Payment is open, from `techLeagueFees.payment.opensAt`, and the deployment can take it (`paymentReady`, #461); until
-   * then a registered team waits on its team home.
+   * then a registered team waits on its dashboard.
    */
   paymentOpen: boolean;
   /** The deadline to pay the locked price, when the server gives one. */
@@ -40,31 +40,32 @@ export type LeagueAction = { state: LeagueActionState; label: string; href: stri
 
 /**
  * The one next step for this visitor at `now`, or null when there is none: signed out or without a team once team
- * registration has closed. Every step opens Daftar, the team home, which carries the action itself. States of later
- * milestones (submitting, selection, the final, results) come with them; until then a paid team gets its team home.
+ * registration has closed. Signing in and the profile open Daftar; every later step opens Dashboard Peserta (#512),
+ * which carries the action itself, and paying opens its Pendaftaran section. States of later milestones (submitting,
+ * selection, the final, results) come with them; until then a paid team gets its dashboard.
  */
 export function leagueAction(visitor: LeagueVisitor, now: number): LeagueAction | null {
   const window = teamRegistrationState(now, visitor.openEarly);
   const { opens, closes } = windowLabels(techLeague.registration);
-  const action = (state: LeagueActionState, label: string, note?: string): LeagueAction => ({ state, label, href: leagueHref("/daftar"), ...(note ? { note } : {}) });
-  if (!visitor.signedIn) return window === "closed" ? null : action("signIn", "Daftar");
+  const action = (state: LeagueActionState, label: string, note?: string, path = "/peserta"): LeagueAction => ({ state, label, href: leagueHref(path), ...(note ? { note } : {}) });
+  if (!visitor.signedIn) return window === "closed" ? null : action("signIn", "Daftar", undefined, "/daftar");
   if (visitor.team) {
-    const home = (note: string) => action("teamHome", "Buka halaman tim", note);
+    const home = (note: string) => action("teamHome", "Buka Dashboard Peserta", note);
     if (visitor.paid) return home("Timmu sudah terdaftar dan lunas.");
     if (visitor.registered) {
       if (!visitor.paymentOpen) {
         const opens = startOfDay(techLeagueFees.payment.opensAt);
-        return home(`Gelombang dan harga timmu sudah terkunci. ${now < opens ? `Pembayaran dibuka di halaman tim mulai ${wibLabel(opens)}.` : "Pembayaran segera dibuka di halaman tim."}`);
+        return home(`Gelombang dan harga timmu sudah terkunci. ${now < opens ? `Pembayaran dibuka di Dashboard Peserta mulai ${wibLabel(opens)}.` : "Pembayaran segera dibuka di Dashboard Peserta."}`);
       }
-      return action("pay", "Bayar pendaftaran", visitor.payBy ? `Bayar sebelum ${wibLabel(visitor.payBy)}.` : undefined);
+      return action("pay", "Bayar pendaftaran", visitor.payBy ? `Bayar sebelum ${wibLabel(visitor.payBy)}.` : undefined, "/peserta/pendaftaran");
     }
     if (window === "closed") return home(`Pendaftaran tim sudah ditutup ${closes}.`);
     // A member already in a team still confirms their own profile before the captain can register (PRD 8.3).
-    if (!visitor.profile) return action("profile", "Lengkapi profil");
+    if (!visitor.profile) return action("profile", "Lengkapi profil", undefined, "/daftar");
     return window === "open" ? action("register", "Selesaikan pendaftaran") : home(`Pendaftaran tim dibuka ${opens}.`);
   }
   if (window === "closed") return null;
-  if (!visitor.profile) return action("profile", "Lengkapi profil");
+  if (!visitor.profile) return action("profile", "Lengkapi profil", undefined, "/daftar");
   // "Tim dibentuk mulai 7 Desember": the status above the button gives the year, the weekday and the hour.
   return window === "upcoming" ? action("teamsUpcoming", `Tim dibentuk mulai ${dayLabel(techLeague.registration.opensAt).replace(/ \d{4}$/, "")}`) : action("formTeam", "Bentuk tim");
 }
@@ -77,7 +78,7 @@ export function currentGuestAction() {
 type Mine = FunctionReturnType<typeof api.league.mine>;
 
 /**
- * The one adapter from `league.mine` to the button, read at `now` on the browser's clock like the team home: the
+ * The one adapter from `league.mine` to the button, read at `now` on the browser's clock like Dashboard Peserta: the
  * participant profile (#458), the team, and where it stands with registration (`registrationState`, from Daftar's lock
  * and staff's import, #459, and its paid payment, #461). Payment counts as open only once the deployment has Ngonlenin's
  * key (`paymentReady`), so the button never says "Bayar pendaftaran" before paying works. Without a profile, `mine` gives

@@ -61,7 +61,7 @@ The programs `/program` lists, in its order: the three flagships, then the regul
       "id": "tech-league",
       "name": "Tech League",
       "description": "Untuk tim yang ingin menguji karya di kompetisi nasional.",
-      "schedule": "Pendaftaran 7 Desember 2026 – 6 Januari 2027.",
+      "schedule": "Pendaftaran 7 Desember 2026 – 4 Januari 2027.",
       "url": "https://league.gdgocipb.com/"
     }
   ],

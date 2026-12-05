@@ -1,10 +1,10 @@
 import type { Metadata } from "next";
 import { Header } from "@/components/header";
 import { JsonLd } from "@/components/json-ld";
-import { TechLeagueContent, techLeagueFaq } from "@/components/league/content";
+import { TechLeagueContent } from "@/components/league/content";
 import { LeagueFooter } from "@/components/league/footer";
+import { MovedAnchors } from "@/components/league/moved-anchors";
 import { breadcrumbJsonLd } from "@/lib/breadcrumb";
-import { faqJsonLd } from "@/lib/faq";
 import { leagueUrl } from "@/lib/league";
 import { openGraph } from "@/lib/site";
 import { techLeague, techLeagueJsonLd } from "@/lib/tech-league";
@@ -27,8 +27,8 @@ export const revalidate = 3600;
 export default function LeaguePage() {
   return <>
     <JsonLd data={techLeagueJsonLd()} />
-    <JsonLd data={faqJsonLd(techLeagueFaq)} />
     <JsonLd data={breadcrumbJsonLd([{ name: "Program", path: "/program" }, { name: "Tech League", path: techLeague.url }])} />
+    <MovedAnchors />
     <a className="skip-link" href="#main">Lewati ke konten</a>
     <Header league />
     <main id="main" className="league-page section-width">

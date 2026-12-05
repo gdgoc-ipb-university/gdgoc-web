@@ -77,7 +77,7 @@ describe("public header", () => {
 
   it("leaves Bergabung and Twibbon out of the Tech League header", () => {
     render(<Header league />);
-    expect(within(nav()).getAllByRole("link").map((link) => link.textContent?.trim())).toEqual(["Jadwal", "Pertanyaan umum", "Situs GDGoC IPB", "Dashboard"]);
+    expect(within(nav()).getAllByRole("link").map((link) => link.textContent?.trim())).toEqual(["Jadwal", "Tanya jawab", "Situs GDGoC IPB", "Dashboard"]);
   });
 
   it("keeps the phone menu closing on Escape and on a link, with focus back on the toggle", async () => {

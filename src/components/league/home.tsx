@@ -30,6 +30,7 @@ type Next = { step: StepKey; title: string; text: string; at?: number; opens?: b
 
 const paymentOpens = startOfDay(techLeagueFees.payment.opensAt);
 const registrationCloses = endOfDay(techLeague.registration.closesAt);
+const submissionOpens = startOfDay(techLeague.submission.opensAt);
 /** The Pendaftaran section of Dashboard Peserta, where the step itself is. */
 const pendaftaranHref = leagueHref("/peserta/pendaftaran");
 
@@ -63,7 +64,8 @@ function teamHome(mine: Mine, forming: Forming, now: number) {
         : team.captain ? { step: "pendaftaran", title: "Bayar pendaftaran", at, text: `Bayar ${amount} dengan QRIS atau virtual account untuk menyelesaikan pendaftaran timmu.`, action: "Bayar pendaftaran" }
           : { step: "pendaftaran", title: "Kapten timmu yang membayar pendaftaran", at, text: `Ingatkan kaptenmu membayar ${amount} sebelum batasnya. Status timmu berubah menjadi Terdaftar begitu pembayaran diterima.` };
   } else {
-    next = { step: "pendaftaran", title: "Timmu terdaftar", text: "Pengumpulan karya segera dibuka di Dashboard Peserta." };
+    next = now < submissionOpens ? { step: "pendaftaran", title: "Timmu terdaftar", text: "Pengumpulan karya dibuka di menu Karya. Sambil menunggu, kerjakan karya timmu.", at: submissionOpens, opens: true }
+      : { step: "pendaftaran", title: "Timmu terdaftar", text: "Pengumpulan karya sedang disiapkan di menu Karya." };
   }
   return { team, missing, ready, registration, wave, next, canPay };
 }

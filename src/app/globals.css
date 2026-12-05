@@ -1555,10 +1555,9 @@ body:has(.osd) .footer-bottom {
 }
 /*
  * Dashboard Peserta (#512): the participant's sections behind one small menu. On a phone the menu is a bar along the
- * bottom of the screen, in reach of a thumb, and the page and footer leave room for it; from 760px it is a row of tabs
+ * bottom of the screen, in reach of a thumb, and the footer leaves room for it; from 760px it is a row of tabs
  * under the greeting. The section in view carries a blue edge.
  */
-.league-peserta { padding-bottom: 132px; }
 .league-peserta .league-member .league-lead { margin-bottom: 24px; }
 .league-peserta-menu { position: fixed; inset: auto 0 0 0; z-index: 20; padding-bottom: env(safe-area-inset-bottom); border-top: 1px solid var(--ink); background: white; }
 .league-peserta-menu ul { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); max-width: 520px; margin: 0 auto; padding: 0; list-style: none; }
@@ -1567,8 +1566,14 @@ body:has(.osd) .footer-bottom {
 .league-peserta-menu a[aria-current="page"] { border-top-color: var(--blue); font-weight: 500; color: var(--blue); }
 .league-peserta-menu a:focus-visible { outline: 3px solid #2563eb; outline-offset: -3px; }
 .league-peserta + .league-footer { padding-bottom: calc(96px + env(safe-area-inset-bottom)); }
+/* A section that is not built yet: what it will hold and when it opens. */
+.league-peserta-section-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin-bottom: 12px; }
+.league-daftar .league-peserta-section-head h2 { margin: 0; }
+.league-peserta-list { display: grid; gap: 6px; margin: 0 0 20px; padding-left: 22px; }
+.league-peserta-section .league-deadline { display: flex; flex-wrap: wrap; gap: 4px 12px; font-size: 14px; }
+.league-peserta-section > .league-actions { margin: 0 0 4px; }
+.league-peserta-section > .field-hint:last-child { margin-bottom: 0; }
 @media (min-width: 760px) {
-  .league-peserta { padding-bottom: 96px; }
   .league-peserta-menu { position: static; margin-bottom: 28px; padding: 0; border-top: 0; border-bottom: 1px solid var(--line); background: none; }
   .league-peserta-menu ul { display: flex; flex-wrap: wrap; gap: 0 28px; max-width: none; margin: 0; }
   .league-peserta-menu a { grid-auto-flow: column; gap: 8px; min-height: 44px; margin: 0 0 -1px; padding: 8px 0; border-top: 0; border-bottom: 3px solid transparent; font-size: 14px; }

@@ -9,6 +9,9 @@ import { leagueHref } from "./league";
 export const pesertaSections = [
   { key: "status", path: "/peserta", label: "Status Tim", icon: "users", lead: "Langkah berikutnya, tenggatnya, dan keadaan timmu selalu ada di sini." },
   { key: "pendaftaran", path: "/peserta/pendaftaran", label: "Pendaftaran", icon: "clipboard-note", lead: "Daftarkan timmu, bayar biaya pendaftaran, dan simpan buktinya di sini." },
+  { key: "dokumen", path: "/peserta/dokumen", label: "Dokumen", icon: "file-text", lead: "Dokumen pendaftaran setiap anggota timmu." },
+  { key: "karya", path: "/peserta/karya", label: "Karya", icon: "upload", lead: "Tempat timmu mengumpulkan karya." },
+  { key: "bantuan", path: "/peserta/bantuan", label: "Bantuan", icon: "message-text", lead: "Tanya jawab, panduan, dan cara menghubungi panitia." },
 ] as const;
 
 export type PesertaSection = (typeof pesertaSections)[number]["key"];

@@ -178,10 +178,12 @@ function DiscordRoleHealth() {
   </div>;
 }
 
-export function AccessBadges({ row }: { row: Pick<Row, "role" | "reviewer" | "reviewsByTag" | "techSupportHandler"> }) {
+export function AccessBadges({ row }: { row: Pick<Row, "role" | "reviewer" | "reviewsByTag" | "techSupportHandler" | "techSupportByTag"> }) {
   return <span className="dash-badges"><span className="dash-role" data-role={row.role}>{roleLabels[row.role]}</span>
     {(row.reviewer || row.reviewsByTag) && row.role === "member" && <span className="dash-role" data-role="reviewer">Peninjau Apresiasi</span>}
-    {row.techSupportHandler && row.role === "member" && <span className="dash-role" data-role="support">Pengelola Tech Support</span>}</span>;
+    {row.techSupportHandler && row.role === "member" && <span className="dash-role" data-role="support">Pengelola Tech Support</span>}
+    {/* Handling it as a confirmed Technical Core Team or BoD member, not by an owner's grant. */}
+    {!row.techSupportHandler && row.techSupportByTag && row.role === "member" && <span className="dash-role" data-role="support">Tech Support · divisi Technical</span>}</span>;
 }
 
 /** The community tag, and "via Tech League" for a member who joined through the league's path (#464). */
@@ -297,15 +299,16 @@ export function MemberActions({ row, viewer, labelled = false }: { row: Pick<Row
   if (!self && owner && row.role === "member" && row.active && (row.reviewer || !row.reviewsByTag)) actions.push(row.reviewer
     ? { key: "unreview", group: "access", icon: "user-x", label: "Cabut peninjau apresiasi", confirm: `Cabut akses tinjau apresiasi ${row.fullName}? Kiriman pribadinya tetap bisa dibuka.`, run: () => setReviewer({ ownerId: row.ownerId, reviewer: false }) }
     : { key: "review", group: "access", icon: "user-plus", label: "Jadikan peninjau apresiasi", confirm: `Jadikan ${row.fullName} peninjau apresiasi? Ia bisa membuka antrean tinjauan, memberi catatan, dan mencatat link post.`, run: () => setReviewer({ ownerId: row.ownerId, reviewer: true }) });
-  // The Tech Support queue, granted like Apresiasi review; admins handle it by role.
-  if (!self && owner && row.role === "member" && (row.techSupportHandler || row.active)) actions.push(row.techSupportHandler
-    ? { key: "unsupport", group: "access", icon: "user-x", label: "Cabut pengelola Tech Support", confirm: `Cabut akses antrean Tech Support dari ${row.fullName}? Catatan yang sudah ia tulis tetap tersimpan.`, run: () => setTechSupportHandler({ ownerId: row.ownerId, handler: false }) }
+  // The Tech Support queue, granted like Apresiasi review; admins handle it by role and confirmed Technical tags by tag, so the grant is offered for other members only.
+  if (!self && owner && row.role === "member" && (row.techSupportHandler || (row.active && !row.techSupportByTag))) actions.push(row.techSupportHandler
+    ? { key: "unsupport", group: "access", icon: "user-x", label: "Cabut pengelola Tech Support", confirm: `Cabut akses antrean Tech Support dari ${row.fullName}? Catatan yang sudah ia tulis tetap tersimpan.${row.techSupportByTag ? " Ia tetap bisa membukanya lewat divisi Technical." : ""}`, run: () => setTechSupportHandler({ ownerId: row.ownerId, handler: false }) }
     : { key: "support", group: "access", icon: "user-plus", label: "Jadikan pengelola Tech Support", confirm: `Jadikan ${row.fullName} pengelola Tech Support? Ia bisa membuka antrean permintaan mentoring, melihat email pemohon, mencatat mentor, dan mengubah status.`, run: () => setTechSupportHandler({ ownerId: row.ownerId, handler: true }) });
-  const mediaTag = row.division === "Media & Creative";
-  // A Core Team tag a member chose before tags became staff-assigned (#156) counts once staff confirm it; for Media & Creative that also grants Apresiasi review.
+  const tagAccess = row.division === "Media & Creative" ? " Core Team dan BoD Media & Creative yang terkonfirmasi bisa meninjau apresiasi."
+    : row.division === "Technical" ? " Core Team dan BoD Technical yang terkonfirmasi bisa mengelola antrean Tech Support." : "";
+  // A Core Team tag a member chose before tags became staff-assigned (#156) counts once staff confirm it; for Media & Creative that also grants Apresiasi review, for Technical the Tech Support queue.
   if (row.memberType && row.memberType !== "member" && !row.tagConfirmed) actions.push({
     key: "confirm-tag", group: "community", icon: "check-double", label: "Konfirmasi peran komunitas",
-    confirm: `Konfirmasi ${row.fullName} sebagai ${memberTagLabel(row.memberType, row.division)}?${mediaTag ? " Core Team dan BoD Media & Creative yang terkonfirmasi bisa meninjau apresiasi." : ""}`,
+    confirm: `Konfirmasi ${row.fullName} sebagai ${memberTagLabel(row.memberType, row.division)}?${tagAccess}`,
     run: () => setMemberType({ ownerId: row.ownerId, memberType: row.memberType!, division: row.division ?? "" }),
   });
   if (!self && row.role === "member") actions.push(row.active

@@ -1,22 +1,22 @@
 /**
  * The league's season theme (#463, `docs/TECH_LEAGUE_PRD.md` section 9, decision D2): this module and one folder,
  * `public/league/themes/<slug>/`. Swapping the theme changes only these two. The theme lives at the edges: the
- * landing's hero and its section dividers read it, through `src/components/league/theme.tsx`. Forms, Daftar, the team
+ * home's hero and the section dividers read it, through `src/components/league/theme.tsx`. Forms, Daftar, the team
  * home, the submission flow and the staff pages never do.
  *
- * Every part after the palette is optional, and the landing reads well without any of them. Sizes are in image pixels
+ * Every part after the palette is optional: without a hero the home shows its composed stage (`LeagueStage`). Sizes are in image pixels
  * at 1×; the art is pixel art, scaled nearest-neighbour. `docs/DESIGN.md` has the brief for Media & Creative.
  */
 export type LeagueTheme = {
   /** The folder under `public/league/themes/`, in kebab case. */
   slug: string;
-  /** The theme's name, on the hero's marquee. */
+  /** The theme's name, for the Open Graph image and print. */
   name: string;
   /** The season's line, under the title. */
   tagline: string;
   /** Checked for AA contrast in `league-theme.test.ts`: `ink` on `accent`, and `accent` and the page's ink on `surface`. */
   palette: { accent: string; ink: string; surface: string };
-  /** The hero scene, at 1× and 2×, shown on the cabinet's screen. `alt` describes the scene, or is empty when it adds nothing. */
+  /** The hero scene, at 1× and 2×, behind the home's first screen in the composed stage's place. `alt` describes the scene, or is empty when it adds nothing. */
   hero?: { src: string; src2x: string; width: number; height: number; alt: string };
   /** A loop over the hero: frames side by side in one strip, placed on the scene at `x`, `y` (1× pixels). Stops with motion off or reduced. */
   sprite?: { src: string; frames: number; width: number; height: number; x: number; y: number; fps: number };
@@ -34,15 +34,15 @@ export const mascotPoses = ["idle", "waiting", "success", "error"] as const;
 export const themeAsset = (slug: string, file: string) => `/league/themes/${slug}/${file}`;
 
 /**
- * The placeholder until Media & Creative deliver the 2026/27 theme: "Level Select", an arcade cabinet drawn in CSS in
- * the chapter's colours, continuing the landing's level-select program cards (#165). It has no art of its own, so its
- * folder is empty and every optional part is absent.
+ * The 2026/27 season, "Agentic Era", as the guidebook covers name it. Media & Creative have not drawn a hero scene yet,
+ * so `hero` is absent and the home shows the arena stage composed from the chapter's pixel art (`LeagueStage`, #512);
+ * setting `hero` here replaces that stage with the drawn scene and changes nothing else. Its folder is empty until then.
  */
 export const leagueTheme: LeagueTheme = {
-  slug: "level-select",
-  name: "Level Select",
-  tagline: "Tiga kategori, satu musim. Pilih levelmu.",
-  palette: { accent: "#2464e8", ink: "#ffffff", surface: "#f1f5fe" },
+  slug: "agentic-era",
+  name: "Agentic Era",
+  tagline: "Agentic Era: Human-AI Collaboration in the Digital Economy",
+  palette: { accent: "#2464e8", ink: "#ffffff", surface: "#faf9f2" },
 };
 
 /** The page's own ink and muted text (`--ink` and `--muted` in globals.css), which the hero's copy keeps on the theme's surface. */
@@ -61,8 +61,8 @@ export function contrastRatio(a: string, b: string) {
 }
 
 /**
- * The pairs the hero draws as text, each needing 4.5:1 (WCAG 2.2 AA, 1.4.3): the marquee's name in `ink` on `accent`,
- * the tagline in `accent` on `surface`, and the title and lead in the page's ink and muted text on `surface`.
+ * The pairs the theme draws as text, each needing 4.5:1 (WCAG 2.2 AA, 1.4.3): `ink` on `accent`, the tagline in
+ * `accent` on `surface`, and the title and the status note in the page's ink and muted text on `surface`.
  */
 export function paletteChecks({ palette }: Pick<LeagueTheme, "palette">) {
   return [

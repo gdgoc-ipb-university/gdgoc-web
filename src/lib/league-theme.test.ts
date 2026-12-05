@@ -36,8 +36,8 @@ describe("league theme (#463)", () => {
     }
   });
 
-  it("ships the Level Select placeholder without art of its own", () => {
-    expect(leagueTheme).toEqual({ slug: "level-select", name: "Level Select", tagline: expect.any(String), palette: expect.any(Object) });
+  it("ships Agentic Era without art of its own, so the home shows the composed stage", () => {
+    expect(leagueTheme).toEqual({ slug: "agentic-era", name: "Agentic Era", tagline: expect.stringContaining("Agentic Era"), palette: expect.any(Object) });
     expect(themeFiles(leagueTheme)).toEqual([]);
   });
 });

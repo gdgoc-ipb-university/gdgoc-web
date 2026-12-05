@@ -1,17 +1,18 @@
 import type { Metadata } from "next";
 import { Header } from "@/components/header";
 import { JsonLd } from "@/components/json-ld";
-import { TechLeagueContent } from "@/components/league/content";
-import { LeagueFooter } from "@/components/league/footer";
+import { LeagueLanding } from "@/components/league/landing";
 import { MovedAnchors } from "@/components/league/moved-anchors";
+import { LeagueFooter } from "@/components/league/footer";
 import { breadcrumbJsonLd } from "@/lib/breadcrumb";
 import { leagueUrl } from "@/lib/league";
 import { openGraph } from "@/lib/site";
 import { techLeague, techLeagueJsonLd } from "@/lib/tech-league";
 
 /**
- * Tech League's landing, served at the league host's root by src/proxy.ts (#179). Where the league has no host yet it is
- * previewed at /league on the main host, and kept out of search there.
+ * Tech League's home, served at the league host's root by src/proxy.ts (#179). Where the league has no host yet it is
+ * previewed at /league on the main host, and kept out of search there. Its timeline and questions are on /jadwal and
+ * /faq (#512).
  */
 export const metadata: Metadata = {
   title: "Tech League",
@@ -31,9 +32,7 @@ export default function LeaguePage() {
     <MovedAnchors />
     <a className="skip-link" href="#main">Lewati ke konten</a>
     <Header league />
-    <main id="main" className="league-page section-width">
-      <TechLeagueContent />
-    </main>
+    <main id="main" className="league-home"><LeagueLanding /></main>
     <LeagueFooter />
   </>;
 }

@@ -1564,52 +1564,28 @@ body:has(.osd) .footer-bottom {
 .league-dots i:nth-child(2) { background: var(--red); } .league-dots i:nth-child(3) { background: var(--yellow); } .league-dots i:nth-child(4) { background: var(--green); }
 
 /*
- * League season theme (#463): the landing's hero cabinet and its section dividers. Only this block reads the theme's
- * colours (--theme-*), which `src/components/league/theme.tsx` sets on those elements alone; track colours stay fixed.
- * It lives here rather than in a stylesheet of its own, which cost the landing a render-blocking request on phones.
+ * League season theme (#463): the home's hero and the section dividers. Only this block reads the theme's colours
+ * (--theme-*), which `src/components/league/theme.tsx` sets on those elements alone; track colours stay fixed. It lives
+ * here rather than in a stylesheet of its own, which cost the landing a render-blocking request on phones.
  */
-.league-hero { border: 3px solid var(--ink); background: var(--ink); box-shadow: 6px 6px 0 var(--theme-accent); }
-.league-marquee { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 11px 16px 9px; border-bottom: 3px solid var(--ink); background: var(--theme-accent); color: var(--theme-ink); font: 400 clamp(17px, 2.4vw, 22px)/1 var(--font-vcr), var(--font-pixel), monospace; letter-spacing: .06em; text-transform: uppercase; }
-.league-marquee > span:first-child { display: inline-flex; align-items: center; gap: 10px; }
-.league-lights, .league-buttons { display: flex; gap: 6px; }
-.league-lights i, .league-buttons i { width: 8px; height: 8px; background: var(--google-blue); box-shadow: 0 0 0 2px var(--ink); }
-.league-lights i:nth-child(2), .league-buttons i:nth-child(2) { background: var(--red); }
-.league-lights i:nth-child(3), .league-buttons i:nth-child(3) { background: var(--yellow); }
-.league-lights i:nth-child(4), .league-buttons i:nth-child(4) { background: var(--green); }
+/* The first screen (#512): the copy on the paper, over one scene that lies behind it from the hero's top, so its sky fades into the paper. The padding keeps the copy clear of the scene's subject. */
+.league-hero { --u: 2px; position: relative; display: flex; flex-direction: column; min-height: calc(100svh - var(--league-header)); padding-bottom: calc(146 * var(--u)); background: var(--theme-surface) var(--paper-grid); background-size: 20px 20px; }
+.league-hero-copy { position: relative; z-index: 1; display: grid; justify-items: center; gap: clamp(8px, 1.6vh, 16px); padding: clamp(18px, 4vh, 44px) var(--gutter) clamp(18px, 3vh, 36px); text-align: center; }
+.league-mark { position: relative; width: clamp(48px, 4.6vw, 64px); }
+.league-mark .pixel-art, .league-stage-screen .pixel-art { width: 100%; image-rendering: auto; }
+.league-mark-blocks { display: none; position: absolute; inset: 0; grid-template: repeat(3, 1fr) / repeat(3, 1fr); }
+.league-hero h1 { font: 400 clamp(44px, 9.4vw, 96px)/.95 var(--font-vcr), var(--font-pixel), monospace; letter-spacing: 0; text-transform: uppercase; }
+.league-tagline { max-width: 32ch; color: var(--theme-accent); font-size: clamp(15px, 1.5vw, 19px); font-weight: 500; line-height: 1.4; text-wrap: balance; }
+.league-hero-action { display: flex; flex-direction: column-reverse; align-items: center; gap: 12px; margin-top: clamp(4px, 1vh, 12px); }
+.league-hero-action .league-actions { justify-content: center; margin: 0; }
+.league-hero-action .button { min-width: 180px; font-size: 14px; }
+.league-hero-action .league-status-note { max-width: 46ch; color: var(--muted); font-size: 13px; line-height: 1.5; text-wrap: balance; }
 
-/* The screen: the theme's surface with faint scanlines, its corners cut in 4px steps. */
-.league-screen {
-  display: grid; gap: 24px 36px; margin: 12px 12px 0; padding: clamp(22px, 4vw, 36px);
-  background: repeating-linear-gradient(transparent 0 3px, #172d4308 3px 4px), var(--theme-surface);
-  clip-path: polygon(0 8px, 4px 8px, 4px 4px, 8px 4px, 8px 0, calc(100% - 8px) 0, calc(100% - 8px) 4px, calc(100% - 4px) 4px, calc(100% - 4px) 8px, 100% 8px, 100% calc(100% - 8px), calc(100% - 4px) calc(100% - 8px), calc(100% - 4px) calc(100% - 4px), calc(100% - 8px) calc(100% - 4px), calc(100% - 8px) 100%, 8px 100%, 8px calc(100% - 4px), 4px calc(100% - 4px), 4px calc(100% - 8px), 0 calc(100% - 8px));
-}
-.league-page .league-hero h1 { margin-block: 14px 12px; font-size: clamp(40px, 6.2vw, 64px); }
-.league-tagline { margin-bottom: 14px; color: var(--theme-accent); font: 400 clamp(15px, 1.8vw, 18px)/1.35 var(--font-vcr), var(--font-pixel), monospace; text-transform: uppercase; }
-
-/* The placeholder's level menu, beside the copy on wide screens. */
-.league-menu { align-self: center; padding: 16px 16px 18px; border: 2px solid var(--ink); background: #fffefa; box-shadow: 4px 4px 0 var(--ink); }
-.league-menu p { margin-bottom: 12px; color: var(--muted); font: 400 12px/1 var(--font-vcr), var(--font-pixel), monospace; letter-spacing: .12em; text-transform: uppercase; }
-.league-menu ol { display: grid; gap: 10px; margin: 0; padding: 0; list-style: none; }
-.league-menu li { display: grid; grid-template-columns: 18px 32px auto minmax(0, 1fr); align-items: center; gap: 8px; font: 400 13px/1.15 var(--font-vcr), var(--font-pixel), monospace; text-transform: uppercase; }
-.league-menu-cursor { display: grid; color: var(--theme-accent); }
-.league-menu-glyph { display: grid; place-items: center; width: 32px; height: 32px; border: 2px solid var(--ink); background: var(--google-blue); color: #fff; }
-.league-menu li[data-color="yellow"] .league-menu-glyph { background: var(--yellow); color: var(--ink); }
-.league-menu li[data-color="green"] .league-menu-glyph { background: var(--green); }
-.league-menu-level { color: var(--muted); }
-
-/* The control deck under the screen: a joystick and four buttons. */
-.league-deck { display: flex; align-items: center; gap: 20px; padding: 14px 20px 16px; color: #fff; font: 400 12px/1 var(--font-vcr), var(--font-pixel), monospace; letter-spacing: .14em; text-transform: uppercase; }
-.league-stick { position: relative; width: 14px; height: 22px; }
-.league-stick::before, .league-stick::after { position: absolute; content: ""; }
-.league-stick::before { top: 10px; left: 5px; width: 4px; height: 12px; background: var(--line); }
-.league-stick::after { top: 0; left: 0; width: 14px; height: 12px; background: var(--red); box-shadow: inset -3px -3px 0 #0000004d; }
-.league-buttons i { width: 12px; height: 12px; box-shadow: inset -3px -3px 0 #0000004d; }
-.league-deck-label { margin-left: auto; }
-
-/* A theme's hero scene and its sprite loop, both scaled nearest-neighbour. */
-.league-scene { position: relative; border: 2px solid var(--ink); }
+/* A theme's drawn hero scene and its sprite loop, on the stage's grid: one art pixel is --u, and the scene stands centred on the hero's bottom edge. */
+.league-scene { position: absolute; inset: 0; overflow: hidden; }
+.league-scene-art { position: absolute; bottom: 0; left: calc(50% - var(--w) * var(--u) / 2); width: calc(var(--w) * var(--u)); }
 .league-scene img, .league-sprite { image-rendering: pixelated; }
-.league-scene img { display: block; width: 100%; height: auto; }
+.league-scene img { display: block; width: 100%; max-width: none; height: auto; }
 .league-sprite { position: absolute; background: var(--sprite) 0 0 / calc(var(--sprite-frames) * 100%) 100% no-repeat; pointer-events: none; }
 [data-motion="on"] .league-sprite[data-play] { animation: league-sprite var(--sprite-duration) steps(var(--sprite-frames), jump-none) infinite; }
 @media (prefers-reduced-motion: reduce) { .league-sprite { animation: none !important; } }
@@ -1626,32 +1602,60 @@ body:has(.osd) .footer-bottom {
 }
 .league-divider[data-pattern="tile"] { height: var(--theme-pattern-size); background: var(--theme-pattern) 0 0 / auto 100% repeat-x; image-rendering: pixelated; }
 .league-page .league-divider + section { margin-top: 28px; }
-
-@media (min-width: 761px) { .league-screen[data-scene="menu"] { grid-template-columns: minmax(0, 1fr) minmax(230px, 270px); } }
-/* Below that the menu shrinks to a row of the three glyphs. */
-@media (max-width: 760px) {
-  .league-screen { gap: 18px; }
-  .league-menu { padding: 0; border: 0; background: none; box-shadow: none; }
-  .league-menu p, .league-menu-name { display: none; }
-  .league-menu ol { display: flex; gap: 14px; }
-  .league-menu li { grid-template-columns: auto auto auto; }
-}
-/* Phones keep the cabinet short, without the menu and the deck, so the main button stays in the first screen at 360 × 800. */
-@media (max-width: 520px) {
-  .league-page:has(> .league-hero) { padding-top: 28px; }
-  .league-hero { box-shadow: 4px 4px 0 var(--theme-accent); }
-  .league-hero + .league-status { margin-top: 20px; }
-  .league-marquee { padding: 9px 12px 7px; }
-  .league-screen { margin: 6px; padding: 14px 16px; }
-  .league-page .league-hero h1 { margin-block: 6px 8px; }
-  .league-tagline { margin-bottom: 8px; }
-  .league-menu, .league-deck { display: none; }
-}
 /* End of the league season theme. */
 
 /*
  * The league's pixel art (#512, docs/DESIGN.md). One art pixel is --u on screen: a whole number of CSS pixels, the same
  * for every piece on a screen, so the grid never mixes. `PixelArt` sets --w, a piece's width in art pixels.
  */
+:root { --league-header: 88px; }
+.league-home { overflow-x: clip; background: var(--paper-grid); background-size: 20px 20px; }
 .pixel-art { display: block; width: calc(var(--w) * var(--u)); max-width: none; height: auto; image-rendering: pixelated; }
+
+/*
+ * The arena stage: every length is in art pixels times --u. Layers back to front: sky, skyline, floor with the towers
+ * and screens, then the platform, the trophy and Gogo. The skyline's two halves stand --gap art pixels either side of
+ * the centre, closer on phones so that a place shows beside Gogo.
+ */
+.league-stage { --horizon: calc(34 * var(--u)); --gap: 26; position: absolute; inset: 0; overflow: hidden; }
+.league-stage > div { position: absolute; inset: 0; pointer-events: none; }
+.league-stage-sky {
+  background: linear-gradient(to top, transparent var(--horizon), #b7a5da 0 calc(var(--horizon) + 16 * var(--u)), #cdb1db 0 calc(var(--horizon) + 30 * var(--u)), #e2bfd8 0 calc(var(--horizon) + 44 * var(--u)),
+    #f1cdd0 0 calc(var(--horizon) + 58 * var(--u)), #f8dccd 0 calc(var(--horizon) + 70 * var(--u)), #fbe9d9 0 calc(var(--horizon) + 82 * var(--u)), #fcf3e6 0 calc(var(--horizon) + 92 * var(--u)), transparent 0);
+}
+.league-skyline { position: absolute; bottom: var(--horizon); opacity: .62; }
+.league-skyline:first-child { right: calc(50% + var(--gap) * var(--u)); }
+.league-skyline:last-child { left: calc(50% + var(--gap) * var(--u)); }
+.league-stage-floor::before { position: absolute; inset: auto 0 0; height: var(--horizon); background: linear-gradient(#36566d calc(2 * var(--u)), #172d43 0); content: ""; }
+.league-tower {
+  position: absolute; bottom: calc(30 * var(--u)); left: calc(50% - 176 * var(--u)); width: calc(12 * var(--u)); height: calc(104 * var(--u));
+  background: linear-gradient(90deg, #172d43 calc(2 * var(--u)), transparent 0 calc(10 * var(--u)), #172d43 0), repeating-linear-gradient(#172d43 0 calc(2 * var(--u)), transparent 0 calc(10 * var(--u)));
+}
+.league-tower[data-side="right"] { left: calc(50% + 164 * var(--u)); }
+.league-tower i {
+  position: absolute; top: calc(-6 * var(--u)); left: calc(-8 * var(--u)); width: calc(28 * var(--u)); height: calc(12 * var(--u));
+  background: linear-gradient(90deg, transparent calc(3 * var(--u)), #fbbc05 0 calc(9 * var(--u)), transparent 0 calc(11 * var(--u)), #fbbc05 0 calc(17 * var(--u)), transparent 0 calc(19 * var(--u)), #fbbc05 0 calc(25 * var(--u)), transparent 0) 0 calc(3 * var(--u)) / 100% calc(6 * var(--u)) no-repeat, #172d43;
+}
+.league-stage-screen {
+  position: absolute; bottom: calc(44 * var(--u)); left: calc(50% - 146 * var(--u)); display: grid; place-items: center; width: calc(60 * var(--u)); height: calc(44 * var(--u)); padding: calc(4 * var(--u)) calc(14 * var(--u));
+  border: solid #172d43; border-width: calc(6 * var(--u)) calc(2 * var(--u)) calc(2 * var(--u)); background: #fff9ea;
+}
+.league-stage-screen[data-side="right"] { left: calc(50% + 86 * var(--u)); }
+.league-stage-screen::after { position: absolute; top: calc(100% + 2 * var(--u)); right: calc(10 * var(--u)); left: calc(10 * var(--u)); height: calc(12 * var(--u)); background: linear-gradient(90deg, #172d43 calc(2 * var(--u)), transparent 0 calc(100% - 2 * var(--u)), #172d43 0); content: ""; }
+.league-platform {
+  position: absolute; bottom: calc(8 * var(--u)); left: calc(50% - 111 * var(--u)); width: calc(222 * var(--u)); height: calc(18 * var(--u));
+  background: linear-gradient(#4285f4 calc(2 * var(--u)), #2456ad 0) 50% 0 / calc(190 * var(--u)) calc(6 * var(--u)) no-repeat, linear-gradient(#4285f4 calc(2 * var(--u)), #2456ad 0) 50% calc(6 * var(--u)) / calc(206 * var(--u)) calc(6 * var(--u)) no-repeat, linear-gradient(#4285f4 calc(2 * var(--u)), #2456ad 0) 50% 100% / 100% calc(6 * var(--u)) no-repeat;
+}
+.league-stage-trophy { position: absolute; bottom: calc(26 * var(--u)); left: calc(50% + 30 * var(--u)); }
+/* Gogo's three poses side by side in one strip: waving, a heart under the pointer, thumbs up while pressed. */
+.league-gogo { position: absolute; bottom: calc(23 * var(--u)); left: calc(50% - 58 * var(--u)); width: calc(128 * var(--u)); height: calc(128 * var(--u)); object-fit: cover; object-position: 0 0; pointer-events: auto; }
+.league-gogo:hover { object-position: 50% 0; }
+.league-gogo:active { object-position: 100% 0; }
+
+/* The hero's scale steps up only where the viewport is tall enough for the copy and the scene together. */
+@media (min-width: 720px) { .league-stage { --gap: 74; } .league-stage-trophy { left: calc(50% + 36 * var(--u)); } }
+@media (min-width: 720px) and (min-height: 780px) { .league-hero { --u: 3px; } }
+@media (min-width: 900px) { .league-tagline, .league-hero-action .league-status-note { max-width: none; } }
+@media (min-width: 2200px) and (min-height: 1100px) { .league-hero { --u: 4px; } }
+@media (max-width: 760px) { :root { --league-header: 75px; } }
 .league-detail { padding-bottom: 72px; }

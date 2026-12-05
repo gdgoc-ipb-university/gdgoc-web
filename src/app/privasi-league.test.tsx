@@ -29,7 +29,7 @@ describe("/privasi: Tech League", () => {
     expect(text).toMatch(/Saat akunmu dihapus, profil pesertamu ikut terhapus/);
     // "Daftar" (#459): what it keeps, and that payment is described before it opens.
     expect(text).toMatch(/Kapten mendaftarkan tim dengan tombol Daftar di halaman Tech League/);
-    expect(text).toMatch(/gelombang pendaftaran dan biaya yang terkunci untuk tim, siapa yang mendaftarkan dan kapan, dan kapan kapten menyatakan timnya sudah membaca guidebook dan Syarat Penggunaan/);
+    expect(text).toMatch(/gelombang pendaftaran dan biaya yang terkunci untuk tim, siapa yang mendaftarkan dan kapan, dan kapan kapten menyatakan timnya sudah membaca Syarat Penggunaan, juga guidebook jika sudah terbit saat itu/);
     expect(text).toMatch(/Seluruh anggota tim melihat gelombang, biaya, dan batas bayar timnya/);
     // Payment through Ngonlenin (#461): what is sent, what comes back, and who sees it; once it opens, with no date (#502).
     expect(text).toMatch(/Begitu pembayaran dibuka, kapten membayar biaya pendaftaran di halaman tim lewat Ngonlenin \(ngonlenin\.id\)/);

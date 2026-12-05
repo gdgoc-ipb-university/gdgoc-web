@@ -53,7 +53,7 @@ describe("league team home", () => {
     await user.click(within(registration).getByRole("button", { name: "Daftar" }));
     expect(register).not.toHaveBeenCalled();
     expect(within(registration).getByRole("alert").textContent).toContain("Centang persetujuan");
-    await user.click(within(registration).getByRole("checkbox", { name: "Kami sudah membaca guidebook dan Syarat Penggunaan." }));
+    await user.click(within(registration).getByRole("checkbox", { name: "Kami sudah membaca Syarat Penggunaan." }));
     await user.click(within(registration).getByRole("button", { name: "Daftar" }));
     expect(register).toHaveBeenCalledWith({ accepted: true });
     await accessible(container);
@@ -138,6 +138,25 @@ describe("league team home", () => {
       }
     } finally {
       Object.assign(techLeague, { cariTimUrl: null });
+    }
+  });
+
+  it("asks the captain to confirm reading the guidebook only once its link is set, and links it", async () => {
+    const url = techLeague.guidebookUrl;
+    const { container } = show(mine());
+    const consent = within(step("Pendaftaran")).getByRole("checkbox").closest("label")!;
+    expect(consent.textContent).toBe("Kami sudah membaca Syarat Penggunaan.");
+    expect(within(consent).queryByRole("link", { name: "guidebook" })).toBeNull();
+    await accessible(container);
+    cleanup();
+    Object.assign(techLeague, { guidebookUrl: "https://example.com/guidebook" });
+    try {
+      show(mine());
+      const linked = within(step("Pendaftaran")).getByRole("checkbox", { name: "Kami sudah membaca guidebook dan Syarat Penggunaan." }).closest("label")!;
+      const guidebook = within(linked).getByRole("link", { name: "guidebook" });
+      expect([guidebook.getAttribute("href"), guidebook.getAttribute("target")]).toEqual(["https://example.com/guidebook", "_blank"]);
+    } finally {
+      Object.assign(techLeague, { guidebookUrl: url });
     }
   });
 

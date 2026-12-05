@@ -46,9 +46,10 @@ export const finalCheckAfterMs = 2 * 60_000;
 
 /**
  * What a team pays on staging while its wave has no price yet, with `LEAGUE_PAYMENT_TEST` set on the development
- * deployment, so payments can be tried against Ngonlenin's sandbox before Program & Development sets the prices.
+ * deployment, so payments can be tried before Program & Development sets the prices. Ngonlenin has no sandbox: staging
+ * has its own live merchant, so these are real payments, kept to the minimum.
  */
-export const testAmount = 10_000;
+export const testAmount = 1_000;
 
 /**
  * What the team pays (D22): the price "Daftar" locked, or, when it locked a null price, that wave's price once set.

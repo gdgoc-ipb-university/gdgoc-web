@@ -175,7 +175,7 @@ The step on the team home has four states: "Belum terdaftar"; "Menunggu pembayar
 
 Registering:
 
-- **P0** "Daftar" is the captain's. It needs 2 to 4 members, every member's participant profile complete, and the captain's acceptance of the terms ("Kami sudah membaca guidebook dan Syarat Penggunaan"), stored with the time. Teammates see what is missing and "Kapten timmu yang mendaftarkan tim."
+- **P0** "Daftar" is the captain's. It needs 2 to 4 members, every member's participant profile complete, and the captain's acceptance of the terms ("Kami sudah membaca Syarat Penggunaan"), stored with the time. The guidebook joins the line, linked ("Kami sudah membaca guidebook dan Syarat Penggunaan"), once `guidebookUrl` is set, so no one confirms reading a guidebook they cannot open; the lock keeps whether it was part of what the captain accepted. Teammates see what is missing and "Kapten timmu yang mendaftarkan tim."
 - **P0** One mutation locks the registration on the server's clock: the wave of that moment, its price from `src/lib/tech-league.ts`, and the deadline to pay from Program & Development's window. If the prices are not set yet, the wave is locked and the team pays that wave's price once set. Pressing again changes nothing. Teams that register before payment opens get their window from the moment it opens.
 - **P0** The step shows the wave, the amount and the deadline ("Gelombang awal · Rp… · bayar sebelum Sabtu, 12 Desember, 23.59 WIB").
 

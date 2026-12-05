@@ -187,7 +187,8 @@ function Registration({ team, registration, wave, canPay, test, now }: {
     <p>Sekarang <strong>{wave.label}</strong>, sampai {wibLabel(endOfDay(wave.end))}. Biaya per tim: {priceLabel(wave.price)}. Daftar mengunci gelombang dan harga ini untuk timmu; batas bayarnya muncul setelah mendaftar.</p>
     <label className="league-consent">
       <input type="checkbox" checked={accepted} disabled={busy} onChange={(event) => { setAccepted(event.target.checked); setError(""); }} aria-describedby={error ? "league-register-error" : undefined} />
-      <span>Kami sudah membaca {techLeague.guidebookUrl ? <a href={techLeague.guidebookUrl} target="_blank" rel="noreferrer">guidebook</a> : "guidebook"} dan <a href={mainHref("/ketentuan")}>Syarat Penggunaan</a>.</span>
+      {/* The guidebook joins once its link is set, so no one confirms reading what they cannot open. */}
+      <span>Kami sudah membaca {techLeague.guidebookUrl && <><a href={techLeague.guidebookUrl} target="_blank" rel="noreferrer">guidebook</a> dan </>}<a href={mainHref("/ketentuan")}>Syarat Penggunaan</a>.</span>
     </label>
     <button type="submit" className="button button-blue" disabled={busy}>{busy ? "Mendaftarkan…" : "Daftar"} <Arrow /></button>
     {error && <p className="field-error" id="league-register-error" role="alert">{error}</p>}

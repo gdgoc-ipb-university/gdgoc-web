@@ -16,7 +16,7 @@ const teams = [
   team("t2", "Tim Pelangi", "XYZ789", "uiux", "UI/UX Design", { name: "Sari Dewi", email: "sari@example.com" }, { registration: { paid: true, importedAt: 1 } }),
   team("t3", "Tim Kabut", "KMN456", "business", "Business Plan", null, { standing: "flagged", registration: { paid: false, importedAt: 1 } }),
   team("t4", "Tim Senja", "PQR567", "software", "Software Development", { name: "Dewi Lestari", email: "dewi@example.com" },
-    { lock: { wave: "early", price: null, lockedAt: Date.parse("2026-12-07T09:30:00+07:00"), payBy: Date.parse("2099-12-12T23:59:59.999+07:00") } }),
+    { lock: { wave: "early", price: null, lockedAt: Date.parse("2026-12-07T09:30:00+07:00"), payBy: Date.parse("2099-12-12T23:59:59.999+07:00"), guidebookAccepted: false } }),
 ];
 const importRegistrations = vi.fn(async (args: { rows: unknown[] }) => ({ registered: args.rows.length, updated: 0, unchanged: 0, unmatched: [] }));
 vi.mock("convex/react", () => ({
@@ -39,9 +39,9 @@ describe("Tech League for staff", () => {
     expect(hujan.textContent).toContain("Belum terdaftar");
     expect(pelangi.textContent).toContain("Terdaftar");
     expect(table.textContent).not.toContain("bima");
-    // "Daftar"'s lock (#459): wave, price, when and the deadline to pay.
+    // "Daftar"'s lock (#459): wave, price, when (here before the guidebook was linked) and the deadline to pay.
     expect(senja.textContent).toContain("Menunggu pembayaran");
-    expect(senja.textContent).toContain("Gelombang awal · Harga belum ditetapkan · didaftarkan 2026-12-07 09:30 WIB · bayar sebelum 2099-12-12 23:59 WIB");
+    expect(senja.textContent).toContain("Gelombang awal · Harga belum ditetapkan · didaftarkan 2026-12-07 09:30 WIB, sebelum guidebook terbit · bayar sebelum 2099-12-12 23:59 WIB");
     // Only members link to a member page (#458).
     expect(within(hujan).getByRole("link", { name: "Rania Putri" }).getAttribute("href")).toBe("/dashboard/anggota/t1-c");
     expect(within(hujan).queryByRole("link", { name: "Bima Sakti" })).toBeNull();

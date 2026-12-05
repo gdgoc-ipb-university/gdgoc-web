@@ -6,7 +6,7 @@ import { api, components, internal } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
 import schema from "./schema";
 import { formatInviteCode, inviteCodePattern, leagueSeason, leagueTeamSize, teamCodePattern } from "../src/lib/league-team";
-import { techLeagueFees } from "../src/lib/tech-league";
+import { techLeague, techLeagueFees } from "../src/lib/tech-league";
 
 const modules = import.meta.glob("./**/*.ts");
 const hour = 3600000;
@@ -420,10 +420,35 @@ describe("league registration, Daftar (#459)", () => {
     const lock = { wave: "early", price: null, payBy: payByOn("2026-12-12"), lockedAt: Date.now() };
     expect(await captain.mutation(api.league.register, { accepted: true })).toEqual(lock);
     // Payment is not open yet, so no deadline is stored: it is counted from the day payment opens.
-    expect((await t.run((ctx) => ctx.db.get(teamId)))!.registrationLock).toEqual({ wave: "early", price: null, lockedAt: Date.now(), lockedBy: captain.id, termsAcceptedAt: Date.now() });
+    // The guidebook is not linked yet, so the captain accepted the terms alone.
+    expect((await t.run((ctx) => ctx.db.get(teamId)))!.registrationLock).toEqual({ wave: "early", price: null, lockedAt: Date.now(), lockedBy: captain.id, termsAcceptedAt: Date.now(), guidebookAccepted: false });
     expect(await teamOf(member)).toMatchObject({ lock, registration: null, members: [{ profile: true }, { profile: true }] });
     const owner = await account(t, "owner@example.com");
-    expect((await owner.query(api.league.staffTeams, {}))[0]).toMatchObject({ lock });
+    expect((await owner.query(api.league.staffTeams, {}))[0].lock).toEqual({ ...lock, guidebookAccepted: false });
+  });
+
+  it("asks the captain to accept the guidebook too once its link is set, and keeps whether it was part of it", async () => {
+    const { t, captain, teamId } = await team("2026-12-07T10:00:00+07:00");
+    const url = techLeague.guidebookUrl;
+    expect(url).toBeNull();
+    await expect(captain.mutation(api.league.register, { accepted: false })).rejects.toMatchObject({ data: { code: "VALIDATION", message: "Centang persetujuan Syarat Penggunaan untuk mendaftar." } });
+    Object.assign(techLeague, { guidebookUrl: "https://example.com/guidebook" });
+    try {
+      await expect(captain.mutation(api.league.register, { accepted: false })).rejects.toMatchObject({ data: { code: "VALIDATION", message: "Centang persetujuan guidebook dan Syarat Penggunaan untuk mendaftar." } });
+      await captain.mutation(api.league.register, { accepted: true });
+    } finally {
+      Object.assign(techLeague, { guidebookUrl: url });
+    }
+    expect(await t.run((ctx) => ctx.db.get(teamId))).toMatchObject({ registrationLock: { guidebookAccepted: true } });
+    const owner = await account(t, "owner@example.com");
+    expect((await owner.query(api.league.staffTeams, {}))[0].lock).toMatchObject({ guidebookAccepted: true });
+    // A lock from before this was kept reads as unknown.
+    await t.run(async (ctx) => {
+      const older = { ...(await ctx.db.get(teamId))!.registrationLock! };
+      delete older.guidebookAccepted;
+      await ctx.db.patch(teamId, { registrationLock: older });
+    });
+    expect((await owner.query(api.league.staffTeams, {}))[0].lock).toMatchObject({ guidebookAccepted: null });
   });
 
   it.each([

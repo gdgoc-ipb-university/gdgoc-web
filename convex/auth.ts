@@ -41,9 +41,14 @@ type ReviewerProfile = {
 /** The division that prepares Apresiasi posts; its Core Team and BoD review by tag. */
 export const REVIEW_DIVISION = "Media & Creative";
 
+/** A Core Team or BoD tag in `division` that staff set or confirmed. Self-declared tags never count. */
+export function confirmedInDivision(profile: ReviewerProfile, division: string) {
+  return Boolean(profile?.tagConfirmedAt) && (profile?.memberType === "core" || profile?.memberType === "bod") && profile?.division === division;
+}
+
 /** A Media & Creative Core Team or BoD tag that staff set or confirmed. Self-declared tags never count. */
 export function reviewsByTag(profile: ReviewerProfile) {
-  return Boolean(profile?.tagConfirmedAt) && (profile?.memberType === "core" || profile?.memberType === "bod") && profile?.division === REVIEW_DIVISION;
+  return confirmedInDivision(profile, REVIEW_DIVISION);
 }
 
 /**

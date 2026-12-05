@@ -1,7 +1,7 @@
 import { ConvexError } from "convex/values";
 import type { MutationCtx, QueryCtx } from "./_generated/server";
 import type { Doc } from "./_generated/dataModel";
-import { authComponent, isOwner } from "./auth";
+import { authComponent, confirmedInDivision, isOwner } from "./auth";
 import { leagueSeason } from "../src/lib/league-team";
 
 export type DashboardRole = "owner" | "admin" | "member";
@@ -71,14 +71,23 @@ export async function requireStaff(ctx: QueryCtx | MutationCtx) {
   return access;
 }
 
+/** The division that runs Tech Support; its Core Team and BoD handle the queue by tag, as Media & Creative review Apresiasi. */
+export const TECH_SUPPORT_DIVISION = "Technical";
+
+/** A Technical Core Team or BoD tag that staff set or confirmed. Self-declared tags never count. */
+export function handlesTechSupportByTag(profile: Doc<"memberProfiles"> | null) {
+  return confirmedInDivision(profile, TECH_SUPPORT_DIVISION);
+}
+
 /**
- * The Tech Support queue (#92): owners, active admins, and active members an owner granted `techSupportHandler`
- * (Community & External staff). The one check the queue, the viewer and the sidebar use.
+ * The Tech Support queue (#92): owners, and active accounts that are admins, hold a confirmed Technical Core Team or BoD
+ * tag, or were granted `techSupportHandler` by an owner (anyone else, such as Community & External staff). Leaving
+ * Technical or being deactivated ends it. The one check the queue, the viewer and the sidebar use.
  */
 export function handlesTechSupport(role: DashboardRole, profile: Doc<"memberProfiles"> | null) {
   if (role === "owner") return true;
   if (!profile || profile.deactivatedAt) return false;
-  return role === "admin" || Boolean(profile.techSupportHandler);
+  return role === "admin" || Boolean(profile.techSupportHandler) || handlesTechSupportByTag(profile);
 }
 
 export async function requireTechSupportHandler(ctx: QueryCtx | MutationCtx) {

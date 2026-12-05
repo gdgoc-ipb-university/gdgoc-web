@@ -21,9 +21,9 @@ describe("community links in the footers", () => {
     expect(external(within(channels).getByRole("link", { name: "Discord" }))).toEqual([communityLinks.discord, "_blank", "noreferrer"]);
   });
 
-  it("the site footer says what Google sign-in is for, linking to the Google data section of /privasi (#435)", () => {
+  it("the site footer says what Google sign-in is for, as /privasi does, linking to its Google data section (#435, #458)", () => {
     render(<JoinFooterView oprec={{ open: true, message: null }} />);
-    const note = screen.getByText(/Login Google hanya dipakai untuk akun member/);
+    const note = screen.getByText(/Login Google hanya dipakai untuk akun member dan akun peserta Tech League\./);
     expect(note.textContent).toMatch(/Kami hanya menerima nama, email, foto profil, dan ID akun Google-mu/);
     expect(within(note).getByRole("link", { name: "Data dari akun Google" }).getAttribute("href")).toBe("/privasi#data-google");
   });

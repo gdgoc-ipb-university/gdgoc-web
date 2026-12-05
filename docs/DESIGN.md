@@ -143,3 +143,58 @@ Hard-coded ←, →, ↗ and ✓ characters, the landing's text glyphs ("</>", "
 
 Icons render at 24px (1:1 with the grid) in buttons and 18px beside small text; 18px is exact on 2× screens. They are never rotated, because rotation blurs the grid. Illustrations and brand marks stay as drawn: the Dino mascot, the Apresiasi trophy, the onboarding campus, the `/rai` badge and gate star, and Google's official G. `src/components/icon-set.test.tsx` fails if any other component draws its own SVG or uses arrow or check characters as icons.
 
+
+## League season theme — December 2026
+
+The league keeps the chapter's pixel base and adds a theme that changes each season (`docs/TECH_LEAGUE_PRD.md` section 9, decision D2, #463). The theme is one module, `src/lib/league-theme.ts`, and one folder, `public/league/themes/<slug>/`; swapping it touches nothing else. It lives at the edges: the landing's hero and the dividers between its sections. Its colours are custom properties set on those elements only and read only by the theme's block at the end of `src/app/globals.css` (a stylesheet of its own cost phones a render-blocking request), so the status box, Daftar, the team home, forms, the submission flow and the staff pages never take them. A test fails if anything else imports the module or reads a `--theme-` colour. The league never loads the main landing's 3D scene.
+
+**The hero** is the home's first screen: the lettermark, the title, the theme's tagline in its accent and the main button on the theme's surface tint, over one scene that lies behind them. The scene is the theme's drawn hero when it has one; until then it is the arena stage described under "League redesign" below. Either stands on the same pixel grid, so a drawn scene replaces the stage without another change. An optional sprite loop plays over a drawn scene only while the site's motion is on and the system does not ask for reduced motion. **Dividers** repeat the theme's pattern tile, or draw a stair of accent pixels without one; they now separate the sections of the Jadwal page.
+
+**"Agentic Era"** is the 2026/27 season, named on the guidebook covers. It has no art of its own yet, so the home shows the composed stage. Its palette is the site's blue `#2464e8` under white, on the paper `#faf9f2`. The arcade cabinet and its "Level Select" menu, the first placeholder, are gone (#512).
+
+**The brief to Media & Creative.** Files go in `public/league/themes/<slug>/`; the art is pixel art on a 1 px grid, scaled nearest-neighbour, so every 2× is the 1× scaled by exactly two or redrawn on the same grid.
+
+| Part | File | Size and format | Notes |
+| --- | --- | --- | --- |
+| Name and tagline | In the module | Name up to about 20 characters; tagline up to about 60 | The tagline sits under the title in the accent; the name is for the Open Graph image and print |
+| Palette | In the module | An accent, its ink and a surface tint, as hex | The test needs 4.5:1 for the ink on the accent, the accent on the surface, and the page's ink `#172d43` and muted `#596775` on the surface |
+| Hero scene | `hero.png`, `hero@2x.png` | 640 × 240 px and the same scaled by two, PNG, at most 80 KB each | One wide scene on a 1 px grid, shown at 2, 3 or 4 screen pixels per art pixel, centred on the hero's bottom edge. A phone shows only the middle 180 art pixels, so the subject stands there; a laptop shows 480. The title and the button sit over the top 90 art pixels: keep them sky, fading to transparent at the top. No text in the art. It is the home's largest image, so its weight bears on the 2.5 s LCP bar |
+| Sprite loop (optional) | `sprite.png` | 2 to 8 frames side by side, each up to 64 × 64 px, transparent PNG | With its position on the 1× scene and its frame rate. Still on its first frame when motion is off |
+| Mascot | `mascot.png` | Four 64 × 64 px poses side by side (256 × 64): idle, waiting, success, error; transparent PNG | For empty, waiting, success and error states in later milestones |
+| Pattern | `pattern.png` | A 16 × 16 px tile that repeats left to right, PNG | Shown 32 px tall along the section dividers, and later the gallery frame |
+| Print frames | `certificate.png`, `pass.png` | Certificate border A4 landscape, 3508 × 2480 px; pass border 1011 × 638 px (85.6 × 54 mm); both 300 dpi PNG with a transparent centre | For certificates (M6) and the finalist pass (M7) |
+
+## League redesign: one scene per screen — December 2026
+
+Direction A, "Satu adegan besar", chosen on 5 December 2026 (#512): big illustrations in a spacious layout, the chapter's pixel art, motion that means something, and a footer that is a way into the next page. It covers the league's public pages; Daftar, the team home and the pay step stay plain forms.
+
+**Layout.** One idea per screen. A screen is at least one viewport tall and holds one illustration that takes more than half of it, one short heading in VCR OSD Mono capitals, at most one line of supporting text in the body font, and at most one button. No window cards, badges, stickers or scattered decoration: what is not the illustration, the heading, the line or the button is left out. The home's only button is the hero's, which follows the visitor (`leagueAction`) with its note on where registration stands, and it is in the first viewport at 360 × 800. The paper is the cream grid; ink is navy `#172d43`; the four Google colours carry the art and the track labels. Text is Indonesian, short, and comes from `src/lib/tech-league.ts` and `src/lib/league-prices.ts`, never from the component.
+
+**Pages.** The league is several short pages in one reading order, listed in `src/lib/league-pages.ts`: the home (the hero, the three categories, the price per team with the season's five dates), `/jadwal` (the full timeline and the price per wave), `/faq` (the questions and the guidebook links), then `/daftar`. A new page is one entry in that list. The old landing's anchors still work: `/#jadwal`, `/#biaya` and `/#faq` open the page the section moved to. Each content page has its own metadata, breadcrumb and sitemap entry; the `Event` JSON-LD stays on the home and the `FAQPage` JSON-LD moves with the questions.
+
+**The illustration system.** Art comes only from the chapter's Figma exports, never drawn or generated here, and the mascot and the logo are never redrawn. `design/league-art.mjs` reads the exports, brings each piece down to its natural grid (the exports are enlarged 6× or 12×) and stops if any cell is not one flat colour, so nothing is resampled; it writes palette PNGs to `public/league/art/`, about 21 KB for the whole set. `src/lib/league-art.ts` lists each file with its size and Figma node. `PixelArt` draws a piece with `image-rendering: pixelated` at `--u` screen pixels per art pixel. `--u` is a whole number and one value per screen, so two pieces on a screen never mix grids: the hero uses 2 px, 3 px from 720 × 780 and 4 px from 2200 × 1100; the story screens use 2 px, and 3 px from 1420 px wide. Shapes that are not exports (the stage's platform, towers, screens, the road, the portal's blocks) are flat rectangles in CSS on the same grid. An export that is not on a clean grid is not used as pixel art: the lettermark is antialiased, so it is only resized and drawn smooth until its SVG arrives.
+
+**The stage** is the hero's scene while the theme has no drawn one: a banded dusk sky, the skyline of Bogor and IPB in two halves (Stasiun Bogor, Istana Bogor, Tugu Kujang; Gedung AHN, the Dramaga gate, Graha Widya Wisuda), an arena floor with two light towers and two screens, and a platform with the trophy and Gogo waving. It is one image to assistive technology, described once; every piece in it has an empty alt. Phones show Gogo, the trophy and the nearest places; wider screens show the whole arena.
+
+**Motion.** Every animation has a reason and none carries content: with motion off the page is complete and still. All of it needs both the header's motion switch on and no system request for reduced motion, and it is CSS only (scroll-driven animations and view transitions, behind `@supports` where a browser lacks them), with no animation library.
+
+| Motion | What it says | Still fallback |
+| --- | --- | --- |
+| Nine blocks settle into the lettermark on load, in 0.9 s | The mark is built from blocks | The lettermark |
+| The skyline falls behind the stage as the hero scrolls away | Depth between far and near | A flat scene |
+| Gogo changes pose under the pointer or a finger, and hops | The mascot answers | The pose change alone, which is not an animation |
+| The road's signs light up one after another as they enter | The season runs in order | All signs lit |
+| The portal's blocks close in on the doorway with the scroll | Something is ahead | Blocks at rest around the doorway |
+| A push past the end grows the doorway; the view then flies into it and the next page appears in its light, in 0.7 s | Going through | A plain link |
+
+**The portal footer** ends every league page but the last: full-screen navy `#0d1d2e`, blocks in the four Google colours in four streams around a glowing doorway, a huge heading that suits the next page ("Catat tanggalnya.", "Masih ada pertanyaan?", "Siap bertanding?"), and one link, "Terus gulir untuk …", with a down arrow. The link is an ordinary one, stretched over the whole stage, so a click, a tap, Enter, a screen reader and a browser without JavaScript all reach the next page. With motion on, scrolling on past the end of the page also opens it: one fresh gesture of about 100 px by wheel, swipe or a key that scrolls down. The scroll that arrives at the end, its momentum and a held key never count; scroll is never held, so scrolling back up always works; going back lands at the end of the previous page, where it rests until the next push. With motion off or reduced there is no navigation by scrolling, only the link. The chapter's ordinary links (the chapter site, Privasi, Syarat, Instagram, Discord) sit in a small quiet row along the portal's bottom edge, above the stretched link: below the portal nobody would reach them, because scrolling past it leaves the page. The last page, Daftar, keeps the plain league footer.
+
+**Art that Media & Creative could draw next**, each on a 1 px grid with a transparent background, no text in the art:
+
+| Art | Size | For |
+| --- | --- | --- |
+| The Tech League lettermark and lockup as SVG | Figma nodes `2350:89889` and `2460:109574` | A crisp mark at any size, and blocks that can truly assemble |
+| A wide hero scene for the season | 640 × 240 px (see the theme brief above) | Replaces the composed stage |
+| Gogo's run as a loop | 4 to 6 frames of 128 × 128 px side by side | Gogo running the road as it scrolls |
+| A pixel signpost and a pixel trophy on a clean grid | Signpost about 48 × 64 px, trophy 64 × 64 px | The exports `deco-sign-*` and `deco-trophy-pixel` are antialiased |
+| One scene for each of Jadwal and the questions | 160 × 128 px, like the category scenes | So those pages open with an illustration too |

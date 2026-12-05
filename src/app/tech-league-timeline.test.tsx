@@ -6,14 +6,15 @@ import JoinPage from "./bergabung/page";
 import LeaguePage from "./league/page";
 import ProgramPage from "./program/page";
 
-vi.mock("@/components/header", () => ({ Header: () => null }));
+vi.mock("@/components/header", () => ({ Header: () => null, useNavViewer: () => null }));
 vi.mock("@/components/join-footer", () => ({ JoinFooter: () => null }));
 vi.mock("@/components/league/footer", () => ({ LeagueFooter: () => null }));
 
 /**
- * The public pages with Program & Development's Tech League timeline of 11 November 2026 (#222): the league page lists
- * every item by phase, and nothing still carries a date from the 4 November timeline (registration from 1 December,
- * the final and the awarding in February).
+ * The public pages with the Tech League timeline of Program & Development's guidebook drafts (5 December 2026): the
+ * league page lists every item by phase, registration closes on 4 January though works are due on 6 January, and
+ * nothing still carries a date from the 4 November timeline (registration from 1 December, the final and the awarding
+ * in February).
  */
 
 /** A date only the 4 November timeline had: 1 December 2026, or anything in February 2027. */
@@ -34,7 +35,9 @@ afterEach(() => {
 describe("the league page", () => {
   it("says when registration opens and closes", () => {
     render(<LeaguePage />);
-    expect(screen.getByRole("status").textContent).toContain("Pendaftaran tim dibuka 7 Desember 2026 dan ditutup 6 Januari 2027.");
+    const status = screen.getByRole("status").textContent;
+    expect(status).toContain("Pendaftaran tim dibuka Senin, 7 Desember 2026, 00.00 WIB dan ditutup Senin, 4 Januari 2027, 23.59 WIB.");
+    expect(status).not.toContain("6 Januari");
   });
 
   it("lists every item of the full timeline under its phase, with its dates and notes", () => {
@@ -56,28 +59,30 @@ describe("the league page", () => {
       dateTime: step.start,
       text: step.label + ("note" in step ? step.note : ""),
     })));
-    expect(listed).toHaveLength(14);
-    for (const note of ["Tiga cabang dinilai bersamaan.", "Lima finalis tiap cabang.", "Lewat poster lima finalis tiap cabang.", "Minggu, tiga cabang bersamaan.", "Sabtu. Tempat diumumkan kemudian."]) {
+    expect(listed).toHaveLength(13);
+    for (const note of ["Tiga cabang dinilai bersamaan.", "Lima finalis tiap cabang.", "Di Instagram @gdgoc.ipb, lewat poster lima finalis tiap cabang.", "Minggu, tiga cabang bersamaan.", "Sabtu. Tempat diumumkan kemudian."]) {
       expect(within(schedule).getByText(note).tagName).toBe("SMALL");
     }
+    expect(within(schedule).getAllByText("Pukul 23.59 WIB.").map((note) => note.parentElement!.firstChild!.textContent)).toEqual(["Batas pengumpulan karya dan poster", "Batas pitch deck"]);
+    expect(within(schedule).queryByText(/Perpanjangan/)).toBeNull();
     expect(within(schedule).getByText("10 Desember 2026 – 4 Januari 2027").nextElementSibling?.textContent).toBe("Registrasi reguler");
     expect(within(schedule).getByText("30 Januari 2027").nextElementSibling?.textContent).toBe("Awarding luringSabtu. Tempat diumumkan kemudian.");
   });
 
   it("opens registration on 7 December in the FAQ and runs the Event from 7 December to 30 January", () => {
     const { container } = render(<LeaguePage />);
-    expect(screen.getByText("Bagaimana cara mendaftar?").nextElementSibling?.textContent).toContain("saat pendaftaran dibuka pada 7 Desember 2026.");
+    expect(screen.getByText("Bagaimana cara mendaftar?").nextElementSibling?.textContent).toContain("Mulai Senin, 7 Desember 2026, 00.00 WIB, bentuk tim");
     const [event, faq] = jsonLd(container);
     expect(event).toMatchObject({ "@type": "Event", startDate: "2026-12-07", endDate: "2027-01-30", location: { "@type": "VirtualLocation" } });
     expect(faq["@type"]).toBe("FAQPage");
-    expect(faq.mainEntity[0].acceptedAnswer.text).toContain("7 Desember 2026");
+    expect(faq.mainEntity.find((item: { name: string }) => item.name === "Bagaimana cara mendaftar?").acceptedAnswer.text).toContain("7 Desember 2026");
   });
 });
 
 describe.each([
   { path: "/league", Page: LeaguePage, schedule: null },
-  { path: "/program", Page: ProgramPage, schedule: "Pendaftaran 7 Desember 2026 – 6 Januari 2027." },
-  { path: "/bergabung", Page: JoinPage, schedule: "Pendaftaran tim dibuka 7 Desember 2026 – 6 Januari 2027." },
+  { path: "/program", Page: ProgramPage, schedule: "Pendaftaran 7 Desember 2026 – 4 Januari 2027." },
+  { path: "/bergabung", Page: JoinPage, schedule: "Pendaftaran tim dibuka 7 Desember 2026 – 4 Januari 2027." },
 ])("$path", ({ Page, schedule }) => {
   it("carries no date from the 4 November timeline, in the page or its JSON-LD", async () => {
     const { container } = render(await Page());

@@ -1,22 +1,26 @@
 import { leagueHome } from "./league";
-import { dayLabel, windowState } from "./schedule";
+import { dayLabel, startOfDay, windowState } from "./schedule";
 import { organizationId, siteUrl } from "./site";
 
 /**
  * Tech League 2026/27, shown at the league's own host (`leagueUrl`, #179), or at /program/tech-league where the league
  * has no host yet. Links to the competition use `href`; `path` is the old page, which then redirects to the league root.
- * The categories match the landing; the dates are Program & Development's timeline of 11 November 2026, which moved
- * everything before Ramadan (#222) and replaced the 4 November one (#166). The registration form and guidebook links
- * stay null until Program & Development publishes them: set them here and the page switches on its own.
+ * Program & Development decide every date and figure of the competition. The categories match the landing; the dates
+ * and prices are those in Program & Development's guidebook drafts as read on 5 December 2026 (the same timeline in
+ * all three tracks' guidebooks), which replaced their sheet's timeline of 11 November (#222). The guidebook, rubric and
+ * helpdesk links stay null until Program & Development publishes them: set them here and the landing and its FAQ show
+ * them on their own.
  *
  * The schedule comes at two levels of detail, as Program & Development asked:
  * - `timeline` is the full schedule on the league page. Each item is `{ phase, label, start, end?, note? }`: `phase`
- *   groups the items on the page, `note` adds a line under the label, and items are in date order within a phase. The
- *   sheet's internal marketing row is left out, and its two February dates for the favourite vote and the final
- *   preparation were typos for January, as Program & Development confirmed.
- * - `milestones` is the landing's five steps, `{ label, start, end? }`. Its registration step ends with regular
- *   registration on 4 January, as Program & Development wrote it, while `registration` runs to the end of the
- *   extension on 6 January.
+ *   groups the items on the page, `note` adds a line under the label, and items are in date order within a phase.
+ * - `milestones` is the landing's five steps, `{ label, start, end? }`.
+ *
+ * Registration ends with regular registration on 4 January, as the guidebooks say. Program & Development's sheet also
+ * holds a two-day extension on 5 and 6 January, kept in reserve in case the site goes down; it is in no guidebook and
+ * not public. To open it, add its wave back to `techLeagueFees.waves` with Program & Development's price, add a
+ * "Perpanjangan registrasi" item to `timeline`, and move `registration.closesAt` to 2027-01-06. The `extension` wave
+ * key stays in `LeagueWave` and the schema for that, so it needs no schema change.
  */
 export const techLeague = {
   path: "/program/tech-league",
@@ -27,20 +31,19 @@ export const techLeague = {
   description:
     "Tech League GDGoC IPB: kompetisi nasional untuk Software Development, UI/UX Design, dan Business Plan. Pendaftaran tim dibuka 7 Desember 2026.",
   categories: ["Software Development", "UI/UX Design", "Business Plan"],
-  // Early and regular registration plus the two-day extension.
-  registration: { opensAt: "2026-12-07", closesAt: "2027-01-06" },
+  // Early and regular registration. The works deadline, 6 January, is `timeline`'s, not this.
+  registration: { opensAt: "2026-12-07", closesAt: "2027-01-04" },
   timeline: [
     { phase: "Registrasi", label: "Registrasi gelombang awal", start: "2026-12-07", end: "2026-12-09" },
     { phase: "Registrasi", label: "Registrasi reguler", start: "2026-12-10", end: "2027-01-04" },
-    { phase: "Registrasi", label: "Perpanjangan registrasi", start: "2027-01-05", end: "2027-01-06" },
     { phase: "Karya", label: "Pengerjaan karya", start: "2026-12-07", end: "2027-01-06" },
-    { phase: "Karya", label: "Batas pengumpulan karya dan poster", start: "2027-01-06" },
-    { phase: "Seleksi", label: "Seleksi preliminary", start: "2027-01-07", end: "2027-01-12", note: "Tiga cabang dinilai bersamaan." },
-    { phase: "Seleksi", label: "Pengumuman finalis", start: "2027-01-13", note: "Lima finalis tiap cabang." },
-    { phase: "Seleksi", label: "Voting juara favorit", start: "2027-01-13", end: "2027-01-20", note: "Lewat poster lima finalis tiap cabang." },
-    { phase: "Final", label: "Technical Meeting finalis", start: "2027-01-14" },
-    { phase: "Final", label: "Persiapan presentasi final", start: "2027-01-14", end: "2027-01-16" },
-    { phase: "Final", label: "Batas pitch deck", start: "2027-01-16" },
+    { phase: "Karya", label: "Batas pengumpulan karya dan poster", start: "2027-01-06", note: "Pukul 23.59 WIB." },
+    { phase: "Seleksi", label: "Seleksi preliminary", start: "2027-01-07", end: "2027-01-10", note: "Tiga cabang dinilai bersamaan." },
+    { phase: "Seleksi", label: "Pengumuman finalis", start: "2027-01-11", note: "Lima finalis tiap cabang." },
+    { phase: "Seleksi", label: "Voting juara favorit", start: "2027-01-11", end: "2027-01-19", note: "Di Instagram @gdgoc.ipb, lewat poster lima finalis tiap cabang." },
+    { phase: "Final", label: "Technical Meeting finalis", start: "2027-01-12" },
+    { phase: "Final", label: "Persiapan presentasi final", start: "2027-01-12", end: "2027-01-16" },
+    { phase: "Final", label: "Batas pitch deck", start: "2027-01-16", note: "Pukul 23.59 WIB." },
     { phase: "Final", label: "Final daring", start: "2027-01-17", note: "Minggu, tiga cabang bersamaan." },
     { phase: "Final", label: "Pengumuman hasil akhir", start: "2027-01-20" },
     { phase: "Final", label: "Awarding luring", start: "2027-01-30", note: "Sabtu. Tempat diumumkan kemudian." },
@@ -48,12 +51,22 @@ export const techLeague = {
   milestones: [
     { label: "Registrasi", start: "2026-12-07", end: "2027-01-04" },
     { label: "Pengumpulan karya", start: "2027-01-06" },
-    { label: "Seleksi karya", start: "2027-01-07", end: "2027-01-12" },
+    { label: "Seleksi karya", start: "2027-01-07", end: "2027-01-10" },
     { label: "Final (daring)", start: "2027-01-17" },
     { label: "Awarding (luring)", start: "2027-01-30" },
   ],
-  registrationUrl: null as string | null,
   guidebookUrl: null as string | null,
+  /** The judging rubric (PRD 8.1). */
+  rubricUrl: null as string | null,
+  /** Program & Development's helpdesk form, where participants ask the committee (PRD 8.11). */
+  helpdeskUrl: null as string | null,
+  /**
+   * The `#cari-tim` forum channel in the chapter's Discord server, where participants without a team find teammates
+   * themselves; the committee doesn't match people (PRD 8.3, D8). Use a server invite made from that channel that never
+   * expires, so people not in the server yet join and land there. Null until Community & External set it, and the team
+   * home's "Belum punya tim?" shows only once it is set (#462).
+   */
+  cariTimUrl: null as string | null,
 } as const;
 
 /** The registration state right now; the page is revalidated hourly, so this is at most an hour stale. */
@@ -81,6 +94,70 @@ export const teamRegistrationClosed = {
   upcoming: `Pendaftaran tim Tech League dibuka ${dayLabel(techLeague.registration.opensAt)}.`,
   closed: `Pendaftaran tim Tech League sudah ditutup pada ${dayLabel(techLeague.registration.closesAt)}.`,
 } as const;
+
+export type LeagueWave = "early" | "regular" | "extension";
+export type LeagueWaveFee = { key: LeagueWave; label: string; start: string; end: string; price: number | null };
+
+/**
+ * What a team pays to register, and when (#459, PRD 8.4, D22). The waves are `timeline`'s Registrasi items, each from
+ * 00:00 WIB on its first day to the end of its last day, WIB. `price` is the fee per team in rupiah, from Program &
+ * Development's guidebook drafts as read on 5 December 2026: Rp69.000 for early registration and Rp79.000 for regular.
+ * A wave's price may be null until Program & Development sets it: "Daftar" locks the wave either way, and a team that
+ * locked a null price pays that wave's price once it is set here. The extension is kept out (see `techLeague`).
+ *
+ * WORKING VALUES, not yet Program & Development's (PRD section 13, question 3), chosen by Web Tech on 1 December 2026 so
+ * that registration can open: `payment.opensAt`, the day payment opens on the league (M1b, #461), and
+ * `payment.windowDays`, how long a team has to pay. The window counts WIB days from the day the team registers, or from
+ * the day payment opens for a team that registered before it, and ends at 23.59 WIB on its last day: a team that
+ * registers on 7 December pays by 12 December, 23.59 WIB. A team that registers once payment is open keeps the deadline
+ * it was given. One that registered before has none stored (`payByOf`): its deadline follows these values as they are
+ * now, so if payment opens later than planned, its deadline moves with it.
+ */
+export const techLeagueFees = {
+  per: "team" as const,
+  waves: [
+    { key: "early", label: "Gelombang awal", start: "2026-12-07", end: "2026-12-09", price: 69_000 },
+    { key: "regular", label: "Gelombang reguler", start: "2026-12-10", end: "2027-01-04", price: 79_000 },
+  ] as LeagueWaveFee[],
+  payment: { opensAt: "2026-12-10", windowDays: 3 },
+};
+
+export function waveOf(key: LeagueWave) {
+  return techLeagueFees.waves.find((wave) => wave.key === key)!;
+}
+
+/**
+ * The wave "Daftar" locks at `now`, by the WIB day, or null outside the waves. `early` is `LEAGUE_TEAMS_OPEN` on
+ * staging's development deployment (see `teamRegistrationState`): there, the days before the first wave read as it.
+ */
+export function waveAt(now: number, early = false) {
+  const wave = techLeagueFees.waves.find((item) => windowState(now, { opensAt: item.start, closesAt: item.end }) === "open");
+  if (wave) return wave;
+  return early && now < startOfDay(techLeagueFees.waves[0].start) ? techLeagueFees.waves[0] : null;
+}
+
+/**
+ * Whether payment is open on the league at `now`, from 00:00 WIB on `payment.opensAt`. `early` opens it at any time, and
+ * is only ever true on staging's development deployment (`LEAGUE_PAYMENT_TEST`, see the README).
+ */
+export function paymentOpen(now: number, early = false) {
+  return early || now >= startOfDay(techLeagueFees.payment.opensAt);
+}
+
+/** The deadline to pay for a team that registers at `now`: 23.59.59 WIB on the last day of the payment window. */
+export function payByFor(now: number) {
+  const start = Math.max(now, startOfDay(techLeagueFees.payment.opensAt));
+  const day = new Date(start + 7 * 3600000).toISOString().slice(0, 10);
+  return startOfDay(day) + techLeagueFees.payment.windowDays * 86400000 - 1;
+}
+
+/**
+ * A registered team's deadline to pay: the one stored when it registered once payment was open, else counted now from
+ * when it registered, which is from the day payment opens under the current `techLeagueFees.payment`.
+ */
+export function payByOf(lock: { lockedAt: number; payBy?: number }) {
+  return lock.payBy ?? payByFor(lock.lockedAt);
+}
 
 /** The competition as one `Event`, from registration opening to the awarding, the last timeline item. */
 export function techLeagueJsonLd() {

@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, type FormEvent, type ReactNode } from "react";
+import { useState, useSyncExternalStore, type FormEvent, type ReactNode } from "react";
 import { useMutation, useQuery } from "convex/react";
 import type { FunctionReturnType } from "convex/server";
 import { api } from "../../../convex/_generated/api";
@@ -8,7 +8,7 @@ import { LoadingPanel } from "@/components/appreciation/shared";
 import { Arrow } from "@/components/icons";
 import { readableError } from "@/lib/draft-session";
 import { leagueHref } from "@/lib/league";
-import { formatInviteCode, inviteCodeFrom, invitePath, leagueTeamSize, leagueTracks, type LeagueTrack } from "@/lib/league-team";
+import { formatInviteCode, inviteCodeFrom, inviteMessage, invitePath, leagueTeamSize, leagueTracks, whatsappShareUrl, type LeagueTrack } from "@/lib/league-team";
 import { dayLabel } from "@/lib/schedule";
 import { techLeague, type teamRegistrationState } from "@/lib/tech-league";
 
@@ -33,7 +33,7 @@ function useAction() {
 }
 
 /**
- * The signed-in member's Tech League area: their team, or forms to start or join one. An invite they opened, by link or
+ * The signed-in participant's Tech League area: their team, or forms to start or join one. An invite they opened, by link or
  * by code, shows alone until they join or close it (#192). Outside the registration window (`registration`, #455) the
  * forms and the invite give way to when team registration opens, or that it has closed; a team that exists still shows.
  */
@@ -53,7 +53,7 @@ function RegistrationClosed({ state, invite = false, onClose }: { state: Exclude
   const [opens, closes] = [dayLabel(techLeague.registration.opensAt), dayLabel(techLeague.registration.closesAt)];
   const text = state === "upcoming"
     ? invite ? { title: `Undangan ini bisa dibuka mulai ${opens}.`, body: `Pendaftaran tim belum dibuka. Simpan tautan undangannya, lalu buka lagi mulai ${opens} pukul 00.00 WIB.` }
-      : { title: `Bentuk timmu mulai ${opens}, pukul 00.00 WIB.`, body: "Formulir tim dan kotak kode undangan muncul di sini saat itu. Sambil menunggu, ajak calon anggota timmu masuk sebagai member GDGoC IPB, supaya mereka bisa langsung bergabung." }
+      : { title: `Bentuk timmu mulai ${opens}, pukul 00.00 WIB.`, body: "Formulir tim dan kotak kode undangan muncul di sini saat itu. Sambil menunggu, ajak calon anggota timmu masuk dan melengkapi profil peserta, supaya mereka bisa langsung bergabung." }
     : invite ? { title: "Undangan ini tidak bisa dipakai lagi.", body: `Pendaftaran tim ditutup pada ${closes}, jadi tim tidak menerima anggota baru.` }
       : { title: "Kamu belum punya tim musim ini.", body: "Tim tidak bisa dibentuk atau menerima anggota baru lagi. Kabar Tech League berikutnya diumumkan di Instagram GDGoC IPB." };
   return <section className="app-panel league-closed" aria-labelledby="league-closed-title">
@@ -121,7 +121,7 @@ function CreateTeam() {
   return <form className="app-panel league-create" onSubmit={submit} noValidate aria-labelledby="league-create-title">
     <p className="eyebrow">BUAT TIM</p>
     <h2 id="league-create-title">Bentuk timmu.</h2>
-    <p>Kamu jadi kapten: satu-satunya kontak timmu untuk panitia. Setelah tim jadi, ajak {leagueTeamSize.max - 1 > 1 ? `sampai ${leagueTeamSize.max - 1}` : "satu"} teman dengan kode atau tautan undangan. Mereka juga masuk sebagai member GDGoC IPB.</p>
+    <p>Kamu jadi kapten: satu-satunya kontak timmu untuk panitia. Setelah tim jadi, ajak {leagueTeamSize.max - 1 > 1 ? `sampai ${leagueTeamSize.max - 1}` : "satu"} teman dengan kode atau tautan undangan. Mereka masuk dengan Google dan melengkapi profil peserta dulu.</p>
     <fieldset disabled={action.busy}>
       <div className="app-field"><label htmlFor="league-team-name">Nama tim <span className="field-required" aria-hidden="true">*</span></label>
         <input id="league-team-name" required maxLength={80} value={name} onChange={(event) => setName(event.target.value)} autoComplete="off" /></div>
@@ -186,6 +186,7 @@ function TeamPanel({ team }: { team: Team }) {
     <ol className="league-members">{team.members.map((member) => <li key={member._id}>
       <span className="league-member-name">{member.name}{member.you && <small> (kamu)</small>}</span>
       {member.captain && <span className="app-status" data-status="submitted">Kapten</span>}
+      {!member.profile && <span className="app-status" data-status="revision">Profil peserta belum lengkap</span>}
       {team.captain && !member.you && <span className="league-member-actions">
         <Confirm label="Jadikan kapten" question={`${member.name} jadi kapten?`} confirm="Ya, serahkan" busy={action.busy} onConfirm={() => void action.run(() => handOver({ memberId: member._id }))} />
         <Confirm label="Keluarkan" question={`Keluarkan ${member.name}?`} confirm="Ya, keluarkan" danger busy={action.busy} onConfirm={() => void action.run(() => remove({ memberId: member._id }))} />
@@ -193,7 +194,7 @@ function TeamPanel({ team }: { team: Team }) {
     </li>)}</ol>
     {action.errorLine}
 
-    {team.captain && <InvitePanel code={team.inviteCode} full={team.members.length >= team.size.max} />}
+    {team.captain && <InvitePanel code={team.inviteCode} full={team.members.length >= team.size.max} message={inviteMessage(team)} />}
     {team.captain && <TeamSettings team={team} />}
 
     <div className="league-leave">
@@ -203,8 +204,11 @@ function TeamPanel({ team }: { team: Team }) {
   </section>;
 }
 
-/** The captain's invite: the code to read out or type, and the link that carries it. Replacing one replaces both. */
-function InvitePanel({ code, full }: { code: string | null; full: boolean }) {
+/**
+ * The captain's invite: the code to read out or type, "Bagikan undangan" while the team has room, and the link that
+ * carries the code. Replacing one replaces both.
+ */
+function InvitePanel({ code, full, message }: { code: string | null; full: boolean; message: string }) {
   const rotate = useMutation(api.league.rotateInvite);
   const action = useAction();
   // A team made before invite codes has none until the migration runs (#192); its captain can make one now.
@@ -223,6 +227,7 @@ function InvitePanel({ code, full }: { code: string | null; full: boolean }) {
       <dl><dt>Kode undangan</dt><dd className="league-code">{formatInviteCode(code)}</dd></dl>
       <CopyButton text={formatInviteCode(code)} label="Salin kode" />
     </div>
+    {!full && <InviteShare link={link} message={message} />}
     <div className="league-inline-form">
       <div className="app-field"><label htmlFor="league-invite-url">Tautan undangan</label>
         <input id="league-invite-url" readOnly value={link} onFocus={(event) => event.target.select()} /></div>
@@ -233,7 +238,29 @@ function InvitePanel({ code, full }: { code: string | null; full: boolean }) {
   </div>;
 }
 
-function CopyButton({ text, label }: { text: string; label: string }) {
+const unchanging = () => () => {};
+
+/**
+ * "Bagikan undangan" (#462): the device's share sheet with the invite link and a line naming the team and its track. A
+ * cancelled share is not an error. Where there is no share sheet, or it fails, a WhatsApp link takes its place, beside
+ * "Salin tautan" under it. Only the invite link goes out, never the team code (#192).
+ */
+function InviteShare({ link, message }: { link: string; message: string }) {
+  const data = { title: "Undangan tim Tech League", text: message, url: link };
+  const sheet = useSyncExternalStore(unchanging, () => typeof navigator.share === "function" && (typeof navigator.canShare !== "function" || navigator.canShare(data)), () => false);
+  const [failed, setFailed] = useState(false);
+  // Cancelling rejects with AbortError, and a second tap while the sheet is still open with InvalidStateError.
+  async function share() {
+    try { await navigator.share(data); } catch (cause) { if (!(cause instanceof DOMException && ["AbortError", "InvalidStateError"].includes(cause.name))) setFailed(true); }
+  }
+  return <div className="league-share">
+    {sheet && !failed ? <button type="button" className="button button-blue" onClick={() => void share()}>Bagikan undangan <Arrow /></button>
+      : <a className="button button-blue" href={whatsappShareUrl(message, link)} target="_blank" rel="noreferrer">Kirim lewat WhatsApp <Arrow external /></a>}
+    {failed && <p className="field-hint" role="status">Menu bagikan tidak terbuka di perangkat ini. Kirim lewat WhatsApp, atau salin tautannya di bawah.</p>}
+  </div>;
+}
+
+export function CopyButton({ text, label }: { text: string; label: string }) {
   const [copied, setCopied] = useState(false);
   async function copy() {
     try { await navigator.clipboard.writeText(text); setCopied(true); setTimeout(() => setCopied(false), 2400); } catch { setCopied(false); }

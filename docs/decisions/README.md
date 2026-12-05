@@ -39,3 +39,5 @@ Records are not edited after they are accepted, except to mark them superseded. 
 | [0016](0016-production-on-mitya-and-aws.md) | Production leaves Evergarden: the frontend runs on Mitya, Convex on an AWS VM | 2026-11-26 |
 | [0017](0017-discord-role-ids-in-env.md) | The Discord roles the site manages are named in one Convex variable, `DISCORD_ROLE_IDS` | 2026-11-29 |
 | [0018](0018-member-oprec-owners-switch.md) | Member oprec is an owners' switch on Anggota, closed by default, with a Tech League exception | 2026-12-01 |
+| [0019](0019-gogo-memory-searched-by-meaning-with-voyage.md) | Gogo's community memory is searched by meaning, with Voyage AI embeddings kept in Convex | 2026-12-04 |
+| [0020](0020-league-payments-through-ngonlenin.md) | Tech League registration payments go through Ngonlenin: merchant `gdgocipb` in production, `gdgocipbstaging` on staging | 2026-12-05 |

@@ -2,6 +2,7 @@ import { ConvexError } from "convex/values";
 import type { MutationCtx, QueryCtx } from "./_generated/server";
 import type { Doc } from "./_generated/dataModel";
 import { authComponent, isOwner } from "./auth";
+import { leagueSeason } from "../src/lib/league-team";
 
 export type DashboardRole = "owner" | "admin" | "member";
 
@@ -23,12 +24,45 @@ export async function dashboardAccess(ctx: QueryCtx | MutationCtx) {
   return { user, profile, role, active: isActive(role, profile) };
 }
 
+const unauthenticated = () => new ConvexError({ code: "UNAUTHENTICATED", message: "Masuk kembali dengan akun Google untuk melanjutkan." });
+const deactivated = () => new ConvexError({ code: "DEACTIVATED", message: "Akun ini sedang dinonaktifkan. Hubungi admin GDGoC IPB." });
+
 export async function requireMember(ctx: QueryCtx | MutationCtx) {
   const access = await dashboardAccess(ctx);
-  if (!access) throw new ConvexError({ code: "UNAUTHENTICATED", message: "Masuk kembali dengan akun Google untuk melanjutkan." });
+  if (!access) throw unauthenticated();
   if (!access.profile?.completedAt) throw new ConvexError({ code: "ONBOARDING", message: "Selesaikan perkenalan terlebih dahulu." });
-  if (!access.active) throw new ConvexError({ code: "DEACTIVATED", message: "Akun ini sedang dinonaktifkan. Hubungi admin GDGoC IPB." });
+  if (!access.active) throw deactivated();
   return { ...access, profile: access.profile };
+}
+
+/**
+ * The caller's Tech League standing (#458): `dashboardAccess` (a member profile is not needed) plus their participant
+ * profile this season, or null when signed out or the email is not verified.
+ */
+export async function participantAccess(ctx: QueryCtx | MutationCtx) {
+  const access = await dashboardAccess(ctx);
+  if (!access) return null;
+  const participant = await ctx.db.query("leagueParticipants").withIndex("by_owner", (q) => q.eq("ownerId", access.user._id).eq("season", leagueSeason)).unique();
+  return { ...access, participant };
+}
+
+/** Signed in and not a member account that staff deactivated: what saving a participant profile needs. */
+export async function requireLeagueAccount(ctx: QueryCtx | MutationCtx) {
+  const access = await participantAccess(ctx);
+  if (!access) throw unauthenticated();
+  if (!access.active) throw deactivated();
+  return access;
+}
+
+/**
+ * Every Tech League function's check in place of `requireMember` (#458, PRD 8.2, D19): signed in with a verified email,
+ * not a member account that staff deactivated, and a participant profile this season. Members and non-members alike;
+ * staff functions keep `requireStaff`.
+ */
+export async function requireParticipant(ctx: QueryCtx | MutationCtx) {
+  const access = await requireLeagueAccount(ctx);
+  if (!access.participant) throw new ConvexError({ code: "PROFILE", message: "Lengkapi profil peserta Tech League terlebih dahulu." });
+  return { ...access, participant: access.participant };
 }
 
 export async function requireStaff(ctx: QueryCtx | MutationCtx) {

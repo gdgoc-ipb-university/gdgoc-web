@@ -1,13 +1,13 @@
 # Bot API
 
-A read-only HTTP API for the chapter's Discord bot (#259, epic E12). The bot lives in its own repository and reads what it announces, reminds about and answers from here; it never writes to the site. This page describes the API, not the bot.
+A read-only HTTP API for the chapter's Discord bot (#259, epic E12). The bot lives in its own repository and reads what it announces, reminds about and answers from here, and searches Gogo's community memory; it never writes to the site. This page describes the API, not the bot.
 
 The routes are Convex HTTP actions in `convex/botApi.ts`, registered in `convex/http.ts`; the parts that need no database are in `src/lib/bot-api.ts`.
 
 ## Access
 
 - **Base URL.** The deployment's site URL plus `/bot/v1/`: `https://convex-site.gdgocipb.com/bot/v1/` for production, the self-hosted backend ([ADR 0010](decisions/0010-convex-production-self-hosted.md)). The development deployment, which backs staging, serves the same routes at its own `.convex.site` URL.
-- **Method.** `GET` only. Responses are JSON (`application/json; charset=utf-8`).
+- **Method.** `GET`, apart from the memory search, which is a `POST` so its words go in the body, never in a URL. Responses are JSON (`application/json; charset=utf-8`).
 - **Key.** Send `Authorization: Bearer <BOT_READ_KEY>`. The server hashes both keys and compares the digests in constant time.
 - **Setup.** Generate a key without spaces, for example with `openssl rand -hex 32`. Set it on each deployment the bot reads, typed at the prompt rather than on the command line, and put the same value in the bot host's environment:
 
@@ -30,11 +30,13 @@ They are checked in this order, so nothing about a path is revealed without the 
 | 429 | `{"error":"rate_limited"}` | The key's bucket is empty. `Retry-After` gives the seconds to wait. |
 | 404 | `{"error":"not_found"}` | No such endpoint. |
 | 400 | `{"error":"bad_request","message":"since must be epoch milliseconds"}` | `/changes` without a whole, non-negative `since`. |
+| 400 | `{"error":"bad_request","message":"…"}` | `/memory/search` with a body that isn't JSON or lacks a usable `query` or `limit`; the message says which. |
+| 413 | `{"error":"too_large","message":"…"}` | `/memory/search` with a body over 4 KiB. |
 
 ## Limits and caching
 
-- **Rate limit.** One token bucket for the key: a burst of 60 requests, refilling one a second. A wrong key takes nothing from it.
-- **Caching.** Lists are sent with `Cache-Control: private, max-age=60`; `/changes` and errors with `no-store`. Programs and events change only with a release of the site, so the bot can cache them for longer.
+- **Rate limit.** One token bucket for the key, the memory search included: a burst of 60 requests, refilling one a second. A wrong key takes nothing from it.
+- **Caching.** Lists are sent with `Cache-Control: private, max-age=60`; `/changes`, the memory search and errors with `no-store`. Programs and events change only with a release of the site, so the bot can cache them for longer.
 
 ## Endpoints
 
@@ -59,7 +61,7 @@ The programs `/program` lists, in its order: the three flagships, then the regul
       "id": "tech-league",
       "name": "Tech League",
       "description": "Untuk tim yang ingin menguji karya di kompetisi nasional.",
-      "schedule": "Pendaftaran 7 Desember 2026 – 6 Januari 2027.",
+      "schedule": "Pendaftaran 7 Desember 2026 – 4 Januari 2027.",
       "url": "https://league.gdgocipb.com/"
     }
   ],
@@ -207,6 +209,56 @@ What to announce since the last call: the open tasks above with `updatedAt > sin
 | `serverTime` | number | The server's clock |
 
 To start, take `serverTime` from any response and pass it as the first `since`.
+
+### `POST /bot/v1/memory/search`
+
+Gogo's community memory, its facts and the rules teachers taught, searched by meaning and by words (gdgoc-bot#159, #489). How the vectors are made and kept is in [Gogo](GOGO.md#search-by-meaning). Members' `/memori` notes are never on the site, so no search can return one.
+
+The body is JSON, at most 4 KiB:
+
+| Field | Type | Meaning |
+| --- | --- | --- |
+| `query` | string | What to look for, 1 to 300 characters after spaces are collapsed, in any language |
+| `limit` | number, optional | How many matches, 1 to 10; 5 when left out |
+
+The site embeds the query with Voyage AI's `voyage-4` and takes the 16 nearest facts scoring at least 0.33 (cosine), and the 16 best matches by words from Convex's full-text search, then merges the two by rank, so a fact both find comes first. When Voyage can't be reached or `VOYAGE_API_KEY` isn't set, it answers with the matches by words and `meaning: false`. A fact deleted or changed since its vector was made is never returned by its old text.
+
+| Field | Type | Meaning |
+| --- | --- | --- |
+| `matches` | array | Best first, at most `limit` |
+| `matches[].id` | string | The fact's Convex id, as the sync API's `id` |
+| `matches[].kind` | string | `fact` or `rule` |
+| `matches[].topic` | string | Its topic, `umum` by default |
+| `matches[].text` | string | The fact or the rule |
+| `matches[].triggers` | array of strings | A rule's trigger words; empty for a fact |
+| `matches[].source` | string | `staff`, `trusted` (a teacher's rule) or `member` (learned from chat, hearsay) |
+| `matches[].pinned` | boolean | Pinned by staff |
+| `matches[].score` | number or null | The cosine score by meaning, three decimals; null when found by words alone |
+| `matches[].match` | string | `meaning`, `words` or `both` |
+| `meaning` | boolean | Whether the search by meaning ran; false means words only |
+| `serverTime` | number | The server's clock |
+
+```json
+{
+  "matches": [
+    {
+      "id": "k17f3k2m9x1q8w4e6r5t0y2u3i",
+      "kind": "fact",
+      "topic": "acara",
+      "text": "Komunitas sepakat ngoding bareng tiap Jumat sore di perpustakaan",
+      "triggers": [],
+      "source": "member",
+      "pinned": false,
+      "score": 0.512,
+      "match": "meaning"
+    }
+  ],
+  "meaning": true,
+  "serverTime": 1796112000000
+}
+```
+
+A teacher's Discord id, the bot's `ref`, who added a fact and its audit trail are never sent. The query is not stored or logged; it goes to Voyage only to be embedded.
 
 ## Never returned
 

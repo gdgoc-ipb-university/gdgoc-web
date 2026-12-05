@@ -1,0 +1,18 @@
+# Deploys staging when main moves; started every minute by gdgoc-web-deploy.timer,
+# or by hand with `systemctl --user start gdgoc-web-deploy`. Copied to
+# ~/.config/systemd/user/ as durin; setup: deploy/evergarden/README.md.
+[Unit]
+Description=Deploy gdgoc-web staging from the main branch
+
+[Service]
+Type=oneshot
+# Node 24 and pnpm come from nvm, which is not on a service's PATH. Also in gdgoc-web.service.
+Environment=PATH=%h/.nvm/versions/node/v24.20.0/bin:/usr/local/bin:/usr/bin:/bin
+ExecStart=%h/.local/bin/gdgoc-web-deploy
+TimeoutStartSec=40min
+# Builds yield to the site and everything else on the host.
+Nice=10
+# Quiet when nothing changed: the script prints nothing then, and systemd's own
+# "Starting"/"Finished" lines (info) are dropped. Its output and failures (notice and up) stay.
+SyslogLevel=notice
+LogLevelMax=notice

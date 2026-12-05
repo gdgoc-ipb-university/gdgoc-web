@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { formatInviteCode, inviteCodeFrom, inviteCodePattern, invitePath, newInviteCode, registrationState, teamsCsv, teamsFileName, leagueTeamSize, leagueTracks, newTeamCode, teamCodeFrom, teamCodePattern, teamStanding, trackName } from "./league-team";
+import { formatInviteCode, inviteCodeFrom, inviteCodePattern, inviteMessage, invitePath, newInviteCode, registrationState, teamsCsv, teamsFileName, leagueTeamSize, leagueTracks, newTeamCode, teamCodeFrom, teamCodePattern, teamStanding, trackName, whatsappShareUrl } from "./league-team";
 import { techLeague } from "./tech-league";
 
 describe("league teams", () => {
@@ -31,6 +31,16 @@ describe("league teams", () => {
     }
   });
 
+  it("shares an invite as one line naming the team and its track, with the link and never the team code (#462)", () => {
+    const message = inviteMessage({ name: "Tim Hujan & Co", trackName: "UI/UX Design", code: "K7QX2M" } as { name: string; trackName: string });
+    expect(message).toBe("Ayo gabung ke timku, Tim Hujan & Co, untuk kategori UI/UX Design di Tech League GDGoC IPB.");
+    expect(message).not.toContain("K7QX2M");
+    const link = "https://league.gdgocipb.com/daftar?undangan=ABCD2345";
+    const whatsapp = new URL(whatsappShareUrl(message, link));
+    expect(whatsapp.origin + whatsapp.pathname).toBe("https://wa.me/");
+    expect(whatsapp.searchParams.get("text")).toBe(`${message}\n${link}`);
+  });
+
   it("names the tracks after the league page and reads a team's standing", () => {
     expect(leagueTracks.map((track) => track.name)).toEqual(techLeague.categories);
     expect(trackName("uiux")).toBe("UI/UX Design");
@@ -40,17 +50,29 @@ describe("league teams", () => {
     expect(teamStanding({ captainId: null }, 3)).toBe("flagged");
   });
 
-  it("exports teams for staff by track, with the captain as the only contact", () => {
-    const base = { standing: "complete" as const, createdAt: Date.parse("2026-12-01T03:00:00Z"), captain: { name: "Rania Putri", email: "rania@example.com" } };
+  it("exports teams for staff by track, with the captain as the only contact and Daftar's lock", () => {
+    const base = { standing: "complete" as const, createdAt: Date.parse("2026-12-01T03:00:00Z"), captain: { name: "Rania Putri", email: "rania@example.com" }, lock: null };
+    const lock = { wave: "early" as const, price: 150000, lockedAt: Date.parse("2026-12-07T09:30:00+07:00"), payBy: Date.parse("2026-12-12T23:59:59.999+07:00"), guidebookAccepted: false };
     const csv = teamsCsv([
       { ...base, name: "Tim B", code: "ABC234", trackName: "UI/UX Design", registration: { paid: true }, members: [{ name: "Rania Putri", captain: true }, { name: "Bima, S.", captain: false }] },
       { ...base, name: "Tim A", code: "XYZ789", trackName: "Business Plan", registration: null, standing: "forming", members: [{ name: "Rania Putri", captain: true }] },
-    ]);
+      { ...base, name: "Tim C", code: "KMN456", trackName: "Business Plan", registration: null, lock, members: [{ name: "Rania Putri", captain: true }] },
+    ], Date.parse("2026-12-08T12:00:00+07:00"));
     const lines = csv.replace(/^\uFEFF/, "").trim().split("\r\n");
-    expect(lines[0]).toBe("kode_tim,nama_tim,kategori,status,pendaftaran,jumlah_anggota,anggota,kapten,email_kapten,dibuat");
-    expect(lines[1]).toBe("XYZ789,Tim A,Business Plan,Belum lengkap,Belum terdaftar,1,Rania Putri,Rania Putri,rania@example.com,2026-12-01 10:00 WIB");
-    expect(lines[2]).toBe('ABC234,Tim B,UI/UX Design,Anggota cukup,Lunas,2,"Rania Putri; Bima, S.",Rania Putri,rania@example.com,2026-12-01 10:00 WIB');
+    expect(lines[0]).toBe("kode_tim,nama_tim,kategori,status,pendaftaran,gelombang,harga,didaftarkan,batas_bayar,setuju_guidebook,jumlah_anggota,anggota,kapten,email_kapten,dibuat");
+    expect(lines[1]).toBe("XYZ789,Tim A,Business Plan,Belum lengkap,Belum terdaftar,,,,,,1,Rania Putri,Rania Putri,rania@example.com,2026-12-01 10:00 WIB");
+    expect(lines[2]).toBe("KMN456,Tim C,Business Plan,Anggota cukup,Menunggu pembayaran,Gelombang awal,150000,2026-12-07 09:30 WIB,2026-12-12 23:59 WIB,tidak,1,Rania Putri,Rania Putri,rania@example.com,2026-12-01 10:00 WIB");
+    expect(lines[3]).toBe('ABC234,Tim B,UI/UX Design,Anggota cukup,Terdaftar,,,,,,2,"Rania Putri; Bima, S.",Rania Putri,rania@example.com,2026-12-01 10:00 WIB');
     expect(teamsFileName(Date.parse("2026-12-01T20:00:00Z"))).toBe("tech-league-tim-2026-12-02.csv");
-    expect([null, { paid: false }, { paid: true }].map(registrationState)).toEqual(["none", "unpaid", "paid"]);
+  });
+
+  it("reads registration from Daftar's lock on the caller's clock, and from an imported registration", () => {
+    const payBy = Date.parse("2026-12-12T23:59:59.999+07:00");
+    const state = (registration: { paid: boolean } | null, lock: { payBy: number } | null, now = payBy) => registrationState({ registration, lock }, now);
+    expect(state(null, null)).toBe("none");
+    expect(state(null, { payBy })).toBe("pending");
+    expect(state(null, { payBy }, payBy + 1)).toBe("lapsed");
+    expect(state({ paid: true }, { payBy }, payBy + 1)).toBe("paid");
+    expect(state({ paid: false }, null)).toBe("pending");
   });
 });

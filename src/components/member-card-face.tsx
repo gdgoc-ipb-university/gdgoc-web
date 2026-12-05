@@ -1,12 +1,11 @@
 "use client";
 
 import Image from "next/image";
-import { Fragment, useId, useMemo, useState, type CSSProperties, type ReactNode } from "react";
+import { Fragment, useId, useState, type CSSProperties, type ReactNode } from "react";
 import { vcr } from "@/app/fonts";
 import { chapterPeriod } from "@/lib/chapter";
 import { cr80, divisionAccent, nameFit, photoAt } from "@/lib/member-card";
 import { memberTagLabel, type MemberType } from "@/lib/onboarding";
-import { qrMatrix, qrPath } from "@/lib/qr";
 import { PixelIcon } from "./pixel-icons";
 import "./member-card.css";
 
@@ -34,14 +33,6 @@ export const passArt = {
   ahn: { src: "/cards/gedung-ahn.svg", width: 123, height: 106 },
   ticket: { src: "/cards/tiket-masuk-program.svg", width: 798, height: 618 },
 };
-
-/** The QR as SVG, drawn here and never by an outside service: the link in it is the card. */
-export function QrCode({ value, label, className }: { value: string; label: string; className?: string }) {
-  const matrix = useMemo(() => qrMatrix(value), [value]);
-  return <svg className={className} viewBox={`0 0 ${matrix.length} ${matrix.length}`} role="img" aria-label={label} shapeRendering="crispEdges">
-    <rect width={matrix.length} height={matrix.length} fill="#fff" /><path d={qrPath(matrix)} fill="#000" />
-  </svg>;
-}
 
 /** The member's photo (uploaded, else Google, #146), or the pixel initial when there is none or it fails to load. */
 export function CardPhoto({ name, photo, size }: { name: string; photo: string | null; size: number }) {

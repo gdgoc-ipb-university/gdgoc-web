@@ -35,6 +35,9 @@ export const accessChange = v.union(
   // An owner opened or closed the member oprec (#464, "open"/"closed"), or changed its public message (the old and new
   // text, "" for none). Not about one member, so `targetId` is empty.
   v.literal("memberOprec"), v.literal("memberOprecMessage"),
+  // Staff marked a Tech League team paid by a backup bank transfer (#461): the team's name in `from`, the reason in `to`,
+  // and its captain as the target. Or downloaded the payments CSV: the row count in `to`, about no one.
+  v.literal("leaguePaid"), v.literal("leaguePaymentsExport"),
 );
 export const gatheringStatus = v.union(v.literal("draft"), v.literal("open"), v.literal("closed"));
 export const rubricBreakdown = v.array(v.object({ name: v.string(), max: v.number(), points: v.number() }));
@@ -43,6 +46,15 @@ export const techSupportStatus = v.union(v.literal("new"), v.literal("matched"),
 export const cohortStatus = v.union(v.literal("setup"), v.literal("active"), v.literal("ended"));
 export const cohortRole = v.object({ key: v.string(), name: v.string() });
 export const leagueTrack = v.union(v.literal("software"), v.literal("uiux"), v.literal("business"));
+export const leagueWave = v.union(v.literal("early"), v.literal("regular"), v.literal("extension"));
+// A Tech League payment attempt (#461): its status, how it is paid (QRIS or a virtual account through Ngonlenin, or a
+// backup bank transfer staff mark paid), and how a paid one was confirmed.
+export const leaguePaymentStatus = v.union(v.literal("claimed"), v.literal("pending"), v.literal("paid"), v.literal("expired"), v.literal("failed"));
+export const leaguePaymentMethod = v.union(v.literal("qris"), v.literal("va"), v.literal("transfer"));
+export const leaguePaymentVia = v.union(v.literal("webhook"), v.literal("poll"), v.literal("staff"));
+export const leaguePaymentOutcome = v.union(
+  v.literal("received"), v.literal("paid"), v.literal("unconfirmed"), v.literal("mismatch"), v.literal("unmatched"), v.literal("ignored"),
+);
 export const discordJoinStatus = v.union(v.literal("pending"), v.literal("joined"), v.literal("failed"));
 export const gogoSource = v.union(v.literal("staff"), v.literal("trusted"), v.literal("member"));
 export const gogoKind = v.union(v.literal("fact"), v.literal("rule"));
@@ -281,10 +293,19 @@ export default defineSchema({
   // `league.assignInviteCodes`. `captainId` is one of its members. A team whose last member leaves is deleted, unless it is
   // registered: then it stays without a captain, flagged for staff (league.removeRow). `submittedAt` is set by submissions (#180) and locks the track. `registration` is set when staff import Program & Development's registration results and the
   // captain's email matches: present means registered, `paid` whether the payment is confirmed.
+  // `registrationLock` is "Daftar" on the league (#459, D22): the wave when the captain registered, its price in rupiah
+  // (null while unset, paid at the wave's price once set), when the captain accepted the terms, whether the guidebook was
+  // part of it (`guidebookAccepted`: it joins once `techLeague.guidebookUrl` is set; absent on locks from before), and
+  // `payBy`, the deadline to pay, stored only when payment was already open. A team that registered before payment opened
+  // has none: its deadline is counted when read (`payByOf`), so it follows `techLeagueFees.payment` if that moves. The
+  // lock lapses unpaid after the deadline, and Daftar then locks the wave of that day.
   leagueTeams: defineTable({
     season: v.string(), name: v.string(), track: leagueTrack, code: v.string(), inviteToken: v.string(), captainId: v.optional(v.string()),
     submittedAt: v.optional(v.number()), createdBy: v.string(), createdAt: v.number(), updatedAt: v.number(),
     registration: v.optional(v.object({ paid: v.boolean(), importedAt: v.number(), importedBy: v.string() })),
+    registrationLock: v.optional(v.object({
+      wave: leagueWave, price: v.union(v.number(), v.null()), payBy: v.optional(v.number()), lockedAt: v.number(), lockedBy: v.string(), termsAcceptedAt: v.number(), guidebookAccepted: v.optional(v.boolean()),
+    })),
   })
     .index("by_code", ["code"])
     .index("by_invite", ["inviteToken"])
@@ -293,6 +314,48 @@ export default defineSchema({
   leagueTeamMembers: defineTable({ teamId: v.id("leagueTeams"), season: v.string(), ownerId: v.string(), joinedAt: v.number() })
     .index("by_team", ["teamId", "joinedAt"])
     .index("by_owner", ["ownerId", "season"]),
+  // A Tech League participant profile (#458, PRD D19): one per account and season, and the league's only check besides
+  // sign-in (access.requireParticipant). It is never a member profile, so a participant stays out of the member roster,
+  // its counts, the Instagram step, Discord roles and the member card. A member's is prefilled from their member profile
+  // and kept apart from it afterwards. `campus` holds the campus or the school, as in `memberProfiles`. Saved only
+  // complete, so a row means a complete profile. Deleted on 30 June 2027 with the season's files.
+  leagueParticipants: defineTable({
+    ownerId: v.string(), season: v.string(), fullName: v.string(), institutionKind, campus: v.string(), studyProgram: v.string(),
+    completedAt: v.number(), updatedAt: v.number(),
+  }).index("by_owner", ["ownerId", "season"]),
+  // One attempt to pay a Tech League team's registration (#461, PRD 8.4), and where the team's paid state comes from: a
+  // team is paid once it has a `paid` row. The captain's "Bayar pendaftaran" inserts a `claimed` row, and only then does
+  // an action ask Ngonlenin for a payment (it has no idempotency key), storing `paymentTransactionId`, the QR string or
+  // VA number and `expiresAt`, and turning the row `pending`; a failed call turns it `failed` with `error`. A claim with
+  // no answer after `claimTimeoutMs` is unknown, and the next attempt marks it failed. A `pending` row becomes `paid` when
+  // Ngonlenin's read says paid for `amount` (`confirmedVia` webhook or poll), or `expired` once a read after `expiresAt`
+  // still says pending. Staff's "Tandai lunas" for a backup transfer is a `transfer` row, paid by staff, with `reason`.
+  // `reference` is ours, sent as `externalId`; `wave` and `amount` come from the lock; `startedBy` is the captain or the
+  // staff member; `checkedAt` is the last read. Kept with the season's records.
+  leaguePayments: defineTable({
+    teamId: v.id("leagueTeams"), season: v.string(), reference: v.string(), status: leaguePaymentStatus, method: leaguePaymentMethod,
+    bank: v.optional(v.string()), amount: v.number(), wave: leagueWave, paymentTransactionId: v.optional(v.string()),
+    qrCode: v.optional(v.string()), vaNumber: v.optional(v.string()), paymentUrl: v.optional(v.string()), expiresAt: v.optional(v.number()),
+    startedBy: v.string(), createdAt: v.number(), updatedAt: v.number(), checkedAt: v.optional(v.number()), error: v.optional(v.string()),
+    paidAt: v.optional(v.number()), confirmedVia: v.optional(leaguePaymentVia), confirmedBy: v.optional(v.string()), reason: v.optional(v.string()),
+  })
+    .index("by_team", ["teamId", "createdAt"])
+    .index("by_transaction", ["paymentTransactionId"])
+    .index("by_status", ["status", "expiresAt"])
+    .index("by_season", ["season", "createdAt"]),
+  // A `payment.paid` webhook from Ngonlenin (#461), one row per `paymentTransactionId`: the first is processed, and a
+  // replay of the same payment is answered without reading anything. `outcome` is what came of it: `received` while it
+  // is processed; `paid` once Ngonlenin's own read confirmed the attempt (`paymentId`) paid for its amount; `unconfirmed`
+  // when the read did not say paid yet (polling carries on); `mismatch` when it says paid for another amount;
+  // `unmatched` when no attempt has the id, as after a lost create answer, for staff; `ignored` for a sale in the
+  // merchant's Ngonlenin store (`orderId`), which is not the league's. `amount`, `paidAt` and `orderId` are the
+  // webhook's; `readStatus` and `readAmount` Ngonlenin's read.
+  leaguePaymentEvents: defineTable({
+    paymentTransactionId: v.string(), receivedAt: v.number(), outcome: leaguePaymentOutcome, paymentId: v.optional(v.id("leaguePayments")),
+    amount: v.optional(v.number()), paidAt: v.optional(v.number()), orderId: v.optional(v.string()), readStatus: v.optional(v.string()), readAmount: v.optional(v.number()),
+  })
+    .index("by_transaction", ["paymentTransactionId"])
+    .index("by_outcome", ["outcome", "receivedAt"]),
   // A member's linked Discord account (#242): one per member and one per Discord account. Written in the same transaction
   // as Better Auth's account row (discordLinks.ts); the dashboard, staff and the role sync (#243) read this, never Better
   // Auth's table. `username` comes from Discord on the first sync. `joinStatus` is the server join; `lastError` the last
@@ -332,7 +395,15 @@ export default defineSchema({
   })
     .index("by_version", ["version"])
     .index("by_ref", ["ref"])
-    .index("by_deleted", ["deletedAt"]),
+    .index("by_deleted", ["deletedAt"])
+    // Gogo's memory search by words (gdgoc-bot#159); a deleted fact's text is empty, so it never matches.
+    .searchIndex("search_text", { searchField: "text" }),
+  // Each live fact's or rule's voyage-4 vector, for Gogo's memory search by meaning (gdgoc-bot#159, gogoMemory.ts). `text`
+  // is what was embedded (embedText in src/lib/gogo-memory.ts); a change to it, or a delete, removes the row at once,
+  // and the fact is embedded again. Apart from gogoFacts, so the sync and the staff page never read vectors.
+  gogoFactVectors: defineTable({ factId: v.id("gogoFacts"), text: v.string(), embedding: v.array(v.float64()) })
+    .index("by_fact", ["factId"])
+    .vectorIndex("by_embedding", { vectorField: "embedding", dimensions: 1024 }),
   // Who may teach Gogo rules. `allowedBy` is a site account, or "discord:<id>" for an Administrator in Discord; `name` is
   // the name the bot last saw. A removed teacher stays as a tombstone for 30 days, like a fact.
   gogoTeachers: defineTable({
@@ -408,6 +479,8 @@ export default defineSchema({
       flagSolves: v.optional(v.number()), flagAttempts: v.optional(v.number()),
       // Added with Discord linking (#242): the site's link; the Discord account itself counts under `accounts`.
       discordLinks: v.optional(v.number()),
+      // Added with Tech League participant profiles (#458).
+      leagueParticipants: v.optional(v.number()),
     }),
   }).index("by_deleted", ["deletedAt"]),
 });

@@ -8,13 +8,15 @@ import { ViewerContext, type DashboardViewer } from "./viewer";
 
 // The staff view of Tech League teams and the registration import against a fake Convex.
 const team = (id: string, name: string, code: string, track: string, trackName: string, captain: { name: string; email: string } | null, extra: object = {}) => ({
-  _id: id, name, code, track, trackName, standing: "complete", createdAt: 1, submittedAt: null, registration: null, captain,
-  members: captain ? [{ ownerId: `${id}-c`, name: captain.name, captain: true }, { ownerId: `${id}-m`, name: "Bima Sakti", captain: false }] : [], ...extra,
+  _id: id, name, code, track, trackName, standing: "complete", createdAt: 1, submittedAt: null, registration: null, lock: null, captain,
+  members: captain ? [{ ownerId: `${id}-c`, name: captain.name, captain: true, member: true }, { ownerId: `${id}-m`, name: "Bima Sakti", captain: false, member: false }] : [], ...extra,
 });
 const teams = [
   team("t1", "Tim Hujan", "ABC234", "software", "Software Development", { name: "Rania Putri", email: "rania@example.com" }),
   team("t2", "Tim Pelangi", "XYZ789", "uiux", "UI/UX Design", { name: "Sari Dewi", email: "sari@example.com" }, { registration: { paid: true, importedAt: 1 } }),
   team("t3", "Tim Kabut", "KMN456", "business", "Business Plan", null, { standing: "flagged", registration: { paid: false, importedAt: 1 } }),
+  team("t4", "Tim Senja", "PQR567", "software", "Software Development", { name: "Dewi Lestari", email: "dewi@example.com" },
+    { lock: { wave: "early", price: null, lockedAt: Date.parse("2026-12-07T09:30:00+07:00"), payBy: Date.parse("2099-12-12T23:59:59.999+07:00"), guidebookAccepted: false } }),
 ];
 const importRegistrations = vi.fn(async (args: { rows: unknown[] }) => ({ registered: args.rows.length, updated: 0, unchanged: 0, unmatched: [] }));
 vi.mock("convex/react", () => ({
@@ -31,12 +33,18 @@ describe("Tech League for staff", () => {
   it("lists teams by track with the captain's email as the only contact", async () => {
     const { container } = show();
     const table = screen.getByRole("table");
-    const [, kabut, hujan, pelangi] = within(table).getAllByRole("row");
+    const [, kabut, hujan, senja, pelangi] = within(table).getAllByRole("row");
     expect(kabut.textContent).toContain("Tanpa kapten");
     expect(hujan.textContent).toContain("rania@example.com");
     expect(hujan.textContent).toContain("Belum terdaftar");
-    expect(pelangi.textContent).toContain("Lunas");
+    expect(pelangi.textContent).toContain("Terdaftar");
     expect(table.textContent).not.toContain("bima");
+    // "Daftar"'s lock (#459): wave, price, when (here before the guidebook was linked) and the deadline to pay.
+    expect(senja.textContent).toContain("Menunggu pembayaran");
+    expect(senja.textContent).toContain("Gelombang awal · Harga belum ditetapkan · didaftarkan 2026-12-07 09:30 WIB, sebelum guidebook terbit · bayar sebelum 2099-12-12 23:59 WIB");
+    // Only members link to a member page (#458).
+    expect(within(hujan).getByRole("link", { name: "Rania Putri" }).getAttribute("href")).toBe("/dashboard/anggota/t1-c");
+    expect(within(hujan).queryByRole("link", { name: "Bima Sakti" })).toBeNull();
     const axeResult = await axe.run(container, { runOnly: { type: "tag", values: ["wcag2a", "wcag2aa"] }, rules: { "color-contrast": { enabled: false } } });
     expect(axeResult.violations.map((violation) => violation.id)).toEqual([]);
   });

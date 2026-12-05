@@ -13,19 +13,24 @@ flowchart LR
     next["Next.js App Router<br/>pages, src/app/league by host,<br/>and /api/auth/[...all]"]
   end
   deploy["Deploy timer on Mitya<br/>deploy/evergarden, every minute"]
-  github["GitHub: release branch"]
+  github["GitHub: release and main"]
 
   subgraph convex["Convex production: self-hosted on aws-dev, an AWS VM, behind a Cloudflare tunnel"]
     fns["Functions in convex/<br/>queries, mutations, crons<br/>on convex.gdgocipb.com"]
     auth["Better Auth component<br/>HTTP routes on convex-site.gdgocipb.com"]
     botapi["Bot API<br/>GET /bot/v1/* on convex-site.gdgocipb.com"]
     gogosync["Gogo sync<br/>GET and POST /bot/v1/gogo/*"]
+    memsearch["Memory search<br/>POST /bot/v1/memory/search"]
+    paywebhook["Ngonlenin webhook<br/>POST /league/payments/ngonlenin"]
     db[("SQLite database and file storage")]
   end
+  voyage["Voyage AI<br/>voyage-4 embeddings"]
   r2[("Cloudflare R2<br/>exports")]
+  ngonlenin["Ngonlenin<br/>ngonlenin.id/api/v1, merchant gdgocipb"]
 
-  subgraph staging["Staging VM, following main"]
+  subgraph staging["Staging on Tsukuru, following main"]
     dev["next start on 127.0.0.1:3104"]
+    deploystaging["Deploy timer on Tsukuru<br/>same script, every minute"]
   end
   tunnel["Cloudflare tunnel<br/>www.gdgocipb.space<br/>and league.gdgocipb.space"]
   convexdev["Convex Cloud: development deployment"]
@@ -43,6 +48,13 @@ flowchart LR
   botapi --> db
   bot -- "Gogo sync, BOT_SYNC_KEY" --> gogosync
   gogosync --> db
+  bot -- "search, BOT_READ_KEY" --> memsearch
+  memsearch --> db
+  fns -- "fact and rule text, VOYAGE_API_KEY" --> voyage
+  memsearch -- "the search words" --> voyage
+  fns -- "create and read payments, NGONLENIN_API_KEY" --> ngonlenin
+  ngonlenin -- "payment.paid, signed with NGONLENIN_WEBHOOK_SECRET" --> paywebhook
+  paywebhook --> db
   auth --> db
   db -. "export every 6 h, then nightly" .-> r2
   browser -. "preview" .-> tunnel --> dev
@@ -51,6 +63,9 @@ flowchart LR
   deploy -. "fetch" .-> github
   deploy -. "build, switch, restart" .-> next
   deploy -. "push functions when convex/ or src/lib changed" .-> fns
+  deploystaging -. "fetch main" .-> github
+  deploystaging -. "build, switch, restart" .-> dev
+  deploystaging -. "push functions with a development deploy key" .-> convexdev
 ```
 
 ## Browser
@@ -63,7 +78,7 @@ The site's motion state lives in the browser only (#312). The root layout render
 
 Pages, layouts and the 3D scene live in `src/app/` and `src/components/`. Production runs `next start` as the `arisu` user on Mitya, a small VM of its own, since 26 November 2026; the Cloudflare tunnel "Fatir Mitya" publishes `www.gdgocipb.com`, `league.gdgocipb.com` and the apex to it ([ADR 0016](decisions/0016-production-on-mitya-and-aws.md)). From 18 November it ran on Evergarden, beside the Convex backend ([ADR 0011](decisions/0011-frontend-self-hosted-on-evergarden.md)). Until then Vercel built it, and its Hobby limit ended that. On 22 November it went back to Vercel for a few hours, with this pipeline as a standby, until Vercel blocked the team over an unpaid invoice ([ADR 0012](decisions/0012-frontend-on-vercel-again-evergarden-standby.md)). Vercel is not used now: its project's builds are skipped, and only one of Vercel and the timer may deploy, since each pushes Convex functions ([ADR 0013](decisions/0013-frontend-on-evergarden-vercel-not-used.md)).
 
-Production deploys from the `release` branch, which takes only release pull requests from `main` ([ADR 0006](decisions/0006-production-deploys-from-release.md)); pushes to `main` do not deploy. A user timer on Mitya runs `deploy/evergarden/deploy.sh` every minute. When `release` has moved, it builds the new commit in its own directory beside the live build, pushes the Convex functions to the backend over `https://convex.gdgocipb.com` when `convex/`, the `src/lib/` code it imports, or the lockfile changed (see [Convex production](#convex-production)), then switches a `current` link, restarts the server and checks both hosts, switching back if a check fails. The backend thus ships before the frontend that depends on it, as on Vercel, and a rollback is a link switch to one of the three kept builds ([`deploy/evergarden/README.md`](../deploy/evergarden/README.md)).
+Production deploys from the `release` branch, which takes only release pull requests from `main` ([ADR 0006](decisions/0006-production-deploys-from-release.md)); pushes to `main` deploy only staging (see [Staging](#staging-vm-and-cloudflare-tunnel)). A user timer on Mitya runs `deploy/evergarden/deploy.sh` every minute. When `release` has moved, it builds the new commit in its own directory beside the live build, pushes the Convex functions to the backend over `https://convex.gdgocipb.com` when `convex/`, the `src/lib/` code it imports, or the lockfile changed (see [Convex production](#convex-production)), then switches a `current` link, restarts the server and checks both hosts, switching back if a check fails. The backend thus ships before the frontend that depends on it, as on Vercel, and a rollback is a link switch to one of the three kept builds ([`deploy/evergarden/README.md`](../deploy/evergarden/README.md)).
 
 Evergarden, which ran production until 26 November, still runs the self-hosted GitHub Actions runner that CI for this repository and the bot's uses while its repository variable `CI_RUNNER` is `evergarden`. It runs as its own user in a capped cgroup slice, below the host's other services in CPU, memory and IO, cannot reach their ports, files or Docker, and is the first thing the kernel kills when memory runs out ([`deploy/ci-runner/README.md`](../deploy/ci-runner/README.md)).
 
@@ -94,6 +109,8 @@ The chapter's Discord bot runs from its own repository and host and reads the si
 
 Gogo's community memory, trusted teachers, channel settings and daily counts sync the other way too, under `/bot/v1/gogo/`, served by `convex/gogoSync.ts` with a key of its own, `BOT_SYNC_KEY`, so the read key stays read-only. Staff manage them on `/dashboard/gogo`. The bot keeps its own copy and works without the site; see [Gogo](GOGO.md) and [ADR 0014](decisions/0014-gogo-settings-on-the-site.md).
 
+Gogo searches that memory by meaning through `POST /bot/v1/memory/search`, with the read key (`convex/gogoMemory.ts`). Each live fact and rule has a vector from Voyage AI's `voyage-4`, made by a scheduled action whenever one is added or its text changes, and removed with it; see [Gogo](GOGO.md#search-by-meaning) and [ADR 0019](decisions/0019-gogo-memory-searched-by-meaning-with-voyage.md).
+
 One login covers both hosts. With `AUTH_COOKIE_DOMAIN` set, Better Auth writes its cookies, the OAuth state cookie included, on that parent domain, so a session started on either host is sent to both and signing out of one clears both. Sign-in started on the league asks Google to return to `SITE_URL` as usual, with an absolute league `callbackURL` that Better Auth accepts because `LEAGUE_URL` is trusted, and the callback then redirects there. The auth route also expires the host-only twin of each cookie it sets on the parent domain, left from before the change. Testing this locally needs two hosts under one parent domain, such as `www.lvh.me` and `league.lvh.me`; `localhost` subdomains cannot share a cookie.
 
 Better Auth rate-limits each auth path per client IP at 60 requests per minute, except the session reads below, the two requests of a Google sign-in, and the health check. Starting the sign-in (`/sign-in/social`) and Google's return (`/callback/google`), `SIGN_IN_PATHS` in `convex/auth.ts`, are not counted (#320): members in one room share one IP address, so Better Auth's built-in 3 per 10 s on `/sign-in*` refused the fourth to press "Masuk", and requests counted together write one `rateLimit` row, where concurrent writes conflicted and answered 500. Google is the only sign-in, so neither path takes a password to guess. The health check `/ok` (`HEALTH_CHECKS`), which Uptime Kuma calls every minute, takes no input and reads nothing, so it is not counted either (#472); counted, it once answered 429 and posted a false sign-in alert. Linking and unlinking Discord, Discord's callback and sign-out stay limited. Requests reach Convex through a second proxy hop, which appends to `x-forwarded-for` and replaces `cf-connecting-ip`, so neither names the visitor there. The auth route therefore sets `x-gdgoc-client-ip` from the request it received (`cf-connecting-ip`, then `x-real-ip`, then the first `x-forwarded-for` entry; `src/lib/client-ip.ts`), always replacing a value the client sent, and `convex/auth.ts` reads that header first. Without a header it can trust, Better Auth puts every visitor in one shared bucket (#294).
@@ -116,6 +133,15 @@ Each path and status posts at most once every 10 minutes, and the next post coun
 
 Successful requests run nothing extra. Without `INCIDENT_WEBHOOK_URL`, neither side alerts.
 
+## Tech League payments
+
+Teams pay their registration through Ngonlenin (`ngonlenin.id`, merchant `gdgocipb` in production and `gdgocipbstaging` on staging, #461, PRD 8.4, [ADR 0020](decisions/0020-league-payments-through-ngonlenin.md)). Actions in `convex/leaguePayments.ts` create payments with `POST /api/v1/payments` after a mutation claims the team's one active attempt, since Ngonlenin's create has no idempotency key. Ngonlenin's `payment.paid` webhook is a Convex HTTP action at `/league/payments/ngonlenin` on the deployment's site URL (`convex/ngonlenin.ts`), checked against `NGONLENIN_WEBHOOK_SECRET`. It is sent once with no retry, so a cron reads every pending payment each minute as well. Either way only Ngonlenin's own `GET /api/v1/payments/:id` marks a payment paid. The API key, `NGONLENIN_API_KEY`, is made with only the "create payment" and "read payment" permissions; without it, payment stays closed.
+
+- **Paying.** `leaguePayments.pay` is for the captain only, from 10 December (`paymentOpen`), for a team whose "Daftar" lock has not lapsed. It returns a claim or a payment that is still live, so a double tap or a second device gets the same QR; otherwise it claims a new attempt (`leaguePayments`, one row per attempt) and schedules `leaguePayments.create`. The create sends only the amount, the method and bank, the captain's name and email, our reference (`TL` and 18 characters, Ngonlenin's `externalId`) and the league's `/daftar` as the return URL, with `gatewayFeePaidByMerchant: true`, so the payer pays exactly the price. A failed call marks the claim failed at once; a claim with no answer after two minutes counts as unknown and stops blocking a new one. The amount is the lock's price, or its wave's once Program & Development sets it; with neither, the team home says the price is not set and shows no button. On staging, `LEAGUE_PAYMENT_TEST=true` on the development deployment opens payment before 10 December and charges every team Rp1.000 (`testAmount`, marked "harga uji"), whatever its wave's price, as a real payment to staging's own Ngonlenin merchant, since Ngonlenin has no sandbox; production never sets it.
+- **Confirming.** The webhook checks the HMAC-SHA256 signature in constant time, refuses a timestamp more than 300 seconds off, and processes each `paymentTransactionId` once (`leaguePaymentEvents`). A paid read for another amount fails the attempt and keeps the event as `mismatch`; a paid ID no attempt has is kept as `unmatched`. Both show on the dashboard under **Perlu dicek**. The cron (`ngonlenin.poll`) reads each pending attempt until it expires and once more two minutes after, then marks it expired; a payment confirmed after expiry still counts. The team's paid state is its earliest paid attempt (`league.paidAttempt`), shown to every member through `league.mine` and to staff through `league.staffTeams`.
+- **Ready on the page.** `league.mine` returns `paymentConfigured` (the key is set) and `paymentTest` (staging's switch), and the browser adds the date, as `paymentReady`, on its own clock, so a query never reads the time and the button appears at midnight without a reload.
+- **Backup.** Staff record a bank transfer with **Tandai lunas** (see [Payments for staff](DASHBOARD.md#tech-league-teams)). Refunds, e-wallets and Indomaret are not offered.
+
 ## Bogor Run replay
 
 The game runs in the browser on the fixed-tick engine in `src/lib/bogor-run/`. Before a signed-in run, `bogorRun.issueRun` returns a server-signed seed token; when the run ends, the client sends `bogorRun.submitRun` its recorded inputs and score. The mutation replays the inputs on the same engine with that seed and saves the score only if the replay matches. How a press is read stays outside the engine: `runtime.ts` may hold a jump for a moment until the engine accepts it, or hold a resumed run on its tick while it counts down, but the log only ever contains inputs the engine accepted, on the tick it accepted them, so neither needs an engine version bump. The tokens are signed with a key derived from `BETTER_AUTH_SECRET`; without it the game plays unranked. Tickets come from a Convex client that never carries the player's token, because that token expires after an hour and Convex refuses calls that send it expired (#226); saves and the board use the signed-in client, whose token is renewed before each save and board load.
@@ -124,8 +150,8 @@ A paused run is kept in the tab's `sessionStorage` (seed, token, input log and t
 
 ## Staging VM and Cloudflare tunnel
 
-Staging runs on Tsukuru, another VM: the user unit `gdgoc-web.service` serves a `next start` build on 127.0.0.1:3104 against the Convex development deployment, and `~/dev/gdgoc-web-refresh.sh` rebuilds it. Since 24 November 2026 a Cloudflare tunnel publishes it at `www.gdgocipb.space` and the league at `league.gdgocipb.space`, two routes to the same server; `gdgocipb.space` is a zone in the Evergarden Cloudflare account. The build has `NEXT_PUBLIC_SITE_URL` and `NEXT_PUBLIC_LEAGUE_URL` set to those two origins, and `DEV_ALLOWED_ORIGINS` lists both hosts for when it runs `next dev` instead. The development deployment matches: `SITE_URL=https://www.gdgocipb.space`, `LEAGUE_URL=https://league.gdgocipb.space` and `AUTH_COOKIE_DOMAIN=gdgocipb.space`, so one login covers both hosts as in production. Google sign-in goes through the development OAuth project, and Discord linking through the same application as production with staging's own callback ([Google authentication](APRESIASI.md#google-authentication), [Discord](DISCORD.md#setup)).
+Staging runs on Tsukuru, another VM, as the `durin` user: the user unit `gdgoc-web.service` serves a `next start` build on 127.0.0.1:3104 against the Convex development deployment. Since #465 it deploys itself from `main` with production's script and timer, set for staging by `deploy/evergarden/staging/deploy.env`: a merge to `main` is built beside the live build, its functions pushed to the development deployment with a development deploy key when `FUNCTION_PATHS` changed, and live within a few minutes, with the same health checks and rollback as production ([`deploy/evergarden/README.md`](../deploy/evergarden/README.md)). Until then `~/dev/gdgoc-web-refresh.sh` rebuilt it by hand. Since 24 November 2026 a Cloudflare tunnel publishes it at `www.gdgocipb.space` and the league at `league.gdgocipb.space`, two routes to the same server; `gdgocipb.space` is a zone in the Evergarden Cloudflare account. The build has `NEXT_PUBLIC_SITE_URL` and `NEXT_PUBLIC_LEAGUE_URL` set to those two origins, and `DEV_ALLOWED_ORIGINS` lists both hosts for when it runs `next dev` instead. The development deployment matches: `SITE_URL=https://www.gdgocipb.space`, `LEAGUE_URL=https://league.gdgocipb.space` and `AUTH_COOKIE_DOMAIN=gdgocipb.space`, so one login covers both hosts as in production. Google sign-in goes through the development OAuth project, and Discord linking through the same application as production with staging's own callback ([Google authentication](APRESIASI.md#google-authentication), [Discord](DISCORD.md#setup)).
 
 The bare `gdgocipb.space` answers with a 301 to `www.gdgocipb.space`, keeping the path and query: a redirect rule in the zone, on a proxied placeholder record (`AAAA 100::`), so it never reaches the tunnel. Every staging response carries `X-Robots-Tag: noindex, nofollow` from a response header rule in the same zone, so search engines leave staging out. The old host, `gdgoc-ipb.yorhagarden.xyz`, was removed on 25 November 2026: its tunnel route and DNS record are gone (#440).
 
-The VM follows `main`, so it previews the next release; production deploys from `release` only. It is also the place to check a branch before it merges.
+The VM follows `main`, so it previews the next release; production deploys from `release` only. A branch is checked before it merges on Evergarden, against the same development deployment: pushing a branch's functions there replaces staging's until the next push from `main`, and a staging push replaces the branch's, so put `main`'s back after testing (the deploy README says how).

@@ -260,9 +260,10 @@ async function deleteAuthRows(ctx: MutationCtx, model: "session" | "account", us
 /**
  * Owners delete a member's account on request (`/privasi`): profile, Apresiasi, assignment submissions with their files
  * and review rows, pending uploads, Bogor Run rows, reviewer grants, the member card, check-ins and door helper grants,
- * Tech Support requests, the uploaded photo and its file, flag task solves and wrong-try counts, the Discord link (#242),
- * and the sign-in accounts (Google's and Discord's) and sessions. Other people's records keep the bare account ID they
- * referenced (who reviewed, who changed access), which then resolves to no name.
+ * Tech Support requests, Tech League teams and participant profiles (#458), the uploaded photo and its file, flag task
+ * solves and wrong-try counts, the Discord link (#242), and the sign-in accounts (Google's and Discord's) and sessions.
+ * Other people's records keep the bare account ID they referenced (who reviewed, who changed access), which then
+ * resolves to no name.
  * `confirmName` must match the profile name, so a stray call cannot delete anyone. One accountDeletions row records the counts.
  */
 export const deleteAccount = mutation({
@@ -275,7 +276,7 @@ export const deleteAccount = mutation({
     if (row.role === "owner") throw new ConvexError("Akun pemilik diatur lewat konfigurasi server dan tidak bisa dihapus dari sini.");
     if (confirmName.trim() !== profile.fullName.trim()) throw new ConvexError({ code: "VALIDATION", message: "Ketik nama anggota persis seperti tertulis untuk konfirmasi." });
 
-    const counts = { appreciations: 0, appreciationReviews: 0, submissions: 0, submissionReviews: 0, files: 0, gameRuns: 0, gameBests: 0, reviewerGrants: 0, sessions: 0, accounts: 0, enrolments: 0, mentorGrants: 0, cards: 0, checkIns: 0, helperGrants: 0, techSupportRequests: 0, photos: 0, leagueTeams: 0, flagSolves: 0, flagAttempts: 0, discordLinks: 0 };
+    const counts = { appreciations: 0, appreciationReviews: 0, submissions: 0, submissionReviews: 0, files: 0, gameRuns: 0, gameBests: 0, reviewerGrants: 0, sessions: 0, accounts: 0, enrolments: 0, mentorGrants: 0, cards: 0, checkIns: 0, helperGrants: 0, techSupportRequests: 0, photos: 0, leagueTeams: 0, flagSolves: 0, flagAttempts: 0, discordLinks: 0, leagueParticipants: 0 };
     for (const doc of await ctx.db.query("appreciations").withIndex("by_owner_updated", (q) => q.eq("ownerId", ownerId)).collect()) {
       for (const review of await ctx.db.query("appreciationReviews").withIndex("by_appreciation", (q) => q.eq("appreciationId", doc._id)).collect()) { await ctx.db.delete(review._id); counts.appreciationReviews++; }
       await ctx.db.delete(doc._id); counts.appreciations++;
@@ -316,6 +317,7 @@ export const deleteAccount = mutation({
       if (team) await removeRow(ctx, team, row); else await ctx.db.delete(row._id);
       counts.leagueTeams++;
     }
+    for (const participant of await ctx.db.query("leagueParticipants").withIndex("by_owner", (q) => q.eq("ownerId", ownerId)).collect()) { await ctx.db.delete(participant._id); counts.leagueParticipants++; }
     if (await clearPhoto(ctx, profile)) counts.photos++;
     Object.assign(counts, await deleteFlagRows(ctx, ownerId));
     // The member stays in the Discord server without the roles the site manages; the site's link goes, and the Discord

@@ -18,12 +18,13 @@ beforeEach(() => {
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); vi.useRealTimers(); });
 
 describe("the league's header (#512)", () => {
-  it("leads with the Tech League lockup to the league's home, not the chapter's logo", async () => {
+  it("leads with the chapter's logo beside the Tech League lockup, to the league's home (#541)", async () => {
     const { container } = render(<LeagueHeader />);
-    const home = screen.getByRole("link", { name: "Tech League, beranda" });
+    const home = screen.getByRole("link", { name: "Tech League GDGoC IPB, beranda" });
     expect(home.getAttribute("href")).toBe("/league");
-    expect(home.querySelector("img")?.getAttribute("src")).toBe(leagueLogo.lockup.src);
-    expect(container.textContent).not.toMatch(/Google Developer Group|GDGoC IPB — beranda/);
+    const logos = [...home.querySelectorAll("img")].map((logo) => logo.getAttribute("src"));
+    expect(logos).toEqual([expect.stringContaining("gdgoc-ipb.svg"), leagueLogo.lockup.src]);
+    expect(home.querySelector(".league-header-chapter img")?.getAttribute("src")).toContain("gdgoc-ipb.svg");
     const result = await axe.run(container, { rules: { "color-contrast": { enabled: false } } });
     expect(result.violations.map((violation) => violation.id)).toEqual([]);
   });

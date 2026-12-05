@@ -1651,7 +1651,12 @@ body:has(.osd) .footer-bottom {
 /* The league's header (#512): slim, with the Tech League lockup, one primary button that follows the visitor, and a small menu (a <details>, so it opens without script) for the other links and the motion switch. */
 :root { --league-header: 56px; }
 .league-header { position: sticky; top: 0; z-index: 20; display: flex; align-items: center; gap: 10px; height: var(--league-header); padding: 0 var(--gutter); border-bottom: 1px solid #172d430c; background: var(--paper); }
-.league-header-brand { margin-right: auto; }
+.league-header-brand { display: flex; align-items: center; gap: 14px; margin-right: auto; }
+/* The chapter's logo, a thin rule, then the league's lockup; phones narrower than 640 px keep the lockup alone. */
+.league-header-chapter { display: none; }
+.league-header-brand .league-header-chapter img { display: block; width: auto; height: 26px; }
+.league-header-chapter::after { width: 2px; height: 24px; background: var(--ink); opacity: .22; content: ""; }
+@media (min-width: 640px) { .league-header-chapter { display: flex; align-items: center; gap: 14px; } }
 .league-header-brand img { display: block; width: auto; height: 28px; }
 .league-header-action { gap: 10px; min-height: 40px; padding: 0 14px; box-shadow: 3px 3px 0 var(--ink); white-space: nowrap; }
 .league-menu { position: relative; }

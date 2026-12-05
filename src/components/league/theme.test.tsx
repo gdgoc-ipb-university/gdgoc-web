@@ -44,7 +44,8 @@ describe("Level Select on the landing (#463)", () => {
   it("divides the sections with a pixel line while the theme has no pattern", () => {
     const { container } = render(<TechLeagueContent />);
     const dividers = [...container.querySelectorAll<HTMLElement>(".league-divider")];
-    expect(dividers.map((divider) => [divider.dataset.pattern, divider.nextElementSibling?.tagName])).toEqual([["line", "SECTION"], ["line", "SECTION"], ["line", "SECTION"]]);
+    // Categories, the price block, the schedule and the FAQ.
+    expect(dividers.map((divider) => [divider.dataset.pattern, divider.nextElementSibling?.tagName])).toEqual([["line", "SECTION"], ["line", "SECTION"], ["line", "SECTION"], ["line", "SECTION"]]);
     expect(dividers.every((divider) => divider.getAttribute("aria-hidden") === "true")).toBe(true);
   });
 

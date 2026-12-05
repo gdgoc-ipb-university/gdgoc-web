@@ -10,16 +10,25 @@ vi.mock("@/components/header", () => ({ useNavViewer: () => null }));
 afterEach(() => { cleanup(); vi.useRealTimers(); });
 
 // Made-up amounts for the tests only: the real ones are Program & Development's.
-const priced: LeagueWaveFee[] = techLeagueFees.waves.map((wave, index) => ({ ...wave, price: [100000, 125000, 150000][index] }));
+const priced: LeagueWaveFee[] = techLeagueFees.waves.map((wave, index) => ({ ...wave, price: [100000, 125000][index] }));
 const at = (wib: string) => Date.parse(`${wib}+07:00`);
 const clock = (time: number) => vi.useFakeTimers({ now: time, toFake: ["Date", "setInterval", "clearInterval"] });
 
 describe("the landing's price block (#463)", () => {
-  it("is not on the landing while the prices are null, nor is its divider", () => {
+  it("is on the landing with the guidebooks' prices per team, and leaves with its divider once registration closes", () => {
     clock(at("2026-12-08T10:00:00"));
     const { container } = render(<TechLeagueContent />);
+    const block = screen.getByRole("heading", { level: 2, name: "Biaya pendaftaran" }).closest("section")!;
+    expect(Array.from(block.querySelectorAll("li"), (item) => item.textContent)).toEqual([
+      "Gelombang awalBerlaku sekarangRp69.0007–9 Desember 2026",
+      "Gelombang regulerRp79.00010 Desember 2026 – 4 Januari 2027",
+    ]);
+    expect(container.querySelectorAll(".league-divider")).toHaveLength(4);
+    cleanup();
+    clock(at("2027-01-05T00:00:00"));
+    const after = render(<TechLeagueContent />).container;
     expect(screen.queryByRole("heading", { name: "Biaya pendaftaran" })).toBeNull();
-    expect(container.querySelectorAll(".league-divider")).toHaveLength(3);
+    expect(after.querySelectorAll(".league-divider")).toHaveLength(3);
   });
 
   it("lists each wave's price per team, marking the one that applies now in words", async () => {
@@ -31,7 +40,6 @@ describe("the landing's price block (#463)", () => {
     expect(screen.getAllByRole("listitem").map((item) => item.textContent)).toEqual([
       "Gelombang awalBerlaku sekarangRp100.0007–9 Desember 2026",
       "Gelombang regulerRp125.00010 Desember 2026 – 4 Januari 2027",
-      "PerpanjanganRp150.0005–6 Januari 2027",
     ]);
     expect(container.textContent).toContain("Biaya per tim");
     const result = await axe.run(container, { runOnly: { type: "tag", values: ["wcag2a", "wcag2aa", "wcag21aa", "wcag22aa"] }, rules: { "color-contrast": { enabled: false } } });
@@ -42,7 +50,7 @@ describe("the landing's price block (#463)", () => {
     clock(at("2026-12-08T10:00:00"));
     const earlyOnly = priced.map((wave) => (wave.key === "early" ? wave : { ...wave, price: null }));
     render(<LeaguePrices renderedAt={Date.now()} waves={earlyOnly} />);
-    expect(screen.getAllByRole("listitem").map((item) => item.querySelector("strong")?.textContent)).toEqual(["Rp100.000", "Segera diumumkan", "Segera diumumkan"]);
+    expect(screen.getAllByRole("listitem").map((item) => item.querySelector("strong")?.textContent)).toEqual(["Rp100.000", "Segera diumumkan"]);
     cleanup();
     const { container } = render(<LeaguePrices renderedAt={Date.now()} waves={priced.map((wave) => ({ ...wave, price: null }))} before={<hr />} />);
     expect(container.innerHTML).toBe("");

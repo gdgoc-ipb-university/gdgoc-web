@@ -45,22 +45,20 @@ export const defaultExpiryMs = 60 * 60_000;
 export const finalCheckAfterMs = 2 * 60_000;
 
 /**
- * What a team pays on staging while its wave has no price yet, with `LEAGUE_PAYMENT_TEST` set on the development
- * deployment, so payments can be tried before Program & Development sets the prices. Ngonlenin has no sandbox: staging
- * has its own live merchant, so these are real payments, kept to the minimum.
+ * What every team pays on staging, with `LEAGUE_PAYMENT_TEST` set on the development deployment, so payments can be
+ * tried there. Ngonlenin has no sandbox: staging has its own live merchant, so these are real payments, kept to the
+ * minimum whatever the wave's price.
  */
 export const testAmount = 1_000;
 
 /**
  * What the team pays (D22): the price "Daftar" locked, or, when it locked a null price, that wave's price once set.
- * Under `test` (`LEAGUE_PAYMENT_TEST`), a team with neither pays `testAmount`; a real price always wins.
+ * Under `test` (`LEAGUE_PAYMENT_TEST`), every team pays `testAmount` instead, whatever its price, and pages mark it as
+ * the test price.
  */
 export function amountDue(lock: { wave: LeagueWave; price: number | null }, test = false) {
-  return lock.price ?? waveOf(lock.wave).price ?? (test ? testAmount : null);
+  return test ? testAmount : lock.price ?? waveOf(lock.wave).price;
 }
-
-/** Whether `amountDue` is the test amount, which pages mark as such. */
-export const testPriced = (lock: { wave: LeagueWave; price: number | null }, test: boolean) => test && amountDue(lock) === null;
 
 /**
  * Whether an attempt still holds the team's one active payment at `now`: a claim waiting for Ngonlenin, until it times

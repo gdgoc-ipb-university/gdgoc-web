@@ -245,7 +245,7 @@ describe("year chapter", () => {
     expect(Array.from(track.querySelectorAll("li"), (item) => [item.querySelector(".year-date")?.textContent, item.querySelector(".year-label")?.textContent])).toEqual([
       ["7 Desember 2026 – 4 Januari 2027", "Registrasi"],
       ["6 Januari 2027", "Pengumpulan karya"],
-      ["7–12 Januari 2027", "Seleksi karya"],
+      ["7–10 Januari 2027", "Seleksi karya"],
       ["17 Januari 2027", "Final (daring)"],
       ["30 Januari 2027", "Awarding (luring)"],
     ]);

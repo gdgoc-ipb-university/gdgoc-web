@@ -32,7 +32,7 @@ export function attemptsOf(ctx: QueryCtx | MutationCtx, teamId: Id<"leagueTeams"
  * asks for, so a double tap or a second device never makes a second payment. A claim with no answer after
  * `claimTimeoutMs` is marked failed, and a new one is made. Payment needs an API key on the deployment, the day payment
  * opens, a lock from "Daftar" that has not lapsed, and a price. Staging's `LEAGUE_PAYMENT_TEST` opens it early, at
- * `testAmount` while the wave has no price.
+ * `testAmount` whatever the wave's price.
  */
 export const pay = mutation({
   args: { method: v.union(v.literal("qris"), v.literal("va")), bank: v.optional(v.string()) },

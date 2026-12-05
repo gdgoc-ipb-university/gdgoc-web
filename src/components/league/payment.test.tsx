@@ -5,6 +5,7 @@ import axe from "axe-core";
 import jsQR from "jsqr";
 import { getFunctionName, type FunctionReference } from "convex/server";
 import { qrMatrix } from "@/lib/qr";
+import { techLeagueFees } from "@/lib/tech-league";
 import { LeagueTeamHome } from "./home";
 
 // The Pendaftaran step once payment opens (#461), against a fake Convex on 10 December, 10.00 WIB.
@@ -145,24 +146,25 @@ describe("paying on the team home", () => {
     }
   });
 
-  it("opens early only under staging's LEAGUE_PAYMENT_TEST, marking the test amount, which a real price beats", async () => {
+  it("opens early only under staging's LEAGUE_PAYMENT_TEST, always at the marked test amount, whatever the price", async () => {
     vi.setSystemTime(Date.parse("2026-12-08T10:00:00+07:00"));
-    const unpriced = { lock: { ...lock, price: null } };
-    show(mine({}, unpriced));
-    expect(within(step()).queryByRole("button")).toBeNull();
-    cleanup();
-    const { container } = show(mine({ paymentTest: true }, unpriced));
-    expect(next().textContent).toContain("Bayar Rp1.000 (harga uji) dengan QRIS atau virtual account");
-    const registration = step();
-    expect(registration.textContent).toContain("Mode uji pembayaran: harga gelombang ini belum ditetapkan, jadi situs uji ini memakai Rp1.000 untuk mencoba pembayaran.");
-    expect(registration.textContent).toContain("Biaya per timRp1.000 (harga uji)");
-    expect(registration.textContent).toContain("Biaya pendaftaran timmu Rp1.000 (harga uji), dibayar sekali oleh kapten.");
-    expect(within(registration).getByRole("button", { name: "Bayar pendaftaran" })).toBeTruthy();
-    await accessible(container);
-    cleanup();
-    show(mine({ paymentTest: true }));
-    expect(step().textContent).toContain("Biaya per timRp150.000");
-    expect(step().textContent).not.toContain("harga uji");
+    // A lock made while prices were null reads its wave's Rp69.000; one made since holds its own price.
+    for (const priced of [{ lock: { ...lock, price: null } }, {}]) {
+      show(mine({}, priced));
+      expect(within(step()).queryByRole("button")).toBeNull();
+      expect(step().textContent).not.toContain("harga uji");
+      cleanup();
+      const { container } = show(mine({ paymentTest: true }, priced));
+      expect(next().textContent).toContain("Bayar Rp1.000 (harga uji) dengan QRIS atau virtual account");
+      const registration = step();
+      expect(registration.textContent).toContain("Mode uji pembayaran: situs uji ini selalu memakai Rp1.000 untuk mencoba pembayaran, bukan harga gelombang timmu.");
+      expect(registration.textContent).toContain("Biaya per timRp1.000 (harga uji)");
+      expect(registration.textContent).toContain("Biaya pendaftaran timmu Rp1.000 (harga uji), dibayar sekali oleh kapten.");
+      expect(registration.textContent).not.toMatch(/Rp69\.000|Rp150\.000/);
+      expect(within(registration).getByRole("button", { name: "Bayar pendaftaran" })).toBeTruthy();
+      await accessible(container);
+      cleanup();
+    }
   });
 
   it("offers no button without Ngonlenin's key, or while the price is not set", () => {
@@ -170,9 +172,14 @@ describe("paying on the team home", () => {
     expect(next().textContent).toContain("Tombol bayar muncul di halaman ini begitu pembayaran dibuka.");
     expect(within(step()).queryByRole("button")).toBeNull();
     cleanup();
-    show(mine({}, { lock: { ...lock, price: null } }));
-    expect(next().textContent).toContain("Menunggu harga pendaftaran");
-    expect(step().textContent).toContain("Harga gelombang timmu belum ditetapkan panitia.");
-    expect(within(step()).queryByRole("button")).toBeNull();
+    const wave = techLeagueFees.waves[0];
+    const price = wave.price;
+    wave.price = null;
+    try {
+      show(mine({}, { lock: { ...lock, price: null } }));
+      expect(next().textContent).toContain("Menunggu harga pendaftaran");
+      expect(step().textContent).toContain("Harga gelombang timmu belum ditetapkan panitia.");
+      expect(within(step()).queryByRole("button")).toBeNull();
+    } finally { wave.price = price; }
   });
 });

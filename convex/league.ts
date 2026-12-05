@@ -29,9 +29,9 @@ export const leagueTeamsOpenEarly = () => process.env.LEAGUE_TEAMS_OPEN === "tru
 const openEarly = leagueTeamsOpenEarly;
 
 /**
- * `LEAGUE_PAYMENT_TEST=true` opens payment before `techLeagueFees.payment.opensAt` and charges `testAmount` where the
- * team's wave has no price yet (#461), so payment can be tried on staging, for real, through its own Ngonlenin
- * merchant. Like `LEAGUE_TEAMS_OPEN`, it is for the development deployment behind staging only; production never sets it.
+ * `LEAGUE_PAYMENT_TEST=true` opens payment before `techLeagueFees.payment.opensAt` and charges every team `testAmount`,
+ * whatever its wave's price (#461), so payment can be tried on staging, for real, through its own Ngonlenin merchant.
+ * Like `LEAGUE_TEAMS_OPEN`, it is for the development deployment behind staging only; production never sets it.
  */
 export const leaguePaymentTest = () => process.env.LEAGUE_PAYMENT_TEST === "true";
 

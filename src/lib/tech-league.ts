@@ -5,18 +5,22 @@ import { organizationId, siteUrl } from "./site";
 /**
  * Tech League 2026/27, shown at the league's own host (`leagueUrl`, #179), or at /program/tech-league where the league
  * has no host yet. Links to the competition use `href`; `path` is the old page, which then redirects to the league root.
- * The categories match the landing; the dates are Program & Development's timeline of 11 November 2026, which moved
- * everything before Ramadan (#222) and replaced the 4 November one (#166). The guidebook, rubric and helpdesk links stay
- * null until Program & Development publishes them: set them here and the landing and its FAQ show them on their own.
+ * Program & Development decide every date and figure of the competition. The categories match the landing; the dates
+ * and prices are those in Program & Development's guidebook drafts as read on 5 December 2026 (the same timeline in
+ * all three tracks' guidebooks), which replaced their sheet's timeline of 11 November (#222). The guidebook, rubric and
+ * helpdesk links stay null until Program & Development publishes them: set them here and the landing and its FAQ show
+ * them on their own.
  *
  * The schedule comes at two levels of detail, as Program & Development asked:
  * - `timeline` is the full schedule on the league page. Each item is `{ phase, label, start, end?, note? }`: `phase`
- *   groups the items on the page, `note` adds a line under the label, and items are in date order within a phase. The
- *   sheet's internal marketing row is left out, and its two February dates for the favourite vote and the final
- *   preparation were typos for January, as Program & Development confirmed.
- * - `milestones` is the landing's five steps, `{ label, start, end? }`. Its registration step ends with regular
- *   registration on 4 January, as Program & Development wrote it, while `registration` runs to the end of the
- *   extension on 6 January.
+ *   groups the items on the page, `note` adds a line under the label, and items are in date order within a phase.
+ * - `milestones` is the landing's five steps, `{ label, start, end? }`.
+ *
+ * Registration ends with regular registration on 4 January, as the guidebooks say. Program & Development's sheet also
+ * holds a two-day extension on 5 and 6 January, kept in reserve in case the site goes down; it is in no guidebook and
+ * not public. To open it, add its wave back to `techLeagueFees.waves` with Program & Development's price, add a
+ * "Perpanjangan registrasi" item to `timeline`, and move `registration.closesAt` to 2027-01-06. The `extension` wave
+ * key stays in `LeagueWave` and the schema for that, so it needs no schema change.
  */
 export const techLeague = {
   path: "/program/tech-league",
@@ -27,20 +31,19 @@ export const techLeague = {
   description:
     "Tech League GDGoC IPB: kompetisi nasional untuk Software Development, UI/UX Design, dan Business Plan. Pendaftaran tim dibuka 7 Desember 2026.",
   categories: ["Software Development", "UI/UX Design", "Business Plan"],
-  // Early and regular registration plus the two-day extension.
-  registration: { opensAt: "2026-12-07", closesAt: "2027-01-06" },
+  // Early and regular registration. The works deadline, 6 January, is `timeline`'s, not this.
+  registration: { opensAt: "2026-12-07", closesAt: "2027-01-04" },
   timeline: [
     { phase: "Registrasi", label: "Registrasi gelombang awal", start: "2026-12-07", end: "2026-12-09" },
     { phase: "Registrasi", label: "Registrasi reguler", start: "2026-12-10", end: "2027-01-04" },
-    { phase: "Registrasi", label: "Perpanjangan registrasi", start: "2027-01-05", end: "2027-01-06" },
     { phase: "Karya", label: "Pengerjaan karya", start: "2026-12-07", end: "2027-01-06" },
-    { phase: "Karya", label: "Batas pengumpulan karya dan poster", start: "2027-01-06" },
-    { phase: "Seleksi", label: "Seleksi preliminary", start: "2027-01-07", end: "2027-01-12", note: "Tiga cabang dinilai bersamaan." },
-    { phase: "Seleksi", label: "Pengumuman finalis", start: "2027-01-13", note: "Lima finalis tiap cabang." },
-    { phase: "Seleksi", label: "Voting juara favorit", start: "2027-01-13", end: "2027-01-20", note: "Lewat poster lima finalis tiap cabang." },
-    { phase: "Final", label: "Technical Meeting finalis", start: "2027-01-14" },
-    { phase: "Final", label: "Persiapan presentasi final", start: "2027-01-14", end: "2027-01-16" },
-    { phase: "Final", label: "Batas pitch deck", start: "2027-01-16" },
+    { phase: "Karya", label: "Batas pengumpulan karya dan poster", start: "2027-01-06", note: "Pukul 23.59 WIB." },
+    { phase: "Seleksi", label: "Seleksi preliminary", start: "2027-01-07", end: "2027-01-10", note: "Tiga cabang dinilai bersamaan." },
+    { phase: "Seleksi", label: "Pengumuman finalis", start: "2027-01-11", note: "Lima finalis tiap cabang." },
+    { phase: "Seleksi", label: "Voting juara favorit", start: "2027-01-11", end: "2027-01-19", note: "Di Instagram @gdgoc.ipb, lewat poster lima finalis tiap cabang." },
+    { phase: "Final", label: "Technical Meeting finalis", start: "2027-01-12" },
+    { phase: "Final", label: "Persiapan presentasi final", start: "2027-01-12", end: "2027-01-16" },
+    { phase: "Final", label: "Batas pitch deck", start: "2027-01-16", note: "Pukul 23.59 WIB." },
     { phase: "Final", label: "Final daring", start: "2027-01-17", note: "Minggu, tiga cabang bersamaan." },
     { phase: "Final", label: "Pengumuman hasil akhir", start: "2027-01-20" },
     { phase: "Final", label: "Awarding luring", start: "2027-01-30", note: "Sabtu. Tempat diumumkan kemudian." },
@@ -48,7 +51,7 @@ export const techLeague = {
   milestones: [
     { label: "Registrasi", start: "2026-12-07", end: "2027-01-04" },
     { label: "Pengumpulan karya", start: "2027-01-06" },
-    { label: "Seleksi karya", start: "2027-01-07", end: "2027-01-12" },
+    { label: "Seleksi karya", start: "2027-01-07", end: "2027-01-10" },
     { label: "Final (daring)", start: "2027-01-17" },
     { label: "Awarding (luring)", start: "2027-01-30" },
   ],
@@ -96,11 +99,11 @@ export type LeagueWave = "early" | "regular" | "extension";
 export type LeagueWaveFee = { key: LeagueWave; label: string; start: string; end: string; price: number | null };
 
 /**
- * What a team pays to register, and when (#459, PRD 8.4, D22). The three waves are `timeline`'s Registrasi items, each
- * from 00:00 WIB on its first day to the end of its last day, WIB. `price` is the fee per team in rupiah (PRD 8.4's
- * recommendation: one payment by the captain, so the roster and the amount never depend on each other), null until
- * Program & Development sets it. "Daftar" locks the wave either way; a team that locked a null price pays that wave's
- * price once it is set here.
+ * What a team pays to register, and when (#459, PRD 8.4, D22). The waves are `timeline`'s Registrasi items, each from
+ * 00:00 WIB on its first day to the end of its last day, WIB. `price` is the fee per team in rupiah, from Program &
+ * Development's guidebook drafts as read on 5 December 2026: Rp69.000 for early registration and Rp79.000 for regular.
+ * A wave's price may be null until Program & Development sets it: "Daftar" locks the wave either way, and a team that
+ * locked a null price pays that wave's price once it is set here. The extension is kept out (see `techLeague`).
  *
  * WORKING VALUES, not yet Program & Development's (PRD section 13, question 3), chosen by Web Tech on 1 December 2026 so
  * that registration can open: `payment.opensAt`, the day payment opens on the league (M1b, #461), and
@@ -113,9 +116,8 @@ export type LeagueWaveFee = { key: LeagueWave; label: string; start: string; end
 export const techLeagueFees = {
   per: "team" as const,
   waves: [
-    { key: "early", label: "Gelombang awal", start: "2026-12-07", end: "2026-12-09", price: null },
-    { key: "regular", label: "Gelombang reguler", start: "2026-12-10", end: "2027-01-04", price: null },
-    { key: "extension", label: "Perpanjangan", start: "2027-01-05", end: "2027-01-06", price: null },
+    { key: "early", label: "Gelombang awal", start: "2026-12-07", end: "2026-12-09", price: 69_000 },
+    { key: "regular", label: "Gelombang reguler", start: "2026-12-10", end: "2027-01-04", price: 79_000 },
   ] as LeagueWaveFee[],
   payment: { opensAt: "2026-12-10", windowDays: 3 },
 };

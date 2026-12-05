@@ -29,7 +29,8 @@ export const leagueArt = {
   sceneUiux: art("scene-uiux.webp", 265, 154, "design/league/scene-uiux.svg"),
   sceneBusiness: art("scene-business.webp", 268, 148, "design/league/scene-business.svg"),
   /** The hero's arena at dusk without Gogo or the trophy, which stand on its podium as pieces of their own. */
-  heroBackground: art("hero-bg.webp", 305, 203, "design/league/hero-bg.svg"),
+  /** Named hero-arena since its sky was cut away: browsers keep a file for hours under the same name (#545). */
+  heroBackground: art("hero-arena.webp", 305, 203, "design/league/hero-arena.svg"),
   /** The hero's props, after the Lead's mockup of 5 December 2026 (#543): the sky bands around the copy, clouds,
    * the three track banners on flagpoles, a flag alone and bushes.
    * The geometric ones are drawn by `design/league-hero-art.mjs`; all have their masters in `design/league/`. */

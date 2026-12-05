@@ -67,6 +67,8 @@ function fakeNgonlenin() {
 async function runDue(t: Test) { for (let round = 0; round < 4; round++) { vi.advanceTimersByTime(0); await t.finishInProgressScheduledFunctions(); } }
 const at = (iso: string) => vi.setSystemTime(Date.parse(iso));
 const wave = techLeagueFees.waves[1];
+/** The regular wave's real price, Rp79.000; most tests here use a made-up Rp150.000 instead. */
+const regularPrice = wave.price;
 
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
@@ -76,7 +78,7 @@ beforeEach(() => {
   vi.stubEnv("LEAGUE_URL", "https://league.example.com");
   wave.price = 150000;
 });
-afterEach(() => { vi.useRealTimers(); vi.unstubAllEnvs(); vi.unstubAllGlobals(); wave.price = null; });
+afterEach(() => { vi.useRealTimers(); vi.unstubAllEnvs(); vi.unstubAllGlobals(); wave.price = regularPrice; });
 
 /** A registered team of two in the regular wave at Rp150.000, and Ngonlenin. */
 async function world() {
@@ -224,21 +226,24 @@ describe("paying a team's registration", () => {
     await expect(captain.mutation(api.leaguePayments.pay, { method: "qris" })).rejects.toMatchObject(refused("CLOSED"));
   });
 
-  it("charges a lock's null price at its wave's price once set", async () => {
+  it("charges a lock's null price at its wave's price once set: Rp79.000 for the regular wave", async () => {
     wave.price = null;
     const { t, ngonlenin, captain, teamId } = await world();
-    expect((await t.run((ctx) => ctx.db.get(teamId)))!.registrationLock!.price).toBeNull();
-    wave.price = 175000;
+    expect((await t.run((ctx) => ctx.db.get(teamId)))!.registrationLock).toMatchObject({ wave: "regular", price: null });
+    wave.price = regularPrice;
+    expect(regularPrice).toBe(79000);
+    expect(await captain.query(api.league.mine, {})).toMatchObject({ team: { lock: { wave: "regular", price: null } } });
     await captain.mutation(api.leaguePayments.pay, { method: "qris" });
     await runDue(t);
-    expect(ngonlenin.creates[0]).toMatchObject({ amount: 175000 });
+    expect(ngonlenin.creates[0]).toMatchObject({ amount: 79000 });
+    expect(await t.run((ctx) => ctx.db.query("leaguePayments").collect())).toMatchObject([{ amount: 79000, wave: "regular" }]);
   });
 
   it("opens early at the test amount only where LEAGUE_PAYMENT_TEST is true, as on staging", async () => {
     at("2026-12-04T10:00:00+07:00");
     vi.stubEnv("LEAGUE_TEAMS_OPEN", "true");
     const { t, ngonlenin, captain, member, teamId } = await world();
-    expect((await t.run((ctx) => ctx.db.get(teamId)))!.registrationLock).toMatchObject({ wave: "early", price: null });
+    expect((await t.run((ctx) => ctx.db.get(teamId)))!.registrationLock).toMatchObject({ wave: "early", price: 69000 });
     for (const value of [undefined, "1", "false"]) {
       if (value !== undefined) vi.stubEnv("LEAGUE_PAYMENT_TEST", value);
       expect(await member.query(api.league.mine, {})).toMatchObject({ paymentTest: false });
@@ -251,12 +256,16 @@ describe("paying a team's registration", () => {
     expect(ngonlenin.creates).toMatchObject([{ amount: testAmount }]);
   });
 
-  it("charges a real price, never the test amount, while LEAGUE_PAYMENT_TEST is on", async () => {
+  it("charges the test amount, never the wave's real price, while LEAGUE_PAYMENT_TEST is on", async () => {
     vi.stubEnv("LEAGUE_PAYMENT_TEST", "true");
-    const { t, ngonlenin, captain } = await world();
+    wave.price = regularPrice;
+    const { t, ngonlenin, captain, teamId, attempts } = await world();
+    expect((await t.run((ctx) => ctx.db.get(teamId)))!.registrationLock).toMatchObject({ wave: "regular", price: 79000 });
     await captain.mutation(api.leaguePayments.pay, { method: "qris" });
     await runDue(t);
-    expect(ngonlenin.creates).toMatchObject([{ amount: 150000 }]);
+    expect(ngonlenin.creates).toMatchObject([{ amount: testAmount }]);
+    // The attempt holds the test amount, so it is what Ngonlenin's paid read is checked against.
+    expect(await attempts()).toMatchObject([{ amount: testAmount, status: "pending" }]);
   });
 
   it("refuses a team that is already paid", async () => {

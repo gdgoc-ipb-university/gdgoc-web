@@ -266,7 +266,7 @@ describe("league team area outside the registration window", () => {
     expect(screen.queryByRole("button", { name: "Buat tim" })).toBeNull();
     cleanup();
     render(<LeagueTeamArea invite={code} onInvite={() => {}} registration="closed" />);
-    expect(screen.getByRole("heading", { name: "Undangan ini tidak bisa dipakai lagi." }).parentElement!.textContent).toContain("ditutup pada 6 Januari 2027");
+    expect(screen.getByRole("heading", { name: "Undangan ini tidak bisa dipakai lagi." }).parentElement!.textContent).toContain("ditutup pada 4 Januari 2027");
     expect(screen.queryByRole("button", { name: /Gabung ke tim/ })).toBeNull();
   });
 

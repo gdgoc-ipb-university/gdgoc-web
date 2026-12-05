@@ -10,14 +10,14 @@ describe("who may finish a first kenalan (#464)", () => {
     expect(admission({ open: false, now })).toBeNull();
   });
 
-  it("lets the league path in during Tech League's team registration only, 00:00 WIB on 7 December to the end of 6 January", () => {
+  it("lets the league path in during Tech League's team registration only, 00:00 WIB on 7 December to the end of 4 January", () => {
     const league = (iso: string, open = false) => admission({ open, via: "league", now: wib(iso) });
     expect(league("2026-12-06T23:59:59")).toBeNull();
     expect(league("2026-12-07T00:00:00")).toBe("league");
-    expect(league("2027-01-06T23:59:59")).toBe("league");
-    expect(league("2027-01-07T00:00:00")).toBeNull();
+    expect(league("2027-01-04T23:59:59")).toBe("league");
+    expect(league("2027-01-05T00:00:00")).toBeNull();
     // Outside the window an open oprec takes it as a normal kenalan; inside, it stays marked as the league's.
-    expect(league("2027-01-07T00:00:00", true)).toBe("open");
+    expect(league("2027-01-05T00:00:00", true)).toBe("open");
     expect(league("2026-12-10T10:00:00", true)).toBe("league");
   });
 

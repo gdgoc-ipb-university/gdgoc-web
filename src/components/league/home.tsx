@@ -8,7 +8,7 @@ import { useNow } from "@/components/dashboard/shared";
 import { Arrow } from "@/components/icons";
 import { readableError } from "@/lib/draft-session";
 import { mainHref } from "@/lib/league";
-import { amountDue, testAmount, testPriced } from "@/lib/league-payment";
+import { amountDue, testAmount } from "@/lib/league-payment";
 import { paymentReady } from "@/lib/league-registration";
 import { leagueTeamSize, priceLabel, registrationLabels, registrationState } from "@/lib/league-team";
 import { countdownLabel, deviceLabel, endOfDay, wibLabel } from "@/lib/league-time";
@@ -161,7 +161,7 @@ function Registration({ team, registration, wave, canPay, test, now }: {
   if (registration === "pending" && team.lock) {
     const amount = amountDue(team.lock, test);
     return <>
-      {testPriced(team.lock, test) && <p className="app-notice league-test-price">Mode uji pembayaran: harga gelombang ini belum ditetapkan, jadi situs uji ini memakai {priceLabel(testAmount)} untuk mencoba pembayaran.</p>}
+      {test && <p className="app-notice league-test-price">Mode uji pembayaran: situs uji ini selalu memakai {priceLabel(testAmount)} untuk mencoba pembayaran, bukan harga gelombang timmu.</p>}
       <dl className="league-team-facts">
         <div><dt>Gelombang</dt><dd>{waveOf(team.lock.wave).label}</dd></div>
         <div><dt>Biaya per tim</dt><dd>{amountLabel(team.lock, test)}</dd></div>

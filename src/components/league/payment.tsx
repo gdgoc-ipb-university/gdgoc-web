@@ -6,7 +6,7 @@ import type { FunctionReturnType } from "convex/server";
 import { api } from "../../../convex/_generated/api";
 import { Arrow } from "@/components/icons";
 import { readableError } from "@/lib/draft-session";
-import { amountDue, bankLabel, isLive, testPriced, vaBanks, type PaymentMethod, type VaBank } from "@/lib/league-payment";
+import { amountDue, bankLabel, isLive, vaBanks, type PaymentMethod, type VaBank } from "@/lib/league-payment";
 import { priceLabel } from "@/lib/league-team";
 import { countdownLabel, deviceLabel, wibLabel } from "@/lib/league-time";
 import type { LeagueWave } from "@/lib/tech-league";
@@ -20,7 +20,7 @@ type Paid = NonNullable<NonNullable<Mine["team"]>["paid"]>;
 type Lock = { wave: LeagueWave; price: number | null };
 
 /** The amount due as the team home shows it; staging's test amount (`LEAGUE_PAYMENT_TEST`) reads "Rp1.000 (harga uji)". */
-export const amountLabel = (lock: Lock, test: boolean) => `${priceLabel(amountDue(lock, test))}${testPriced(lock, test) ? " (harga uji)" : ""}`;
+export const amountLabel = (lock: Lock, test: boolean) => `${priceLabel(amountDue(lock, test))}${test ? " (harga uji)" : ""}`;
 
 /**
  * The captain's "Bayar pendaftaran" on the team home (#461, PRD 8.4): QRIS by default or a virtual account bank, then

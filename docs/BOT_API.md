@@ -53,6 +53,7 @@ The programs `/program` lists, in its order: the three flagships, then the regul
 | `description` | string | Who it is for, in Indonesian |
 | `schedule` | string | When it runs, as the card says it; Catalyst's says its schedule follows while the schedule is on hold |
 | `url` | string or null | Its page, or null for a program announced only on Instagram |
+| `scheduleUrl` | string or null | The page with its full schedule, where to send people when its [milestones](#get-botv1events) change (#538): Tech League's `/jadwal` on the league host (`/league/jadwal` on the main site where there is none), otherwise the same as `url` |
 
 ```json
 {
@@ -62,7 +63,8 @@ The programs `/program` lists, in its order: the three flagships, then the regul
       "name": "Tech League",
       "description": "Untuk tim yang ingin menguji karya di kompetisi nasional.",
       "schedule": "Pendaftaran 7 Desember 2026 – 4 Januari 2027.",
-      "url": "https://league.gdgocipb.com/"
+      "url": "https://league.gdgocipb.com/",
+      "scheduleUrl": "https://league.gdgocipb.com/jadwal"
     }
   ],
   "serverTime": 1794474000000
@@ -76,6 +78,7 @@ The dated items the public program pages show: Tech League's full timeline, and 
 | Field | Type | Meaning |
 | --- | --- | --- |
 | `id` | string | The program and the item's label as a slug, such as `tech-league/final-daring`. It survives a date change; renaming the item gives it a new id. |
+| `kind` | string | `milestone` for a dated step of a program's schedule, `event` for one with its own page or registration (#538). Every item served today is a milestone. |
 | `program` | string | The program's `id` |
 | `title` | string | The item's label |
 | `phase` | string or null | Its group on the page (`Registrasi`, `Karya`, `Seleksi`, `Final`), or null |
@@ -91,6 +94,7 @@ The dated items the public program pages show: Tech League's full timeline, and 
   "events": [
     {
       "id": "tech-league/final-daring",
+      "kind": "milestone",
       "program": "tech-league",
       "title": "Final daring",
       "phase": "Final",
@@ -106,6 +110,10 @@ The dated items the public program pages show: Tech League's full timeline, and 
   "serverTime": 1794474000000
 }
 ```
+
+Announcing by `kind`: a new or changed `event` is news on its own, worth a post of its own. A `milestone` isn't: one release can add or move many at once, as the Tech League timeline from the guidebooks did on 5 December 2026, so announce that the program's schedule changed, once, and link its `scheduleUrl`. A milestone starting or ending is not a change and never comes in `/changes`; `updatedAt` moves only when a release changes its dates or text.
+
+`kind` and `scheduleUrl` are additive: a bot that reads the fields it knows by name, as gdgoc-bot does, ignores them. Sites from before them send neither, and every event they serve is a timeline step, so a bot should read a missing `kind` as `milestone`.
 
 ### `GET /bot/v1/cohorts`
 

@@ -327,7 +327,7 @@ The league keeps the chapter's pixel look and adds a theme that changes each sea
 
 Swapping the theme is one pull request that touches only these. Forms, the submission flow and the staff pages never take theme colours or art.
 
-**Placeholder until the theme is chosen:** "Level Select", an arcade cabinet frame in the chapter's colours, continuing the landing's level-select program cards (#165). It ships with the slot in M1b, on 10 December, so nothing waits for the theme; until then the league keeps its current look.
+**Placeholder until the theme is chosen:** "Level Select", an arcade cabinet frame in the chapter's colours, shipped with the slot in M1b. The redesign of 5 December (#512) replaced it: the season is named "Agentic Era" and, until it has a drawn scene, the home shows an arena stage composed from the chapter's own pixel art (`docs/DESIGN.md`, "League redesign").
 
 **Brief to Media & Creative:** the six parts above, with sizes, by Monday 14 December to be live before the regular wave's promotion; any later date still works, since the theme swaps without other changes.
 

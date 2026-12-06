@@ -62,6 +62,14 @@ describe("access log sentences", () => {
       .toBe("Aldio Lisafron mengunduh berkas karya tim Tech League “Tim Hujan” (K7M2Q9XA_SOFTWARE_PROPOSAL.pdf).");
   });
 
+  it("describes a decision on a Tech League registration document, with the reason when it is asked again (#520)", () => {
+    const what = "Bukti unggahan twibbon · Bima Sakti, tim “Tim Hujan”";
+    expect([entry("leagueDocumentReview", what, "accepted"), entry("leagueDocumentReview", what, "again: Tangkapan layarnya terpotong.")].map(accessSentence)).toEqual([
+      `Aldio Lisafron menerima dokumen Tech League: ${what}.`,
+      `Aldio Lisafron meminta ulang dokumen Tech League: ${what}, dengan alasan “Tangkapan layarnya terpotong.”.`,
+    ]);
+  });
+
   it("describes blocking a member card and lifting the block", () => {
     expect([entry("card", "active", "revoked"), entry("card", "revoked", "active")].map(accessSentence)).toEqual([
       "Aldio Lisafron memblokir kartu anggota Rania Putri.",

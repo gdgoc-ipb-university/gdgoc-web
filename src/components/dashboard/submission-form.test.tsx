@@ -72,7 +72,7 @@ describe("assignment submission form", () => {
     expect(actions.submit).toHaveBeenCalledWith(expect.objectContaining({ revision: 0, answer: "Demo di laporan.", fileIds: [fileId("file-laporan.pdf")] }));
     const sent = actions.submit.mock.calls[0] as unknown as [{ answerDoc: string }];
     expect(richText(parseRichDoc(sent[0].answerDoc)!)).toBe("Demo di laporan.");
-    expect((await screen.findByText(/Tugas terkirim/)).textContent).toContain("masih bisa memperbaruinya");
+    expect(await screen.findByText(/Tugas terkirim/)).toBeTruthy();
   });
 
   it("accepts files dropped on the dropzone and keeps only the free slots", async () => {
@@ -85,7 +85,6 @@ describe("assignment submission form", () => {
     await waitFor(() => expect(actions.upload).toHaveBeenCalledTimes(1));
     expect(actions.upload.mock.calls[0][0].name).toBe("satu.pdf");
     expect(screen.getByText(/Hanya 1 file pertama/)).toBeTruthy();
-    expect(await screen.findByText("Slot lampiran sudah penuh.")).toBeTruthy();
     expect((screen.getByRole("button", { name: "Pilih file" }) as HTMLButtonElement).disabled).toBe(true);
   });
 

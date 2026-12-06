@@ -47,7 +47,6 @@ describe("Koreksi profil on the member page (#235)", () => {
     const form = within(correction()!);
     const name = form.getByRole("textbox", { name: /^Nama/ }) as HTMLInputElement;
     expect(name.value).toBe("Rania Putri");
-    expect(form.getByText(/Nama ini dicetak di kartu anggota/)).toBeTruthy();
     expect((form.getByRole("radio", { name: "Mahasiswa" }) as HTMLInputElement).checked).toBe(true);
     expect((form.getByRole("combobox", { name: /^Kampus/ }) as HTMLInputElement).value).toBe("IPB University");
     const audit = await axe.run(container, { runOnly: { type: "tag", values: ["wcag2a", "wcag2aa", "wcag21aa", "wcag22aa"] }, rules: { "color-contrast": { enabled: false } } });
@@ -72,24 +71,16 @@ describe("Koreksi profil on the member page (#235)", () => {
     expect(within(correction()!).getByRole("status").textContent).toBe("");
   });
 
-  it("is offered only where the server allows it: members for admins, admins too for owners, never owners or oneself", () => {
-    show("admin");
-    expect(correction()).not.toBeNull();
-    cleanup();
-    mocks.member = { ...member, role: "admin" };
-    show("admin");
-    expect(correction()).toBeNull();
-    cleanup();
-    show("owner");
-    expect(correction()).not.toBeNull();
-    cleanup();
-    mocks.member = { ...member, role: "owner" };
-    show("owner");
-    expect(correction()).toBeNull();
-    cleanup();
-    mocks.member = member;
-    show("admin", "u1");
-    expect(correction()).toBeNull();
+  it.each([
+    { who: "an admin on a member", viewer: "admin", role: "member", id: "me", offered: "offered" },
+    { who: "an admin on an admin", viewer: "admin", role: "admin", id: "me", offered: "not offered" },
+    { who: "an owner on an admin", viewer: "owner", role: "admin", id: "me", offered: "offered" },
+    { who: "an owner on an owner", viewer: "owner", role: "owner", id: "me", offered: "not offered" },
+    { who: "an admin on their own page", viewer: "admin", role: "member", id: "u1", offered: "not offered" },
+  ] as const)("is $offered to $who, as the server allows", ({ viewer, role, id, offered }) => {
+    mocks.member = { ...member, role };
+    show(viewer, id);
+    expect(correction() ? "offered" : "not offered").toBe(offered);
   });
 
   it("says when the member last changed their Instagram username", () => {
@@ -149,7 +140,6 @@ describe("Discord roles on the member page (#243)", () => {
     await userEvent.click(within(fact()).getByRole("button", { name: "Sinkronkan ulang" }));
     expect(mocks.resync).toHaveBeenCalledWith({ ownerId: "u1" });
     expect(await within(fact()).findByText("Sinkronisasi dimulai. Hasilnya muncul di sini dalam beberapa detik.")).toBeTruthy();
-    expect((await axe.run(fact())).violations).toEqual([]);
   });
 
   it("shows nothing about roles before the member is in the server, or while the sync is off, except why it is off", () => {

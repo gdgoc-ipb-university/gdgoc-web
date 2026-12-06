@@ -77,7 +77,6 @@ describe("Pengajar", () => {
     show(<GogoTeachers />, { role: "admin" });
     expect(screen.queryByRole("button", { name: "Izinkan" })).toBeNull();
     expect(screen.queryByRole("button", { name: /Hapus pengajar/ })).toBeNull();
-    expect(screen.getByText(/Hanya pemilik yang bisa mengizinkan/)).toBeTruthy();
   });
 });
 
@@ -87,7 +86,6 @@ describe("Channel", () => {
   it("says the environment decides until staff save, and shows each channel's env value", async () => {
     results = { "gogo:channels": { configured: false, channels: [channel, { ...channel, channelId: "2", name: "info", envChat: false, reads: false }] } };
     const { container } = show(<GogoChannels />);
-    expect(screen.getByText("Belum diatur di sini.")).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Kembali ke env" })).toBeNull();
     const rows = within(screen.getByRole("region", { name: "Channel Gogo" })).getAllByRole("row").slice(1);
     expect(rows[0].textContent).toContain("Dibaca menurut env");

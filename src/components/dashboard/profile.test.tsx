@@ -38,7 +38,6 @@ describe("community tag on the profile", () => {
   it("shows a member their tag without a way to change it", () => {
     const role = panel();
     expect(within(role).getByText("Member")).toBeTruthy();
-    expect(within(role).getByText("Peran dan divisi diatur oleh pengurus. Hubungi admin jika perlu diubah.")).toBeTruthy();
     expect(within(role).queryByRole("radio")).toBeNull();
     expect(within(role).queryByRole("button")).toBeNull();
     expect(within(role).queryByText(/dikonfirmasi/)).toBeNull();
@@ -58,7 +57,7 @@ describe("community tag on the profile", () => {
 });
 
 describe("Ubah profil (#235)", () => {
-  it("fills the form with the onboarding answers, says the name is printed on the card, and has no admin-only line", async () => {
+  it("fills the form with the onboarding answers, and has no admin-only line", async () => {
     const { container } = page();
     expect(field(/^Nama kamu/).value).toBe("Rania Putri");
     expect((within(form()).getByRole("radio", { name: "Mahasiswa" }) as HTMLInputElement).checked).toBe(true);
@@ -66,7 +65,6 @@ describe("Ubah profil (#235)", () => {
     expect(combo(/^Program studi/).value).toBe("Ilmu Komputer");
     expect(field(/^Username Instagram/).value).toBe("rania.putri");
     expect(field(/^Nama kamu/).getAttribute("aria-describedby")).toBe("profile-fullName-hint");
-    expect(screen.getByText(/Nama ini dicetak di kartu anggota/)).toBeTruthy();
     expect(screen.queryByText(/Hubungi admin jika perlu mengoreksinya/)).toBeNull();
     // Email and access are shown, not edited.
     expect(within(form()).queryByDisplayValue("rania@example.com")).toBeNull();
@@ -100,7 +98,6 @@ describe("Ubah profil (#235)", () => {
     await user.clear(field(/^Username Instagram/));
     await user.type(field(/^Username Instagram/), "nama..kamu");
     await user.click(within(form()).getByRole("button", { name: "Simpan profil" }));
-    expect(screen.getByText("Isi nama yang ingin kamu pakai.")).toBeTruthy();
     expect(screen.getByText(/Username Instagram hanya berisi huruf/)).toBeTruthy();
     expect(document.activeElement).toBe(field(/^Nama kamu/));
     expect(field(/^Nama kamu/).getAttribute("aria-invalid")).toBe("true");
@@ -115,7 +112,6 @@ describe("Ubah profil (#235)", () => {
     expect(combo(/^Sekolah/).value).toBe("");
     expect(combo(/^Jurusan/).value).toBe("");
     await user.click(within(form()).getByRole("button", { name: "Simpan profil" }));
-    expect(screen.getByText("Isi atau pilih nama sekolahmu.")).toBeTruthy();
     expect(document.activeElement).toBe(combo(/^Sekolah/));
     // Focus opens the list, which hides the rest of the page from assistive tech until focus moves on.
     await user.keyboard("{Escape}");

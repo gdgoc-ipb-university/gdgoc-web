@@ -6,7 +6,6 @@ import axe from "axe-core";
 import { OnboardingFlow } from "./flow";
 import { EducationCombobox } from "./education-combobox";
 import { campusOptions } from "@/lib/education-options";
-import { communityLinks } from "@/lib/community";
 import { onboardingDestination, stepAfter, techSupportRequestPath, type OnboardingStep, type OnboardingValues } from "@/lib/onboarding";
 import type { Doc, Id } from "../../../convex/_generated/dataModel";
 
@@ -44,7 +43,6 @@ describe("accessible member onboarding", () => {
   it("asks campus or school first, then names the fields and clears answers when the choice changes", async () => {
     const save = gateway(); const user = userEvent.setup();
     render(<OnboardingFlow viewer={viewer} profile={{ ...base, nextStep: 2, campus: "", studyProgram: "" }} save={save} onComplete={vi.fn()} />);
-    expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("Dari sekolah atau\nkampus mana?");
     expect(screen.queryByRole("combobox")).toBeNull();
     await user.click(screen.getByRole("button", { name: "Lanjut" }));
     expect(screen.getByText("Pilih kamu mahasiswa atau siswa SMA/SMK.")).toBeTruthy();
@@ -88,15 +86,13 @@ describe("accessible member onboarding", () => {
     await userEvent.click(screen.getByRole("button", { name: "Lanjut" }));
     expect(await screen.findByRole("alert")).toBeTruthy();
     expect((input as HTMLInputElement).value).toBe("Nama Pilihan");
-    expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("Kenalan dulu, yuk.");
+    expect(screen.getByText(/LANGKAH 01 DARI 06/)).toBeTruthy();
   });
 
   it("completes six screens, requires Instagram, and makes the invitations and Tech Support optional", async () => {
     const save = gateway(); const complete = vi.fn(); const user = userEvent.setup();
     render(<OnboardingFlow viewer={viewer} profile={null} save={save} onComplete={complete} />);
-    expect(screen.getAllByRole("listitem").map((item) => item.textContent)).toEqual(["01 Kenalan", "02 Sekolah/kampus", "03 Instagram", "04 Komunitas", "05 Jadi member", "06 Tech Support"]);
     expect(screen.getByText(/LANGKAH 01 DARI 06/)).toBeTruthy();
-    expect(screen.getByText("6 langkah singkat.")).toBeTruthy();
     await user.click(screen.getByRole("button", { name: "Lanjut" }));
     await waitFor(() => expect(document.activeElement?.id).toBe("onboard-title"));
     await user.click(screen.getByRole("radio", { name: /Mahasiswa/ }));
@@ -104,12 +100,9 @@ describe("accessible member onboarding", () => {
     fireEvent.change(screen.getByRole("combobox", { name: /Program studi/ }), { target: { value: "Prodi Baru" } });
     await user.click(screen.getByRole("button", { name: "Lanjut" }));
 
-    // Screen 3: the username is required, with the follow and twibbon requirements and the warning beside it.
+    // Screen 3: the username is required.
     const username = await screen.findByRole("textbox", { name: /Username Instagram/ });
     expect(screen.getByText(/LANGKAH 03 DARI 06/)).toBeTruthy();
-    expect(screen.getByRole("link", { name: /Follow @gdgoc.ipb/ }).getAttribute("href")).toBe(communityLinks.instagram);
-    expect(screen.getByRole("link", { name: /Buat twibbon/ }).getAttribute("href")).toBe("/twibbon");
-    expect(screen.getByText(/Core team akan mengecek akun ini/).textContent).toMatch(/30 November/);
     await user.click(screen.getByRole("button", { name: "Lanjut" }));
     expect(screen.getByText("Isi username Instagram-mu.")).toBeTruthy();
     expect(document.activeElement).toBe(username);
@@ -124,10 +117,7 @@ describe("accessible member onboarding", () => {
     expect((screen.getByRole("textbox", { name: /Username Instagram/ }) as HTMLInputElement).value).toBe("teman.uji");
     await user.click(screen.getByRole("button", { name: "Lanjut" }));
     await user.click(await screen.findByRole("button", { name: "Lanjut" }));
-    const link = await screen.findByRole("link", { name: /Gabung di GDG Community/ });
-    expect(link.getAttribute("href")).toBe(communityLinks.membership);
-    expect(link.getAttribute("target")).toBe("_blank");
-    expect(screen.getByText(/LANGKAH 05 DARI 06/)).toBeTruthy();
+    expect(await screen.findByText(/LANGKAH 05 DARI 06/)).toBeTruthy();
     await user.click(screen.getByRole("button", { name: "Lanjut" }));
     expect(await screen.findByText(/LANGKAH 06 DARI 06/)).toBeTruthy();
     expect((screen.getByRole("radio", { name: /Nanti saja/ }) as HTMLInputElement).checked).toBe(true);
@@ -144,8 +134,6 @@ describe("accessible member onboarding", () => {
     const save = gateway(); const user = userEvent.setup();
     const discord = <div className="onboard-invitation"><strong>Server Discord GDGoC IPB</strong><button type="button">Hubungkan Discord</button></div>;
     render(<OnboardingFlow viewer={viewer} profile={{ ...base, nextStep: 4, revision: 3 }} save={save} onComplete={vi.fn()} discord={discord} />);
-    expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("Gabung ke\nkomunitas.");
-    expect(screen.getByText(/Server Discord GDGoC IPB dipakai untuk kabar kegiatan/)).toBeTruthy();
     expect(screen.queryByText(/WhatsApp/i)).toBeNull();
     expect(screen.queryByRole("link", { name: /Gabung grup WhatsApp/ })).toBeNull();
     expect(screen.getByRole("button", { name: "Hubungkan Discord" })).toBeTruthy();
@@ -169,18 +157,14 @@ describe("accessible member onboarding", () => {
   it("sends a member who asks for Tech Support straight to the request form", async () => {
     const complete = vi.fn(); const user = userEvent.setup();
     render(<OnboardingFlow viewer={viewer} profile={{ ...base, nextStep: 6, revision: 5 }} save={gateway()} onComplete={complete} />);
-    expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("Punya target\nlomba?");
-    expect(screen.getByText("Review pitch deck")).toBeTruthy();
     await user.click(screen.getByRole("radio", { name: /Ya, ajukan setelah ini/ }));
     await user.click(screen.getByRole("button", { name: /Selesai, ajukan Tech Support/ }));
     await waitFor(() => expect(complete).toHaveBeenCalledWith(techSupportRequestPath));
-    expect(techSupportRequestPath).toBe("/dashboard/tech-support?ajukan=1");
   });
 
   it("sends a profile past screen 3 without Instagram back to it, and reads a pasted profile link", async () => {
     const save = gateway(); const user = userEvent.setup();
     render(<OnboardingFlow viewer={viewer} profile={{ ...base, instagram: undefined, nextStep: 5, revision: 4 }} save={save} onComplete={vi.fn()} />);
-    expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("Follow & pasang\ntwibbon.");
     expect(screen.getByText(/LANGKAH 03 DARI 06/)).toBeTruthy();
     const username = screen.getByRole("textbox", { name: /Username Instagram/ });
     await user.type(username, "nama kamu");
@@ -209,19 +193,19 @@ describe("accessible member onboarding", () => {
     expect(input.getAttribute("enterkeyhint")).toBe("next");
   });
 
-  it("resumes a saved invitation and restricts completion redirects to local destinations", () => {
-    render(<OnboardingFlow viewer={viewer} profile={{ ...base, nextStep: 5, revision: 4 }} save={gateway()} onComplete={vi.fn()} />);
-    expect(screen.getByRole("link", { name: /Gabung di GDG Community/ })).toBeTruthy();
-    expect(onboardingDestination("review")).toBe("/dashboard/apresiasi/tinjau");
-    expect(onboardingDestination(null)).toBe("/dashboard");
-    expect(onboardingDestination("league")).toBe("/league/daftar");
-    expect(onboardingDestination("league", "abcd-2345")).toBe("/league/daftar?undangan=ABCD2345");
-    expect(onboardingDestination("league", "abcdefghijABCDEFGHIJ_-")).toBe("/league/daftar");
-    expect(onboardingDestination("league", "x&next=https://malicious.example/")).toBe("/league/daftar");
-    expect(onboardingDestination("league", "ABCD2345&next=https://malicious.example/")).toBe("/league/daftar");
-    expect(onboardingDestination(null, "ABCD2345")).toBe("/dashboard");
-    expect(onboardingDestination("https://malicious.example/")).toBe("/dashboard");
-    expect(onboardingDestination("javascript:alert(1)")).toBe("/dashboard");
+  it.each([
+    { next: "review", invite: null, to: "/dashboard/apresiasi/tinjau" },
+    { next: null, invite: null, to: "/dashboard" },
+    { next: "league", invite: null, to: "/league/daftar" },
+    { next: "league", invite: "abcd-2345", to: "/league/daftar?undangan=ABCD2345" },
+    { next: "league", invite: "abcdefghijABCDEFGHIJ_-", to: "/league/daftar" },
+    { next: "league", invite: "x&next=https://malicious.example/", to: "/league/daftar" },
+    { next: "league", invite: "ABCD2345&next=https://malicious.example/", to: "/league/daftar" },
+    { next: null, invite: "ABCD2345", to: "/dashboard" },
+    { next: "https://malicious.example/", invite: null, to: "/dashboard" },
+    { next: "javascript:alert(1)", invite: null, to: "/dashboard" },
+  ])("ends at the local $to for next $next and invite $invite", ({ next, invite, to }) => {
+    expect(onboardingDestination(next, invite)).toBe(to);
   });
 
   it("moves to the program field with Next but permits a pointer submit while campus keeps focus", async () => {

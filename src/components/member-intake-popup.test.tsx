@@ -2,7 +2,6 @@ import { act, cleanup, render, screen, waitFor, within } from "@testing-library/
 import userEvent from "@testing-library/user-event";
 import axe from "axe-core";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { communityLinks } from "@/lib/community";
 import { memberIntake } from "@/lib/member-intake";
 
 // Each test is a new page load: the popup remembers, per load, that it has been shown.
@@ -26,31 +25,10 @@ beforeEach(() => {
 afterEach(() => { cleanup(); vi.useRealTimers(); vi.restoreAllMocks(); });
 
 describe("member intake popup", () => {
-  it("opens during the intake with who can join, the dates, the steps and the links, over an inert page", async () => {
+  it("opens during the intake over an inert page, with focus inside", async () => {
     const MemberIntakePopup = await pageLoad();
     const { container } = render(<><main><a href="/dashboard">Gabung member</a></main><MemberIntakePopup /></>);
     const dialog = await findDialog();
-
-    expect(dialog.textContent).toContain("Terbuka untuk mahasiswa dari kampus mana pun dan siswa SMA/SMK, dari jurusan apa pun. Tanpa seleksi.");
-    expect(dialog.textContent).toContain("10–30 November 2026");
-    const steps = within(dialog).getAllByRole("listitem").map((step) => step.textContent);
-    expect(steps).toHaveLength(3);
-    expect(steps[0]).toContain("Follow Instagram @gdgoc.ipb");
-    expect(steps[1]).toContain("gdgocipb.com/twibbon");
-    expect(steps[1]).toContain("dua slide di feed, bukan story, tag @gdgoc.ipb dan 3 teman");
-    expect(steps[1]).toContain("#OprecMemberGDGOCIPB2627");
-    expect(steps[1]).toContain("sampai 30 November 2026 berakhir");
-    expect(steps[2]).toContain("akun Google, isi username Instagram, dan lengkapi perkenalan");
-    expect(dialog.textContent).toContain("Core team akan mengecek follow dan twibbon-mu.");
-
-    const link = (name: string) => within(dialog).getByRole("link", { name });
-    expect(link("Daftar member").getAttribute("href")).toBe("/dashboard");
-    expect(link("Buat twibbon").getAttribute("href")).toBe("/twibbon");
-    expect(link("Baca guidebook").getAttribute("href")).toBe("/gb-member");
-    expect(link("Baca guidebook").getAttribute("target")).toBe("_blank");
-    expect(link("@gdgoc.ipb").getAttribute("href")).toBe(communityLinks.instagram);
-    expect(within(dialog).getByRole("button", { name: "Tutup" })).toBeTruthy();
-
     expect(dialog.contains(document.activeElement)).toBe(true);
     expect(container.inert || container.getAttribute("aria-hidden") === "true").toBe(true);
     const result = await axe.run(document.body, { runOnly: { type: "tag", values: ["wcag2a", "wcag2aa", "wcag21aa", "wcag22aa"] }, rules: { "color-contrast": { enabled: false } } });

@@ -39,7 +39,7 @@ const sha = (field: string) => [...field].map((letter) => letter.charCodeAt(0).t
 const stored = (field: string, name = `${field}.pdf`) => ({ field, uploadId: `u-${field}`, name, size: 1_258_291, type: "application/pdf", sha256: sha(field), uploadedAt: Date.parse("2026-12-22T09:00:00+07:00") });
 const softwareLinks = [{ field: "repositori", url: "https://github.com/tim/proyek" }, { field: "aplikasi", url: "https://tim.example.com/" }, { field: "video", url: "https://youtu.be/abc" }];
 const softwareFiles = ["proposal", "poster", "orisinalitas"].map((field) => stored(field));
-const submission = (extra: object = {}) => ({ early: false, uploadsReady: true, registered: true, captain: true, track: "software", guidebook: false, documentsMissing: 0, draft: null, final: null, versions: 0, ...extra });
+const submission = (extra: object = {}) => ({ early: false, uploadsReady: true, registered: true, captain: true, track: "software", guidebook: false, documentsMissing: 0, draft: null, final: null, versions: 0, unsent: false, ...extra });
 const final = { version: 1, receipt: "KR23456789AB", submittedAt: Date.parse("2026-12-22T09:30:00+07:00"), submittedBy: "Rania Putri", draftRevision: 4, links: softwareLinks, files: softwareFiles };
 
 function show(data = mine(), current: object | undefined = submission()) {
@@ -252,24 +252,64 @@ describe("what was handed in", () => {
     await accessible(container);
     fireEvent.click(within(section()).getByRole("button", { name: "Batal" }));
     expect(section().querySelector("form")).toBeNull();
+    expect(document.activeElement?.textContent).toBe("Ubah dan kumpulkan ulang");
+  });
+
+  it("lists the draft's files in the reopened form, and a newer revision with the same content is not a change", () => {
+    show(mine(), submission({ draft: { revision: 9, updatedAt: Date.now(), links: softwareLinks, files: softwareFiles }, final, versions: 1 }));
+    expect(section().textContent).not.toContain("Ada perubahan");
+    fireEvent.click(within(section()).getByRole("button", { name: "Ubah dan kumpulkan ulang" }));
+    const form = section().querySelector("form")!;
+    for (const file of softwareFiles) expect(form.textContent).toContain(file.name);
+    for (const link of softwareLinks) expect(within(form).getByDisplayValue(link.url)).toBeTruthy();
+    expect(form.textContent).toContain("Belum ada yang berubah sejak versi 1.");
+  });
+
+  it("asks before closing a form whose draft changed, and offers the submitted version back", async () => {
+    const draft = { revision: 5, updatedAt: Date.now(), links: softwareLinks, files: softwareFiles.slice(1) };
+    const { container } = show(mine(), submission({ draft, final, versions: 1, unsent: true }));
+    // Closed, the page says the draft has changes, and offers to carry on or to go back to the version.
+    expect(section().querySelector("form")).toBeNull();
+    expect(within(section()).getByRole("status").textContent).toContain("Ada perubahan yang belum dikumpulkan.");
+    expect(within(section()).getByRole("button", { name: "Kembalikan ke versi 1" })).toBeTruthy();
+    fireEvent.click(within(section()).getByRole("button", { name: "Lanjut mengubah dan kumpulkan ulang" }));
+    fireEvent.click(within(section()).getByRole("button", { name: "Batal" }));
+    const leave = within(section()).getByRole("group", { name: "Draf berbeda dari versi 1." });
+    expect(document.activeElement).toBe(leave);
+    expect(section().querySelector("form")).not.toBeNull();
+    await accessible(container);
+    fireEvent.click(within(leave).getByRole("button", { name: "Lanjut mengubah" }));
+    expect(within(section()).queryByRole("group", { name: "Draf berbeda dari versi 1." })).toBeNull();
+    fireEvent.click(within(section()).getByRole("button", { name: "Batal" }));
+    fireEvent.click(within(section()).getByRole("button", { name: "Kembalikan ke versi 1" }));
+    await waitFor(() => expect(section().querySelector("form")).toBeNull());
+    expect(calls).toEqual([["leagueSubmissions:restore", {}]]);
+    // "Tutup, simpan draf" closes without touching the draft.
+    calls.length = 0;
+    fireEvent.click(within(section()).getByRole("button", { name: "Lanjut mengubah dan kumpulkan ulang" }));
+    fireEvent.click(within(section()).getByRole("button", { name: "Batal" }));
+    fireEvent.click(within(section()).getByRole("button", { name: "Tutup, simpan draf" }));
+    expect(section().querySelector("form")).toBeNull();
+    expect(calls).toEqual([]);
   });
 
   it("says so when the draft has changes that are not handed in, to the captain and to teammates", () => {
     const draft = { revision: 5, updatedAt: Date.now(), links: softwareLinks, files: softwareFiles };
-    show(mine(), submission({ draft, final, versions: 1 }));
+    show(mine(), submission({ draft, final, versions: 1, unsent: true }));
     expect(section().textContent).toContain("Ada perubahan");
+    fireEvent.click(within(section()).getByRole("button", { name: "Lanjut mengubah dan kumpulkan ulang" }));
     const submit = within(section()).getByRole("group", { name: "Kumpulkan" });
     expect(submit.textContent).toContain("Ada perubahan yang belum dikumpulkan. Versi 1 yang masih berlaku sampai kamu menekan Kumpulkan ulang.");
     expect(within(submit).getByRole("button", { name: /^Kumpulkan ulang/ })).toBeTruthy();
     cleanup();
-    show(mine({ captain: false }), submission({ captain: false, draft, final, versions: 1 }));
+    show(mine({ captain: false }), submission({ captain: false, draft, final, versions: 1, unsent: true }));
     expect(section().textContent).toContain("Ada perubahan yang belum dikumpulkan; ini draf terakhirnya.");
     expect(section().querySelector("form")).toBeNull();
   });
 
   it("is read-only after the deadline, with the receipt or a plain line that nothing was handed in", () => {
     at("2027-01-07T08:00:00+07:00");
-    show(mine(), submission({ draft: { revision: 5, updatedAt: 1, links: softwareLinks, files: softwareFiles }, final, versions: 1 }));
+    show(mine(), submission({ draft: { revision: 5, updatedAt: 1, links: softwareLinks, files: softwareFiles }, final, versions: 1, unsent: true }));
     expect(section().textContent).toContain("Pengumpulan karya dan poster ditutup Rabu, 6 Januari 2027, 23.59 WIB.");
     expect(section().textContent).toContain("Ini versi yang dinilai. Perubahan draf setelah versi ini tidak ikut terkumpul.");
     expect(section().querySelector("form")).toBeNull();

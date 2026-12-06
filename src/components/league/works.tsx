@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import Link from "next/link";
 import { useAction, useMutation } from "convex/react";
 import type { FunctionReturnType } from "convex/server";
@@ -70,9 +70,28 @@ export function WorksReceipt({ track, submission, open, unsent = false }: { trac
  * The captain's form while handing in is open (#180, PRD 8.6): the category's items from `leagueWorks`, each link in a
  * field and each file uploaded straight to the bucket as it is chosen, "Simpan draf" for the links, and "Kumpulkan",
  * which hands in the draft as the page shows it. With a version already handed in it says whether the draft has changes
- * that are not handed in yet. Without a bucket (`uploadsReady` false) the file items say so and the
+ * that are not handed in yet, and "Batal" closes the form: at once when nothing changed, else after saying so and
+ * offering to set the draft back to that version. Without a bucket (`uploadsReady` false) the file items say so and the
  * links still save.
  */
+/**
+ * "Kembalikan ke versi N": sets the draft back to the latest submitted version, for a captain who does not want to hand
+ * in what changed since. The files taken out of the draft stay stored.
+ */
+export function WorksRestore({ version, onRestored, className = "button button-quiet" }: { version: number; onRestored?: () => void; className?: string }) {
+  const restore = useMutation(api.leagueSubmissions.restore);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  async function run() {
+    setBusy(true); setError("");
+    try { await restore({}); onRestored?.(); } catch (cause) { setError(readableError(cause)); } finally { setBusy(false); }
+  }
+  return <>
+    <button type="button" className={className} disabled={busy} onClick={() => void run()}>{busy ? "Mengembalikan…" : `Kembalikan ke versi ${version}`}</button>
+    {error && <p className="field-error" role="alert">{error}</p>}
+  </>;
+}
+
 export function WorksForm({ track, submission, onSubmitted, onCancel }: { track: LeagueTrack; submission: Submission; onSubmitted?: () => void; onCancel?: () => void }) {
   const save = useMutation(api.leagueSubmissions.saveDraft);
   const submit = useMutation(api.leagueSubmissions.submit);
@@ -91,7 +110,11 @@ export function WorksForm({ track, submission, onSubmitted, onCancel }: { track:
   const dirty = links.some((field) => value(field).trim() !== saved(field));
   // One file in two items (the same SHA-256) is almost always a slip, so each item says so and "Kumpulkan" waits.
   const same = duplicateFiles(draft.files);
-  const handedIn = Boolean(submission.final && submission.draft && submission.final.draftRevision === submission.draft.revision && !dirty);
+  // Nothing to hand in: the draft holds what the latest version does (by content, as the server compares) and no link is being typed.
+  const handedIn = Boolean(submission.final && !submission.unsent && !dirty);
+  const [leaving, setLeaving] = useState(false);
+  const leave = useRef<HTMLDivElement>(null);
+  useEffect(() => { if (leaving) leave.current?.focus(); }, [leaving]);
 
   /** Checks the links as the server will, saves them when they changed, and returns the draft's revision; null on a problem. */
   async function saveLinks() {
@@ -156,7 +179,6 @@ export function WorksForm({ track, submission, onSubmitted, onCancel }: { track:
       <legend>Kumpulkan</legend>
       {handedIn ? <>
         <p>Belum ada yang berubah sejak versi {submission.final!.version}. Ganti tautan atau berkas di atas, lalu kumpulkan ulang.</p>
-        {onCancel && <button type="button" className="button button-quiet" onClick={onCancel}>Batal</button>}
       </> : <>
         {submission.final ? <p className="app-notice league-works-unsent" role="status"><strong>Ada perubahan yang belum dikumpulkan.</strong> Versi {submission.final.version} yang masih berlaku sampai kamu menekan Kumpulkan ulang.</p>
           : <p>Kumpulkan setelah semua butir bertanda * terisi. Timmu boleh mengumpulkan ulang sampai batas waktu; versi terakhir yang dinilai.</p>}
@@ -172,6 +194,16 @@ export function WorksForm({ track, submission, onSubmitted, onCancel }: { track:
     </fieldset>
     {error && <p className="field-error" id="league-works-error" role="alert">{error}</p>}
     {notice && <p className="app-notice" role="status">{notice}</p>}
+    {onCancel && submission.final && (leaving ? <div className="app-notice league-works-leave" role="group" aria-labelledby="league-works-leave-title" tabIndex={-1} ref={leave}>
+      <p><strong id="league-works-leave-title">Draf berbeda dari versi {submission.final.version}.</strong> Perubahan ini belum dikumpulkan{dirty && ", dan tautan yang belum disimpan akan hilang"}. Kembalikan draf ke versi {submission.final.version}, atau tutup dan lanjutkan nanti.</p>
+      <div className="league-actions">
+        <WorksRestore version={submission.final.version} onRestored={() => { setEdits({}); onCancel(); }} />
+        <button type="button" className="button button-quiet" onClick={onCancel}>Tutup, simpan draf</button>
+        <button type="button" className="text-button" onClick={() => setLeaving(false)}>Lanjut mengubah</button>
+      </div>
+    </div> : <div className="league-actions league-works-cancel">
+      <button type="button" className="button button-quiet" disabled={busy !== null} onClick={() => { if (handedIn) onCancel(); else setLeaving(true); }}>Batal</button>
+    </div>)}
   </form>;
 }
 

@@ -242,6 +242,40 @@ describe("Tech League submissions", () => {
     expect(await captain.query(api.league.mine, {})).toMatchObject({ documentsClosesAt: Date.parse("2027-01-04T23:59:59.999+07:00") });
   });
 
+  it("compares a draft with the latest version by content, and sets it back on request", async () => {
+    const t = setup();
+    const { captain, mate, teamId } = await team(t);
+    await documents(t, teamId);
+    await attach(t, teamId, captain.id, ["proposal", "poster", "orisinalitas"]);
+    const links = [{ field: "repositori", url: "github.com/tim/karya" }, { field: "aplikasi", url: "https://karya.example.com" }, { field: "video", url: "https://youtu.be/abc" }];
+    const revision = await captain.mutation(api.leagueSubmissions.saveDraft, { links });
+    const first = await captain.mutation(api.leagueSubmissions.submit, { revision, accepted: true });
+    expect(await mate.query(api.leagueSubmissions.current, {})).toMatchObject({ unsent: false, versions: 1 });
+    // The same file uploaded again is a newer revision with the same content: no change, and no new version.
+    await attach(t, teamId, captain.id, ["poster"]);
+    const again = (await captain.query(api.leagueSubmissions.current, {}))!;
+    expect(again.draft!.revision).toBeGreaterThan(revision);
+    expect(again.unsent).toBe(false);
+    expect(await captain.mutation(api.leagueSubmissions.submit, { revision: again.draft!.revision, accepted: true })).toEqual(first);
+    // Taking a file out and changing a link are changes, for the team and for staff.
+    await captain.mutation(api.leagueUploads.remove, { field: "proposal" });
+    await captain.mutation(api.leagueSubmissions.saveDraft, { links: [...links.slice(0, 2), { field: "video", url: "https://youtu.be/xyz" }] });
+    const changed = (await mate.query(api.leagueSubmissions.current, {}))!;
+    expect(changed.unsent).toBe(true);
+    expect(changed.draft!.files.map((file) => file.field)).not.toContain("proposal");
+    // Only the captain sets the draft back; it then lists the version's files and links again.
+    expect(await code(mate.mutation(api.leagueSubmissions.restore, {}))).toBe("FORBIDDEN");
+    await captain.mutation(api.leagueSubmissions.restore, {});
+    const restored = (await captain.query(api.leagueSubmissions.current, {}))!;
+    expect(restored.unsent).toBe(false);
+    expect(restored.draft!.files.map((file) => file.field).sort()).toEqual(["orisinalitas", "poster", "proposal"]);
+    expect(restored.draft!.links.find((link) => link.field === "video")?.url).toBe("https://youtu.be/abc");
+    expect(restored.versions).toBe(1);
+    // Nothing to set back to before the first version, and not after the deadline.
+    at("2027-01-07T00:00:00+07:00");
+    expect(await code(captain.mutation(api.leagueSubmissions.restore, {}))).toBe("CLOSED");
+  });
+
   it("lets UI/UX Design leave only its separate design system link empty", async () => {
     const t = setup();
     const { captain, teamId } = await team(t, "uiux");
@@ -257,10 +291,10 @@ describe("Tech League submissions", () => {
     await attach(t, teamId, captain.id, ["proposal", "bmc", "keuangan", "poster"]);
     let revision = 1;
     for (let round = 0; round < submissionLimits.submitsPerHour; round++) {
-      await attach(t, teamId, captain.id, ["orisinalitas"]);
+      await attach(t, teamId, captain.id, ["orisinalitas"], `${round}`.padEnd(64, "a"));
       expect(await captain.mutation(api.leagueSubmissions.submit, { revision: ++revision, accepted: true })).toMatchObject({ version: round + 1 });
     }
-    await attach(t, teamId, captain.id, ["orisinalitas"]);
+    await attach(t, teamId, captain.id, ["orisinalitas"], "f".repeat(64));
     expect(await code(captain.mutation(api.leagueSubmissions.submit, { revision: ++revision, accepted: true }))).toBe("RATE_LIMITED");
     at("2026-12-22T11:00:01+07:00");
     expect(await captain.mutation(api.leagueSubmissions.submit, { revision, accepted: true })).toMatchObject({ version: submissionLimits.submitsPerHour + 1 });

@@ -4,7 +4,7 @@ import type { Doc, Id } from "./_generated/dataModel";
 import { participantAccess, requireStaff } from "./access";
 import { documentsOf, leagueSubmissionsClosesAt, leagueSubmissionsOpenEarly, myTeam, paidAttempt, profileName } from "./league";
 import {
-  documentsFirst, duplicateFiles, duplicateProblem, leagueWorks, linkProblem, missingWorks, newReceipt, normalizeLink, submissionClosed, submissionLimits, submissionWindow, workField,
+  documentsFirst, duplicateFiles, duplicateProblem, leagueWorks, linkProblem, missingWorks, newReceipt, normalizeLink, sameWorks, submissionClosed, submissionLimits, submissionWindow, workField,
 } from "../src/lib/league-submission";
 import { leagueSeason, trackName, type LeagueTrack } from "../src/lib/league-team";
 import { bucketConfig } from "../src/lib/s3-sign";
@@ -77,7 +77,7 @@ export async function writeDraft(ctx: MutationCtx, team: Doc<"leagueTeams">, use
 
 /**
  * The caller's team's submission, for every member: whether the team may hand in work, the draft as the captain last
- * saved it, the latest submitted version and how many there are. `early` is staging's `LEAGUE_SUBMISSIONS_OPEN`; the
+ * saved it, the latest submitted version, how many there are, and whether the draft differs from that version (`unsent`). `early` is staging's `LEAGUE_SUBMISSIONS_OPEN`; the
  * page reads the window on its own clock, as the rest of Dashboard Peserta does. `uploadsReady` says whether the bucket
  * is set up. Null without a participant profile or a team. Never the team code (#192).
  */
@@ -90,13 +90,16 @@ export const current = query({
     const team = row && await ctx.db.get(row.teamId);
     if (!team) return null;
     const [draft, versions] = await Promise.all([draftOf(ctx, team._id), versionsOf(ctx, team._id)]);
+    const view = draft ? { revision: draft.revision, updatedAt: draft.updatedAt, ...(await worksOf(ctx, team.track, draft)) } : null;
+    const final = versions[0] ? await versionView(ctx, versions[0]) : null;
     return {
       early: leagueSubmissionsOpenEarly(), uploadsReady: bucket() !== null, registered: await isRegistered(ctx, team), captain: team.captainId === access.user._id,
       track: team.track, guidebook: techLeague.guidebookUrl !== null,
       // How many registration documents are still not uploaded; "Kumpulkan" waits for all of them (#520).
       documentsMissing: (await documentsOf(ctx, team._id, await ctx.db.query("leagueTeamMembers").withIndex("by_team", (q) => q.eq("teamId", team._id)).collect())).missing,
-      draft: draft ? { revision: draft.revision, updatedAt: draft.updatedAt, ...(await worksOf(ctx, team.track, draft)) } : null,
-      final: versions[0] ? await versionView(ctx, versions[0]) : null, versions: versions.length,
+      draft: view, final, versions: versions.length,
+      // The draft holds something the latest version does not, by content (`sameWorks`), not by revision number.
+      unsent: Boolean(view && final && !sameWorks(view, final)),
     };
   },
 });
@@ -131,7 +134,7 @@ export const saveDraft = mutation({
  * captain, the registration, the window on the server's clock, that the draft is still the revision the captain saw,
  * that every member's registration documents are uploaded in Dokumen (#520; uploaded is enough, accepted or not),
  * that every required item of the category is there, and that no two items hold the very same file. A retry with a revision already handed in returns that
- * version and writes nothing, also after the deadline. The team may hand in again until the deadline; each time is a
+ * version and writes nothing, also after the deadline, and so does a draft that holds exactly what the latest version does. The team may hand in again until the deadline; each time is a
  * new version with its own receipt number, and the latest counts.
  */
 export const submit = mutation({
@@ -151,6 +154,8 @@ export const submit = mutation({
     const documents = await documentsOf(ctx, team._id, members);
     if (!documents.submitted) fail("DOCUMENTS", documentsFirst(documents.missing));
     const works = await worksOf(ctx, team.track, draft);
+    // Nothing changed since the latest version, whatever the revision says: that version stands, with its receipt.
+    if (versions[0] && sameWorks(works, await versionView(ctx, versions[0]))) return receiptOf(versions[0]);
     const missing = missingWorks(team.track, works);
     if (missing.length) fail("INCOMPLETE", `Belum lengkap: ${missing.join(", ")}.`);
     const same = duplicateFiles(works.files)[0];
@@ -169,9 +174,26 @@ export const submit = mutation({
 });
 
 /**
+ * "Kembalikan ke versi N": sets the draft back to the links and files of the latest submitted version, for a captain
+ * who changed the draft and does not want to hand those changes in. The files taken out of the draft stay in the bucket.
+ * Returns the draft's revision; a draft that already holds that version is left alone.
+ */
+export const restore = mutation({
+  args: {},
+  handler: async (ctx) => {
+    const { user, team } = await writer(ctx);
+    const [draft, versions] = await Promise.all([draftOf(ctx, team._id), versionsOf(ctx, team._id)]);
+    const latest = versions[0];
+    if (!latest) fail("NOT_FOUND", "Belum ada versi yang dikumpulkan.");
+    if (draft && sameWorks(await worksOf(ctx, team.track, draft), await worksOf(ctx, team.track, latest))) return draft.revision;
+    return writeDraft(ctx, team, user._id, { links: latest.links, files: latest.files });
+  },
+});
+
+/**
  * Every team's work for staff, on the Tech League staff page: the latest submitted version, the draft, and how many
  * versions there are, latest activity first. Teams that have saved nothing are left out. `draftChanged` says the draft
- * moved on after the last "Kumpulkan", so staff know the team may hand in again. Judging is #181, not this.
+ * holds something the last "Kumpulkan" did not, so staff know the team may hand in again. Judging is #181, not this.
  */
 export const staffSubmissions = query({
   args: {},
@@ -183,10 +205,10 @@ export const staffSubmissions = query({
       const [draft, versions] = await Promise.all([draftOf(ctx, team._id), versionsOf(ctx, team._id)]);
       if (!draft && !versions.length) continue;
       const final = versions[0] ? await versionView(ctx, versions[0]) : null;
+      const view = draft ? { revision: draft.revision, updatedAt: draft.updatedAt, ...(await worksOf(ctx, team.track, draft)) } : null;
       rows.push({
         _id: team._id, name: team.name, code: team.code, track: team.track, trackName: trackName(team.track),
-        draft: draft ? { revision: draft.revision, updatedAt: draft.updatedAt, ...(await worksOf(ctx, team.track, draft)) } : null,
-        final, versions: versions.length, draftChanged: Boolean(draft && final && draft.revision !== final.draftRevision),
+        draft: view, final, versions: versions.length, draftChanged: Boolean(view && final && !sameWorks(view, final)),
         at: Math.max(draft?.updatedAt ?? 0, final?.submittedAt ?? 0),
       });
     }

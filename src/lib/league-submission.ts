@@ -158,6 +158,15 @@ export function duplicateFiles(files: readonly { field: string; sha256: string }
   return [...groups.values()].filter((group) => group.length > 1);
 }
 
+type WorksContent = { links: readonly { field: string; url: string }[]; files: readonly { field: string; sha256: string }[] };
+const contentOf = (works: WorksContent) => JSON.stringify([works.links.map((item) => `${item.field} ${item.url}`).sort(), works.files.map((item) => `${item.field} ${item.sha256}`).sort()]);
+/**
+ * Whether two sets of works hold the same thing: the same address in each link item and the same file, by SHA-256, in
+ * each file item. A draft is compared with the last submitted version this way, so putting a file back, or saving again
+ * under a newer revision, is not a change.
+ */
+export const sameWorks = (a: WorksContent, b: WorksContent) => contentOf(a) === contentOf(b);
+
 const listed = new Intl.ListFormat("id-ID", { type: "conjunction" });
 /** The items' labels as a list: "Proposal, Business Model Canvas, dan Surat Pernyataan Orisinalitas". */
 export const workLabels = (track: LeagueTrack, keys: readonly string[]) => listed.format(keys.map((key) => workField(track, key)?.label ?? key));

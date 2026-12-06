@@ -41,6 +41,10 @@ export const accessChange = v.union(
   // Staff fetched a file a Tech League team handed in (#180): the team's name in `from`, the stored file name in `to`,
   // and its captain as the target.
   v.literal("leagueFileDownload"),
+  // Tech League registration documents (#520). An owner granted or revoked the review ("on"/"off"). A reviewer decided on
+  // one document: what it is and whose in `from` ("Bukti … · Nama, tim “…”"), "accepted" or "again: <reason>" in `to`. Or
+  // opened one: the same `from`, the file name in `to`. The member the document is about is the target.
+  v.literal("leagueDocumentReviewer"), v.literal("leagueDocumentReview"), v.literal("leagueDocumentDownload"),
 );
 export const gatheringStatus = v.union(v.literal("draft"), v.literal("open"), v.literal("closed"));
 export const rubricBreakdown = v.array(v.object({ name: v.string(), max: v.number(), points: v.number() }));
@@ -57,6 +61,10 @@ export const leaguePaymentMethod = v.union(v.literal("qris"), v.literal("va"), v
 export const leaguePaymentVia = v.union(v.literal("webhook"), v.literal("poll"), v.literal("staff"));
 // A file a Tech League team uploads for its submission (#180): asked for, then checked and kept, or refused.
 export const leagueUploadStatus = v.union(v.literal("pending"), v.literal("stored"), v.literal("rejected"));
+// A member's registration document (#520): the upload's state, as for `leagueUploads`, plus `replaced` once a newer file
+// took its place; and where the committee stands on a stored one.
+export const leagueDocumentStatus = v.union(v.literal("pending"), v.literal("stored"), v.literal("rejected"), v.literal("replaced"));
+export const leagueDocumentReview = v.union(v.literal("waiting"), v.literal("accepted"), v.literal("again"));
 const leagueWorkLinks = v.array(v.object({ field: v.string(), url: v.string() }));
 const leagueWorkFiles = v.array(v.object({ field: v.string(), uploadId: v.id("leagueUploads") }));
 export const leaguePaymentOutcome = v.union(
@@ -99,6 +107,8 @@ export default defineSchema({
     tagConfirmedAt: v.optional(v.number()), tagConfirmedBy: v.optional(v.string()),
     // The Tech Support queue granted by an owner, like `appreciationReviewer`; owners and admins handle it by role.
     techSupportHandler: v.optional(v.boolean()),
+    // Review of Tech League registration documents (#520), granted by an owner the same way; owners and admins review by role.
+    leagueDocumentReviewer: v.optional(v.boolean()),
     // The member's own photo for the dashboard and the printed card (#146), ahead of the Google photo (photos.ts).
     photoStorageId: v.optional(v.id("_storage")), photoUploadedAt: v.optional(v.number()),
     // Set when the kenalan was finished from Tech League's path while its team registration was open (#464), which lets
@@ -388,6 +398,20 @@ export default defineSchema({
     status: leagueUploadStatus, sha256: v.optional(v.string()), error: v.optional(v.string()),
     createdBy: v.string(), createdAt: v.number(), checkedAt: v.optional(v.number()),
   }).index("by_team", ["teamId", "createdAt"]),
+  // One registration document of one team member (#520, `leagueDocuments` in src/lib/league-document.ts), in the same
+  // private bucket as `leagueUploads` and through the same steps: `pending` with a signed upload address, then `stored`
+  // once the server has read the object back, or `rejected` with `error`. A stored row is the member's document of that
+  // `kind` in that team, with `review`: `waiting` for the committee, `accepted`, or `again` with the `reason` the team
+  // reads. A newer stored file makes the older row `replaced` and its object is deleted. `ownerId` is the member the
+  // document is about; `createdBy` the captain who uploaded it. Rows and objects go when the member leaves the team.
+  leagueDocuments: defineTable({
+    teamId: v.id("leagueTeams"), season: v.string(), ownerId: v.string(), kind: v.string(), format: v.string(), key: v.string(), name: v.string(), type: v.string(), size: v.number(),
+    status: leagueDocumentStatus, sha256: v.optional(v.string()), error: v.optional(v.string()),
+    review: v.optional(leagueDocumentReview), reason: v.optional(v.string()), reviewedBy: v.optional(v.string()), reviewedAt: v.optional(v.number()),
+    createdBy: v.string(), createdAt: v.number(), checkedAt: v.optional(v.number()),
+  })
+    .index("by_team", ["teamId", "createdAt"])
+    .index("by_review", ["season", "review", "checkedAt"]),
   // A member's linked Discord account (#242): one per member and one per Discord account. Written in the same transaction
   // as Better Auth's account row (discordLinks.ts); the dashboard, staff and the role sync (#243) read this, never Better
   // Auth's table. `username` comes from Discord on the first sync. `joinStatus` is the server join; `lastError` the last

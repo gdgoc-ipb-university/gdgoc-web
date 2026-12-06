@@ -1596,6 +1596,20 @@ body:has(.osd) .footer-bottom {
 .league-works-submit .button { margin-top: 18px; }
 .league-works-form > .field-error, .league-works-form > .app-notice { margin: 16px 0 0; }
 .league-works-receipt { margin: 24px 0; padding: 22px; border: 1px solid #d5dcd0; background: white; }
+.league-team-state { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; margin: 0 0 20px; font-size: 14px; }
+.league-team-state > span:first-child { font-weight: 700; }
+.league-docs { display: grid; gap: 16px; margin: 20px 0; }
+.league-docs-member { padding: 18px; border: 1px solid #d5dcd0; background: #fffefa; }
+.league-daftar .league-docs-member h3 { margin: 0 0 2px; overflow-wrap: anywhere; }
+.league-docs-member ul { display: grid; gap: 0; margin: 12px 0 0; padding: 0; list-style: none; }
+.league-doc { padding: 14px 0; border-top: 1px solid #e3e8df; min-width: 0; }
+.league-doc:last-child { padding-bottom: 0; }
+.league-doc-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 12px; margin-bottom: 6px; }
+.league-doc-head label, .league-doc-head strong { font-size: 15px; font-weight: 700; }
+.league-doc-reason { margin: 0 0 8px; padding: 10px 12px; background: #fff0c5; color: #5c410c; font-size: 14px; overflow-wrap: anywhere; }
+.league-doc input[type="file"] { width: 100%; min-width: 0; padding: 10px; border: 1px dashed var(--control-line); background: white; font: inherit; font-size: 14px; }
+.league-doc input[type="file"]:disabled { background: #f1f3ef; color: #5d655c; }
+.league-doc .field-hint { margin: 6px 0 0; }
 .league-works-again { margin: 0 0 8px; }
 .league-works-submit .league-works-unsent { margin: 0 0 12px; }
 .league-works-receipt code { font-family: var(--font-mono), monospace; overflow-wrap: anywhere; }

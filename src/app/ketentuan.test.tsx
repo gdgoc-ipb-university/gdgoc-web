@@ -23,6 +23,9 @@ describe("/ketentuan", () => {
     // Payment (#461): the captain pays through Ngonlenin, and the site makes no refunds.
     { rule: "who processes the registration fee", pattern: /diproses Ngonlenin/ },
     { rule: "the site makes no refunds", pattern: /Website ini tidak memproses pengembalian dana/ },
+    // Registration documents (#520): real, the member's own, and what "diterima" needs.
+    { rule: "registration documents are real and the member's own", pattern: /Unggah hanya dokumen yang asli dan milik anggota yang bersangkutan/ },
+    { rule: "a team is accepted once paid with every document accepted", pattern: /diterima setelah pembayarannya lunas dan semua dokumen anggotanya diterima panitia/ },
     { rule: "members keep their own work", pattern: /tetap milikmu/ },
     { rule: "Apresiasi submissions are published only with consent", pattern: /hanya kalau kamu memberi persetujuan/ },
     { rule: "Gogo's answers can be wrong and are not official", pattern: /bukan keputusan resmi GDGoC IPB/ },

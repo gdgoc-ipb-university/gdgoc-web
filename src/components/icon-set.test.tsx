@@ -15,6 +15,7 @@ const ILLUSTRATIONS = new Set([
   "components/pixel-clusters.tsx", // the landing's corner pixel clusters, decoration drawn from generated cells
   "components/league/mark.tsx", // the Tech League lettermark in the league's hero, the logo's own shapes
   "components/league/partner.tsx", // the partner page's corner pixel blocks, after the proposals' covers (#550)
+  "components/league/peserta-pass-art.tsx", // Dashboard Peserta's pass: its lanyard, slot, stub perforation and barcode (#512)
 ]);
 const root = join(process.cwd(), "src"); // vitest runs from the repo root; jsdom has no file: import.meta.url
 const sources = (dir: string): string[] => readdirSync(dir).flatMap((name) => {

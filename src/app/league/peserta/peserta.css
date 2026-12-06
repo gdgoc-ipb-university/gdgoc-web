@@ -1,0 +1,156 @@
+/*
+ * Dashboard Peserta's frame (#512, docs/DESIGN.md), direction C "Kartu peserta": the member dashboard's skeleton with
+ * its sidebar made into the participant's pass. The page is grey-blue paper under a faint grid; the pass is a cream
+ * card with an ink edge and a pixel shadow, inset from the page's edge and hanging from a lanyard at the top of the
+ * screen. Below 960 px a cream top bar holds the lockup and Menu, which hangs the same pass over the dimmed page.
+ */
+.peserta-app {
+  --page: #e9eef6;
+  --pass: #fdf6e2;
+  --pass-line: #e4d9bd;
+  --pass-tint: #f5ecd2;
+  --tab-lit: #d9e6fc;
+  --rail: 312px;
+  display: grid;
+  grid-template-columns: var(--rail) minmax(0, 1fr);
+  min-height: 100dvh;
+  background: linear-gradient(#2464e812 1px, transparent 1px), linear-gradient(90deg, #2464e812 1px, transparent 1px), var(--page);
+  background-size: 20px 20px, 20px 20px, auto;
+}
+.peserta-app ::selection { background: var(--yellow); color: var(--ink); }
+.peserta-topbar { display: none; }
+
+/* The rail is page paper; the pass hangs in it from the top of the screen, and only the pass's middle scrolls. */
+.peserta-rail { position: sticky; top: 0; height: 100dvh; padding: 0 20px 20px 24px; }
+.peserta-hang { display: flex; flex-direction: column; align-items: center; height: 100%; transform-origin: 50% 0; }
+.peserta-lanyard { flex: none; display: block; margin-bottom: -14px; position: relative; z-index: 1; }
+.peserta-pass { position: relative; flex: 0 1 auto; min-height: 0; width: 100%; display: flex; flex-direction: column; padding: 8px 14px 12px; border: 2px solid var(--ink); background: var(--pass); color: var(--ink); box-shadow: 6px 6px 0 #172d4329; }
+.peserta-slot { display: block; flex: none; margin: 0 auto 10px; }
+/* Only the middle of the pass scrolls; the shadows at either end show there is more, as on the member dashboard. */
+.peserta-pass-body { flex: 1 1 auto; min-height: 0; display: grid; align-content: start; gap: 14px; margin: 0 -6px; padding: 0 6px 4px; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: var(--pass-line) transparent;
+  background: linear-gradient(var(--pass) 40%, #fdf6e200) top / 100% 24px no-repeat local, linear-gradient(#fdf6e200, var(--pass) 60%) bottom / 100% 24px no-repeat local, linear-gradient(#172d431f, #172d4300) top / 100% 10px no-repeat scroll, linear-gradient(#172d4300, #172d431f) bottom / 100% 10px no-repeat scroll; }
+.peserta-pass-head { display: grid; justify-items: start; gap: 6px; }
+.peserta-pass-head p { margin: 0; font: 400 13px/1 var(--font-vcr), var(--font-pixel), monospace; letter-spacing: .04em; color: var(--muted); }
+.peserta-brand, .peserta-topbar-brand { display: block; width: fit-content; }
+.peserta-brand img { display: block; width: 176px; height: auto; }
+.peserta-topbar-brand img { display: block; width: 136px; height: auto; }
+
+.peserta-nav { display: grid; align-content: start; gap: 14px; }
+.peserta-nav-group + .peserta-nav-group { padding-top: 12px; border-top: 2px solid var(--pass-line); }
+.peserta-nav-heading { margin: 0; padding: 0 8px 6px; font: 400 14px/1 var(--font-vcr), var(--font-pixel), monospace; letter-spacing: .06em; text-transform: uppercase; }
+.peserta-nav ul { display: grid; gap: 2px; margin: 0; padding: 0; list-style: none; }
+.peserta-tab { display: flex; align-items: center; gap: 10px; min-height: 38px; padding: 5px 8px; border: 2px solid transparent; font-size: 14px; line-height: 1.25; color: var(--ink); }
+.peserta-tab svg { flex: none; }
+.peserta-tab-quiet { min-height: 34px; font-size: 13px; color: #3e4f60; }
+.peserta-tab:hover { background: var(--pass-tint); }
+.peserta-tab[aria-current="page"] { border-color: var(--ink); background: var(--tab-lit); font-weight: 500; }
+.peserta-rail a:focus-visible, .peserta-rail button:focus-visible, .peserta-topbar a:focus-visible, .peserta-menu-button:focus-visible { outline: 3px solid var(--blue); outline-offset: 2px; }
+
+.peserta-barcode { display: block; flex: none; max-width: 100%; height: auto; margin: 10px auto 0; }
+.peserta-account { flex: none; display: grid; gap: 8px; margin-top: 10px; padding-top: 10px; border-top: 2px solid var(--ink); }
+.peserta-account-identity { display: flex; align-items: flex-start; gap: 10px; min-width: 0; }
+.peserta-account-identity > div { display: grid; justify-items: start; gap: 2px; min-width: 0; }
+.peserta-account-identity strong { font-size: 14px; font-weight: 500; overflow-wrap: anywhere; }
+.peserta-account-identity span:not(.account-avatar):not(.peserta-skeleton):not(.peserta-role) { font-size: 12px; color: var(--muted); overflow-wrap: anywhere; }
+.peserta-account .account-avatar { width: 36px; height: 36px; border-color: var(--ink); }
+.peserta-role { margin-top: 3px; padding: 3px 8px 2px; font: 400 12px/1 var(--font-vcr), var(--font-pixel), monospace; letter-spacing: .06em; text-transform: uppercase; background: var(--blue); color: #fff; }
+.peserta-role[data-role="member"] { background: var(--green); color: var(--ink); }
+.peserta-account-actions { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 12px; }
+.peserta-account .text-button { min-height: 36px; }
+.peserta-account .field-error { flex-basis: 100%; margin: 0; }
+
+/* While the account is read: quiet bars in place of the team, the name and the greeting. */
+.peserta-skeleton { display: block; width: 128px; height: 12px; background: #172d431a; }
+.peserta-skeleton + .peserta-skeleton { margin-top: 6px; }
+.peserta-skeleton-short { width: 84px; }
+.peserta-skeleton-avatar { width: 36px; height: 36px; flex: none; }
+
+/* The content column: grey-blue paper, the greeting with the campus beside it, then the section's own panels. */
+.peserta-body { min-width: 0; display: flex; flex-direction: column; }
+.peserta-body > main.league-daftar { flex: 1; width: 100%; max-width: 880px; padding: 40px clamp(24px, 4vw, 56px) 80px; }
+.peserta-body > .league-footer { width: 100%; max-width: 1180px; margin: 0; padding-inline: clamp(24px, 4vw, 56px); }
+.peserta-greeting { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 12px 24px; margin-bottom: 28px; }
+.peserta-greeting > div:first-child { flex: 1 1 320px; min-width: 0; }
+.peserta-greeting h1 { margin: 0 0 10px; font: 400 3rem/1 var(--font-vcr), var(--font-pixel), monospace; letter-spacing: 0; overflow-wrap: anywhere; }
+.peserta-greeting .league-lead { max-width: 52ch; margin: 0; }
+.peserta-greeting-waiting { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; padding-top: 6px; }
+.peserta-greeting-waiting .peserta-skeleton { width: min(280px, 70%); height: 40px; }
+.peserta-greeting-waiting .peserta-skeleton-short { width: min(420px, 90%); height: 14px; }
+.peserta-skyline { --u: 1px; position: relative; flex: none; padding-top: 22px; border-bottom: 2px solid var(--ink); }
+.peserta-cloud { position: absolute; }
+.peserta-cloud-big { top: 0; left: -34px; }
+.peserta-cloud-small { top: 14px; right: -10px; }
+.peserta-backdrop { display: none; }
+
+/* Laptop and phone heights: a tighter pass, so all of it prints on a 900 px screen without scrolling. */
+@media (max-height: 960px) {
+  .peserta-pass-body { gap: 8px; }
+  .peserta-slot { margin-bottom: 6px; }
+  .peserta-pass-head { gap: 4px; }
+  .peserta-brand img { width: 152px; }
+  .peserta-nav { gap: 6px; }
+  .peserta-nav-group + .peserta-nav-group { padding-top: 6px; }
+  .peserta-nav-heading { padding-bottom: 2px; }
+  .peserta-tab { min-height: 30px; padding-block: 2px; font-size: 13px; }
+  .peserta-tab-quiet { min-height: 30px; }
+  .peserta-barcode { margin-top: 6px; }
+  .peserta-account { gap: 4px; margin-top: 6px; padding-top: 8px; }
+}
+
+@media (max-width: 960px) {
+  .peserta-app { display: block; }
+  .peserta-topbar { position: sticky; top: 0; z-index: 30; display: flex; align-items: center; justify-content: space-between; gap: 12px; height: 56px; padding: 0 16px; border-bottom: 2px solid var(--ink); background: var(--pass); }
+  .peserta-menu-button { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; padding: 8px 4px 8px 12px; font: 500 14px var(--font-body), sans-serif; color: var(--ink); background: none; border: 0; cursor: pointer; }
+  .peserta-rail { position: fixed; z-index: 40; inset: 0 auto 0 0; width: min(320px, 90vw); height: 100dvh; padding: 0 12px 12px; transform: translateX(-105%); visibility: hidden; }
+  /* Visible at once when opening, so focus can move into the drawer. */
+  .peserta-rail[data-open="true"] { transform: none; visibility: visible; }
+  /* Only the pass and its lanyard catch taps: the drawer's empty band beside the lanyard lies over the top bar's Tutup. */
+  .peserta-rail, .peserta-hang { pointer-events: none; }
+  .peserta-pass, .peserta-lanyard { pointer-events: auto; }
+  /* While the drawer is open the top bar sits over the dimmed page, so its Tutup, where Menu was, stays lit and in reach. */
+  .peserta-app[data-menu-open="true"] .peserta-topbar { z-index: 36; }
+  .peserta-backdrop { display: block; position: fixed; inset: 0; z-index: 35; background: #172d438c; }
+  .peserta-greeting { flex-direction: column; align-items: stretch; }
+  .peserta-greeting > div:first-child { flex: none; }
+  .peserta-skyline { align-self: center; }
+}
+@media (max-width: 760px) {
+  .peserta-body > main.league-daftar { padding: 24px 16px 56px; }
+  /* On a phone the campus is a short strip, its roofs over the ground line, so the section's action stays in the first screen. */
+  .peserta-skyline { height: 52px; padding-top: 0; overflow: hidden; }
+  .peserta-cloud { display: none; }
+  .peserta-greeting { margin-bottom: 20px; }
+  .peserta-body > .league-footer { padding-inline: 16px; }
+  .peserta-greeting h1 { font-size: 2.25rem; }
+}
+
+/*
+ * Motion (docs/DESIGN.md): only with the site's motion switch on and no request for reduced motion. The pass swings
+ * in once when the frame first appears and settles, from its lanyard's top; the frame stays mounted between sections,
+ * so they leave it still. On phones the drawer only slides in.
+ */
+@media (prefers-reduced-motion: no-preference) {
+  /* Three steps between each of the swing's turns, the league's stepped motion. */
+  [data-motion="on"] .peserta-hang { animation: peserta-swing .9s steps(3) backwards; }
+  @media (max-width: 960px) {
+    [data-motion="on"] .peserta-hang { animation: none; }
+    [data-motion="on"] .peserta-rail { transition: transform .2s cubic-bezier(.16, 1, .3, 1), visibility 0s linear .2s; }
+    [data-motion="on"] .peserta-rail[data-open="true"] { transition: transform .2s cubic-bezier(.16, 1, .3, 1), visibility 0s; }
+  }
+}
+@keyframes peserta-swing {
+  0% { rotate: -7deg; }
+  30% { rotate: 4deg; }
+  55% { rotate: -2deg; }
+  78% { rotate: 1deg; }
+  100% { rotate: 0deg; }
+}
+
+@media (forced-colors: active) {
+  .peserta-tab[aria-current="page"] { border-color: Highlight; }
+  .peserta-skeleton { forced-color-adjust: none; }
+}
+
+/* The section's own parts, as the frame sets them: room above the team's status line under the next step. */
+.league-peserta .league-next + .league-team-state { margin-top: 36px; }
+.peserta-account .motion-switch { border-color: var(--ink); }

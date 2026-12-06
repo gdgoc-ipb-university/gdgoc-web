@@ -43,6 +43,9 @@ export const leagueArt = {
   poleFlag: art("pole-flag.webp", 20, 116, "design/league/pole-flag.svg"),
   bush: art("bush.webp", 49, 22, "design/league/bush.svg"),
 
+  /** Dashboard Peserta's campus strip beside the greeting (#512): Gerbang IPB Dramaga and Gedung AHN, cut and set side by side. */
+  skylineCampus: art("skyline-campus", 252, 106, "Pixel Places 56 Gerbang IPB Dramaga 691:9308, 53 Gedung AHN 691:9305"),
+
   trophy: art("trophy", 54, 53, "Pixel Objects 18 Piala 687:9015"),
   /** Not pixel art on a grid: resized from the vector mark and shown smooth, at up to half its size. */
   lettermark: art("lettermark", 212, 200, "Tech League lettermark 2350:89889"),

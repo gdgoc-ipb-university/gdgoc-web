@@ -57,6 +57,11 @@ describe("access log sentences", () => {
     ]);
   });
 
+  it("describes staff fetching a file a Tech League team handed in (#180)", () => {
+    expect(accessSentence(entry("leagueFileDownload", "Tim Hujan", "K7M2Q9XA_SOFTWARE_PROPOSAL.pdf")))
+      .toBe("Aldio Lisafron mengunduh berkas karya tim Tech League “Tim Hujan” (K7M2Q9XA_SOFTWARE_PROPOSAL.pdf).");
+  });
+
   it("describes blocking a member card and lifting the block", () => {
     expect([entry("card", "active", "revoked"), entry("card", "revoked", "active")].map(accessSentence)).toEqual([
       "Aldio Lisafron memblokir kartu anggota Rania Putri.",

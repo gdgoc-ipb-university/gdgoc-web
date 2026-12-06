@@ -33,7 +33,8 @@ describe("the league's header (#512)", () => {
     render(<LeagueHeader />);
     const header = screen.getByRole("banner");
     const outside = () => within(header).getAllByRole("link").filter((link) => !menu().contains(link)).map((link) => [link.textContent?.trim(), link.getAttribute("href")]);
-    expect(outside()).toEqual([["", "/league"], ["Daftar", "/league/daftar"]]);
+    // The partner and sponsor page has a link of its own beside the button (#550), shown from 960 px (`globals.css`).
+    expect(outside()).toEqual([["", "/league"], ["Partner & Sponsor", "/league/partner"], ["Daftar", "/league/daftar"]]);
     cleanup(); forgetNavViewer();
     session = { session: { id: "s" }, user: { name: "Aldio Lisafron" } };
     render(<LeagueHeader />);
@@ -63,8 +64,10 @@ describe("the league's header (#512)", () => {
     expect(menu().querySelector("summary")?.getAttribute("aria-label")).toBe("Menu");
     const nav = within(menu()).getByRole("navigation", { name: "Navigasi Tech League", hidden: true });
     expect(within(nav).getAllByRole("link", { hidden: true }).map((link) => [link.textContent, link.getAttribute("href"), link.getAttribute("aria-current")])).toEqual([
-      ["Jadwal", "/league/jadwal", "page"], ["Tanya jawab", "/league/faq", null], ["Situs GDGoC IPB", "/", null],
+      ["Jadwal", "/league/jadwal", "page"], ["Tanya jawab", "/league/faq", null], ["Partner & Sponsor", "/league/partner", null], ["Situs GDGoC IPB", "/", null],
     ]);
+    // The menu's partner link is for narrower screens, where the header's own is hidden.
+    expect(within(nav).getByRole("link", { name: "Partner & Sponsor", hidden: true }).classList.contains("league-menu-narrow")).toBe(true);
     expect(within(nav).getByRole("switch", { name: "Animasi", hidden: true })).toBeTruthy();
   });
 

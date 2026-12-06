@@ -1,6 +1,8 @@
+import { useId } from "react";
+
 /**
- * The pixel parts of Dashboard Peserta's pass (#512, `docs/DESIGN.md`): the lanyard and its clip, the punched slot
- * and the barcode. Each is drawn on its own grid of whole units, one rectangle per run
+ * The pixel parts of Dashboard Peserta's pass (#512, `docs/DESIGN.md`): the lanyard and its clip, the punched slot,
+ * the ticket stub's perforation and the barcode. Each is drawn on its own grid of whole units, one rectangle per run
  * of pixels, and shown at whole multiples with crisp edges, like the league's other pixel art. All are decoration.
  */
 
@@ -57,3 +59,24 @@ export function PassSlot() {
 export function PassBarcode() {
   return <Pixels className="peserta-barcode" runs={barcode} width={barcodeWidth} height={14} unit={2} />;
 }
+
+/** A notch punched into the stub's edge on a 3 × 6 grid: a stepped half-circle, in the colour of the pass behind it. */
+const notch: Run[] = [[0, 0, 1, 1, "currentColor"], [0, 1, 2, 1, "currentColor"], [0, 2, 3, 2, "currentColor"], [0, 4, 2, 1, "currentColor"], [0, 5, 1, 1, "currentColor"]];
+
+/**
+ * The stub's tear line: a notch punched into each edge and a row of square holes between them, 4 px each with 4 px
+ * between, as wide as the stub. The holes repeat as a pattern, since the stub's width follows the pass's.
+ */
+export function PassPerforation() {
+  // React's ids hold characters a url(#…) reference would need escaped; the letters and digits alone stay unique.
+  const id = `perforation-${useId().replace(/[^\w-]/g, "")}`;
+  return <span className="peserta-perforation" aria-hidden="true">
+    <Pixels className="peserta-notch" runs={notch} width={3} height={6} unit={2} />
+    <svg className="peserta-holes" width="100%" height="4" shapeRendering="crispEdges" focusable="false">
+      <defs><pattern id={id} width="8" height="4" patternUnits="userSpaceOnUse"><rect x="2" width="4" height="4" fill={INK} /></pattern></defs>
+      <rect width="100%" height="4" fill={`url(#${id})`} />
+    </svg>
+    <Pixels className="peserta-notch peserta-notch-end" runs={notch} width={3} height={6} unit={2} />
+  </span>;
+}
+

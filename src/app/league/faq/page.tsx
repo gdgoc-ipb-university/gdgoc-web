@@ -1,15 +1,16 @@
 import type { Metadata } from "next";
 import { JsonLd } from "@/components/json-ld";
-import { LeagueQuestions, techLeagueFaq } from "@/components/league/content";
+import { LeagueQuestions } from "@/components/league/content";
+import { LeagueFooter } from "@/components/league/footer";
 import { LeagueHeader } from "@/components/league/header";
 import { LeaguePageFrame } from "@/components/league/page-frame";
-import { LeaguePortal } from "@/components/league/portal";
 import { breadcrumbJsonLd } from "@/lib/breadcrumb";
 import { faqJsonLd } from "@/lib/faq";
+import { techLeagueFaq } from "@/lib/league-faq";
 import { leaguePageMetadata, leaguePageUrl } from "@/lib/league-pages";
 import { techLeague } from "@/lib/tech-league";
 
-/** The league's questions with their `FAQPage` data (#512), which the landing carried until the redesign. */
+/** Every question of the league by topic, with their `FAQPage` data (#512, #548); the home shows the most asked. */
 export const metadata: Metadata = leaguePageMetadata("/faq", "Tanya jawab Tech League", "Siapa yang bisa ikut Tech League GDGoC IPB, cara mendaftar dan bergabung ke tim, dan di mana aturan lengkapnya.");
 
 export default function LeagueFaqPage() {
@@ -19,11 +20,10 @@ export default function LeagueFaqPage() {
     <a className="skip-link" href="#main">Lewati ke konten</a>
     <LeaguePageFrame>
       <LeagueHeader />
-      <main id="main" className="league-page league-detail section-width">
-        <h1>Tanya jawab</h1>
+      <main id="main" className="league-ask-page section-width">
         <LeagueQuestions />
       </main>
     </LeaguePageFrame>
-    <LeaguePortal from="/faq" />
+    <LeagueFooter />
   </>;
 }

@@ -1,9 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, render, screen, within } from "@testing-library/react";
 import { faqText } from "@/lib/faq";
 import type { LeagueLinkUrls } from "@/lib/league-status";
 import { techLeague } from "@/lib/tech-league";
-import { leagueFaq, techLeagueFaq } from "./content";
+import { leagueFaq, techLeagueFaq } from "@/lib/league-faq";
+import { LeagueQuestions } from "./content";
 import { LeagueLanding } from "./landing";
 import { LeagueLinks } from "./links";
 
@@ -46,7 +47,8 @@ describe("league landing (#460)", () => {
 
   it("walks through the steps in the FAQ and adds the links once set, the helpdesk in place of Instagram", () => {
     expect(techLeagueFaq).toEqual(leagueFaq(none));
-    expect(faqText(answer(none, "Siapa yang bisa ikut?"))).toContain("Siapa saja, member GDGoC IPB atau bukan.");
+    // The guidebooks' rule, as the home states it, not "anyone".
+    expect(faqText(answer(none, "Siapa yang bisa ikut?"))).toContain("Siswa aktif SMA/SMK sederajat dan mahasiswa aktif D3, D4, atau S1 di Indonesia, dalam tim 2 sampai 4 orang. Tidak harus member GDGoC IPB");
     expect(faqText(answer(none, "Bagaimana cara mendaftar?"))).toBe("Pilih Daftar, masuk dengan akun Google, lalu lengkapi profil peserta. Mulai Senin, 7 Desember 2026, 00.00 WIB, bentuk tim atau bergabung dengan kode atau tautan undangan dari kaptenmu. Setelah tim berisi 2 sampai 4 orang dan profil semua anggota lengkap, kapten mendaftarkan tim, lalu membayar biaya pendaftaran di Dashboard Peserta.");
     expect(answer(none, "Di mana aturan lengkapnya?")).toEqual(["Di guidebook Tech League, yang ditautkan di halaman ini setelah terbit."]);
     expect(answer(none, "Saya punya pertanyaan lain.")).toContainEqual(expect.objectContaining({ text: "Instagram @gdgoc.ipb" }));
@@ -56,6 +58,45 @@ describe("league landing (#460)", () => {
     ]);
     expect(answer({ ...none, rubricUrl: all.rubricUrl }, "Di mana aturan lengkapnya?")).toContainEqual({ text: "rubrik penilaian", href: all.rubricUrl });
     expect(answer(all, "Saya punya pertanyaan lain.")).toEqual(["Tanyakan lewat ", { text: "helpdesk Tech League", href: all.helpdeskUrl }, "."]);
-    for (const urls of [none, all]) for (const item of leagueFaq(urls)) expect(faqText(item.answer)).not.toMatch(/sebagai member|perkenalan singkat|form pendaftaran/i);
+    for (const urls of [none, all]) for (const item of leagueFaq(urls)) expect(faqText(item.answer)).not.toMatch(/siapa saja|sebagai member|perkenalan singkat|form pendaftaran/i);
+  });
+});
+
+describe("the league's questions (#548)", () => {
+  it("answers the fee, what is online and what each category hands in from the league's data", () => {
+    expect(faqText(answer(none, "Berapa biaya pendaftarannya?"))).toBe("Rp69.000 per tim untuk gelombang awal (7–9 Desember 2026) dan Rp79.000 per tim untuk gelombang reguler (10 Desember 2026 – 4 Januari 2027). Harganya mengikuti gelombang saat kapten mendaftarkan tim, lalu kapten membayarnya di Dashboard Peserta.");
+    expect(faqText(answer(none, "Apakah lombanya daring?"))).toBe("Ya. Dari pendaftaran sampai final pada 17 Januari 2027, semuanya daring. Hanya awarding dan talk show pada 30 Januari 2027 yang luring; tempatnya diumumkan kemudian.");
+    expect(faqText(answer(none, "Apa yang dikumpulkan?"))).toBe("Tergantung kategorinya. Software Development: prototipe fungsional, dokumentasi teknis, dan hasil pengujian. UI/UX Design: riset pengguna, desain antarmuka, prototipe interaktif, dan hasil pengujian. Business Plan: proposal bisnis, analisis pasar, model bisnis, dan proyeksi keuangan. Karya dan poster diunggah di Dashboard Peserta paling lambat 6 Januari 2027, pukul 23.59 WIB.");
+    expect(faqText(answer(none, "Masalah apa yang bisa diangkat?"))).toContain("di bidang pendidikan, kesehatan, pertanian, lingkungan, atau ekonomi,");
+  });
+
+  it("puts every question under a topic, and marks the five the home answers", () => {
+    const items = leagueFaq(none);
+    expect(new Set(items.map((item) => item.topic))).toEqual(new Set(["pendaftaran", "lomba", "lainnya"]));
+    expect(items.filter((item) => item.home).map((item) => item.question)).toEqual(["Siapa yang bisa ikut?", "Bagaimana cara mendaftar?", "Berapa biaya pendaftarannya?", "Apa yang dikumpulkan?", "Apakah lombanya daring?"]);
+  });
+
+  it("shows the home's questions as cards that open one at a time, the first open, and leads on to the rest and the full timeline", () => {
+    const { container } = render(<LeagueLanding />);
+    const screenOf = container.querySelector("#faq")!;
+    expect(within(screenOf as HTMLElement).getByRole("heading", { level: 2 }).textContent).toBe("Tanya jawab");
+    const cards = [...screenOf.querySelectorAll("details")];
+    expect(cards.map((card) => card.querySelector(".league-ask-q")!.textContent)).toEqual(techLeagueFaq.filter((item) => item.home).map((item) => item.question));
+    expect(cards.map((card) => card.getAttribute("name"))).toEqual(Array(5).fill("league-home-faq"));
+    expect(cards.map((card) => card.open)).toEqual([true, false, false, false, false]);
+    // Every answer is in the page, open or not.
+    expect(cards[4].querySelector(".league-ask-a")!.textContent).toContain("awarding dan talk show");
+    expect(screen.getByRole("link", { name: `Semua ${techLeagueFaq.length} pertanyaan` }).getAttribute("href")).toBe("/league/faq");
+    expect(screen.getByRole("link", { name: "Jadwal lengkap" }).getAttribute("href")).toBe("/league/jadwal");
+  });
+
+  it("numbers the Tanya jawab page's cards on across its topics, which the header links to", () => {
+    const { container } = render(<LeagueQuestions />);
+    const nav = screen.getByRole("navigation", { name: "Topik pertanyaan" });
+    expect(within(nav).getAllByRole("link").map((link) => link.getAttribute("href"))).toEqual(["#pendaftaran", "#lomba", "#lainnya"]);
+    expect([...container.querySelectorAll(".league-ask-no")].map((number) => number.textContent)).toEqual(techLeagueFaq.map((_, index) => String(index + 1).padStart(2, "0")));
+    expect([...container.querySelectorAll("details")].filter((card) => card.open)).toHaveLength(1);
+    // An answer's link to Instagram opens in a new tab.
+    expect(within(container.querySelector("#lomba") as HTMLElement).getByRole("link", { name: "Instagram @gdgoc.ipb" }).getAttribute("target")).toBe("_blank");
   });
 });

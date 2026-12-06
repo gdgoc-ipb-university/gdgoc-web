@@ -82,7 +82,7 @@ describe("the league page", () => {
     expect(trail["@type"]).toBe("BreadcrumbList");
     cleanup();
     const { container } = render(<FaqPage />);
-    expect(screen.getByText("Bagaimana cara mendaftar?").nextElementSibling?.textContent).toContain("Mulai Senin, 7 Desember 2026, 00.00 WIB, bentuk tim");
+    expect(screen.getByText("Bagaimana cara mendaftar?").closest("details")?.querySelector(".league-ask-a")?.textContent).toContain("Mulai Senin, 7 Desember 2026, 00.00 WIB, bentuk tim");
     const faq = jsonLd(container).find((item) => item["@type"] === "FAQPage");
     expect(faq.mainEntity.find((item: { name: string }) => item.name === "Bagaimana cara mendaftar?").acceptedAnswer.text).toContain("7 Desember 2026");
   });

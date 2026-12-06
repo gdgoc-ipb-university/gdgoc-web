@@ -1795,6 +1795,66 @@ body:has(.osd) .footer-bottom {
 .league-signs time { font: 400 clamp(24px, 2.6vw, 40px)/1 var(--font-vcr), var(--font-pixel), monospace; text-transform: uppercase; white-space: nowrap; }
 .league-signs span { font-size: clamp(14px, 1.1vw, 16px); font-weight: 500; line-height: 1.35; }
 
+/* A quiet link on to a fuller page, under a screen: the road to Jadwal, the questions to Tanya jawab. */
+.league-more { display: inline-flex; align-items: center; gap: 8px; padding: 9px 12px 8px 14px; border: 2px solid var(--ink); background: #fff; box-shadow: 3px 3px 0 var(--ink); font: 400 14px/1 var(--font-vcr), var(--font-pixel), monospace; letter-spacing: .06em; text-transform: uppercase; }
+.league-more:hover { background: #fff9ea; }
+.league-more svg { width: 18px; height: 18px; }
+.league-road-story > .league-more { margin-top: calc(clamp(28px, 5vh, 56px) * -0.4); }
+
+/*
+ * The questions (#548): a stack of cards, each a <details> with its number in a square of the four colours in turn.
+ * An open card lifts onto a shadow in its colour, and its answer sits in a dialogue box with the "more" caret of an
+ * arcade's text box. On the home they stand beside Gogo the detective; on Tanya jawab, under each topic.
+ */
+.league-ask { display: grid; gap: 14px; width: 100%; min-width: 0; text-align: left; }
+.league-ask details { --track: var(--google-blue); border: 2px solid var(--ink); background: #fff; box-shadow: 4px 4px 0 var(--ink); }
+.league-ask [data-color="red"] { --track: var(--red); }
+.league-ask [data-color="yellow"] { --track: var(--yellow); }
+.league-ask [data-color="green"] { --track: var(--green); }
+.league-ask details[open] { box-shadow: 6px 6px 0 var(--track); translate: -2px -2px; }
+.league-ask summary { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 14px; padding: 12px 14px; color: var(--ink); font-size: clamp(15px, 1.25vw, 18px); font-weight: 600; line-height: 1.35; list-style: none; cursor: pointer; }
+.league-ask summary::-webkit-details-marker { display: none; }
+.league-ask summary:hover { background: #172d4308; }
+.league-ask summary:focus-visible { outline-offset: -6px; }
+.league-ask-no { display: grid; place-items: center; width: 38px; height: 38px; border: 2px solid var(--ink); background: var(--track); color: #fff; font: 400 17px/1 var(--font-vcr), var(--font-pixel), monospace; }
+.league-ask [data-color="yellow"] .league-ask-no { color: var(--ink); }
+.league-ask-toggle { flex: none; }
+.league-ask details[open] .league-ask-toggle { rotate: 45deg; }
+.league-ask-a { position: relative; margin: 0 14px 14px; padding: 14px 16px 22px; border: 2px solid var(--ink); background: var(--paper); color: var(--ink); font-size: 15px; line-height: 1.65; text-wrap: pretty; }
+.league-ask-a::after { position: absolute; right: 10px; bottom: 7px; width: 10px; height: 6px; background: var(--ink); clip-path: polygon(0 0, 100% 0, 100% 33%, 80% 33%, 80% 67%, 60% 67%, 60% 100%, 40% 100%, 40% 67%, 20% 67%, 20% 33%, 0 33%); content: ""; }
+.league-ask-a a { color: var(--blue); text-decoration: underline; text-underline-offset: 3px; }
+@media (max-width: 639px) { .league-ask-a { margin: 0 10px 10px; padding: 12px 12px 20px; } }
+@media (min-width: 640px) { .league-ask-a { margin-left: 68px; } }
+/* The home's questions screen: Gogo above the cards on phones, beside them from 900 px, keeping his place as they open. */
+.league-ask-board { display: grid; justify-items: center; gap: 20px 56px; width: min(100%, 1040px); }
+.league-ask-board .league-ask-gogo { --u: 1px; }
+@media (min-width: 900px) {
+  .league-ask-board { grid-template-columns: auto minmax(0, 1fr); align-items: start; }
+  .league-ask-board .league-ask-gogo { --u: 2px; position: sticky; top: calc(var(--league-header) + 40px); }
+}
+/* Tanya jawab: a header with the topics as jump links and Gogo, then each topic, its name beside its cards on wide screens. */
+.league-ask-page { padding-block: clamp(36px, 6vh, 64px) 96px; }
+.league-ask-head { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: end; gap: 16px 32px; padding-bottom: 28px; border-bottom: 2px solid var(--ink); }
+.league-ask-head h1 { font: 400 clamp(44px, 7vw, 96px)/.95 var(--font-vcr), var(--font-pixel), monospace; letter-spacing: 0; text-transform: uppercase; }
+.league-ask-head p { max-width: 52ch; margin-top: 16px; color: var(--muted); font-size: clamp(15px, 1.3vw, 18px); line-height: 1.5; }
+.league-ask-head nav { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 22px; }
+.league-ask-head nav a { display: inline-flex; align-items: center; gap: 10px; padding: 7px 8px 6px 12px; border: 2px solid var(--ink); background: #fff; font: 400 14px/1 var(--font-vcr), var(--font-pixel), monospace; text-transform: uppercase; }
+.league-ask-head nav a:hover { background: #fff9ea; }
+.league-ask-head nav small { padding: 3px 5px 2px; background: var(--ink); color: #fff; font-size: 11px; }
+.league-ask-head .league-ask-gogo { --u: 1px; }
+.league-ask-group { scroll-margin-top: calc(var(--league-header) + 24px); margin-top: 48px; }
+.league-ask-group h2 { margin-bottom: 18px; font: 400 clamp(22px, 2.4vw, 30px)/1 var(--font-vcr), var(--font-pixel), monospace; letter-spacing: 0; text-transform: uppercase; }
+.league-ask-end { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 16px 24px; margin-top: 64px; padding: 22px 24px; border: 2px solid var(--ink); background: #fff; box-shadow: 6px 6px 0 var(--yellow); }
+.league-ask-end p { font-size: 17px; font-weight: 600; }
+.league-ask-end .league-actions { margin: 0; }
+.league-ask-end .button { gap: 10px; min-height: 44px; padding: 10px 14px; border: 2px solid var(--ink); background: #fff; box-shadow: 3px 3px 0 var(--ink); color: var(--ink); font-size: 14px; }
+.league-ask-end .button:hover { background: #fff9ea; }
+@media (min-width: 760px) { .league-ask-head .league-ask-gogo { --u: 2px; } }
+@media (min-width: 960px) {
+  .league-ask-group { display: grid; grid-template-columns: 240px minmax(0, 1fr); align-items: start; column-gap: 48px; }
+  .league-ask-group h2 { position: sticky; top: calc(var(--league-header) + 28px); margin: 14px 0 0; }
+}
+
 /* The hero's scale steps up only where the viewport is tall enough for the copy and the scene together. */
 @media (min-width: 720px) and (min-height: 780px) { .league-hero { --u: 3px; } .league-stage { --g: 2px; } }
 @media (min-width: 900px) {
@@ -1864,6 +1924,10 @@ body:has(.osd) .footer-bottom {
   [data-motion="on"] .league-peserta-waiting .league-peserta-art { animation: league-peserta-hop .9s steps(5) infinite; }
   /* The dino crosses the screen in about 2.4 s, legs flicking between its two running frames, then waits off screen. */
   [data-motion="on"] .league-dino { --from: calc(-70 * var(--a) - 50vw + 152 * var(--a) - 44 * var(--g)); --to: calc(-70 * var(--a) + 50vw + 152 * var(--a)); animation: league-dino-lap 3.4s linear infinite, league-dino-legs .2s steps(2) infinite; }
+  /* An opened answer unrolls from the top in four steps, and its caret blinks like an arcade's text box. */
+  [data-motion="on"] .league-ask details[open] .league-ask-a { animation: league-ask-in .2s steps(4); }
+  [data-motion="on"] .league-ask details[open] .league-ask-a::after { animation: league-ask-caret 1s steps(1) infinite; }
+  [data-motion="on"] .league-ask details, [data-motion="on"] .league-ask-toggle { transition: translate .12s steps(2), box-shadow .12s steps(2), rotate .12s steps(2); }
   /* Gogo hops under the pointer, in whole art pixels. */
   [data-motion="on"] .league-gogo:hover { animation: league-hop .36s steps(1); }
   /* A push past the end of the page draws the blocks in and opens the doorway further. */
@@ -1894,6 +1958,8 @@ body:has(.osd) .footer-bottom {
 @keyframes league-peserta-hop { 40% { transform: translateY(-6px); } }
 @keyframes league-dino-lap { from { transform: translateX(var(--from)); } 70%, to { transform: translateX(var(--to)); } }
 @keyframes league-dino-legs { from { background-position: calc(-44 * var(--g)) 0; } to { background-position: calc(-132 * var(--g)) 0; } }
+@keyframes league-ask-in { from { clip-path: inset(0 0 100% 0); } }
+@keyframes league-ask-caret { 50% { opacity: 0; } }
 @keyframes league-hop { 0%, 75% { transform: translateY(calc(-4 * var(--g))); } 25%, 50% { transform: translateY(calc(-7 * var(--g))); } }
 @keyframes league-sign { from { box-shadow: 0 0 0 var(--track, var(--google-blue)); opacity: .4; transform: translateY(10px); } }
 @keyframes portal-fly { from { transform: translate(calc(var(--x) * 1vmax), calc(var(--y) * 1vmax)); } }

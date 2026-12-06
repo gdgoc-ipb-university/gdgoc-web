@@ -1,35 +1,15 @@
-import { Faq } from "@/components/faq";
 import { Arrow } from "@/components/icons";
 import { communityLinks } from "@/lib/community";
-import type { FaqItem, FaqPart } from "@/lib/faq";
-import type { LeagueLinkUrls } from "@/lib/league-status";
+import { leagueArt } from "@/lib/league-art";
+import { leagueFaqTopics, techLeagueFaq } from "@/lib/league-faq";
 import { currentFeeStage } from "@/lib/league-prices";
-import { leagueTeamSize } from "@/lib/league-team";
-import { windowLabels } from "@/lib/league-time";
 import { rangeLabel } from "@/lib/schedule";
 import { techLeague, techLeagueFees } from "@/lib/tech-league";
+import { LeagueAsk } from "./ask";
 import { LeagueLinks } from "./links";
+import { PixelArt } from "./pixel-art";
 import { LeaguePrices } from "./prices";
 import { ThemeDivider } from "./theme";
-
-/**
- * The FAQ the FAQ page renders and serialises as `FAQPage` JSON-LD. Anyone can enter (PRD D4); the guidebook, rubric and
- * helpdesk join it once each is set, and the helpdesk then takes questions in place of Instagram (PRD 8.11).
- */
-export function leagueFaq(urls: LeagueLinkUrls): FaqItem[] {
-  const { opens } = windowLabels(techLeague.registration);
-  const rules: FaqPart[] = urls.guidebookUrl ? ["Di ", { text: "guidebook Tech League", href: urls.guidebookUrl }, "."] : ["Di guidebook Tech League, yang ditautkan di halaman ini setelah terbit."];
-  const rubric: FaqPart[] = urls.rubricUrl ? [" Karya dinilai dengan ", { text: "rubrik penilaian", href: urls.rubricUrl }, "."] : [];
-  return [
-    { question: "Siapa yang bisa ikut?", answer: ["Siapa saja, member GDGoC IPB atau bukan. Setiap anggota tim masuk dengan akun Google-nya sendiri dan melengkapi profil peserta. Ikut Tech League tidak menjadikanmu member GDGoC IPB."] },
-    { question: "Bagaimana cara mendaftar?", answer: [`Pilih Daftar, masuk dengan akun Google, lalu lengkapi profil peserta. Mulai ${opens}, bentuk tim atau bergabung dengan kode atau tautan undangan dari kaptenmu. Setelah tim berisi ${leagueTeamSize.min} sampai ${leagueTeamSize.max} orang dan profil semua anggota lengkap, kapten mendaftarkan tim, lalu membayar biaya pendaftaran di Dashboard Peserta.`] },
-    { question: "Bagaimana cara bergabung ke tim teman?", answer: ["Minta kode undangan ke kapten timmu, lalu masukkan di kotak “Diajak teman?” di halaman Daftar, atau buka tautan undangannya. Sebelum bergabung, kamu melihat nama tim, kategori, dan kaptennya."] },
-    { question: "Di mana aturan lengkapnya?", answer: [...rules, ...rubric] },
-    { question: "Saya punya pertanyaan lain.", answer: urls.helpdeskUrl ? ["Tanyakan lewat ", { text: "helpdesk Tech League", href: urls.helpdeskUrl }, "."] : ["Kirim pesan ke ", { text: "Instagram @gdgoc.ipb", href: communityLinks.instagram }, "."] },
-  ];
-}
-
-export const techLeagueFaq = leagueFaq(techLeague);
 
 const phases = [...new Set(techLeague.timeline.map((step) => step.phase))];
 
@@ -51,13 +31,35 @@ export function LeagueSchedule() {
   </>;
 }
 
-/** The questions, then the guidebook, rubric and helpdesk once each is set: the FAQ page (#512). */
+/** The questions of each topic with the number the first one takes, numbered on across the page. */
+const groups = leagueFaqTopics.map((topic) => ({ ...topic, items: techLeagueFaq.filter((item) => item.topic === topic.id) }))
+  .map((group, index, all) => ({ ...group, first: all.slice(0, index).reduce((sum, earlier) => sum + earlier.items.length, 0) }));
+
+/**
+ * The Tanya jawab page (#548): a header with Gogo the detective and the topics as jump links, then each topic's
+ * questions as cards, numbered on across the page, the first one open; then the guidebook, rubric and helpdesk once
+ * each is set, beside Instagram.
+ */
 export function LeagueQuestions() {
   return <>
-    <Faq items={techLeagueFaq} className="league-faq" />
-    <div className="league-actions">
-      <LeagueLinks />
-      <a className="text-button" href={communityLinks.instagram} target="_blank" rel="noreferrer">Pantau info di Instagram <Arrow external /></a>
-    </div>
+    <header className="league-ask-head">
+      <div>
+        <h1>Tanya jawab</h1>
+        <p>{techLeagueFaq.length} pertanyaan yang paling sering masuk tentang Tech League, dari pendaftaran sampai awarding.</p>
+        <nav aria-label="Topik pertanyaan">{groups.map((group) => <a key={group.id} href={`#${group.id}`}>{group.name} <small>{group.items.length}</small></a>)}</nav>
+      </div>
+      <PixelArt art={leagueArt.gogoDetective} className="league-ask-gogo" priority />
+    </header>
+    {groups.map((group) => <section key={group.id} id={group.id} className="league-ask-group" aria-labelledby={`league-ask-${group.id}`}>
+      <h2 id={`league-ask-${group.id}`}>{group.name}</h2>
+      <LeagueAsk items={group.items} name="league-faq" first={group.first} open={group.first === 0 ? 0 : undefined} />
+    </section>)}
+    <aside className="league-ask-end" aria-label="Pertanyaan lain">
+      <p>Belum terjawab? Tanyakan langsung ke panitia.</p>
+      <div className="league-actions">
+        <LeagueLinks />
+        <a className="button" href={communityLinks.instagram} target="_blank" rel="noreferrer">Instagram @gdgoc.ipb <Arrow external /></a>
+      </div>
+    </aside>
   </>;
 }

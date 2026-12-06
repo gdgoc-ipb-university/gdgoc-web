@@ -1,9 +1,9 @@
 import type { Metadata } from "next";
 import { JsonLd } from "@/components/json-ld";
 import { LeagueSchedule } from "@/components/league/content";
+import { LeagueFooter } from "@/components/league/footer";
 import { LeagueHeader } from "@/components/league/header";
 import { LeaguePageFrame } from "@/components/league/page-frame";
-import { LeaguePortal } from "@/components/league/portal";
 import { breadcrumbJsonLd } from "@/lib/breadcrumb";
 import { leaguePageMetadata, leaguePageUrl } from "@/lib/league-pages";
 import { techLeague } from "@/lib/tech-league";
@@ -25,6 +25,6 @@ export default function LeagueSchedulePage() {
         <LeagueSchedule />
       </main>
     </LeaguePageFrame>
-    <LeaguePortal from="/jadwal" />
+    <LeagueFooter />
   </>;
 }

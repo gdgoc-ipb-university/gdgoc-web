@@ -43,7 +43,8 @@ const closedNow = () => teamRegistrationState(Date.now()) === "closed";
  * the motion switch. The wordmark is the "Tech League" lettering of the league's logo on its 113 × 14 pixel grid
  * (`public/brand/tech-league-wordmark.svg`); the hero carries the lettermark. Phones narrower than 640 px keep the
  * wordmark alone, since the logo, the wordmark and the button do not fit together there; the menu's "Situs GDGoC IPB"
- * still leads to the chapter. The menu is a `<details>`, so it opens
+ * still leads to the chapter. The lockup never shrinks under the button: below 400 px the button drops its arrow, and
+ * below 350 px a signed-in visitor sees the lettermark alone beside "Dashboard". The menu is a `<details>`, so it opens
  * without JavaScript and from the keyboard on every league page; script only closes it on Escape, on a click outside
  * and after a link is followed.
  */
@@ -66,7 +67,7 @@ export function LeagueHeader() {
     return () => { window.removeEventListener("keydown", key); window.removeEventListener("pointerdown", outside); };
   }, []);
 
-  return <header className="league-header">
+  return <header className="league-header" data-signed-in={viewer ? "" : undefined}>
     <Link href={leagueHref("/")} className="league-header-brand" aria-label="Tech League GDGoC IPB, beranda">
       <span className="league-header-chapter"><BrandLogo /></span>
       <span className="league-header-league">

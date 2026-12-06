@@ -36,6 +36,7 @@ import type * as http from "../http.js";
 import type * as incidents from "../incidents.js";
 import type * as league from "../league.js";
 import type * as leaguePayments from "../leaguePayments.js";
+import type * as leagueSubmissions from "../leagueSubmissions.js";
 import type * as memberOprec from "../memberOprec.js";
 import type * as members from "../members.js";
 import type * as ngonlenin from "../ngonlenin.js";
@@ -77,6 +78,7 @@ declare const fullApi: ApiFromModules<{
   incidents: typeof incidents;
   league: typeof league;
   leaguePayments: typeof leaguePayments;
+  leagueSubmissions: typeof leagueSubmissions;
   memberOprec: typeof memberOprec;
   members: typeof members;
   ngonlenin: typeof ngonlenin;

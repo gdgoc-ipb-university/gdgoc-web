@@ -1,0 +1,188 @@
+/// <reference types="vite/client" />
+import { convexTest } from "convex-test";
+import betterAuthTest from "@convex-dev/better-auth/test";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { api, components } from "./_generated/api";
+import type { Id } from "./_generated/dataModel";
+import schema from "./schema";
+import { receiptPattern, submissionLimits } from "../src/lib/league-submission";
+import { leagueSeason, type LeagueTrack } from "../src/lib/league-team";
+
+const modules = import.meta.glob("./**/*.ts");
+function setup() { const t = convexTest(schema, modules); betterAuthTest.register(t); return t; }
+type Test = ReturnType<typeof setup>;
+
+/** A participant with a verified email and a session. */
+export async function account(t: Test, email: string) {
+  const now = Date.now();
+  const user = await t.mutation(components.betterAuth.adapter.create, { input: { model: "user", data: { name: email.split("@")[0], email, emailVerified: true, createdAt: now, updatedAt: now } } });
+  const session = await t.mutation(components.betterAuth.adapter.create, { input: { model: "session", data: { userId: user._id, token: crypto.randomUUID(), expiresAt: now + 90 * 86400000, createdAt: now, updatedAt: now } } });
+  await t.run((ctx) => ctx.db.insert("leagueParticipants", {
+    ownerId: user._id, season: leagueSeason, fullName: `Nama ${email.split("@")[0]}`, institutionKind: "campus", campus: "IPB University", studyProgram: "Ilmu Komputer", completedAt: now, updatedAt: now,
+  }));
+  return Object.assign(t.withIdentity({ subject: user._id, sessionId: session._id, email }), { id: user._id as string });
+}
+
+/** A team of a captain and one teammate, paid unless `paid` is false. */
+export async function team(t: Test, track: LeagueTrack = "software", paid = true) {
+  const [captain, mate] = [await account(t, `kapten-${track}@example.com`), await account(t, `anggota-${track}@example.com`)];
+  const now = Date.now();
+  const teamId = await t.run(async (ctx) => {
+    const id = await ctx.db.insert("leagueTeams", { season: leagueSeason, name: `Tim ${track}`, track, code: "K7M2Q9XA", inviteToken: "INVITE23", captainId: captain.id, createdBy: captain.id, createdAt: now, updatedAt: now });
+    for (const owner of [captain, mate]) await ctx.db.insert("leagueTeamMembers", { teamId: id, season: leagueSeason, ownerId: owner.id, joinedAt: now });
+    if (paid) await ctx.db.insert("leaguePayments", { teamId: id, season: leagueSeason, reference: "TL23456789ABCDEFGHJK", status: "paid", method: "qris", amount: 79000, wave: "regular", startedBy: captain.id, createdAt: now, updatedAt: now, paidAt: now });
+    return id;
+  });
+  return { captain, mate, teamId };
+}
+
+/** Puts stored uploads in the team's draft, as a finished upload does. */
+export async function attach(t: Test, teamId: Id<"leagueTeams">, captainId: string, fields: string[]) {
+  await t.run(async (ctx) => {
+    const draft = await ctx.db.query("leagueSubmissions").withIndex("by_team", (q) => q.eq("teamId", teamId)).unique();
+    const files = [...(draft?.files ?? [])];
+    for (const field of fields) {
+      const uploadId = await ctx.db.insert("leagueUploads", {
+        teamId, season: leagueSeason, field, format: "pdf", key: `2026-27/K7M2Q9XA/${field}/x.pdf`, name: `${field}.pdf`, type: "application/pdf", size: 1234,
+        status: "stored", sha256: "ab".repeat(32), createdBy: captainId, createdAt: Date.now(), checkedAt: Date.now(),
+      });
+      files.push({ field, uploadId });
+    }
+    const row = { files, revision: (draft?.revision ?? 0) + 1, updatedAt: Date.now(), updatedBy: captainId };
+    if (draft) await ctx.db.patch(draft._id, row);
+    else await ctx.db.insert("leagueSubmissions", { teamId, season: leagueSeason, links: [], ...row });
+  });
+}
+
+const at = (iso: string) => vi.setSystemTime(Date.parse(iso));
+const softwareLinks = [{ field: "repositori", url: "github.com/tim/proyek" }, { field: "aplikasi", url: "https://tim.example.com" }, { field: "video", url: "https://youtu.be/abc" }];
+const softwareFiles = ["proposal", "poster", "orisinalitas"];
+const code = (promise: Promise<unknown>) => promise.then(() => "OK", (error) => error.data?.code as string);
+
+beforeEach(() => { vi.useFakeTimers({ toFake: ["Date"] }); at("2026-12-22T10:00:00+07:00"); });
+afterEach(() => { vi.useRealTimers(); vi.unstubAllEnvs(); });
+
+describe("Tech League submissions", () => {
+  it("lets only the captain of a registered team save, and tells the others why", async () => {
+    const t = setup();
+    const unpaid = await team(t, "uiux", false);
+    await expect(unpaid.captain.mutation(api.leagueSubmissions.saveDraft, { links: [] })).rejects.toMatchObject({ data: { code: "NOT_REGISTERED", message: expect.stringContaining("menu Pendaftaran") } });
+    expect(await unpaid.mate.query(api.leagueSubmissions.current, {})).toMatchObject({ registered: false, captain: false, track: "uiux", draft: null, final: null });
+    const paid = await team(t);
+    expect(await code(paid.mate.mutation(api.leagueSubmissions.saveDraft, { links: softwareLinks }))).toBe("FORBIDDEN");
+    expect(await code(paid.mate.mutation(api.leagueSubmissions.submit, { revision: 1, accepted: true }))).toBe("FORBIDDEN");
+    expect(await paid.captain.mutation(api.leagueSubmissions.saveDraft, { links: softwareLinks })).toBe(1);
+    // A team staff imported as paid counts as registered too.
+    await t.run((ctx) => ctx.db.patch(unpaid.teamId, { registration: { paid: true, importedAt: Date.now(), importedBy: "staff" } }));
+    expect(await unpaid.captain.mutation(api.leagueSubmissions.saveDraft, { links: [{ field: "desain", url: "figma.com/file/x" }] })).toBe(1);
+    expect(await t.query(api.leagueSubmissions.current, {})).toBeNull();
+  });
+
+  it("follows the window on the server's clock: from 21 December to 23.59 WIB on 6 January", async () => {
+    const t = setup();
+    const { captain, teamId } = await team(t);
+    const save = (url: string) => code(captain.mutation(api.leagueSubmissions.saveDraft, { links: [{ field: "aplikasi", url }] }));
+    at("2026-12-20T23:59:59+07:00");
+    await expect(captain.mutation(api.leagueSubmissions.saveDraft, { links: [] })).rejects.toMatchObject({ data: { code: "CLOSED", message: "Pengumpulan karya dibuka Senin, 21 Desember 2026, 00.00 WIB." } });
+    at("2026-12-21T00:00:00+07:00");
+    expect(await save("https://a.example.com")).toBe("OK");
+    await attach(t, teamId, captain.id, softwareFiles);
+    await captain.mutation(api.leagueSubmissions.saveDraft, { links: softwareLinks });
+    const revision = (await captain.query(api.leagueSubmissions.current, {}))!.draft!.revision;
+    at("2027-01-06T23:59:59+07:00");
+    expect(await captain.mutation(api.leagueSubmissions.submit, { revision, accepted: true })).toMatchObject({ version: 1 });
+    expect(await save("https://b.example.com")).toBe("OK");
+    at("2027-01-07T00:00:00+07:00");
+    await expect(captain.mutation(api.leagueSubmissions.saveDraft, { links: softwareLinks })).rejects.toMatchObject({ data: { code: "CLOSED", message: "Pengumpulan karya sudah ditutup pada Rabu, 6 Januari 2027, 23.59 WIB." } });
+    expect(await code(captain.mutation(api.leagueSubmissions.submit, { revision: revision + 1, accepted: true }))).toBe("CLOSED");
+    // A retry of what was handed in before the deadline still answers with its receipt.
+    expect(await captain.mutation(api.leagueSubmissions.submit, { revision, accepted: true })).toMatchObject({ version: 1 });
+  });
+
+  it("opens early only under staging's switch, and still closes at the deadline", async () => {
+    const t = setup();
+    const { captain } = await team(t);
+    at("2026-12-06T10:00:00+07:00");
+    expect(await code(captain.mutation(api.leagueSubmissions.saveDraft, { links: softwareLinks }))).toBe("CLOSED");
+    expect((await captain.query(api.leagueSubmissions.current, {}))!.early).toBe(false);
+    for (const value of ["1", "TRUE", "yes"]) { vi.stubEnv("LEAGUE_SUBMISSIONS_OPEN", value); expect(await code(captain.mutation(api.leagueSubmissions.saveDraft, { links: softwareLinks }))).toBe("CLOSED"); }
+    vi.stubEnv("LEAGUE_SUBMISSIONS_OPEN", "true");
+    expect(await code(captain.mutation(api.leagueSubmissions.saveDraft, { links: softwareLinks }))).toBe("OK");
+    expect((await captain.query(api.leagueSubmissions.current, {}))!.early).toBe(true);
+    expect((await captain.query(api.league.mine, {}))).toMatchObject({ submissionsOpenEarly: true });
+    at("2027-01-07T00:00:00+07:00");
+    expect(await code(captain.mutation(api.leagueSubmissions.saveDraft, { links: [] }))).toBe("CLOSED");
+  });
+
+  it("saves the category's links as https addresses, and names each one that is wrong", async () => {
+    const t = setup();
+    const { captain, mate } = await team(t);
+    await expect(captain.mutation(api.leagueSubmissions.saveDraft, { links: [{ field: "repositori", url: "https://bitbucket.org/tim/x" }, { field: "video", url: "tidak ada" }, { field: "aplikasi", url: "tim.example.com" }] }))
+      .rejects.toMatchObject({ data: { code: "VALIDATION", fields: { repositori: expect.stringContaining("github.com, gitlab.com"), video: "Tulis alamat lengkap yang diawali https://." } } });
+    expect(await captain.query(api.leagueSubmissions.current, {})).toMatchObject({ draft: null });
+    // Items of another category are dropped; an empty address clears the item.
+    expect(await captain.mutation(api.leagueSubmissions.saveDraft, { links: [...softwareLinks, { field: "desain", url: "https://figma.com/x" }] })).toBe(1);
+    expect((await mate.query(api.leagueSubmissions.current, {}))!.draft).toMatchObject({ revision: 1, files: [], links: [
+      { field: "repositori", url: "https://github.com/tim/proyek" }, { field: "aplikasi", url: "https://tim.example.com/" }, { field: "video", url: "https://youtu.be/abc" }] });
+    expect(await captain.mutation(api.leagueSubmissions.saveDraft, { links: softwareLinks })).toBe(1);
+    expect(await captain.mutation(api.leagueSubmissions.saveDraft, { links: softwareLinks.slice(0, 2) })).toBe(2);
+    expect((await mate.query(api.leagueSubmissions.current, {}))!.draft!.links.map((item) => item.field)).toEqual(["repositori", "aplikasi"]);
+  });
+
+  it("hands in a complete draft once per revision, and keeps every version", async () => {
+    const t = setup();
+    const { captain, mate, teamId } = await team(t);
+    expect(await code(captain.mutation(api.leagueSubmissions.submit, { revision: 0, accepted: true }))).toBe("INCOMPLETE");
+    await captain.mutation(api.leagueSubmissions.saveDraft, { links: softwareLinks });
+    await attach(t, teamId, captain.id, ["proposal"]);
+    await expect(captain.mutation(api.leagueSubmissions.submit, { revision: 2, accepted: true })).rejects.toMatchObject({ data: { code: "INCOMPLETE", message: "Belum lengkap: Poster karya, Surat Pernyataan Orisinalitas." } });
+    await attach(t, teamId, captain.id, ["poster", "orisinalitas"]);
+    expect(await code(captain.mutation(api.leagueSubmissions.submit, { revision: 2, accepted: true }))).toBe("CONFLICT");
+    expect(await code(captain.mutation(api.leagueSubmissions.submit, { revision: 3, accepted: false }))).toBe("VALIDATION");
+    const first = await captain.mutation(api.leagueSubmissions.submit, { revision: 3, accepted: true });
+    expect(first).toMatchObject({ version: 1, receipt: expect.stringMatching(receiptPattern), submittedAt: Date.now() });
+    // A double tap or a retry after a lost answer: the same version, nothing new written.
+    at("2026-12-22T10:05:00+07:00");
+    expect(await captain.mutation(api.leagueSubmissions.submit, { revision: 3, accepted: true })).toEqual(first);
+    expect(await t.run((ctx) => ctx.db.query("leagueSubmissionVersions").collect())).toHaveLength(1);
+    expect((await t.run((ctx) => ctx.db.get(teamId)))!.submittedAt).toBe(first.submittedAt);
+    // Every member sees what was handed in, with each file's name, size and hash, and never the team code.
+    const seen = (await mate.query(api.leagueSubmissions.current, {}))!;
+    expect(seen).toMatchObject({ versions: 1, final: { version: 1, receipt: first.receipt, submittedBy: "Nama kapten-software", draftRevision: 3, links: [{ field: "repositori" }, { field: "aplikasi" }, { field: "video" }] } });
+    expect(seen.final!.files.map((file) => [file.field, file.name, file.size, file.sha256])).toEqual(softwareFiles.map((field) => [field, `${field}.pdf`, 1234, "ab".repeat(32)]));
+    expect(JSON.stringify(seen)).not.toContain("K7M2Q9XA");
+    // The team replaces its work before the deadline: a new version, the old one kept, the latest shown.
+    await captain.mutation(api.leagueSubmissions.saveDraft, { links: [...softwareLinks.slice(0, 2), { field: "video", url: "https://youtu.be/baru" }] });
+    const second = await captain.mutation(api.leagueSubmissions.submit, { revision: 4, accepted: true });
+    expect(second).toMatchObject({ version: 2 });
+    expect(second.receipt).not.toBe(first.receipt);
+    expect(await mate.query(api.leagueSubmissions.current, {})).toMatchObject({ versions: 2, final: { version: 2, links: expect.arrayContaining([{ field: "video", url: "https://youtu.be/baru" }]) } });
+    const kept = await t.run((ctx) => ctx.db.query("leagueSubmissionVersions").collect());
+    expect(kept.map((row) => [row.version, row.draftRevision, row.track, row.guidebookAccepted, row.links.find((item) => item.field === "video")?.url]))
+      .toEqual([[1, 3, "software", false, "https://youtu.be/abc"], [2, 4, "software", false, "https://youtu.be/baru"]]);
+  });
+
+  it("lets UI/UX Design leave only its separate design system link empty", async () => {
+    const t = setup();
+    const { captain, teamId } = await team(t, "uiux");
+    await attach(t, teamId, captain.id, ["proposal", "riwayat", "poster", "orisinalitas"]);
+    await expect(captain.mutation(api.leagueSubmissions.submit, { revision: 1, accepted: true })).rejects.toMatchObject({ data: { message: "Belum lengkap: Tautan rancangan UI/UX." } });
+    await captain.mutation(api.leagueSubmissions.saveDraft, { links: [{ field: "desain", url: "https://www.figma.com/design/abc" }] });
+    expect(await captain.mutation(api.leagueSubmissions.submit, { revision: 2, accepted: true })).toMatchObject({ version: 1 });
+  });
+
+  it("limits how often a team hands in within an hour", async () => {
+    const t = setup();
+    const { captain, teamId } = await team(t, "business");
+    await attach(t, teamId, captain.id, ["proposal", "bmc", "keuangan", "poster"]);
+    let revision = 1;
+    for (let round = 0; round < submissionLimits.submitsPerHour; round++) {
+      await attach(t, teamId, captain.id, ["orisinalitas"]);
+      expect(await captain.mutation(api.leagueSubmissions.submit, { revision: ++revision, accepted: true })).toMatchObject({ version: round + 1 });
+    }
+    await attach(t, teamId, captain.id, ["orisinalitas"]);
+    expect(await code(captain.mutation(api.leagueSubmissions.submit, { revision: ++revision, accepted: true }))).toBe("RATE_LIMITED");
+    at("2026-12-22T11:00:01+07:00");
+    expect(await captain.mutation(api.leagueSubmissions.submit, { revision, accepted: true })).toMatchObject({ version: submissionLimits.submitsPerHour + 1 });
+  });
+});

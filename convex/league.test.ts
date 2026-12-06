@@ -120,7 +120,7 @@ describe("league teams", () => {
       .rejects.toMatchObject({ data: { code: "VALIDATION", fields: { fullName: "Isi nama yang ingin kamu pakai.", campus: "Isi atau pilih nama sekolahmu." } } });
     await fresh.mutation(api.league.saveProfile, { fullName: "  Rania   Putri ", institutionKind: "school", campus: "SMAN 1 Bogor", studyProgram: "IPA" });
     const profile = { fullName: "Rania Putri", institutionKind: "school", campus: "SMAN 1 Bogor", studyProgram: "IPA" } as const;
-    expect(await fresh.query(api.league.mine, {})).toEqual({ eligible: true, openEarly: false, paymentConfigured: false, paymentTest: false, member: false, profile, team: null });
+    expect(await fresh.query(api.league.mine, {})).toEqual({ eligible: true, openEarly: false, paymentConfigured: false, paymentTest: false, submissionsOpenEarly: false, member: false, profile, team: null });
     // Teams still form only from 7 December (#456).
     await expect(fresh.mutation(api.league.create, { name: "Tim Baru", track: "uiux" })).rejects.toMatchObject({ data: { code: "CLOSED" } });
 

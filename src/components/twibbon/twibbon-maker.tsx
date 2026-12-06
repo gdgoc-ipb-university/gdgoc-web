@@ -1,8 +1,8 @@
 "use client";
 
-import { useEffect, useRef, useState, useSyncExternalStore, type DragEvent, type KeyboardEvent, type MouseEvent, type PointerEvent } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore, type DragEvent, type KeyboardEvent, type MouseEvent, type PointerEvent, type ReactNode } from "react";
 import {
-  clampPlacement, initialPlacement, isInAppBrowser, isMobileBrowser, photoRect, twibbon, twibbonCaption, type CaptionFields, type ImageSize, type Placement,
+  clampPlacement, initialPlacement, isInAppBrowser, isMobileBrowser, photoRect, twibbon, twibbonCaption, type CaptionFields, type ImageSize, type Placement, type TwibbonFrame,
 } from "@/lib/twibbon";
 import { PixelIcon } from "../pixel-icons";
 
@@ -23,18 +23,18 @@ async function openPhoto(file: File): Promise<Photo | string> {
   }
 }
 
-/** The photo under the frame at full size, on white wherever the photo does not reach. */
-function compose(canvas: HTMLCanvasElement, frame: HTMLImageElement | null, photo: Photo | null, place: Placement) {
+/** The photo under the frame at full size, on the frame's background wherever the photo does not reach. */
+function compose(canvas: HTMLCanvasElement, config: TwibbonFrame, frame: HTMLImageElement | null, photo: Photo | null, place: Placement) {
   const g = canvas.getContext("2d");
   if (!g) return;
-  g.fillStyle = twibbon.background;
-  g.fillRect(0, 0, twibbon.width, twibbon.height);
+  g.fillStyle = config.background;
+  g.fillRect(0, 0, config.width, config.height);
   if (photo) {
-    const rect = photoRect(photo, place);
+    const rect = photoRect(photo, place, config);
     g.imageSmoothingQuality = "high";
     g.drawImage(photo.bitmap, rect.left, rect.top, rect.width, rect.height);
   }
-  if (frame) g.drawImage(frame, 0, 0, twibbon.width, twibbon.height);
+  if (frame) g.drawImage(frame, 0, 0, config.width, config.height);
 }
 
 function save(blob: Blob, name: string) {
@@ -64,10 +64,11 @@ async function deliver(blob: Blob, name: string) {
 const noStore = () => () => {};
 
 /**
- * Puts a photo under the 2026/27 member frame (#203): choose or drop a photo, drag it (or use the arrow keys) and zoom,
- * then download a 1080 × 1440 JPEG. The second slide and a caption to copy sit beside it.
+ * Puts a photo under a twibbon frame: choose or drop a photo, drag it (or use the arrow keys) and zoom, then download
+ * a JPEG at the frame's size. The member maker (#203) is the default, a 1080 × 1440 frame with its second slide and the
+ * caption composer beside it; Tech League's (#512) passes its own frame and caption.
  */
-export function TwibbonMaker() {
+export function TwibbonMaker({ config = twibbon, caption = <CaptionComposer /> }: { config?: TwibbonFrame; caption?: ReactNode }) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const input = useRef<HTMLInputElement>(null);
   const drag = useRef<{ id: number; x: number; y: number } | null>(null);
@@ -85,12 +86,12 @@ export function TwibbonMaker() {
   useEffect(() => {
     const image = new Image();
     image.onload = () => setFrame(image);
-    image.src = twibbon.frame;
-  }, []);
+    image.src = config.frame;
+  }, [config.frame]);
 
   useEffect(() => {
-    if (canvas.current) compose(canvas.current, frame, photo, place);
-  }, [frame, photo, place]);
+    if (canvas.current) compose(canvas.current, config, frame, photo, place);
+  }, [config, frame, photo, place]);
 
   useEffect(() => () => photo?.bitmap.close(), [photo]);
   // The finished twibbon's object URL lives while it is shown: until the photo moves or changes, or the page closes.
@@ -106,9 +107,9 @@ export function TwibbonMaker() {
     setResult(null);
   }
 
-  const update = (next: Placement) => { if (photo) { setPlace(clampPlacement(photo, next)); setResult(null); } };
+  const update = (next: Placement) => { if (photo) { setPlace(clampPlacement(photo, next, config)); setResult(null); } };
   /** Canvas pixels per screen pixel, since the canvas is shown smaller than its 1080 px width. */
-  const ratio = () => twibbon.width / (canvas.current?.getBoundingClientRect().width || twibbon.width);
+  const ratio = () => config.width / (canvas.current?.getBoundingClientRect().width || config.width);
 
   function down(event: PointerEvent<HTMLDivElement>) {
     if (!photo) return;
@@ -146,20 +147,20 @@ export function TwibbonMaker() {
       if (!blob) { setBusy(false); setError("Twibbon belum bisa diunduh di browser ini. Coba browser lain."); return; }
       setResult(URL.createObjectURL(blob));
       setTouch(touchDevice());
-      try { await deliver(blob, twibbon.fileName); } finally { setBusy(false); }
+      try { await deliver(blob, config.fileName); } finally { setBusy(false); }
     }, "image/jpeg", .92);
   }
 
   /** The second slide is a plain file, so the link downloads it, unless a phone can share it to the gallery instead. */
-  async function downloadSlide(event: MouseEvent<HTMLAnchorElement>) {
+  async function downloadSlide(event: MouseEvent<HTMLAnchorElement>, slide: string, name: string) {
     setSlideShown(true);
     setTouch(touchDevice());
     if (!touchDevice() || typeof navigator.canShare !== "function") return;
     event.preventDefault();
     try {
-      const response = await fetch(twibbon.slide);
+      const response = await fetch(slide);
       if (!response.ok) throw new Error(response.statusText);
-      await deliver(await response.blob(), twibbon.slideFileName);
+      await deliver(await response.blob(), name);
     } catch {
       setError("Slide 2 belum bisa diunduh. Tekan lama gambarnya di bawah, lalu Simpan.");
     }
@@ -171,10 +172,10 @@ export function TwibbonMaker() {
       tersimpan, ketuk menu ⋯ di pojok kanan atas, lalu buka di Chrome atau Safari.
     </p>}
     <div className="twibbon-stage">
-      <div className="twibbon-canvas" data-photo={Boolean(photo)} tabIndex={photo ? 0 : -1} role="group" aria-label="Pratinjau twibbon"
+      <div className="twibbon-canvas" style={{ aspectRatio: `${config.width} / ${config.height}` }} data-photo={Boolean(photo)} tabIndex={photo ? 0 : -1} role="group" aria-label="Pratinjau twibbon"
         aria-describedby="twibbon-hint" onPointerDown={down} onPointerMove={move} onPointerUp={() => { drag.current = null; }}
         onPointerCancel={() => { drag.current = null; }} onKeyDown={key} onDragOver={(event) => event.preventDefault()} onDrop={dropped}>
-        <canvas ref={canvas} width={twibbon.width} height={twibbon.height} aria-hidden="true" />
+        <canvas ref={canvas} width={config.width} height={config.height} aria-hidden="true" />
         {!photo && <button type="button" className="twibbon-empty" onClick={() => input.current?.click()}>
           <PixelIcon name="image" size={24} /> Pilih foto
         </button>}
@@ -184,7 +185,7 @@ export function TwibbonMaker() {
         : "Pilih atau seret foto ke sini. Foto diproses di perangkatmu dan tidak diunggah."}</p>
       <label className="twibbon-zoom">
         <span>Ukuran foto</span>
-        <input type="range" min={twibbon.minZoom} max={twibbon.maxZoom} step={.01} value={place.zoom} disabled={!photo}
+        <input type="range" min={config.minZoom} max={config.maxZoom} step={.01} value={place.zoom} disabled={!photo}
           aria-valuetext={`${Math.round(place.zoom * 100)}%`} onChange={(event) => update({ ...place, zoom: Number(event.target.value) })} />
       </label>
     </div>
@@ -199,37 +200,31 @@ export function TwibbonMaker() {
         <button type="button" className="button button-blue" disabled={!photo || busy} onClick={download}>
           <PixelIcon name="download" size={18} /> {busy ? "Menyiapkan…" : "Unduh twibbon"}
         </button>
-        <a className="button button-quiet" href={twibbon.slide} download={twibbon.slideFileName} onClick={(event) => void downloadSlide(event)}>
+        {config.slide && <a className="button button-quiet" href={config.slide} download={config.slideFileName}
+          onClick={(event) => void downloadSlide(event, config.slide!, config.slideFileName ?? config.fileName)}>
           <PixelIcon name="download" size={18} /> Unduh slide 2
-        </a>
+        </a>}
       </div>
       {error && <p className="field-error" role="alert">{error}</p>}
       {(result || slideShown) && <div className="twibbon-saved">
         <p className="field-hint">{touch ? "Belum tersimpan? Tekan lama gambar, lalu Simpan." : "Belum terunduh? Klik kanan gambar, lalu Simpan gambar."}</p>
         <div className="twibbon-saved-images">
           {/* eslint-disable-next-line @next/next/no-img-element -- a blob: URL of the member's own twibbon, made in the browser */}
-          {result && <img src={result} alt="Twibbon kamu" width={twibbon.width} height={twibbon.height} />}
+          {result && <img src={result} alt="Twibbon kamu" width={config.width} height={config.height} />}
           {/* eslint-disable-next-line @next/next/no-img-element -- shown full size so a long press saves the original */}
-          {slideShown && <img src={twibbon.slide} alt="Slide 2" width={twibbon.width} height={twibbon.height} />}
+          {slideShown && config.slide && <img src={config.slide} alt="Slide 2" width={config.width} height={config.height} />}
         </div>
       </div>}
-      <CaptionComposer />
+      {caption}
     </div>
   </div>;
 }
 
+/** The member caption (#203): a nickname, a school or campus and three friends to tag fill in the text to copy. */
 function CaptionComposer() {
   const [fields, setFields] = useState<CaptionFields>({ name: "", origin: "", friends: "" });
-  const [copied, setCopied] = useState<"" | "done" | "failed">("");
-  const caption = twibbonCaption(fields);
-  const set = (field: keyof CaptionFields) => (value: string) => { setFields((current) => ({ ...current, [field]: value })); setCopied(""); };
-
-  async function copy() {
-    try { await navigator.clipboard.writeText(caption); setCopied("done"); } catch { setCopied("failed"); }
-  }
-
-  return <section className="twibbon-caption" aria-labelledby="twibbon-caption-title">
-    <h2 id="twibbon-caption-title">Caption</h2>
+  const set = (field: keyof CaptionFields) => (value: string) => setFields((current) => ({ ...current, [field]: value }));
+  return <TwibbonCaption caption={twibbonCaption(fields)}>
     <div className="app-field"><label htmlFor="twibbon-name">Nama panggilan</label>
       <input id="twibbon-name" value={fields.name} maxLength={60} autoComplete="given-name" onChange={(event) => set("name")(event.target.value)} /></div>
     <div className="app-field"><label htmlFor="twibbon-origin">Sekolah atau kampus</label>
@@ -238,12 +233,30 @@ function CaptionComposer() {
       <input id="twibbon-friends" value={fields.friends} maxLength={200} placeholder="@teman1 @teman2 @teman3" autoCapitalize="none" spellCheck={false}
         aria-describedby="twibbon-friends-hint" onChange={(event) => set("friends")(event.target.value)} />
       <p id="twibbon-friends-hint" className="field-hint">Username Instagram, dipisah spasi atau koma.</p></div>
+  </TwibbonCaption>;
+}
+
+/**
+ * A caption to paste under the post, with whatever fills it in above it, and a button that copies it. What the button
+ * says it did holds for the text it copied: once the text changes, the status clears.
+ */
+export function TwibbonCaption({ caption, children }: { caption: string; children?: ReactNode }) {
+  const [copied, setCopied] = useState<{ text: string; ok: boolean } | null>(null);
+  const state = copied?.text === caption ? (copied.ok ? "done" : "failed") : "";
+
+  async function copy() {
+    try { await navigator.clipboard.writeText(caption); setCopied({ text: caption, ok: true }); } catch { setCopied({ text: caption, ok: false }); }
+  }
+
+  return <section className="twibbon-caption" aria-labelledby="twibbon-caption-title">
+    <h2 id="twibbon-caption-title">Caption</h2>
+    {children}
     <p className="twibbon-caption-text">{caption}</p>
     <div className="twibbon-actions">
       <button type="button" className="button button-quiet" onClick={() => void copy()}>
-        <PixelIcon name={copied === "done" ? "check" : "copy"} size={18} /> Salin caption
+        <PixelIcon name={state === "done" ? "check" : "copy"} size={18} /> Salin caption
       </button>
-      <span role="status" className="field-hint">{copied === "done" ? "Caption disalin." : copied === "failed" ? "Tidak bisa menyalin otomatis. Pilih teks caption, lalu salin." : ""}</span>
+      <span role="status" className="field-hint">{state === "done" ? "Caption disalin." : state === "failed" ? "Tidak bisa menyalin otomatis. Pilih teks caption, lalu salin." : ""}</span>
     </div>
   </section>;
 }

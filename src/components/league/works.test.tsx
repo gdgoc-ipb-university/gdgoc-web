@@ -73,7 +73,22 @@ describe("Karya before a team can hand in", () => {
     expect(registration.closest("p")?.textContent).toBe("Karya bisa dikumpulkan setelah Tim Hujan terdaftar. Selesaikan pendaftarannya di menu Pendaftaran sebelum Senin, 4 Januari 2027, 23.59 WIB.");
     expect(within(section()).queryByRole("button")).toBeNull();
     expect(section().querySelector("input")).toBeNull();
+    // The category's guidebook, once Program & Development share it (#512).
+    expect(section().textContent).toContain("Ketentuan lengkap tiap butir ada di guidebook Software Development. Guidebook dibagikan di sini setelah terbit.");
     await accessible(container);
+  });
+
+  it("links the team's own category's guidebook to view and download (#512)", () => {
+    const books = { ...techLeague.guidebooks };
+    Object.assign(techLeague.guidebooks, { uiux: "https://example.com/uiux.pdf", software: "https://drive.google.com/file/d/1SwDev/view?usp=sharing" });
+    try {
+      show(mine({ paid: null }), submission({ registered: false }));
+      expect(within(section()).getByRole("link", { name: "Lihat guidebook Software Development" }).getAttribute("href")).toBe("https://drive.google.com/file/d/1SwDev/view?usp=sharing");
+      expect(within(section()).getByRole("link", { name: "Unduh guidebook Software Development" }).getAttribute("href")).toBe("https://drive.google.com/uc?export=download&id=1SwDev");
+      expect(within(section()).queryByRole("link", { name: /UI\/UX/ })).toBeNull();
+    } finally {
+      Object.assign(techLeague.guidebooks, books);
+    }
   });
 
   it("keeps an unregistered team out while the window is open, and a registered one waiting before it", () => {

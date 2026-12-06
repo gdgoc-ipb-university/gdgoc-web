@@ -41,6 +41,27 @@ beforeEach(() => { vi.useFakeTimers({ toFake: ["Date"] }); vi.setSystemTime(Date
 afterEach(() => { cleanup(); vi.useRealTimers(); for (const key of Object.keys(queries)) delete queries[key]; });
 
 describe("Bantuan", () => {
+  it("shows the team's category's guidebook, or every category's before there is a team (#512)", () => {
+    show("bantuan");
+    expect(screen.getByRole("region", { name: "Bantuan" }).textContent).toContain("Aturan lengkap Software Development ada di guidebook-nya. Guidebook dibagikan di sini setelah terbit.");
+    cleanup();
+    const books = { ...techLeague.guidebooks };
+    Object.assign(techLeague.guidebooks, { software: "https://example.com/software.pdf", business: "https://example.com/bp.pdf" });
+    try {
+      show("bantuan");
+      const section = screen.getByRole("region", { name: "Bantuan" });
+      expect(within(section).getByRole("link", { name: "Unduh guidebook Software Development" }).getAttribute("href")).toBe("https://example.com/software.pdf");
+      expect(within(section).queryByRole("link", { name: /Business Plan/ })).toBeNull();
+      cleanup();
+      show("bantuan", mine({ team: null }));
+      const all = screen.getByRole("region", { name: "Bantuan" });
+      expect(within(all).getAllByRole("link", { name: /^Lihat guidebook/ }).map((link) => link.getAttribute("aria-label"))).toEqual(["Lihat guidebook Software Development", "Lihat guidebook Business Plan"]);
+      expect(all.textContent).toContain("UI/UX Design Guidebook dibagikan di sini setelah terbit.");
+    } finally {
+      Object.assign(techLeague.guidebooks, books);
+    }
+  });
+
   it("says where reports and the category's contact will be, with no phone number", async () => {
     const { container } = show("bantuan");
     const section = screen.getByRole("region", { name: "Bantuan" });

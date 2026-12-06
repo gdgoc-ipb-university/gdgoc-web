@@ -318,7 +318,7 @@ export default defineSchema({
   // captain's email matches: present means registered, `paid` whether the payment is confirmed.
   // `registrationLock` is "Daftar" on the league (#459, D22): the wave when the captain registered, its price in rupiah
   // (null while unset, paid at the wave's price once set), when the captain accepted the terms, whether the guidebook was
-  // part of it (`guidebookAccepted`: it joins once `techLeague.guidebookUrl` is set; absent on locks from before), and
+  // part of it (`guidebookAccepted`: it joins once the guidebook of the team's category is set, `guidebookFor`; absent on locks from before), and
   // `payBy`, the deadline to pay, stored only when payment was already open. A team that registered before payment opened
   // has none: its deadline is counted when read (`payByOf`), so it follows `techLeagueFees.payment` if that moves. The
   // lock lapses unpaid after the deadline, and Daftar then locks the wave of that day.

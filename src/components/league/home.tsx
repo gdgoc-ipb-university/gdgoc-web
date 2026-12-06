@@ -10,6 +10,7 @@ import { Arrow } from "@/components/icons";
 import { readableError } from "@/lib/draft-session";
 import { leagueHref, mainHref } from "@/lib/league";
 import { documentsWindow } from "@/lib/league-document";
+import { guidebookFor } from "@/lib/league-guidebook";
 import { amountDue, testAmount } from "@/lib/league-payment";
 import { withdrawnLabel } from "@/lib/league-withdrawal";
 import { pesertaHref } from "@/lib/league-peserta";
@@ -231,6 +232,7 @@ function Registration({ team, registration, wave, canPay, test, now }: {
   if (!wave) return <p>{teamRegistrationClosed.closed}</p>;
   const lapsed = registration === "lapsed" && team.lock;
   const intro = lapsed ? <p className="app-notice" role="status">Batas bayar {wibLabel(team.lock!.payBy)} sudah lewat tanpa pembayaran, jadi gelombang lamanya tidak terkunci lagi.</p> : null;
+  const book = guidebookFor(team.track);
   if (!team.captain) return <>{intro}<p>Kapten timmu yang mendaftarkan tim. Setelah kapten menekan Daftar, gelombang dan harganya terkunci untuk seluruh tim.</p></>;
   async function submit() {
     if (!accepted) { setError("Centang persetujuan di atas untuk mendaftar."); return; }
@@ -242,8 +244,8 @@ function Registration({ team, registration, wave, canPay, test, now }: {
     <p>Sekarang <strong>{wave.label}</strong>, sampai {wibLabel(endOfDay(wave.end))}. Biaya pendaftaran per tim: {priceLabel(wave.price)}{wave.price !== null && ", belum termasuk biaya layanan pembayaran"}. Daftar mengunci gelombang dan harga ini untuk timmu; batas bayarnya muncul setelah mendaftar.</p>
     <label className="league-consent">
       <input type="checkbox" checked={accepted} disabled={busy} onChange={(event) => { setAccepted(event.target.checked); setError(""); }} aria-describedby={error ? "league-register-error" : undefined} />
-      {/* The guidebook joins once its link is set, so no one confirms reading what they cannot open. */}
-      <span>Kami sudah membaca {techLeague.guidebookUrl && <><a href={techLeague.guidebookUrl} target="_blank" rel="noreferrer">guidebook</a> dan </>}<a href={mainHref("/ketentuan")}>Syarat Penggunaan</a>.</span>
+      {/* The team's category's guidebook joins once its link is set, so no one confirms reading what they cannot open. */}
+      <span>Kami sudah membaca {book && <><a href={book} target="_blank" rel="noreferrer">guidebook {team.trackName}</a> dan </>}<a href={mainHref("/ketentuan")}>Syarat Penggunaan</a>.</span>
     </label>
     <button type="submit" className="button button-blue" disabled={busy}>{busy ? "Mendaftarkan…" : "Daftar"} <Arrow /></button>
     {error && <p className="field-error" id="league-register-error" role="alert">{error}</p>}

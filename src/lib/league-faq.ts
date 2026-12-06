@@ -4,11 +4,12 @@ import { leagueHref } from "./league";
 import { categoryHref, leagueCategories, leagueEntrants, leagueTheme, leagueThemes, listLabel, originalityTemplate, whatsapp, workLabel } from "./league-categories";
 import { leagueWorks } from "./league-submission";
 import { rupiah } from "./league-prices";
+import { anyGuidebook, type Guidebooks } from "./league-guidebook";
 import type { LeagueLinkUrls } from "./league-status";
 import { leagueTeamSize } from "./league-team";
 import { windowLabels } from "./league-time";
 import { dayLabel, rangeLabel } from "./schedule";
-import { techLeague, techLeagueFees } from "./tech-league";
+import { techLeague, techLeagueFees, techLeagueTwibbon } from "./tech-league";
 
 /** The topics the Tanya jawab page groups its questions under, in order, each with its anchor. */
 export const leagueFaqTopics = [
@@ -37,6 +38,16 @@ function feeAnswer(): FaqPart[] {
   return [`${listLabel(prices)}. Harganya mengikuti gelombang saat kapten mendaftarkan tim, lalu kapten membayarnya di Dashboard Peserta, ditambah biaya layanan pembayaran dari penyedia pembayaran. Besarnya tergantung cara bayar, QRIS lebih murah daripada virtual account, dan terlihat sebelum membayar. Biaya pendaftaran dan biaya layanan pembayaran yang sudah dibayar tidak dapat dikembalikan, termasuk bila tim mengundurkan diri atau didiskualifikasi.`];
 }
 
+/** Where the full rules are: each guidebook that is set, linked; a category still without one says so (#512). */
+function rulesAnswer(books: Guidebooks): FaqPart[] {
+  if (!anyGuidebook(books)) return ["Di guidebook tiap kategori, yang ditautkan di halaman ini setelah terbit. Ringkasan syarat, karya, dan kriteria penilaiannya ada di halaman tiap kategori."];
+  const own = leagueCategories.filter((category) => books[category.track] || !books.general);
+  const list = own.flatMap((category, index): FaqPart[] => [index ? (index === own.length - 1 ? ", dan " : ", ") : "",
+    books[category.track] ? { text: category.name, href: books[category.track]! } : `${category.name} (dibagikan setelah terbit)`]);
+  if (!books.general) return ["Di guidebook tiap kategori: ", ...list, ". Tiap guidebook bisa dilihat atau diunduh di bagian Guidebook halaman ini."];
+  return ["Di ", { text: "guidebook Tech League", href: books.general }, ...(own.length ? [". Kategori dengan guidebook sendiri: ", ...list] : []), "."];
+}
+
 /**
  * The league's questions (#548), on the home (those marked `home`) and on the Tanya jawab page, which also serialises
  * them as `FAQPage` JSON-LD. Who may enter and the rules on teams, AI, earlier work, deadlines, refunds and the awarding
@@ -47,7 +58,7 @@ function feeAnswer(): FaqPart[] {
 export function leagueFaq(urls: LeagueLinkUrls): LeagueFaqItem[] {
   const { opens } = windowLabels(techLeague.registration);
   const size = `${leagueTeamSize.min} sampai ${leagueTeamSize.max} orang`;
-  const rules: FaqPart[] = urls.guidebookUrl ? ["Di ", { text: "guidebook Tech League", href: urls.guidebookUrl }, "."] : ["Di guidebook tiap kategori, yang ditautkan di halaman ini setelah terbit. Ringkasan syarat, karya, dan kriteria penilaiannya ada di halaman tiap kategori."];
+  const rules = rulesAnswer(urls.guidebooks);
   const rubric: FaqPart[] = urls.rubricUrl ? [" Karya dinilai dengan ", { text: "rubrik penilaian", href: urls.rubricUrl }, "."] : [];
   const [preliminary, finalists, vote, final, winners, awarding] = ["Seleksi preliminary", "Pengumuman finalis", "Voting juara favorit", "Final daring", "Pengumuman hasil akhir", "Awarding luring"].map(step);
   // Each category's required items, as Karya takes them; an optional one (UI/UX's separate design system link) is left out.
@@ -56,7 +67,7 @@ export function leagueFaq(urls: LeagueLinkUrls): LeagueFaqItem[] {
   const contacts = leagueCategories.flatMap((category, index): FaqPart[] => [index ? "; " : "", `${category.name}, `, { text: category.contact.name, href: whatsapp(category.contact.phone) }]);
   return [
     { topic: "pendaftaran", home: true, question: "Siapa yang bisa ikut?", answer: [`${leagueEntrants.charAt(0).toUpperCase()}${leagueEntrants.slice(1)}, dalam tim ${size}. Tidak harus member GDGoC IPB, dan ikut Tech League tidak menjadikanmu member. Setiap anggota tim masuk dengan akun Google-nya sendiri dan melengkapi profil peserta.`] },
-    { topic: "pendaftaran", home: true, question: "Bagaimana cara mendaftar?", answer: [`Pilih Daftar, masuk dengan akun Google, lalu lengkapi profil peserta. Mulai ${opens}, bentuk tim atau bergabung dengan kode atau tautan undangan dari kaptenmu. Setelah tim berisi ${size} dan profil semua anggota lengkap, kapten mendaftarkan tim, lalu membayar biaya pendaftaran di Dashboard Peserta.`] },
+    { topic: "pendaftaran", home: true, question: "Bagaimana cara mendaftar?", answer: [`Pilih Daftar, masuk dengan akun Google, lalu lengkapi profil peserta. Mulai ${opens}, bentuk tim atau bergabung dengan kode atau tautan undangan dari kaptenmu. Setelah tim berisi ${size} dan profil semua anggota lengkap, kapten mendaftarkan tim, lalu membayar biaya pendaftaran di Dashboard Peserta. Setiap anggota juga mengunggah twibbon Tech League ke Instagram, yang bisa dibuat di halaman `, { text: "Twibbon", href: leagueHref(techLeagueTwibbon.path) }, "."] },
     { topic: "pendaftaran", question: "Bagaimana cara bergabung ke tim teman?", answer: ["Minta kode undangan ke kapten timmu, lalu masukkan di kotak “Diajak teman?” di halaman Daftar, atau buka tautan undangannya. Sebelum bergabung, kamu melihat nama tim, kategori, dan kaptennya."] },
     { topic: "pendaftaran", home: true, question: "Berapa biaya pendaftarannya?", answer: feeAnswer() },
     { topic: "pendaftaran", question: "Apakah anggota tim boleh dari sekolah atau kampus berbeda?", answer: ["Boleh. Anggota tim boleh berasal dari sekolah, perguruan tinggi, jurusan, dan angkatan yang berbeda, termasuk tim gabungan siswa SMA/SMK dan mahasiswa. Susunan anggota dikunci saat registrasi ditutup."] },

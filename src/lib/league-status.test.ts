@@ -118,10 +118,11 @@ describe("reading league.mine for the button", () => {
   });
 });
 
-describe("the guidebook, rubric and helpdesk links", () => {
-  it("lists each link once it is set, and none while all are null", () => {
-    expect(leagueLinks({ guidebookUrl: null, rubricUrl: null, helpdeskUrl: null })).toEqual([]);
-    expect(leagueLinks({ guidebookUrl: null, rubricUrl: "https://r.example", helpdeskUrl: null })).toMatchObject([{ key: "rubric", href: "https://r.example" }]);
-    expect(leagueLinks({ guidebookUrl: "https://g.example", rubricUrl: "https://r.example", helpdeskUrl: "https://h.example" }).map((link) => link.key)).toEqual(["guidebook", "rubric", "helpdesk"]);
+describe("the rubric and helpdesk links", () => {
+  it("lists each link once it is set, and none while all are null; the guidebooks show on their own (#512)", () => {
+    const guidebooks = { general: "https://g.example/umum.pdf", software: null, uiux: null, business: null };
+    expect(leagueLinks({ guidebooks, rubricUrl: null, helpdeskUrl: null })).toEqual([]);
+    expect(leagueLinks({ guidebooks, rubricUrl: "https://r.example", helpdeskUrl: null })).toMatchObject([{ key: "rubric", href: "https://r.example" }]);
+    expect(leagueLinks({ guidebooks, rubricUrl: "https://r.example", helpdeskUrl: "https://h.example" }).map((link) => link.key)).toEqual(["rubric", "helpdesk"]);
   });
 });

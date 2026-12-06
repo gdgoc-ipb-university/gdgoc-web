@@ -4,6 +4,7 @@ import userEvent from "@testing-library/user-event";
 import axe from "axe-core";
 import { getFunctionName, type FunctionReference } from "convex/server";
 import { pesertaHref, pesertaSectionAt } from "@/lib/league-peserta";
+import { techLeague } from "@/lib/tech-league";
 import { PesertaRegistration, PesertaShell, PesertaStatus } from "./peserta";
 
 // Dashboard Peserta's shell (#512) against a fake Convex and router, on 7 December 2026.
@@ -143,6 +144,24 @@ describe("Dashboard Peserta", () => {
     const teammate = screen.getByRole("complementary", { name: "Dashboard Peserta" });
     expect(within(teammate).queryByText(/ABCD/)).toBeNull();
     expect(within(teammate).getByText("Kapten").textContent).toBe("Kapten Rania Putri");
+  });
+
+  it("prints the team's category's guidebook on the pass, or when it comes (#512)", () => {
+    queries["league:mine"] = mine();
+    render(<PesertaShell><PesertaStatus /></PesertaShell>);
+    expect(within(screen.getByRole("complementary", { name: "Dashboard Peserta" })).getByText("Guidebook dibagikan di sini setelah terbit.")).toBeTruthy();
+    cleanup();
+    const books = { ...techLeague.guidebooks };
+    Object.assign(techLeague.guidebooks, { general: "https://drive.google.com/file/d/1Umum/view" });
+    try {
+      queries["league:mine"] = mine();
+      render(<PesertaShell><PesertaStatus /></PesertaShell>);
+      const rail = screen.getByRole("complementary", { name: "Dashboard Peserta" });
+      expect(within(rail).getByRole("link", { name: "Lihat guidebook Software Development" }).getAttribute("target")).toBe("_blank");
+      expect(within(rail).getByRole("link", { name: "Unduh guidebook Software Development" }).getAttribute("href")).toBe("https://drive.google.com/uc?export=download&id=1Umum");
+    } finally {
+      Object.assign(techLeague.guidebooks, books);
+    }
   });
 
   it("opens the rail as a drawer from the Menu button, and closes it from Tutup, on Escape, on the page and on a link", async () => {

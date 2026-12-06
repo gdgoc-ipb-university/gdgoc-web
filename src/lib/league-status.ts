@@ -1,6 +1,7 @@
 import type { FunctionReturnType } from "convex/server";
 import type { api } from "../../convex/_generated/api";
 import { leagueHref } from "./league";
+import type { Guidebooks } from "./league-guidebook";
 import { paymentReady, registrationState } from "./league-registration";
 import { wibLabel, windowLabels } from "./league-time";
 import { dayLabel, startOfDay } from "./schedule";
@@ -100,12 +101,14 @@ export function visitorFromMine(mine: Mine, now: number): LeagueVisitor | null {
   };
 }
 
-/** Each of the guidebook, rubric and helpdesk links once Program & Development sets it, in that order (PRD 8.1). */
-export type LeagueLinkUrls = { guidebookUrl: string | null; rubricUrl: string | null; helpdeskUrl: string | null };
+/**
+ * The guidebooks, rubric and helpdesk links, each null until Program & Development set it (PRD 8.1). The guidebooks
+ * show with their own "Lihat guidebook" and "Unduh" (`GuidebookLinks`, #512); `leagueLinks` is the other two, in order.
+ */
+export type LeagueLinkUrls = { guidebooks: Guidebooks; rubricUrl: string | null; helpdeskUrl: string | null };
 
 export function leagueLinks(urls: LeagueLinkUrls) {
   const links = [
-    { key: "guidebook", label: "Baca guidebook", href: urls.guidebookUrl },
     { key: "rubric", label: "Lihat rubrik penilaian", href: urls.rubricUrl },
     { key: "helpdesk", label: "Tanya helpdesk", href: urls.helpdeskUrl },
   ];

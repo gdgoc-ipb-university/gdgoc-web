@@ -99,7 +99,7 @@ describe("Tech League registration documents", () => {
     expect(await code(captain.action(api.leagueDocuments.request, card(other.rows[1])))).toBe("NOT_FOUND");
     expect(await code(captain.action(api.leagueDocuments.request, card(rows[1], { kind: "paspor" })))).toBe("VALIDATION");
     expect(await code(captain.action(api.leagueDocuments.request, card(rows[1], { type: "image/heic" })))).toBe("VALIDATION");
-    expect(await code(captain.action(api.leagueDocuments.request, card(rows[1], { size: 5 * 1024 * 1024 + 1 })))).toBe("VALIDATION");
+    expect(await code(captain.action(api.leagueDocuments.request, card(rows[1], { size: 2 * 1024 * 1024 + 1 })))).toBe("VALIDATION");
     expect(await t.run((ctx) => ctx.db.query("leagueDocuments").collect())).toEqual([]);
     const { url, documentId } = await captain.action(api.leagueDocuments.request, card(rows[1]));
     store.put(url, new Uint8Array(2048).fill(0x41));

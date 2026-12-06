@@ -1868,7 +1868,7 @@ body:has(.osd) .footer-bottom {
 .league-category-line, .league-category-note { max-width: 64ch; color: var(--muted); font-size: 16px; line-height: 1.6; }
 .league-category-note { margin-top: 16px; }
 .league-category-work { --u: 2px; display: grid; align-items: end; gap: 24px 40px; }
-.league-category-work ol { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 14px; margin: 0; padding: 0; list-style: none; }
+.league-category-work ol { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 14px; margin: 0; padding: 0; list-style: none; }
 .league-category-work li { display: flex; align-items: center; gap: 14px; padding: 12px 14px; border: 2px solid var(--ink); background: #fff; box-shadow: 4px 4px 0 var(--ink); font-size: 17px; font-weight: 600; line-height: 1.3; }
 .league-category-work li span { display: grid; place-items: center; flex: none; width: 32px; height: 32px; background: var(--track); color: #fff; font: 400 16px/1 var(--font-vcr), var(--font-pixel), monospace; }
 .league-category[data-color="yellow"] .league-category-work li span { color: var(--ink); }
@@ -1892,8 +1892,45 @@ body:has(.osd) .footer-bottom {
 .league-category-others strong { display: inline-flex; align-items: center; gap: 8px; font: 400 20px/1.1 var(--font-vcr), var(--font-pixel), monospace; text-transform: uppercase; }
 .league-category-others span { color: var(--muted); font-size: 15px; line-height: 1.5; }
 .league-category-body section:first-child { margin-top: 32px; }
+.league-category-body h3 { margin: 28px 0 12px; font: 400 18px/1 var(--font-vcr), var(--font-pixel), monospace; letter-spacing: .04em; text-transform: uppercase; }
+.league-category-line strong, .league-category-note strong { color: var(--ink); }
+.league-category-rules { display: grid; gap: 12px; margin: 0; padding: 0; list-style: none; counter-reset: rule; }
+.league-category-rules li { display: grid; gap: 6px; padding: 16px 18px 16px 60px; position: relative; border: 2px solid var(--ink); background: #fff; color: var(--muted); font-size: 15px; line-height: 1.55; counter-increment: rule; }
+.league-category-rules li::before { position: absolute; top: 14px; left: 16px; display: grid; place-items: center; width: 30px; height: 30px; background: var(--track); color: #fff; font: 400 15px/1 var(--font-vcr), var(--font-pixel), monospace; content: counter(rule); }
+.league-category[data-color="yellow"] .league-category-rules li::before { color: var(--ink); }
+.league-category-rules strong { color: var(--ink); font-size: 16px; }
+.league-category-judging { display: grid; gap: 8px 40px; }
+.league-category-judging h3 { margin-top: 8px; }
+.league-category-criteria { display: grid; gap: 10px; margin: 0 0 16px; }
+.league-category-criteria > p { color: var(--muted); font-size: 13px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; }
+.league-category-criteria div { display: grid; gap: 6px; }
+.league-category-criteria dt { font-size: 15px; font-weight: 500; line-height: 1.35; }
+.league-category-criteria dd { display: flex; align-items: center; gap: 10px; margin: 0; font: 400 15px/1 var(--font-vcr), var(--font-pixel), monospace; }
+.league-category-criteria dd span { width: calc(var(--weight) * 80%); height: 12px; background: var(--track); box-shadow: 2px 2px 0 var(--ink); }
+.league-category-prizes { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; margin: 0; padding: 0; list-style: none; }
+.league-category-prizes li { display: grid; gap: 6px; padding: 16px 18px; border: 2px solid var(--ink); background: #fff; box-shadow: 4px 4px 0 var(--yellow); color: var(--muted); font-size: 14px; }
+.league-category-prizes li[data-place="2"] { box-shadow: 4px 4px 0 #aab1b8; } .league-category-prizes li[data-place="3"] { box-shadow: 4px 4px 0 #c98b4e; } .league-category-prizes li[data-place="4"] { box-shadow: 4px 4px 0 var(--red); }
+.league-category-prizes strong { color: var(--ink); font: 400 22px/1 var(--font-vcr), var(--font-pixel), monospace; text-transform: uppercase; }
+.league-category-help { display: grid; gap: 16px; align-items: start; }
+.league-category-contact { display: flex; align-items: center; gap: 14px; padding: 14px 16px; border: 2px solid var(--ink); background: #fff; box-shadow: 4px 4px 0 var(--green); }
+.league-category-contact:hover { background: #f1faf3; }
+.league-category-contact > span { display: grid; flex: 1; gap: 4px; font-size: 17px; font-weight: 600; }
+.league-category-contact small { color: var(--muted); font-size: 12px; font-weight: 500; }
+.league-category-help ul { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
+.league-category-help ul a { display: inline-flex; align-items: center; gap: 6px; color: var(--blue); font-size: 15px; font-weight: 500; text-decoration: underline; text-underline-offset: 3px; }
+@media (min-width: 900px) {
+  .league-category-judging { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .league-category-rules { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .league-category-prizes { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .league-category-help { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+}
 @media (max-width: 599px) { .league-category-work .league-category-object { display: none; } }
-@media (min-width: 600px) { .league-category-work li { flex-direction: column; align-items: flex-start; justify-content: space-between; min-height: 128px; padding: 16px; font-size: 18px; } }
+.league-category-work li strong { font-weight: 600; }
+.league-category-work li small { color: var(--muted); font-size: 13px; font-weight: 500; }
+.league-category-work li em { color: var(--muted); font-size: 13px; font-style: normal; font-weight: 400; line-height: 1.45; }
+.league-category-work li { flex-wrap: wrap; }
+.league-category-work li em { flex-basis: 100%; }
+@media (min-width: 600px) { .league-category-work li { flex-direction: column; flex-wrap: nowrap; align-items: flex-start; justify-content: flex-start; gap: 10px; min-height: 128px; padding: 16px; font-size: 17px; } .league-category-work li em { flex-basis: auto; } }
 @media (min-width: 900px) { .league-category-work { grid-template-columns: minmax(0, 1fr) auto; } }
 @media (min-width: 600px) {
   .league-category-hero { --u: 2px; }

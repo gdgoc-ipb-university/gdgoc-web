@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, render, screen, within } from "@testing-library/react";
+import { communityLinks } from "@/lib/community";
 import { faqText } from "@/lib/faq";
 import type { LeagueLinkUrls } from "@/lib/league-status";
 import { techLeague } from "@/lib/tech-league";
@@ -50,8 +51,11 @@ describe("league landing (#460)", () => {
     // The guidebooks' rule, as the home states it, not "anyone".
     expect(faqText(answer(none, "Siapa yang bisa ikut?"))).toContain("Siswa aktif SMA/SMK sederajat dan mahasiswa aktif D3, D4, atau S1 di Indonesia, dalam tim 2 sampai 4 orang. Tidak harus member GDGoC IPB");
     expect(faqText(answer(none, "Bagaimana cara mendaftar?"))).toBe("Pilih Daftar, masuk dengan akun Google, lalu lengkapi profil peserta. Mulai Senin, 7 Desember 2026, 00.00 WIB, bentuk tim atau bergabung dengan kode atau tautan undangan dari kaptenmu. Setelah tim berisi 2 sampai 4 orang dan profil semua anggota lengkap, kapten mendaftarkan tim, lalu membayar biaya pendaftaran di Dashboard Peserta.");
-    expect(answer(none, "Di mana aturan lengkapnya?")).toEqual(["Di guidebook Tech League, yang ditautkan di halaman ini setelah terbit."]);
-    expect(answer(none, "Saya punya pertanyaan lain.")).toContainEqual(expect.objectContaining({ text: "Instagram @gdgoc.ipb" }));
+    expect(faqText(answer(none, "Di mana aturan lengkapnya?"))).toMatch(/^Di guidebook tiap kategori, yang ditautkan di halaman ini setelah terbit\./);
+    // Without a helpdesk: Bantuan in Dashboard Peserta, each category's contact on WhatsApp, and Instagram (#559).
+    expect(answer(none, "Saya punya pertanyaan lain.").filter((part) => typeof part !== "string").map((part) => typeof part === "string" ? part : part.href)).toEqual([
+      "/league/peserta/bantuan", "https://wa.me/6281221939403", "https://wa.me/6282226234351", "https://wa.me/628211899027", communityLinks.instagram,
+    ]);
 
     expect(answer(all, "Di mana aturan lengkapnya?")).toEqual([
       "Di ", { text: "guidebook Tech League", href: all.guidebookUrl }, ".", " Karya dinilai dengan ", { text: "rubrik penilaian", href: all.rubricUrl }, ".",
@@ -64,10 +68,11 @@ describe("league landing (#460)", () => {
 
 describe("the league's questions (#548)", () => {
   it("answers the fee, what is online and what each category hands in from the league's data", () => {
-    expect(faqText(answer(none, "Berapa biaya pendaftarannya?"))).toBe("Rp69.000 per tim untuk gelombang awal (7–9 Desember 2026) dan Rp79.000 per tim untuk gelombang reguler (10 Desember 2026 – 4 Januari 2027). Harganya mengikuti gelombang saat kapten mendaftarkan tim, lalu kapten membayarnya di Dashboard Peserta.");
-    expect(faqText(answer(none, "Apakah lombanya daring?"))).toBe("Ya. Dari pendaftaran sampai final pada 17 Januari 2027, semuanya daring. Hanya awarding dan talk show pada 30 Januari 2027 yang luring; tempatnya diumumkan kemudian.");
-    expect(faqText(answer(none, "Apa yang dikumpulkan?"))).toBe("Tergantung kategorinya. Software Development: prototipe fungsional, dokumentasi teknis, dan hasil pengujian. UI/UX Design: riset pengguna, desain antarmuka, prototipe interaktif, dan hasil pengujian. Business Plan: proposal bisnis, analisis pasar, model bisnis, dan proyeksi keuangan. Karya dan poster diunggah di Dashboard Peserta paling lambat 6 Januari 2027, pukul 23.59 WIB.");
-    expect(faqText(answer(none, "Masalah apa yang bisa diangkat?"))).toContain("di bidang pendidikan, kesehatan, pertanian, lingkungan, atau ekonomi,");
+    expect(faqText(answer(none, "Berapa biaya pendaftarannya?"))).toBe("Rp69.000 per tim untuk gelombang awal (7–9 Desember 2026) dan Rp79.000 per tim untuk gelombang reguler (10 Desember 2026 – 4 Januari 2027). Harganya mengikuti gelombang saat kapten mendaftarkan tim, lalu kapten membayarnya di Dashboard Peserta. Biaya yang sudah dibayar tidak dapat dikembalikan, termasuk bila tim mengundurkan diri atau didiskualifikasi.");
+    expect(faqText(answer(none, "Apakah lombanya daring?"))).toBe("Ya. Dari pendaftaran sampai final pada 17 Januari 2027, yang berlangsung lewat Zoom, semuanya daring. Hanya awarding dan talk show pada 30 Januari 2027 yang luring; tempatnya diumumkan kemudian.");
+    // What each category hands in is Karya's own list (`leagueWorks`, #559), mid-sentence, its required items only.
+    expect(faqText(answer(none, "Apa yang dikumpulkan?"))).toBe("Tergantung kategorinya. Software Development: proposal teknis, poster karya, surat pernyataan orisinalitas, tautan repositori kode, tautan aplikasi berjalan, dan tautan video demonstrasi. UI/UX Design: proposal, tautan rancangan UI/UX, bukti riwayat pengerjaan terakhir, poster karya, dan surat pernyataan orisinalitas. Business Plan: proposal, Business Model Canvas, model keuangan, poster karya, dan surat pernyataan orisinalitas. Semuanya diunggah di Dashboard Peserta paling lambat 6 Januari 2027, pukul 23.59 WIB, lalu finalis menambahkan pitch deck.");
+    expect(faqText(answer(none, "Masalah apa yang bisa diangkat?"))).toContain("sesuai tema “Agentic Era: Human-AI Collaboration in the Digital Economy”, misalnya di bidang pendidikan, kesehatan, pertanian, lingkungan, atau ekonomi.");
     // Each category in the answer leads to its page (#549).
     expect(answer(none, "Apa saja kategorinya?").filter((part) => typeof part !== "string")).toEqual([
       { text: "Software Development", href: "/league/kategori/software-development" }, { text: "UI/UX Design", href: "/league/kategori/ui-ux-design" }, { text: "Business Plan", href: "/league/kategori/business-plan" },

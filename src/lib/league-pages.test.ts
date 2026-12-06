@@ -1,9 +1,11 @@
 import { describe, expect, it } from "vitest";
 import { leagueIndexablePaths, leaguePageMetadata, leaguePages, leaguePageUrl, leaguePortal, movedAnchors } from "./league-pages";
 
+const categories = ["/kategori/software-development", "/kategori/ui-ux-design", "/kategori/business-plan"];
+
 describe("the league's pages (#512)", () => {
   it("has one portal, from the end of the home to Daftar (#548)", () => {
-    expect(leaguePages.map((page) => page.path)).toEqual(["/", "/jadwal", "/faq", "/daftar"]);
+    expect(leaguePages.map((page) => page.path)).toEqual(["/", "/jadwal", "/faq", ...categories, "/daftar"]);
     expect(leaguePortal).toEqual({ href: "/league/daftar", heading: "Siap bertanding?", to: "daftar" });
   });
 
@@ -14,7 +16,7 @@ describe("the league's pages (#512)", () => {
   });
 
   it("lists the content pages for search engines, and never Daftar", () => {
-    expect(leagueIndexablePaths).toEqual(["/jadwal", "/faq"]);
+    expect(leagueIndexablePaths).toEqual(["/jadwal", "/faq", ...categories]);
     expect(leaguePageUrl("/jadwal")).toMatch(/\/jadwal$/);
   });
 

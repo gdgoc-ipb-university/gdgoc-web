@@ -1,14 +1,18 @@
 import Link from "next/link";
 import { PixelIcon } from "@/components/pixel-icons";
 import type { FaqItem, FaqPart } from "@/lib/faq";
+import { leagueUrl } from "@/lib/league";
 
 const colors = ["blue", "red", "yellow", "green"] as const;
 
-/** An answer's text and links: a page of the site opens in place, anything else in a new tab. */
+/** Whether a link stays in the league: a path, or a page on the league's own host. */
+const own = (href: string) => href.startsWith("/") || (leagueUrl !== null && href.startsWith(`${leagueUrl}/`));
+
+/** An answer's text and links: a league page opens in place, anything else in a new tab. */
 function Answer({ parts }: { parts: readonly FaqPart[] }) {
   return parts.map((part, index) => typeof part === "string" ? part
-    : /^https?:/.test(part.href) ? <a key={index} href={part.href} target="_blank" rel="noreferrer">{part.text}</a>
-    : <Link key={index} href={part.href}>{part.text}</Link>);
+    : own(part.href) ? <Link key={index} href={part.href}>{part.text}</Link>
+    : <a key={index} href={part.href} target="_blank" rel="noreferrer">{part.text}</a>);
 }
 
 /**

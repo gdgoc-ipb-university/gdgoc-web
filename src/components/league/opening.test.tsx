@@ -17,13 +17,13 @@ beforeEach(() => {
 afterEach(() => { cleanup(); vi.useRealTimers(); });
 
 describe("how a league content page opens (#512)", () => {
-  it("has the title, one line and one illustration, which is decoration and loads with the page", () => {
+  it("has the title, one line and one illustration, which is decoration and is fetched at high priority", () => {
     const { container } = render(<LeagueOpening title="Jadwal dan biaya" line="Semua tanggal." art={leagueArt.sceneCalendar} />);
     const opening = container.querySelector(".league-opening")!;
     expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("Jadwal dan biaya");
     expect([...opening.querySelectorAll("p")].map((line) => line.textContent)).toEqual(["Semua tanggal."]);
     const pieces = [...opening.querySelectorAll("img")];
-    expect(pieces.map((piece) => [piece.getAttribute("src"), piece.getAttribute("alt"), piece.getAttribute("loading"), piece.getAttribute("width"), piece.getAttribute("height")])).toEqual([["/league/art/scene-calendar.png", "", null, "144", "107"]]);
+    expect(pieces.map((piece) => [piece.getAttribute("src"), piece.getAttribute("alt"), piece.getAttribute("loading"), piece.getAttribute("fetchpriority"), piece.getAttribute("width"), piece.getAttribute("height")])).toEqual([["/league/art/scene-calendar.png", "", null, "high", "144", "107"]]);
     // Nothing else: no button and no link in the opening.
     expect(opening.querySelector("a, button")).toBeNull();
   });

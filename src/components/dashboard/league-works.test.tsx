@@ -28,8 +28,14 @@ vi.mock("convex/react", () => ({
   useQuery: (ref: FunctionReference<"query">) => ({ "leagueSubmissions:staffSubmissions": rows } as Record<string, unknown>)[getFunctionName(ref)],
   useAction: () => download,
 }));
+// The page's lists load once (#471); here they read the same fake as `useQuery`, and `reloaded` records each reload.
+const { reloaded } = vi.hoisted(() => ({ reloaded: vi.fn() }));
+vi.mock("./loaded-query", async (importOriginal) => {
+  const { useQuery } = await import("convex/react");
+  return { ...await importOriginal<typeof import("./loaded-query")>(), useLoadedQuery: useQuery, useReloadLoaded: () => reloaded };
+});
 
-afterEach(() => { cleanup(); download.mockClear(); });
+afterEach(() => { cleanup(); reloaded.mockClear(); download.mockClear(); });
 
 describe("Tech League works for staff", () => {
   it("lists each team's current submission and when, and keeps the earlier saves behind Riwayat", async () => {

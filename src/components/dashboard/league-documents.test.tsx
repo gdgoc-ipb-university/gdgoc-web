@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { cleanup, render, screen, within } from "@testing-library/react";
+import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import axe from "axe-core";
 import { getFunctionName, type FunctionReference } from "convex/server";
@@ -17,9 +17,15 @@ vi.mock("convex/react", () => ({
   useMutation: () => decide,
   useAction: () => vi.fn(),
 }));
+// The page's lists load once (#471); here they read the same fake as `useQuery`, and `reloaded` records each reload.
+const { reloaded } = vi.hoisted(() => ({ reloaded: vi.fn() }));
+vi.mock("./loaded-query", async (importOriginal) => {
+  const { useQuery } = await import("convex/react");
+  return { ...await importOriginal<typeof import("./loaded-query")>(), useLoadedQuery: useQuery, useReloadLoaded: () => reloaded };
+});
 vi.mock("./viewer", () => ({ useDashboardViewer: () => ({ leagueDocumentReviewer: reviewer }) }));
 
-afterEach(() => { cleanup(); decide.mockClear(); reviewer = true; });
+afterEach(() => { cleanup(); reloaded.mockClear(); decide.mockClear(); reviewer = true; });
 
 describe("Tech League documents for reviewers", () => {
   it("lists the waiting documents with whose they are, and accepts one or asks for it again with a reason", async () => {
@@ -33,6 +39,7 @@ describe("Tech League documents for reviewers", () => {
     expect(second.textContent).toContain("belum bayar");
     await user.click(within(first).getByRole("button", { name: /^Terima/ }));
     expect(decide).toHaveBeenLastCalledWith({ documentId: "d1", decision: "accepted" });
+    await waitFor(() => expect(reloaded).toHaveBeenCalledTimes(1));
     // "Minta ulang" needs a reason before anything is sent.
     await user.click(within(second).getByRole("button", { name: /^Minta ulang/ }));
     await user.click(within(second).getByRole("button", { name: "Kirim permintaan" }));

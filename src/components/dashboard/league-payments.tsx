@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { useMutation, useQuery } from "convex/react";
+import { useMutation } from "convex/react";
 import type { FunctionReturnType } from "convex/server";
 import { api } from "../../../convex/_generated/api";
 import { readableError } from "@/lib/draft-session";
@@ -12,6 +12,7 @@ import { waveOf } from "@/lib/tech-league";
 import { LoadingPanel } from "../appreciation/shared";
 import { PixelIcon } from "../pixel-icons";
 import { DialogContent, DialogFooter } from "./data-table";
+import { STAFF_RELOAD_MS, useLoadedQuery } from "./loaded-query";
 
 type Team = FunctionReturnType<typeof api.league.staffTeams>[number];
 const statusTone: Record<PaymentStatus, string> = { claimed: "missing", pending: "missing", paid: "done", expired: "closed", failed: "late" };
@@ -31,7 +32,7 @@ export function downloadCsv(text: string, name: string) {
  * hand. Downloading the CSV is logged for owners.
  */
 export function LeaguePayments() {
-  const data = useQuery(api.leaguePayments.staffPayments, {});
+  const data = useLoadedQuery(api.leaguePayments.staffPayments, {}, { everyMs: STAFF_RELOAD_MS });
   const exportPayments = useMutation(api.leaguePayments.exportPayments);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");

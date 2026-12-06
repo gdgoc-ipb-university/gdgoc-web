@@ -1,9 +1,12 @@
+import type { CSSProperties } from "react";
 import Link from "next/link";
 import { Arrow } from "@/components/icons";
+import { PixelIcon } from "@/components/pixel-icons";
 import { leagueHref } from "@/lib/league";
 import { leagueArt } from "@/lib/league-art";
-import { categoryHref, leagueCategories, leagueEntrants, leagueThemes, type LeagueCategory } from "@/lib/league-categories";
+import { categoryHref, leagueCategories, leagueEntrants, leaguePrizes, leagueTheme, leagueThemes, whatsapp, type LeagueCategory, type LeagueJudging } from "@/lib/league-categories";
 import { rupiah } from "@/lib/league-prices";
+import { fileRule, leagueWorks } from "@/lib/league-submission";
 import { currentGuestAction } from "@/lib/league-status";
 import { leagueTeamSize } from "@/lib/league-team";
 import { dayLabel, rangeLabel } from "@/lib/schedule";
@@ -30,9 +33,10 @@ function facts() {
 }
 
 /**
- * A category's page (#549): the category and its scene with the main button, what a team hands in, the themes it picks
- * a problem from, the facts every category shares, the season's five dates, and the two other categories. The
- * category's text is the proposals' (`leagueCategories`); every date and price comes from `techLeague`.
+ * A category's page (#549): the category and its scene with the main button, what a team hands in and what finalists do,
+ * the theme and its AI-agent requirements, the judging criteria by weight, the prizes, the facts every category shares,
+ * the season's five dates, the contact and templates, and the two other categories. The category's text is the
+ * guidebooks' (`leagueCategories`, #559); every date and price comes from `techLeague`.
  */
 export function LeagueCategoryPage({ category }: { category: LeagueCategory }) {
   const look = trackLooks[category.name];
@@ -53,16 +57,40 @@ export function LeagueCategoryPage({ category }: { category: LeagueCategory }) {
       <section aria-labelledby="league-category-work">
         <h2 id="league-category-work">Yang dikumpulkan</h2>
         <div className="league-category-work">
-          <ol>{category.deliverables.map((item, index) => <li key={item}><span>{index + 1}</span>{item}</li>)}</ol>
+          <ol>{leagueWorks[category.track].map((field, index) => <li key={field.key}>
+            <span>{index + 1}</span>
+            <strong>{field.label}{!field.required && <small> (opsional)</small>}</strong>
+            <em>{field.kind === "file" ? fileRule(field) : "Tautan"}. {field.hint}</em>
+          </li>)}</ol>
           <PixelArt art={leagueArt.objectClipboard} className="league-category-object" />
         </div>
-        <p className="league-category-note">Karya dan poster diunggah di Dashboard Peserta paling lambat {dayLabel(techLeague.submission.closesAt)}, pukul 23.59 WIB.</p>
+        <p className="league-category-note">Semuanya diunggah di Karya, Dashboard Peserta, paling lambat {dayLabel(techLeague.submission.closesAt)}, pukul 23.59 WIB, lalu terkunci. <strong>Final:</strong> {category.final}</p>
       </section>
 
       <section aria-labelledby="league-category-themes">
-        <h2 id="league-category-themes">Masalah yang diangkat</h2>
-        <p className="league-category-line">Tim memilih sendiri masalah di sekitarnya, di salah satu bidang ini, lalu melibatkan AI dalam proses pengembangan maupun solusinya.</p>
+        <h2 id="league-category-themes">Tema dan agen AI</h2>
+        <p className="league-category-line">Tema: <strong>{leagueTheme}</strong>. Tidak ada kasus dari panitia: tim memilih sendiri satu masalah utama, misalnya di salah satu bidang ini.</p>
         <ul className="league-category-chips">{leagueThemes.map((theme) => <li key={theme}>{theme}</li>)}</ul>
+        <h3>Syarat agen AI</h3>
+        <ol className="league-category-rules">{category.agentRules.map((rule) => <li key={rule.title}><strong>{rule.title}</strong>{rule.text}</li>)}</ol>
+      </section>
+
+      <section aria-labelledby="league-category-judging">
+        <h2 id="league-category-judging">Penilaian</h2>
+        <div className="league-category-judging">{([["Preliminary", category.criteria.preliminary], ["Final", category.criteria.final]] as [string, LeagueJudging][]).map(([stage, judging]) => <div key={stage}>
+          <h3>{stage}</h3>
+          {judging.parts.map((part, index) => <dl key={index} className="league-category-criteria" aria-label={part.name ? `${stage}: ${part.name}` : stage}>
+            {part.name && <p>{part.name}</p>}
+            {part.items.map((item) => <div key={item.aspect}><dt>{item.aspect}</dt><dd><span style={{ "--weight": item.weight / 30 } as CSSProperties} />{item.weight}%</dd></div>)}
+          </dl>)}
+          {judging.note && <p className="league-category-note">{judging.note}</p>}
+        </div>)}</div>
+        {"note" in category.criteria && <p className="league-category-note">{category.criteria.note}</p>}
+      </section>
+
+      <section aria-labelledby="league-category-prizes">
+        <h2 id="league-category-prizes">Penghargaan</h2>
+        <ul className="league-category-prizes">{leaguePrizes.map((prize, index) => <li key={prize.place} data-place={index + 1}><strong>{prize.place}</strong>{prize.prize}</li>)}</ul>
       </section>
 
       <section aria-labelledby="league-category-rules">
@@ -77,6 +105,18 @@ export function LeagueCategoryPage({ category }: { category: LeagueCategory }) {
           <span>{step.label}</span>
         </li>)}</ol>
         <Link className="league-more" href={leagueHref("/jadwal")}>Jadwal lengkap <Arrow /></Link>
+      </section>
+
+      <section aria-labelledby="league-category-help">
+        <h2 id="league-category-help">Narahubung dan template</h2>
+        <div className="league-category-help">
+          <a className="league-category-contact" href={whatsapp(category.contact.phone)} target="_blank" rel="noreferrer">
+            <PixelIcon name="whatsapp" size={24} />
+            <span><small>Narahubung {category.name}</small>{category.contact.name}</span>
+            <Arrow external size={20} />
+          </a>
+          <ul>{category.templates.map((template) => <li key={template.href}><a href={template.href} target="_blank" rel="noreferrer">{template.label} <Arrow external size={18} /></a></li>)}</ul>
+        </div>
       </section>
 
       <section aria-labelledby="league-category-others">

@@ -121,4 +121,5 @@ A tag a member chose themselves before #156, never confirmed, gives Member only.
 
 - **Unlink.** "Putuskan" (`discord.unlink`) removes the row and Better Auth's Discord account together. The member stays in the server without the roles the site manages.
 - **Deletion.** `dashboard.deleteAccount` removes the row (counted as `discordLinks`) and the Discord account with the other Better Auth accounts, and the managed roles come off as on unlink.
+- **Link tries.** `discordLinkTries` keeps one row per account that started a link: its token bucket (tries left and when), nothing else (#329). `dashboard.deleteAccount` removes it, uncounted.
 - **Pending removals.** A `discordRoleRemovals` row keeps only a Discord ID, from the unlink or deletion until the managed roles are off, usually seconds; while Discord refuses, until the daily reconcile succeeds.

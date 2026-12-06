@@ -9,7 +9,7 @@ import { ConfirmDialog } from "./data-table";
 
 /** "Discord" on Profil, next to the photo: connect, or the linked account with its join status, "Buka server" and "Putuskan". */
 export function DiscordPanel() {
-  const { state, notice, error, busy, connect, unlink, retry } = useDiscord();
+  const { state, notice, error, busy, connect, connectLabel, unlink, retry } = useDiscord();
   const [confirm, setConfirm] = useState(false);
   const link = state?.link ?? null;
   const shown = confirm ? null : notice;
@@ -34,7 +34,7 @@ export function DiscordPanel() {
       </>
       : !state?.configured ? <p className="app-notice" role="status">Discord belum disiapkan pengurus. Bagian ini aktif begitu server GDGoC IPB siap.</p>
       : <div className="dash-photo-buttons">
-        <button type="button" className="button button-blue" disabled={busy !== null} onClick={() => void connect()}><PixelIcon name="discord" size={18} />{busy === "connect" ? "Membuka Discord…" : "Hubungkan Discord"}</button>
+        <button type="button" className="button button-blue" disabled={busy !== null} onClick={() => void connect()}><PixelIcon name="discord" size={18} />{connectLabel}</button>
         <p className="app-small">Kami hanya meminta nama akun Discord-mu dan izin menambahkanmu ke server, tanpa email.</p>
       </div>}
     <ConfirmDialog open={confirm} title="Putuskan Discord?" confirmLabel="Putuskan" danger busy={busy === "unlink"} error={confirm ? error : ""}

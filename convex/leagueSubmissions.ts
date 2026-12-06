@@ -52,11 +52,12 @@ export async function versionView(ctx: Ctx, row: Doc<"leagueSubmissionVersions">
 }
 
 /**
- * The captain of a registered team, inside the submission window on the server's clock. Saving, uploading, confirming,
+ * The captain of a registered team that has not withdrawn (#589), inside the submission window on the server's clock. Saving, uploading, confirming,
  * removing and "Kumpulkan" all pass here, so staging's close time (`leagueSubmissionsClosesAt`) holds for each.
  */
 export async function writer(ctx: MutationCtx) {
   const mine = await myTeam(ctx);
+  if (mine.team.withdrawnAt) fail("WITHDRAWN", "Timmu sudah mengundurkan diri, jadi tidak bisa lagi mengumpulkan karya.");
   if (mine.team.captainId !== mine.user._id) fail("FORBIDDEN", "Kapten timmu yang menyimpan dan mengumpulkan karya.");
   if (!(await isRegistered(ctx, mine.team))) fail("NOT_REGISTERED", "Karya bisa dikumpulkan setelah timmu terdaftar. Selesaikan pendaftaran di menu Pendaftaran.");
   const closesAt = leagueSubmissionsClosesAt();

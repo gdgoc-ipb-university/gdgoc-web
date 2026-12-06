@@ -2,7 +2,7 @@ import { memberTagLabel, type MemberType } from "./onboarding";
 import { profileFieldsLabel } from "./profile-edit";
 
 export type AccessEntry = {
-  change: "role" | "reviewer" | "active" | "memberType" | "assignmentReviewer" | "deleted" | "tagConfirmed" | "tagSelfChanged" | "enrolmentRole" | "enrolmentStatus" | "enrolmentEmail" | "card" | "gatheringHelper" | "techSupportHandler" | "photo" | "cohortMentor" | "cardIssued" | "profile" | "memberOprec" | "memberOprecMessage" | "leaguePaid" | "leaguePaymentsExport" | "leagueFileDownload" | "leagueDocumentReviewer" | "leagueDocumentReview" | "leagueDocumentDownload";
+  change: "role" | "reviewer" | "active" | "memberType" | "assignmentReviewer" | "deleted" | "tagConfirmed" | "tagSelfChanged" | "enrolmentRole" | "enrolmentStatus" | "enrolmentEmail" | "card" | "gatheringHelper" | "techSupportHandler" | "photo" | "cohortMentor" | "cardIssued" | "profile" | "memberOprec" | "memberOprecMessage" | "leaguePaid" | "leaguePaymentsExport" | "leagueFileDownload" | "leagueDocumentReviewer" | "leagueDocumentReview" | "leagueDocumentDownload" | "leagueWithdrawalDecision" | "leagueWithdrawalDownload";
   from: string; to: string; actor: string | null; target: string | null; assignment: { title: string | null } | null;
   cohort?: { name: string | null; roles: { key: string; name: string }[] } | null;
   gathering?: { title: string | null } | null;
@@ -52,5 +52,7 @@ export function accessSentence(entry: AccessEntry) {
     case "leagueDocumentReviewer": return entry.to === "on" ? `${actor} memberi ${target} akses pemeriksa dokumen Tech League.` : `${actor} mencabut akses pemeriksa dokumen Tech League dari ${target}.`;
     case "leagueDocumentReview": return entry.to === "accepted" ? `${actor} menerima dokumen Tech League: ${entry.from}.` : `${actor} meminta ulang dokumen Tech League: ${entry.from}, dengan alasan “${entry.to.replace(/^again: /, "")}”.`;
     case "leagueDocumentDownload": return `${actor} membuka dokumen Tech League: ${entry.from} (${entry.to}).`;
+    case "leagueWithdrawalDecision": return entry.to === "confirmed" ? `${actor} mengonfirmasi pengunduran diri Tech League: ${entry.from}.` : `${actor} menolak pengunduran diri Tech League: ${entry.from}, dengan alasan “${entry.to.replace(/^refused: /, "")}”.`;
+    case "leagueWithdrawalDownload": return `${actor} membuka surat pengunduran diri Tech League: ${entry.from} (${entry.to}).`;
   }
 }

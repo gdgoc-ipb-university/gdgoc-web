@@ -45,6 +45,10 @@ export const accessChange = v.union(
   // one document: what it is and whose in `from` ("Bukti … · Nama, tim “…”"), "accepted" or "again: <reason>" in `to`. Or
   // opened one: the same `from`, the file name in `to`. The member the document is about is the target.
   v.literal("leagueDocumentReviewer"), v.literal("leagueDocumentReview"), v.literal("leagueDocumentDownload"),
+  // Tech League withdrawals (#589). Staff decided on a request: what it is and whose in `from` ("Pengunduran diri anggota
+  // · Nama, tim “…”"), "confirmed" or "refused: <reason>" in `to`. Or opened its statement: the same `from`, the file
+  // name in `to`. The one who asked is the target.
+  v.literal("leagueWithdrawalDecision"), v.literal("leagueWithdrawalDownload"),
 );
 export const gatheringStatus = v.union(v.literal("draft"), v.literal("open"), v.literal("closed"));
 export const rubricBreakdown = v.array(v.object({ name: v.string(), max: v.number(), points: v.number() }));

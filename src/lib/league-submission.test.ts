@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { leagueTracks } from "./league-team";
 import {
-  fileFormats, fileProblem, fileRule, leagueWorks, linkProblem, matchesFormat, megabytes, missingWorks, normalizeLink, storedFileName, submissionClosesAt, submissionOpensAt, submissionWindow, workField, type FileField, type LinkField,
+  fileFormats, fileProblem, fileRule, imageProblem, leagueWorks, linkProblem, matchesFormat, megabytes, missingWorks, normalizeLink, storedFileName, submissionClosesAt, submissionOpensAt, submissionWindow, workField, type FileField, type LinkField,
 } from "./league-submission";
 
 const fieldOf = <Kind extends "file" | "link">(track: keyof typeof leagueWorks, key: string) => workField(track, key) as Extract<FileField | LinkField, { kind: Kind }>;
@@ -44,6 +44,15 @@ describe("what each Tech League category hands in", () => {
     expect(matchesFormat("png", new Uint8Array(fileFormats.png.magic))).toBe(true);
     expect(matchesFormat("jpg", new Uint8Array([0xff, 0xd8, 0xff, 0xe0]))).toBe(true);
     expect(matchesFormat("jpg", new Uint8Array([0xff, 0xd8]))).toBe(false);
+  });
+
+  it("checks the poster's pixel size and 4:5 ratio from the picture itself", () => {
+    const poster = fieldOf<"file">("business", "poster");
+    expect([imageProblem(poster, { width: 1080, height: 1350 }), imageProblem(poster, { width: 2160, height: 2700 }), imageProblem(poster, { width: 1085, height: 1350 })]).toEqual([null, null, null]);
+    expect(imageProblem(poster, { width: 800, height: 1000 })).toBe("Poster karya berukuran 800 × 1000 piksel. Minimal 1080 × 1350.");
+    expect(imageProblem(poster, { width: 1350, height: 1350 })).toBe("Poster karya berukuran 1350 × 1350 piksel. Rasionya harus 4:5.");
+    expect(imageProblem(poster, null)).toBe("Poster karya tidak terbaca sebagai gambar. Simpan ulang sebagai JPG atau PNG.");
+    expect(imageProblem(fieldOf<"file">("business", "proposal"), null)).toBeNull();
   });
 
   it("stores links as https addresses and keeps each to its sites", () => {

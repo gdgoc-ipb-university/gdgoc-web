@@ -28,7 +28,7 @@ function facts() {
   return [
     { label: "Peserta", value: `${leagueEntrants.charAt(0).toUpperCase()}${leagueEntrants.slice(1)}. Tidak harus member GDGoC IPB.` },
     { label: "Tim", value: `${leagueTeamSize.min} sampai ${leagueTeamSize.max} orang, termasuk kapten.` },
-    { label: "Biaya per tim", value: priced.length ? priced.map((wave) => `${rupiah(wave.price!)} untuk ${lower(wave.label)} (${rangeLabel(wave.start, wave.end)})`).join("; ") + "." : "Diumumkan setelah ditetapkan." },
+    { label: "Biaya per tim", value: priced.length ? priced.map((wave) => `${rupiah(wave.price!)} untuk ${lower(wave.label)} (${rangeLabel(wave.start, wave.end)})`).join("; ") + ", belum termasuk biaya layanan pembayaran." : "Diumumkan setelah ditetapkan." },
     { label: "Format", value: `Daring sampai final, ${dayLabel(final.start)}. Awarding dan talk show luring, ${dayLabel(awarding.start)}.` },
   ];
 }

@@ -28,7 +28,7 @@ const team = {
 };
 const mine = (extra: object = {}, teamExtra: object = {}) => ({ eligible: true as const, openEarly: false, paymentConfigured: true, paymentTest: false, member: false, profile, team: { ...team, ...teamExtra }, ...extra });
 const attempt = (extra: object = {}) => ({
-  _id: "p1", status: "pending", method: "qris", bank: null, amount: 150000, reference: "TL23456789ABCDEFGHJK", qrCode: "00020101021226670016COM.NOBUBANK.WWW01189360050300000898240214TL23456789ABCD0303UMI51440014ID.CO.QRIS.WWW0215ID20232921359410303UMI5204541153033605406150000.005802ID5912GDGOC IPB6005BOGOR6304A1B2",
+  _id: "p1", status: "pending", method: "qris", bank: null, amount: 154959, price: 150000, fee: 4959, reference: "TL23456789ABCDEFGHJK", qrCode: "00020101021226670016COM.NOBUBANK.WWW01189360050300000898240214TL23456789ABCD0303UMI51440014ID.CO.QRIS.WWW0215ID20232921359410303UMI5204541153033605406150000.005802ID5912GDGOC IPB6005BOGOR6304A1B2",
   vaNumber: null, expiresAt: now + 45 * minute, createdAt: now - 15 * minute, paidAt: null, ...extra,
 });
 function show(data: ReturnType<typeof mine>, current: unknown = null) {
@@ -52,11 +52,16 @@ describe("paying on the team home", () => {
   it("asks the captain to pay, by QRIS unless a bank is picked for a virtual account", async () => {
     const user = userEvent.setup();
     const { container } = show(mine());
-    expect(next().textContent).toContain("Bayar Rp150.000 dengan QRIS atau virtual account");
+    expect(next().textContent).toContain("Bayar biaya pendaftaran Rp150.000 dan biaya layanan pembayarannya dengan QRIS atau virtual account");
     expect(within(next()).getByRole("link", { name: /^Bayar pendaftaran/ }).getAttribute("href")).toBe("/league/peserta/pendaftaran");
     const registration = step();
-    expect(registration.textContent).toContain("Biaya per timRp150.000");
+    expect(registration.textContent).toContain("Biaya pendaftaranRp150.000belum termasuk biaya layanan pembayaran");
     expect((within(registration).getByRole("radio", { name: /^QRIS/ }) as HTMLInputElement).checked).toBe(true);
+    // Each method shows its total and its service fee before the captain picks one (#611); QRIS's is the smaller.
+    expect(within(registration).getByRole("radio", { name: /^QRIS/ }).closest("label")!.textContent).toBe("QRISPindai dengan aplikasi bank atau dompet digitalTotal Rp154.959Biaya layanan pembayaran Rp4.959");
+    expect(within(registration).getByRole("radio", { name: /^Virtual account/ }).closest("label")!.textContent).toBe("Virtual accountTransfer dari aplikasi bank atau ATMTotal Rp157.436Biaya layanan pembayaran Rp7.436");
+    expect(registration.textContent).toContain("Biaya layanan pembayaran adalah biaya penyedia pembayaran, bukan biaya panitia, dan tidak dikembalikan.");
+    expect(registration.textContent).not.toContain("ditanggung panitia");
     await accessible(container);
 
     await user.click(within(registration).getByRole("button", { name: "Bayar pendaftaran" }));
@@ -74,7 +79,10 @@ describe("paying on the team home", () => {
   it("shows a live QRIS code that scans to Ngonlenin's string, with its expiry and our reference", () => {
     show(mine(), attempt());
     const registration = step();
-    const qr = within(registration).getByRole("img", { name: "Kode QRIS untuk membayar Rp150.000" });
+    // The code is for the total, and the step says what it is made of.
+    expect(registration.textContent).toContain("Biaya pendaftaran Rp150.000 + biaya layanan pembayaran Rp4.959 = Rp154.959");
+    expect(registration.textContent).toContain("Total Rp154.959 sudah tercantum di kode.");
+    const qr = within(registration).getByRole("img", { name: "Kode QRIS untuk membayar Rp154.959" });
     expect(qr.getAttribute("viewBox")).toBe(`0 0 ${qrMatrix(attempt().qrCode).length} ${qrMatrix(attempt().qrCode).length}`);
     // The matrix drawn decodes back to the exact QRIS payload.
     const matrix = qrMatrix(attempt().qrCode), scale = 4, size = matrix.length * scale;
@@ -89,12 +97,14 @@ describe("paying on the team home", () => {
     expect(within(registration).queryByRole("button", { name: /Bayar pendaftaran|Buat ulang/ })).toBeNull();
   });
 
-  it("shows a virtual account's bank, number and exact amount, with a copy button", () => {
-    show(mine(), attempt({ method: "va", bank: "mandiri", qrCode: null, vaNumber: "8908123456789012" }));
+  it("shows a virtual account's bank, number and exact total, with a copy button", () => {
+    show(mine(), attempt({ method: "va", bank: "mandiri", qrCode: null, vaNumber: "8908123456789012", amount: 157436, fee: 7436 }));
     const registration = step();
+    expect(registration.textContent).toContain("Biaya pendaftaran Rp150.000 + biaya layanan pembayaran Rp7.436 = Rp157.436");
     expect(registration.textContent).toContain("BankMandiri");
     expect(registration.textContent).toContain("Nomor virtual account8908123456789012");
-    expect(registration.textContent).toContain("Transfer tepat Rp150.000 dari aplikasi atau ATM Mandiri.");
+    expect(registration.textContent).toContain("Total bayarRp157.436");
+    expect(registration.textContent).toContain("Transfer tepat Rp157.436 dari aplikasi atau ATM Mandiri.");
     expect(within(registration).getByRole("button", { name: "Salin nomor" })).toBeTruthy();
     expect(within(registration).queryByRole("img")).toBeNull();
   });
@@ -121,25 +131,33 @@ describe("paying on the team home", () => {
   it("tells a teammate that the captain pays, without the payment", () => {
     show(mine({}, { captain: false, inviteCode: null }), attempt());
     expect(next().textContent).toContain("Kapten timmu yang membayar pendaftaran");
-    expect(next().textContent).toContain("Ingatkan kaptenmu membayar Rp150.000 sebelum batasnya.");
+    expect(next().textContent).toContain("Ingatkan kaptenmu membayar biaya pendaftaran Rp150.000 dan biaya layanan pembayarannya sebelum batasnya.");
     expect(step().textContent).toContain("Kapten timmu yang membayar pendaftaran.");
     expect(within(step()).queryByRole("img")).toBeNull();
     expect(within(step()).queryByRole("button")).toBeNull();
   });
 
-  it("shows every member Terdaftar with the amount, the time paid and the reference", () => {
-    const paid = { amount: 150000, paidAt: Date.parse("2026-12-10T09:42:00+07:00"), reference: "TL23456789ABCDEFGHJK", method: "qris" };
+  it("shows every member Terdaftar with the registration fee, the service fee, the total, the time paid and the reference", () => {
+    const paid = { amount: 154959, price: 150000, fee: 4959, paidAt: Date.parse("2026-12-10T09:42:00+07:00"), reference: "TL23456789ABCDEFGHJK", method: "qris" };
     for (const captain of [true, false]) {
       show(mine({}, { captain, paid }));
       expect(next().textContent).toContain("Timmu terdaftar");
       const registration = step();
-      expect(registration.textContent).toContain("Gelombang awal · Rp150.000 · lunas Kamis, 10 Desember 2026, 09.42 WIB");
+      expect(registration.textContent).toContain("Gelombang awal · Rp154.959 · lunas Kamis, 10 Desember 2026, 09.42 WIB");
       expect(registration.textContent).toContain("StatusTerdaftar");
-      expect(registration.textContent).toContain("DibayarRp150.000");
+      expect(registration.textContent).toContain("Total dibayarRp154.959Biaya pendaftaran Rp150.000 + biaya layanan pembayaran Rp4.959");
       expect(registration.textContent).toContain("Waktu bayarKamis, 10 Desember 2026, 09.42 WIB");
       expect(registration.textContent).toContain("ReferensiTL23456789ABCDEFGHJK");
       cleanup();
     }
+    // Paid while documents are still missing, the next step is Dokumen, and Pendaftaran still shows the receipt.
+    show(mine({}, { paid, documents: { ...team.documents, missing: 2, submitted: false } }));
+    expect(next().textContent).toContain("Lengkapi dokumen timmu");
+    expect(step().textContent).toContain("Total dibayarRp154.959Biaya pendaftaran Rp150.000 + biaya layanan pembayaran Rp4.959");
+    cleanup();
+    // A bank transfer staff marked paid has no service fee.
+    show(mine({}, { paid: { ...paid, amount: 150000, fee: 0, method: "transfer" } }));
+    expect(step().textContent).toContain("Total dibayarRp150.000Biaya pendaftaran Rp150.000 + biaya layanan pembayaran Rp0");
   });
 
   it("opens early only under staging's LEAGUE_PAYMENT_TEST, always at the marked test amount, whatever the price", () => {
@@ -151,9 +169,13 @@ describe("paying on the team home", () => {
       expect(step().textContent).not.toContain("harga uji");
       cleanup();
       show(mine({ paymentTest: true }, priced));
-      expect(next().textContent).toContain("Bayar Rp1.000 (harga uji) dengan QRIS atau virtual account");
+      expect(next().textContent).toContain("Bayar biaya pendaftaran Rp1.000 (harga uji) dan biaya layanan pembayarannya dengan QRIS atau virtual account");
       const registration = step();
-      expect(registration.textContent).toContain("Biaya per timRp1.000 (harga uji)");
+      expect(registration.textContent).toContain("Biaya pendaftaranRp1.000 (harga uji)");
+      // The service fee still comes on top of the test amount.
+      expect(registration.textContent).toContain("Biaya layanan pembayaran tetap ditambahkan");
+      expect(within(registration).getByRole("radio", { name: /^QRIS/ }).closest("label")!.textContent).toContain("Total Rp1.033Biaya layanan pembayaran Rp33");
+      expect(within(registration).getByRole("radio", { name: /^Virtual account/ }).closest("label")!.textContent).toContain("Total Rp4.615Biaya layanan pembayaran Rp3.615");
       expect(registration.textContent).not.toMatch(/Rp69\.000|Rp150\.000/);
       expect(within(registration).getByRole("button", { name: "Bayar pendaftaran" })).toBeTruthy();
       cleanup();

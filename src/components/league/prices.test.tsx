@@ -21,6 +21,8 @@ describe("the price block (#463)", () => {
     const block = screen.getByRole("heading", { level: 2, name: "Biaya pendaftaran" }).closest("section")!;
     // The old landing's `#biaya` links land here.
     expect(block.id).toBe("biaya");
+    // The price is the registration fee; the payment service fee comes on top (#611).
+    expect(block.textContent).toContain("belum termasuk biaya layanan pembayaran QRIS atau virtual account");
     expect(container.querySelectorAll(".league-divider")).toHaveLength(1);
     cleanup();
     clock(at("2027-01-05T00:00:00"));

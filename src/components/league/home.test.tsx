@@ -23,7 +23,7 @@ const team = {
   members: [member("m1", "Rania Putri", { captain: true, you: true }), member("m2", "Bima Sakti")],
 };
 const mine = (extra: object = {}) => ({ eligible: true as const, openEarly: false, member: false, profile, team, ...extra });
-const early = { wave: "early", price: null, payBy: Date.parse("2026-12-12T23:59:59.999+07:00"), lockedAt: Date.parse("2026-12-07T09:30:00+07:00") };
+const early = { wave: "early", price: null, payBy: Date.parse("2026-12-12T23:59:59.999+07:00"), lockedAt: Date.parse("2026-12-07T14:30:00+07:00") };
 function show(data: ReturnType<typeof mine>, forming: "upcoming" | "open" | "closed" = "open") {
   queries["league:mine"] = data;
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -41,7 +41,7 @@ const accessible = async (container: HTMLElement) => {
   expect(result.violations.map(({ id, nodes }) => ({ id, elements: nodes.map((node) => node.html) }))).toEqual([]);
 };
 
-beforeEach(() => { vi.useFakeTimers({ toFake: ["Date"] }); vi.setSystemTime(Date.parse("2026-12-07T09:30:00+07:00")); });
+beforeEach(() => { vi.useFakeTimers({ toFake: ["Date"] }); vi.setSystemTime(Date.parse("2026-12-07T14:30:00+07:00")); });
 afterEach(() => { cleanup(); vi.useRealTimers(); register.mockClear(); });
 
 describe("league team home", () => {
@@ -50,7 +50,7 @@ describe("league team home", () => {
     const { container } = show(mine());
     expect(next().textContent).toContain("Daftarkan timmu");
     expect(next().textContent).toContain("Sebelum Rabu, 9 Desember 2026, 23.59 WIB");
-    expect(next().textContent).toContain("2 hari 14 jam lagi");
+    expect(next().textContent).toContain("2 hari 9 jam lagi");
     expect(step("Tim").textContent).toContain("Tim Hujan · Software Development · 2 dari 4 anggota");
     // Status Tim says where registration stands and links its section; the next step leads there too.
     const standing = within(section("status")).getByRole("heading", { level: 2, name: "Pendaftaran" }).closest("li")!;
@@ -121,8 +121,8 @@ describe("league team home", () => {
     show(mine({ team: null }), "upcoming");
     expect(next().textContent).toContain("Bentuk tim mulai 7 Desember");
     expect(within(next()).queryByRole("link")).toBeNull();
-    expect(next().textContent).toContain("Dibuka Senin, 7 Desember 2026, 00.00 WIB");
-    expect(next().textContent).toContain("2 hari 6 jam lagi");
+    expect(next().textContent).toContain("Dibuka Senin, 7 Desember 2026, 14.00 WIB");
+    expect(next().textContent).toContain("2 hari 20 jam lagi");
     expect(step("Tim").textContent).toContain("Dibuka 7 Desember 2026");
     const profil = step("Profil");
     expect(within(profil).queryByLabelText(/^Nama lengkap/)).toBeNull();

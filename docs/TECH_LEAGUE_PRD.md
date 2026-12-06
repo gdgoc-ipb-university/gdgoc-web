@@ -171,7 +171,7 @@ Tech League is open to active SMA/SMK (or equivalent) students and active D3, D4
 
 Exists: create, join by invite code or link with confirmation, hand over, remove, leave, rename, change track until the first submission, 2 to 4 members (`leagueTeamSize`), and forming and joining only while registration is open (#456).
 
-- **P0** Teams form and join only from Monday 7 December, 00.00 WIB, to the close of registration (D6). Before that the team home says when, and participants can finish their profiles, so day one is about forming and registering, not signing up.
+- **P0** Teams form and join only from Monday 7 December, 14.00 WIB (moved from 00.00 by the maintainer on 6 December 2026, #600), to the close of registration (D6). Before that the team home says when, and participants can finish their profiles, so day one is about forming and registering, not signing up.
 - **P0** Joining a team needs a complete participant profile. Members already in a team keep their place and see the Profil step with their prefilled profile to confirm; the team cannot register until they do.
 - **P0** The roster locks when registration closes, Monday 4 January 2027, 23.59 WIB: no joining, leaving, removal or replacement after it. A member who withdraws later is not replaced, and the team goes on with those who remain. Changed 5 Dec 2026: per P&D's guidebook draft; the roster was to lock at the submission deadline. Renaming still closes at the submission deadline.
 - **P0** Each person is in one team, in one track, per season (guidebooks). The league already refuses a second team.

@@ -22,7 +22,9 @@ describe("league prices (#463)", () => {
   it("names the right wave on each side of every WIB boundary", () => {
     const cases: [number, string | null, string[] | null][] = [
       [lastMs("2026-12-06"), "Harga gelombang awal berlaku mulai Senin, 7 Desember sampai Rabu, 9 Desember.", ["upcoming", "upcoming"]],
-      [at("2026-12-07T00:00:00"), "Harga gelombang awal berlaku sampai Rabu, 9 Desember.", ["current", "upcoming"]],
+      // The early wave opens with registration, at 14.00 WIB on 7 December.
+      [at("2026-12-07T13:59:59.999"), "Harga gelombang awal berlaku mulai Senin, 7 Desember sampai Rabu, 9 Desember.", ["upcoming", "upcoming"]],
+      [at("2026-12-07T14:00:00"), "Harga gelombang awal berlaku sampai Rabu, 9 Desember.", ["current", "upcoming"]],
       [lastMs("2026-12-09"), "Harga gelombang awal berlaku sampai Rabu, 9 Desember.", ["current", "upcoming"]],
       [at("2026-12-10T00:00:00"), "Harga gelombang reguler berlaku sampai Senin, 4 Januari.", ["past", "current"]],
       [lastMs("2027-01-04"), "Harga gelombang reguler berlaku sampai Senin, 4 Januari.", ["past", "current"]],
@@ -58,10 +60,11 @@ describe("league prices (#463)", () => {
   });
 
   it("changes stage only at the boundaries, so the browser can re-read it cheaply", () => {
-    const times = [at("2026-12-01T00:00:00"), lastMs("2026-12-06"), at("2026-12-07T00:00:00"), at("2026-12-08T13:30:00"), lastMs("2026-12-09"), at("2026-12-10T00:00:00"), at("2026-12-25T08:00:00"), at("2027-01-05T12:00:00"), at("2027-01-07T00:00:00")];
+    const times = [at("2026-12-01T00:00:00"), lastMs("2026-12-06"), at("2026-12-07T00:00:00"), at("2026-12-07T13:59:59.999"), at("2026-12-07T14:00:00"), at("2026-12-08T13:30:00"), lastMs("2026-12-09"), at("2026-12-10T00:00:00"), at("2026-12-25T08:00:00"), at("2027-01-05T12:00:00"), at("2027-01-07T00:00:00")];
     for (const time of times) expect(feeBlock(feeStageAt(time, priced), priced)).toEqual(feeBlock(time, priced));
-    expect(feeStageAt(at("2026-12-08T13:30:00"), priced)).toBe(at("2026-12-07T00:00:00"));
-    expect(feeStageAt(lastMs("2026-12-09"), priced)).toBe(at("2026-12-07T00:00:00"));
+    expect(feeStageAt(at("2026-12-07T13:59:59.999"), priced)).toBe(0);
+    expect(feeStageAt(at("2026-12-08T13:30:00"), priced)).toBe(at("2026-12-07T14:00:00"));
+    expect(feeStageAt(lastMs("2026-12-09"), priced)).toBe(at("2026-12-07T14:00:00"));
     expect(feeStageAt(at("2026-12-01T00:00:00"), priced)).toBe(0);
     for (const time of times) expect(feeStageAt(feeStageAt(time, priced), priced)).toBe(feeStageAt(time, priced));
   });

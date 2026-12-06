@@ -124,13 +124,13 @@ describe("league teams", () => {
     // Teams still form only from 7 December (#456).
     await expect(fresh.mutation(api.league.create, { name: "Tim Baru", track: "uiux" })).rejects.toMatchObject({ data: { code: "CLOSED" } });
 
-    at("2026-12-07T08:00:00+07:00");
+    at("2026-12-07T14:00:00+07:00");
     await fresh.mutation(api.league.create, { name: "Tim Baru", track: "uiux" });
     const [saved] = await t.run((ctx) => ctx.db.query("leagueParticipants").collect());
     expect(saved).toMatchObject({ ...profile, ownerId: fresh.id, season: leagueSeason, completedAt: Date.parse("2026-12-03T10:00:00+07:00") });
     // Editing keeps when it was completed.
     await fresh.mutation(api.league.saveProfile, { ...profile, studyProgram: "IPS" });
-    expect(await t.run((ctx) => ctx.db.get(saved._id))).toMatchObject({ studyProgram: "IPS", completedAt: saved.completedAt, updatedAt: Date.parse("2026-12-07T08:00:00+07:00") });
+    expect(await t.run((ctx) => ctx.db.get(saved._id))).toMatchObject({ studyProgram: "IPS", completedAt: saved.completedAt, updatedAt: Date.parse("2026-12-07T14:00:00+07:00") });
     // Nothing a member has: no member profile (so no roster entry or member count), no member card, no Discord link.
     for (const table of ["memberProfiles", "memberCards", "discordLinks"] as const) expect(await t.run((ctx) => ctx.db.query(table).collect())).toEqual([]);
   });
@@ -335,14 +335,14 @@ describe("league teams", () => {
 describe("league team registration window", () => {
   const closed = (message: RegExp) => ({ data: { code: "CLOSED", message: expect.stringMatching(message) } });
 
-  it("refuses to form or join a team before registration opens at 00:00 WIB on 7 December", async () => {
+  it("refuses to form or join a team before registration opens at 14.00 WIB on 7 December", async () => {
     const { t, code } = await world();
     const early = await account(t, "awal@example.com");
-    at("2026-12-06T23:59:59+07:00");
+    at("2026-12-07T13:59:59+07:00");
     await expect(early.mutation(api.league.create, { name: "Tim Awal", track: "uiux" })).rejects.toMatchObject(closed(/dibuka/));
     await expect(early.mutation(api.league.join, { code })).rejects.toMatchObject(closed(/dibuka/));
     expect(await early.query(api.league.mine, {})).toMatchObject({ eligible: true, openEarly: false, team: null });
-    at("2026-12-07T00:00:00+07:00");
+    at("2026-12-07T14:00:00+07:00");
     await early.mutation(api.league.join, { code });
     expect(await teamOf(early)).toMatchObject({ name: "Tim Hujan", standing: "complete" });
   });
@@ -414,7 +414,7 @@ describe("league registration, Daftar (#459)", () => {
   }
 
   it("locks the early wave on 7 December at its price, Rp69.000, and the deadline from the day payment opens", async () => {
-    const { t, captain, member, teamId } = await team("2026-12-07T09:30:00+07:00");
+    const { t, captain, member, teamId } = await team("2026-12-07T14:30:00+07:00");
     const lock = { wave: "early", price: 69000, payBy: payByOn("2026-12-12"), lockedAt: Date.now() };
     expect(await captain.mutation(api.league.register, { accepted: true })).toEqual(lock);
     // Payment is not open yet, so no deadline is stored: it is counted from the day payment opens.
@@ -427,7 +427,7 @@ describe("league registration, Daftar (#459)", () => {
   });
 
   it("asks the captain to accept the guidebook too once its link is set, and keeps whether it was part of it", async () => {
-    const { t, captain, teamId } = await team("2026-12-07T10:00:00+07:00");
+    const { t, captain, teamId } = await team("2026-12-07T15:00:00+07:00");
     const url = techLeague.guidebookUrl;
     try {
       Object.assign(techLeague, { guidebookUrl: null });
@@ -501,7 +501,7 @@ describe("league registration, Daftar (#459)", () => {
   });
 
   it("is the captain's, with the terms accepted, and needs every teammate's profile and the minimum size", async () => {
-    const { t, captain, member, teamId } = await team("2026-12-07T10:00:00+07:00");
+    const { t, captain, member, teamId } = await team("2026-12-07T15:00:00+07:00");
     await expect(member.mutation(api.league.register, { accepted: true })).rejects.toMatchObject({ data: { code: "FORBIDDEN" } });
     await expect(captain.mutation(api.league.register, { accepted: false })).rejects.toMatchObject({ data: { code: "VALIDATION" } });
     // A member already in a team who has not confirmed their participant profile holds the team back.

@@ -74,7 +74,7 @@ describe("events", () => {
     expect(events).toHaveLength(techLeague.timeline.length);
     expect(events.every((event) => event.program === "tech-league")).toBe(true);
     expect(events[0]).toMatchObject({
-      id: "tech-league/registrasi-gelombang-awal", startsAt: Date.parse("2026-12-07T00:00:00+07:00"), endsAt: Date.parse("2026-12-10T00:00:00+07:00"),
+      id: "tech-league/registrasi-gelombang-awal", startsAt: Date.parse("2026-12-07T14:00:00+07:00"), endsAt: Date.parse("2026-12-10T00:00:00+07:00"), note: "Dibuka pukul 14.00 WIB.",
     });
   });
 

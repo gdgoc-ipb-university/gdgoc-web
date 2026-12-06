@@ -31,7 +31,7 @@ function inviteInUrl() {
  * participant profile here (#458), never member onboarding, and opens an invite, by link or code, which waits in the
  * address until the profile is saved (#183). A participant whose profile is complete and who has no invite open
  * continues to the dashboard, where the team forms and registers. The window is read on this browser's clock each
- * minute, so an invite can be accepted at 00:00 WIB without a reload; `league.mine` only says whether the deployment
+ * minute, so an invite can be accepted the minute registration opens without a reload; `league.mine` only says whether the deployment
  * opens it early (staging).
  */
 export function LeagueRegistration() {

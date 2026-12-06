@@ -11,6 +11,7 @@ import { readableError } from "@/lib/draft-session";
 import { leagueHref, mainHref } from "@/lib/league";
 import { documentsWindow } from "@/lib/league-document";
 import { amountDue, testAmount } from "@/lib/league-payment";
+import { withdrawnLabel } from "@/lib/league-withdrawal";
 import { pesertaHref } from "@/lib/league-peserta";
 import { paymentReady } from "@/lib/league-registration";
 import { submissionOpensAt, submissionWindow } from "@/lib/league-submission";
@@ -121,8 +122,8 @@ export function LeagueTeamHome({ mine, forming, onInvite, section }: { mine: Min
   return <>
     <NextStep next={next} now={now} mood={home.mood} />
     {team && <p className="league-team-state">
-      <span>Status tim</span> <strong className="app-status" data-status={team.accepted ? "published" : undefined}>{team.accepted ? "Diterima" : "Belum diterima"}</strong>{" "}
-      <span>{team.accepted ? "Pembayaran lunas dan semua dokumen anggota diterima panitia." : `Tim diterima setelah pembayarannya lunas dan ${team.documents.needed} dokumen anggota diterima panitia.`}</span>
+      <span>Status tim</span> <strong className="app-status" data-status={team.withdrawnAt ? "revision" : team.accepted ? "published" : undefined}>{team.withdrawnAt ? withdrawnLabel : team.accepted ? "Diterima" : "Belum diterima"}</strong>{" "}
+      <span>{team.withdrawnAt ? `Panitia mengonfirmasi pengunduran diri tim ${wibLabel(team.withdrawnAt)}.` : team.accepted ? "Pembayaran lunas dan semua dokumen anggota diterima panitia." : `Tim diterima setelah pembayarannya lunas dan ${team.documents.needed} dokumen anggota diterima panitia.`}</span>
     </p>}
     <ol className="league-steps" aria-label="Langkah tim">
       <Step id="profil" index={1} title="Profil" done open={shown === "profil"} onToggle={toggle("profil")} toggleLabel="Ubah profil"

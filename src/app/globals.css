@@ -1522,6 +1522,12 @@ body:has(.osd) .footer-bottom {
 .league-settings summary { cursor: pointer; font-size: 13px; color: var(--blue); }
 .league-settings form { margin-block: 16px 20px; }
 .league-leave { margin-top: 24px; padding-top: 16px; border-top: 1px solid var(--line); }
+.league-withdrawal h3 { margin: 0 0 8px; font-size: 15px; }
+.league-withdrawal > .field-hint { margin: 0 0 8px; }
+.league-withdrawal-waiting p { margin: 0 0 8px; }
+.league-withdrawal-form { display: grid; gap: 12px; padding: 16px; border: 1px solid var(--line); }
+.league-withdrawal-form h4 { margin: 0; font-size: 15px; }
+.league-withdrawal-form p { margin: 0; }
 .league-invite, .league-closed { border-left: 3px solid var(--blue); }
 .league-daftar .league-closed > p:last-child { margin-bottom: 0; }
 /* "Belum punya tim?" under the Tim step's forms (#462). */

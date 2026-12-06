@@ -143,7 +143,8 @@ export function PesertaWorks() {
         : state === "upcoming" ? <p>{team.name} sudah terdaftar. Sambil menunggu, kerjakan karya {team.trackName} timmu.</p> : null}
     {team && submission === undefined && <p role="status">Memuat karya timmu…</p>}
     {team && submission && <WorksReceipt track={team.track} submission={submission} open={state === "open"} unsent={unsent} />}
-    {team && registered && state === "open" && submission && (!team.captain ? <>
+    {team?.withdrawnAt && <p className="app-notice" role="status"><strong>{team.name} sudah mengundurkan diri.</strong> Karya tidak bisa lagi disimpan atau dikumpulkan.</p>}
+    {team && !team.withdrawnAt && registered && state === "open" && submission && (!team.captain ? <>
       <h3>Draf tim</h3>
       <p>Kapten timmu yang menyimpan dan mengumpulkan karya.{unsent ? " Ada perubahan yang belum dikumpulkan; ini draf terakhirnya." : final ? " Draf tim sama dengan versi yang terkumpul." : submission.draft ? ` Draf terakhir disimpan ${wibLabel(submission.draft.updatedAt)}.` : " Belum ada yang disimpan."}</p>
       {submission.draft && (unsent || !final) && <WorksSummary track={team.track} works={submission.draft} />}

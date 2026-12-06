@@ -251,6 +251,9 @@ describe("Tech League submissions", () => {
     const revision = await captain.mutation(api.leagueSubmissions.saveDraft, { links });
     const first = await captain.mutation(api.leagueSubmissions.submit, { revision, accepted: true });
     expect(await mate.query(api.leagueSubmissions.current, {})).toMatchObject({ unsent: false, versions: 1 });
+    // Status Tim's Karya step reads the same from `league.mine`.
+    const mine = await mate.query(api.league.mine, {});
+    expect(mine.eligible && mine.team?.works).toMatchObject({ draft: true, version: 1, submittedAt: expect.any(Number) });
     // The same file uploaded again is a newer revision with the same content: no change, and no new version.
     await attach(t, teamId, captain.id, ["poster"]);
     const again = (await captain.query(api.leagueSubmissions.current, {}))!;

@@ -1,5 +1,5 @@
 import { leagueHome } from "./league";
-import { dayLabel, startOfDay, windowState } from "./schedule";
+import { dayLabel, opensAtTime, startOfDay, windowState } from "./schedule";
 import { organizationId, siteUrl } from "./site";
 import type { TwibbonFrame } from "./twibbon";
 
@@ -33,14 +33,16 @@ export const techLeague = {
     "Tech League GDGoC IPB: kompetisi nasional untuk Software Development, UI/UX Design, dan Business Plan. Pendaftaran tim dibuka 7 Desember 2026.",
   categories: ["Software Development", "UI/UX Design", "Business Plan"],
   // Early and regular registration. The works deadline, 6 January, is `timeline`'s, not this.
-  registration: { opensAt: "2026-12-07", closesAt: "2027-01-04" },
+  // Opens at 14.00 WIB on 7 December, not at midnight (Aldio, 6 December 2026).
+  registration: { opensAt: "2026-12-07", opensTime: "14:00", closesAt: "2027-01-04" },
   /**
    * When teams hand in their work on Dashboard Peserta's Karya section (#512, PRD 8.6): uploads open on 21 December
    * and close with `timeline`'s works deadline, 23.59 WIB on its day. Karya and a paid team's next step read these.
    */
   submission: { opensAt: "2026-12-21", closesAt: "2027-01-06" },
   timeline: [
-    { phase: "Registrasi", label: "Registrasi gelombang awal", start: "2026-12-07", end: "2026-12-09" },
+    // Opens with `registration`, at 14.00 WIB.
+    { phase: "Registrasi", label: "Registrasi gelombang awal", start: "2026-12-07", opensTime: "14:00", end: "2026-12-09", note: "Dibuka pukul 14.00 WIB." },
     { phase: "Registrasi", label: "Registrasi reguler", start: "2026-12-10", end: "2027-01-04" },
     { phase: "Karya", label: "Pengerjaan karya", start: "2026-12-07", end: "2027-01-06" },
     { phase: "Karya", label: "Batas pengumpulan karya dan poster", start: "2027-01-06", note: "Pukul 23.59 WIB." },
@@ -108,13 +110,13 @@ export function currentRegistrationState() {
   return registrationState(Date.now());
 }
 
-/** Registration opens at 00:00 WIB on the first day and closes at the end of the last day, WIB. */
+/** Registration opens at 14.00 WIB on the first day (`opensTime`) and closes at the end of the last day, WIB. */
 export function registrationState(now: number) {
   return windowState(now, techLeague.registration);
 }
 
 /**
- * Whether members can form or join a team at `now` (#455): "open" inside `registration`, from 00:00 WIB on its first
+ * Whether members can form or join a team at `now` (#455): "open" inside `registration`, from 14.00 WIB on its first
  * day to the end of its last day, WIB, otherwise "upcoming" or "closed". `early` opens it at any time, and is only ever
  * true on the Convex development deployment behind staging (`LEAGUE_TEAMS_OPEN`, see the README); production never
  * sets it. `league.create` and `league.join` refuse with the same state that Daftar shows.
@@ -130,12 +132,16 @@ export const teamRegistrationClosed = {
 } as const;
 
 export type LeagueWave = "early" | "regular" | "extension";
-export type LeagueWaveFee = { key: LeagueWave; label: string; start: string; end: string; price: number | null };
+export type LeagueWaveFee = { key: LeagueWave; label: string; start: string; opensTime?: string; end: string; price: number | null };
+
+/** When a wave starts: 00:00 WIB on its first day, or at its `opensTime` (the first wave opens with registration). */
+export const waveOpensAt = (wave: LeagueWaveFee) => opensAtTime({ opensAt: wave.start, opensTime: wave.opensTime });
 
 /**
  * What a team pays to register, and when (#459, PRD 8.4, D22). The waves are `timeline`'s Registrasi items, each from
- * 00:00 WIB on its first day to the end of its last day, WIB. `price` is the fee per team in rupiah, from Program &
- * Development's guidebook drafts as read on 5 December 2026: Rp69.000 for early registration and Rp79.000 for regular.
+ * 00:00 WIB on its first day (the first from 14.00 WIB, when registration opens) to the end of its last day, WIB.
+ * `price` is the fee per team in rupiah, from Program & Development's guidebook drafts as read on 5 December 2026:
+ * Rp69.000 for early registration and Rp79.000 for regular.
  * A wave's price may be null until Program & Development sets it: "Daftar" locks the wave either way, and a team that
  * locked a null price pays that wave's price once it is set here. The extension is kept out (see `techLeague`).
  *
@@ -150,7 +156,7 @@ export type LeagueWaveFee = { key: LeagueWave; label: string; start: string; end
 export const techLeagueFees = {
   per: "team" as const,
   waves: [
-    { key: "early", label: "Gelombang awal", start: "2026-12-07", end: "2026-12-09", price: 69_000 },
+    { key: "early", label: "Gelombang awal", start: "2026-12-07", opensTime: techLeague.registration.opensTime, end: "2026-12-09", price: 69_000 },
     { key: "regular", label: "Gelombang reguler", start: "2026-12-10", end: "2027-01-04", price: 79_000 },
   ] as LeagueWaveFee[],
   payment: { opensAt: "2026-12-10", windowDays: 3 },
@@ -165,9 +171,9 @@ export function waveOf(key: LeagueWave) {
  * staging's development deployment (see `teamRegistrationState`): there, the days before the first wave read as it.
  */
 export function waveAt(now: number, early = false) {
-  const wave = techLeagueFees.waves.find((item) => windowState(now, { opensAt: item.start, closesAt: item.end }) === "open");
+  const wave = techLeagueFees.waves.find((item) => windowState(now, { opensAt: item.start, opensTime: item.opensTime, closesAt: item.end }) === "open");
   if (wave) return wave;
-  return early && now < startOfDay(techLeagueFees.waves[0].start) ? techLeagueFees.waves[0] : null;
+  return early && now < waveOpensAt(techLeagueFees.waves[0]) ? techLeagueFees.waves[0] : null;
 }
 
 /**

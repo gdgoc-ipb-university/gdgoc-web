@@ -7,7 +7,7 @@ import { currentFeeStage } from "@/lib/league-prices";
 import { currentGuestAction } from "@/lib/league-status";
 import { leagueTeamSize } from "@/lib/league-team";
 import { endOfDay, windowLabels } from "@/lib/league-time";
-import { startOfDay } from "@/lib/schedule";
+import { opensAtTime } from "@/lib/schedule";
 import { leagueArt } from "@/lib/league-art";
 import { currentRegistrationState, techLeague, techLeagueFees } from "@/lib/tech-league";
 import { LeagueAsk } from "./ask";
@@ -35,7 +35,7 @@ function HeroAction() {
   return <div className="league-hero-action" role="status">
     <p className="visually-hidden">{note}</p>
     <LeagueActions guest={guest && { ...guest, label: guest.label === "Daftar" ? "Daftar Sekarang" : guest.label }} />
-    <LeagueCountdown opensAt={startOfDay(techLeague.registration.opensAt)} closesAt={endOfDay(techLeague.registration.closesAt)} />
+    <LeagueCountdown opensAt={opensAtTime(techLeague.registration)} closesAt={endOfDay(techLeague.registration.closesAt)} />
   </div>;
 }
 

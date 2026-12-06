@@ -77,7 +77,7 @@ describe("Dokumen", () => {
     at("2026-12-06T09:30:00+07:00");
     const { container } = show([none, none]);
     expect(section().textContent).toContain("Dibuka 7 Desember 2026");
-    expect(section().textContent).toContain("Dibuka Senin, 7 Desember 2026, 00.00 WIB");
+    expect(section().textContent).toContain("Dibuka Senin, 7 Desember 2026, 14.00 WIB");
     expect(section().textContent).toContain("Tim Hujan berisi 2 anggota.");
     expect(within(section()).getAllByRole("listitem").map((item) => item.textContent?.split(".")[0])).toEqual(["Bukti pelajar atau mahasiswa aktif", "Bukti mengikuti Instagram @gdgoc", "Bukti unggahan twibbon"]);
     // The twibbon proof leads to the league's twibbon maker (#512).

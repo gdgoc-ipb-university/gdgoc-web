@@ -234,7 +234,7 @@ describe("league team area outside the registration window", () => {
   it("says when team registration opens instead of the create and join forms", () => {
     queries["league:mine"] = { eligible: true, openEarly: false, team: null };
     render(<LeagueTeamArea invite={null} onInvite={() => {}} registration="upcoming" />);
-    expect(screen.getByRole("heading", { name: "Bentuk timmu mulai 7 Desember 2026, pukul 00.00 WIB." })).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "Bentuk timmu mulai Senin, 7 Desember 2026, 14.00 WIB." })).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Buat tim" })).toBeNull();
     expect(screen.queryByLabelText("Kode undangan")).toBeNull();
   });
@@ -246,6 +246,7 @@ describe("league team area outside the registration window", () => {
     const onInvite = vi.fn();
     render(<LeagueTeamArea invite={code} onInvite={onInvite} registration="upcoming" />);
     expect(screen.getByRole("heading", { name: "Undangan ini bisa dibuka mulai 7 Desember 2026." })).toBeTruthy();
+    expect(screen.getByText(/lalu buka lagi mulai Senin, 7 Desember 2026, 14\.00 WIB\./)).toBeTruthy();
     expect(screen.queryByRole("button", { name: /Gabung ke tim/ })).toBeNull();
     expect(asked["league:invite"]).toBeUndefined();
     await userEvent.click(screen.getByRole("button", { name: "Tutup" }));

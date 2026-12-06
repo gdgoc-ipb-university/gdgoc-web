@@ -30,7 +30,7 @@ describe("the league page", () => {
   it("says when registration opens and closes", () => {
     render(<LeaguePage />);
     const status = screen.getByRole("status").textContent;
-    expect(status).toContain("Pendaftaran tim dibuka Senin, 7 Desember 2026, 00.00 WIB dan ditutup Senin, 4 Januari 2027, 23.59 WIB.");
+    expect(status).toContain("Pendaftaran tim dibuka Senin, 7 Desember 2026, 14.00 WIB dan ditutup Senin, 4 Januari 2027, 23.59 WIB.");
     expect(status).not.toContain("6 Januari");
   });
 

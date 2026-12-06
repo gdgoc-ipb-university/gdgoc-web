@@ -26,6 +26,10 @@ describe("/privasi: Tech League", () => {
       /penyimpanan privat di Cloudflare R2/, /tautan unduhan sementara yang kami buat untuk anggota tim itu atau panitia/,
       /setiap unduhan mereka tercatat di riwayat akses/, /tetap tersimpan saat akun salah satu anggotanya dihapus/,
     ] },
+    { says: "that every save of the works is kept, unsaved uploads too, and that only the committee sees the history (#180)", patterns: [
+      /setiap kali karya dikumpulkan atau diubah: isinya saat itu, waktunya, siapa yang menyimpannya, dan nomor tanda terimanya/,
+      /Berkas yang sudah diunggah tetapi tidak jadi disimpan sebagai karya tetap ada di penyimpanan itu/, /riwayat perubahannya hanya bisa dilihat panitia/,
+    ] },
     { says: "what the registration documents are, who can open them, and when they are deleted (#520)", patterns: [
       /bukti pelajar atau mahasiswa aktif/, /bukti unggahan twibbon/, /hanya bisa dibuka lewat tautan unduhan sementara oleh anggota yang bersangkutan, kapten timnya, dan pemeriksa dokumen/,
       /Rekan setim lain hanya melihat statusnya/, /setiap unduhan dan keputusan pemeriksa tercatat di riwayat akses/,

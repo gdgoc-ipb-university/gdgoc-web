@@ -12,10 +12,14 @@ import { leagueHref, mainHref } from "@/lib/league";
 import { leagueLogo } from "@/lib/league-logo";
 import { teamRegistrationState } from "@/lib/tech-league";
 
-/** The menu's links: the league's two content pages, and the way back to the chapter's site. */
+/** The partner and sponsor page (#550), a link of its own in the header from 760 px and in the menu on phones. */
+const PARTNER = { path: "/partner", label: "Partner & Sponsor", href: leagueHref("/partner") } as const;
+
+/** The menu's links: the league's content pages, and the way back to the chapter's site. */
 const LINKS = [
   { path: "/jadwal", label: "Jadwal", href: leagueHref("/jadwal") },
   { path: "/faq", label: "Tanya jawab", href: leagueHref("/faq") },
+  { ...PARTNER, narrow: true },
   { path: null, label: "Situs GDGoC IPB", href: mainHref("/") },
 ] as const;
 
@@ -72,6 +76,7 @@ export function LeagueHeader() {
         <img className="league-header-wordmark" src="/brand/tech-league-wordmark.svg" width={113} height={14} alt="" fetchPriority="high" />
       </span>
     </Link>
+    <Link href={PARTNER.href} className="league-header-link" aria-current={pathname.replace(/\/$/, "").endsWith(PARTNER.path) ? "page" : undefined}>{PARTNER.label}</Link>
     {/* A narrow phone has room for the first word only; the link's name stays whole. */}
     <Link href={action.href} className="button button-blue league-header-action" aria-label={viewer ? `Buka Dashboard Peserta, masuk sebagai ${viewer.firstName}` : undefined} aria-current={viewer && /\/peserta(\/|$)/.test(pathname) ? "page" : undefined}>
       {viewer ? <span>Dashboard<span className="league-header-wide"> Peserta</span></span> : action.label} <Arrow />
@@ -79,7 +84,7 @@ export function LeagueHeader() {
     <details ref={menu} className="league-menu">
       <summary aria-label="Menu"><PixelIcon name="menu" size={20} /><PixelIcon name="close" size={20} /></summary>
       <nav aria-label="Navigasi Tech League">
-        {LINKS.map(({ path, label, href }) => <Link key={label} href={href} aria-current={path && pathname.replace(/\/$/, "").endsWith(path) ? "page" : undefined} onClick={close}>{label}</Link>)}
+        {LINKS.map((link) => <Link key={link.label} href={link.href} className={"narrow" in link ? "league-menu-narrow" : undefined} aria-current={link.path && pathname.replace(/\/$/, "").endsWith(link.path) ? "page" : undefined} onClick={close}>{link.label}</Link>)}
         <MotionSwitch />
       </nav>
     </details>

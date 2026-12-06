@@ -1,0 +1,18 @@
+{
+  "admins": 9,
+  "bod": 23,
+  "core": 113,
+  "deactivated": 47,
+  "divisions": {
+    "Community & External": 0,
+    "Media & Creative": 23,
+    "Program & Development": 0,
+    "Secretary Treasurer": 0,
+    "Technical": 113
+  },
+  "league": 900,
+  "members": 4501,
+  "owners": 1,
+  "reviewers": 15,
+  "unconfirmed": 46
+}

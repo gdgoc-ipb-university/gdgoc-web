@@ -82,6 +82,20 @@ export function formatOf(field: FileField, type: string): FileFormat | null {
   return field.formats.find((format) => fileFormats[format].type === type) ?? null;
 }
 
+/**
+ * The MIME type to declare for a chosen file: the browser's when the field takes it, else the one its extension names,
+ * since some phones give no type for an .xlsx. Whatever is declared, the server checks the file's own bytes.
+ */
+export function declaredType(field: FileField, name: string, type: string) {
+  if (formatOf(field, type)) return type;
+  const extension = name.toLowerCase().split(".").pop()?.replace("jpeg", "jpg");
+  const format = field.formats.find((item) => fileFormats[item].extension === extension);
+  return format ? fileFormats[format].type : type;
+}
+
+/** What a file input's `accept` lists for a field. */
+export const acceptOf = (field: FileField) => field.formats.flatMap((format) => [`.${fileFormats[format].extension}`, fileFormats[format].type]).join(",");
+
 /** Why a file of this type and size cannot go in this field, or null. The browser checks it first; the server always does. */
 export function fileProblem(field: FileField, type: string, size: number): string | null {
   if (!formatOf(field, type)) return `${field.label} harus berupa ${formatsLabel(field)}.`;

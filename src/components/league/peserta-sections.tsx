@@ -2,23 +2,27 @@
 
 import type { ReactNode } from "react";
 import Link from "next/link";
+import { useQuery } from "convex/react";
+import { api } from "../../../convex/_generated/api";
 import { useNow } from "@/components/dashboard/shared";
 import { Arrow } from "@/components/icons";
 import { communityLinks } from "@/lib/community";
 import { leagueHref } from "@/lib/league";
+import { fileRule, leagueWorks, submissionClosesAt, submissionOpensAt, submissionWindow } from "@/lib/league-submission";
 import { registrationState } from "@/lib/league-team";
-import { countdownLabel, deviceLabel, windowLabels } from "@/lib/league-time";
-import { dayLabel, startOfDay, windowState } from "@/lib/schedule";
+import { countdownLabel, deviceLabel, wibLabel, windowLabels } from "@/lib/league-time";
+import { dayLabel } from "@/lib/schedule";
 import { leagueArt, type LeagueArt } from "@/lib/league-art";
 import { techLeague } from "@/lib/tech-league";
 import { LeagueLinks } from "./links";
 import { usePeserta } from "./peserta";
 import { gogoMoods, PesertaArt } from "./peserta-art";
+import { WorksForm, WorksReceipt, WorksSummary } from "./works";
 
 /**
- * Dashboard Peserta's sections that are not built yet (#512): each says what it will hold and when it opens, from the
- * season's settings and Program & Development's guidebooks, and never offers an action that does nothing. Dokumen is
- * #520, Karya is #180 and Bantuan is #521; each replaces its placeholder here.
+ * Dashboard Peserta's sections beside Status Tim and Pendaftaran (#512). Dokumen (#520) and Bantuan (#521) are not built
+ * yet: each says what it will hold and when it opens, from the season's settings and Program & Development's
+ * guidebooks, and never offers an action that does nothing. Karya is the submission intake (#180).
  */
 function Section({ id, title, status, art, children }: { id: string; title: string; status?: string; art: LeagueArt; children: ReactNode }) {
   return <section className="app-panel league-peserta-section" aria-labelledby={id}>
@@ -49,30 +53,48 @@ export function PesertaDocuments() {
 }
 
 /**
- * Karya: when uploads open and close (`techLeague.submission`), with a countdown while they are ahead, and what the
- * team still has to finish first. From the opening day until submissions are built (#180) it says so instead.
+ * Karya (#180, PRD 8.6): when handing in opens and closes (`techLeague.submission`, or earlier under staging's
+ * `LEAGUE_SUBMISSIONS_OPEN`), what the team's category hands in, and, once the team is registered and the window is
+ * open, the captain's form. Every member sees the draft's state and what was handed in; after the deadline the section
+ * is read-only.
  */
 export function PesertaWorks() {
-  const { mine: { team } } = usePeserta();
+  const { mine } = usePeserta();
+  const team = mine.team;
   const now = useNow();
-  const state = windowState(now, techLeague.submission);
-  const { opens, closes } = windowLabels(techLeague.submission);
-  const opensAt = startOfDay(techLeague.submission.opensAt);
-  const [countdown, device] = [countdownLabel(opensAt, now), deviceLabel(opensAt)];
-  const registration = team ? registrationState(team, now) : "none";
+  const submission = useQuery(api.leagueSubmissions.current, team ? {} : "skip");
+  const state = submissionWindow(now, mine.submissionsOpenEarly);
+  const { closes } = windowLabels(techLeague.submission);
+  const at = state === "upcoming" ? submissionOpensAt : submissionClosesAt;
+  const [countdown, device] = [countdownLabel(at, now), deviceLabel(at)];
+  const registered = team ? registrationState(team, now) === "paid" : false;
   const book = guidebook();
-  return <Section id="peserta-karya-title" title="Pengumpulan karya" art={state === "open" ? leagueArt.objectHourglass : leagueArt.objectRocket} status={state === "upcoming" ? `Dibuka ${dayLabel(techLeague.submission.opensAt)}` : state === "open" ? "Sedang disiapkan" : "Sudah ditutup"}>
-    <p>{state === "upcoming" ? `Timmu mengunggah karya dan posternya di sini. Unggahan ditutup ${closes}.`
-      : state === "open" ? `Unggahan karya sedang kami siapkan di halaman ini. Batasnya tetap ${closes}; kabar terbarunya ada di Instagram @gdgoc.ipb.`
+  const fields = team ? leagueWorks[team.track] : [];
+  const status = submission?.final ? "Terkumpul" : state === "upcoming" ? `Dibuka ${dayLabel(techLeague.submission.opensAt)}` : state === "closed" ? "Sudah ditutup" : submission?.draft ? "Draf tersimpan" : "Dibuka";
+  return <Section id="peserta-karya-title" title="Pengumpulan karya" art={submission?.final ? gogoMoods.done : state === "open" ? leagueArt.objectHourglass : leagueArt.objectRocket} status={status}>
+    <p>{state === "upcoming" ? `Timmu mengumpulkan karya dan posternya di sini. Pengumpulan ditutup ${closes}.`
+      : state === "open" ? `Kumpulkan karya dan poster timmu di sini sebelum ${closes}. Jam server yang berlaku; terlambat satu menit pun ditolak.`
         : `Pengumpulan karya dan poster ditutup ${closes}.`}</p>
-    {state === "upcoming" && <p className="league-deadline">
-      <span>Dibuka <strong>{opens}</strong>{device && <> ({device})</>}</span>
+    {state !== "closed" && <p className="league-deadline">
+      <span>{state === "upcoming" ? "Dibuka" : "Sebelum"} <strong>{wibLabel(at)}</strong>{device && <> ({device})</>}</span>
       {countdown && <span className="league-countdown">{countdown}</span>}
     </p>}
-    <p>{!team ? <>Karya dikumpulkan per tim. {statusTim} dulu.</>
-      : registration === "paid" ? `${team.name} sudah terdaftar. Sambil menunggu, kerjakan karya ${team.trackName} timmu.`
-        : <>Selesaikan pendaftaran {team.name} di <Link href={leagueHref("/peserta/pendaftaran")}>menu Pendaftaran</Link> sebelum {windowLabels(techLeague.registration).closes}.</>}</p>
-    <p className="field-hint">Yang dikumpulkan tiap kategori dan format berkasnya ada di {book ?? "guidebook, yang ditautkan di sini setelah terbit"}.</p>
+    {!team ? <p>Karya dikumpulkan per tim. {statusTim} dulu.</p>
+      : !registered ? <p>Karya bisa dikumpulkan setelah {team.name} terdaftar. Selesaikan pendaftarannya di <Link href={leagueHref("/peserta/pendaftaran")}>menu Pendaftaran</Link> sebelum {windowLabels(techLeague.registration).closes}.</p>
+        : state === "upcoming" ? <p>{team.name} sudah terdaftar. Sambil menunggu, kerjakan karya {team.trackName} timmu.</p> : null}
+    {team && submission === undefined && <p role="status">Memuat karya timmu…</p>}
+    {team && submission && <WorksReceipt track={team.track} submission={submission} open={state === "open"} />}
+    {team && registered && state === "open" && submission && (team.captain ? <WorksForm track={team.track} submission={submission} /> : <>
+      <h3>Draf tim</h3>
+      <p>Kapten timmu yang menyimpan dan mengumpulkan karya.{submission.draft ? ` Draf terakhir disimpan ${wibLabel(submission.draft.updatedAt)}.` : " Belum ada yang disimpan."}</p>
+      {submission.draft && <WorksSummary track={team.track} works={submission.draft} />}
+    </>)}
+    {team && state === "closed" && submission && !submission.final && <p>{team.name} tidak mengumpulkan karya sampai batas waktu.</p>}
+    {team && !(registered && state === "open") && !submission?.final && <>
+      <h3>Yang dikumpulkan {team.trackName}</h3>
+      <ul className="league-peserta-list">{fields.map((field) => <li key={field.key}>{field.label}{field.kind === "file" ? ` (${fileRule(field)})` : " (tautan)"}{!field.required && ", kalau ada"}</li>)}</ul>
+    </>}
+    <p className="field-hint">Ketentuan lengkap tiap butir ada di {book ?? "guidebook, yang ditautkan di sini setelah terbit"}.</p>
   </Section>;
 }
 

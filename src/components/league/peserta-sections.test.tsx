@@ -7,7 +7,7 @@ import { PesertaShell } from "./peserta";
 import { PesertaDocuments, PesertaHelp, PesertaWorks } from "./peserta-sections";
 
 // Dashboard Peserta's sections that are not built yet (#512), against a fake Convex on 7 December 2026: each says what
-// it will hold and when it opens, and offers nothing that does nothing.
+// it will hold and when it opens, and offers nothing that does nothing. Karya is `works.test.tsx`.
 let pathname = "/league/peserta/dokumen";
 const queries: Record<string, unknown> = {};
 vi.mock("next/navigation", () => ({ usePathname: () => pathname, useRouter: () => ({ replace: vi.fn(), push: vi.fn() }) }));
@@ -25,8 +25,7 @@ const team = {
   standing: "complete", size: { min: 2, max: 4 }, lock: null, registration: null, paid: null,
   members: [member("m1", "Rania Putri", { captain: true, you: true }), member("m2", "Bima Sakti")],
 };
-const paid = { amount: 69000, paidAt: Date.parse("2026-12-10T10:00:00+07:00"), reference: "TL23456789ABCDEFGHJK", method: "qris" };
-const mine = (extra: object = {}) => ({ eligible: true as const, openEarly: false, paymentConfigured: true, paymentTest: false, member: false, profile, team, ...extra });
+const mine = (extra: object = {}) => ({ eligible: true as const, openEarly: false, paymentConfigured: true, paymentTest: false, submissionsOpenEarly: false, member: false, profile, team, ...extra });
 function show(section: "dokumen" | "karya" | "bantuan", data = mine()) {
   pathname = `/league/peserta/${section}`;
   queries["league:mine"] = data;
@@ -75,46 +74,6 @@ describe("Dokumen", () => {
     show("dokumen", mine({ team: null }));
     const link = within(screen.getByRole("region", { name: "Dokumen pendaftaran" })).getByRole("link", { name: "Bentuk atau gabung ke tim di Status Tim" });
     expect(link.getAttribute("href")).toBe("/league/peserta");
-  });
-});
-
-describe("Karya", () => {
-  it("says when uploads open and close from the season's settings, with a countdown", async () => {
-    expect(techLeague.submission.closesAt).toBe(techLeague.timeline.find((item) => item.label === "Batas pengumpulan karya dan poster")?.start);
-    const { container } = show("karya");
-    const section = screen.getByRole("region", { name: "Pengumpulan karya" });
-    expect(section.textContent).toContain("Dibuka 21 Desember 2026");
-    expect([section.querySelector("img")?.getAttribute("src"), section.querySelector("img")?.getAttribute("alt")]).toEqual(["/league/art/object-rocket.png", ""]);
-    expect(section.textContent).toContain("Unggahan ditutup Rabu, 6 Januari 2027, 23.59 WIB.");
-    expect(section.textContent).toContain("Dibuka Senin, 21 Desember 2026, 00.00 WIB");
-    expect(section.textContent).toContain("13 hari 14 jam lagi");
-    const registration = within(section).getByRole("link", { name: "menu Pendaftaran" });
-    expect(registration.getAttribute("href")).toBe("/league/peserta/pendaftaran");
-    expect(registration.closest("p")?.textContent).toBe("Selesaikan pendaftaran Tim Hujan di menu Pendaftaran sebelum Senin, 4 Januari 2027, 23.59 WIB.");
-    expect(within(section).queryByRole("button")).toBeNull();
-    await accessible(container);
-  });
-
-  it("tells a paid team to get on with its work, and a participant without a team to form one", () => {
-    show("karya", mine({ team: { ...team, paid } }));
-    expect(screen.getByRole("region", { name: "Pengumpulan karya" }).textContent).toContain("Tim Hujan sudah terdaftar. Sambil menunggu, kerjakan karya Software Development timmu.");
-    cleanup();
-    show("karya", mine({ team: null }));
-    expect(screen.getByRole("link", { name: "Bentuk atau gabung ke tim di Status Tim" })).toBeTruthy();
-  });
-
-  it("stops promising the opening day once it has come, and says when it closed", () => {
-    vi.setSystemTime(Date.parse("2026-12-21T08:00:00+07:00"));
-    show("karya");
-    const open = screen.getByRole("region", { name: "Pengumpulan karya" });
-    expect(open.textContent).toContain("Sedang disiapkan");
-    expect(open.querySelector("img")?.getAttribute("src")).toBe("/league/art/object-hourglass.png");
-    expect(open.textContent).toContain("Batasnya tetap Rabu, 6 Januari 2027, 23.59 WIB");
-    expect(open.textContent).not.toContain("Dibuka Senin");
-    cleanup();
-    vi.setSystemTime(Date.parse("2027-01-07T08:00:00+07:00"));
-    show("karya");
-    expect(screen.getByRole("region", { name: "Pengumpulan karya" }).textContent).toContain("Pengumpulan karya dan poster ditutup Rabu, 6 Januari 2027, 23.59 WIB.");
   });
 });
 

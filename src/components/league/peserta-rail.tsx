@@ -6,6 +6,7 @@ import type { api } from "../../../convex/_generated/api";
 import { useNow } from "@/components/dashboard/shared";
 import { pesertaHref } from "@/lib/league-peserta";
 import { countdownLabel, wibLabel } from "@/lib/league-time";
+import { formatInviteCode } from "@/lib/league-team";
 import type { teamRegistrationState } from "@/lib/tech-league";
 import { PixelIcon } from "@/components/pixel-icons";
 import { leagueArt } from "@/lib/league-art";
@@ -38,7 +39,7 @@ export function PesertaRailTeam({ mine, forming }: { mine: Mine; forming: Return
         <p className="peserta-team-name">{team.name}</p>
         <p className="peserta-team-track">{team.trackName}</p>
       </div> : <p className="peserta-team-track">Kamu belum punya tim.</p>}
-      {team?.inviteCode ? <p className="peserta-team-code">Kode undangan <strong>{team.inviteCode}</strong></p>
+      {team?.inviteCode ? <p className="peserta-team-code">Kode undangan <strong>{formatInviteCode(team.inviteCode)}</strong></p>
         : team && captain && <p className="peserta-team-line">Kapten <strong>{captain.you ? "kamu" : captain.name}</strong></p>}
     </div>
     <Link className="peserta-stub" href={nextHref(next.step)}>

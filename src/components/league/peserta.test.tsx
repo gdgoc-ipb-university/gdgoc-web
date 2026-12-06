@@ -130,7 +130,8 @@ describe("Dashboard Peserta", () => {
     const rail = screen.getByRole("complementary", { name: "Dashboard Peserta" });
     expect(within(rail).getByText("Tim Hujan")).toBeTruthy();
     expect(within(rail).getByText("Software Development")).toBeTruthy();
-    expect(within(rail).getByText("ABCD2345")).toBeTruthy();
+    // Printed as everywhere else, in two groups of four; the code itself has no dash.
+    expect(within(rail).getByText("ABCD-2345")).toBeTruthy();
     const title = screen.getByRole("heading", { level: 2, name: "Daftarkan timmu" }).textContent!;
     const next = within(rail).getByRole("link", { name: new RegExp(`^${title}`) });
     expect(next.getAttribute("href")).toBe("/league/peserta/pendaftaran");
@@ -140,7 +141,7 @@ describe("Dashboard Peserta", () => {
     queries["league:mine"] = mine({ team: { ...team, captain: false, inviteCode: null, members: [member("m1", "Rania Putri", { captain: true }), member("m2", "Bima Sakti", { you: true })] } });
     render(<PesertaShell><PesertaStatus /></PesertaShell>);
     const teammate = screen.getByRole("complementary", { name: "Dashboard Peserta" });
-    expect(within(teammate).queryByText("ABCD2345")).toBeNull();
+    expect(within(teammate).queryByText(/ABCD/)).toBeNull();
     expect(within(teammate).getByText("Kapten").textContent).toBe("Kapten Rania Putri");
   });
 

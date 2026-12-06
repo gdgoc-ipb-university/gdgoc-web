@@ -2,13 +2,14 @@ import { ConvexError, v } from "convex/values";
 import { action, internalMutation, internalQuery, mutation, query, type MutationCtx, type QueryCtx } from "./_generated/server";
 import { internal } from "./_generated/api";
 import type { Doc, Id } from "./_generated/dataModel";
-import { participantAccess } from "./access";
-import { isLocked, myTeam, profileName } from "./league";
-import { bucket } from "./leagueSubmissions";
+import { dashboardAccess, participantAccess, requireStaff } from "./access";
+import { logAccess } from "./accessLog";
+import { isLocked, myTeam, profileName, removeRow } from "./league";
+import { bucket, isRegistered } from "./leagueSubmissions";
 import { readBack } from "./leagueUploads";
 import { fileProblem, signedUrlSeconds } from "../src/lib/league-submission";
-import { leagueSeason } from "../src/lib/league-team";
-import { leagueWithdrawals, withdrawalLimits, withdrawalStatement, type WithdrawalKind } from "../src/lib/league-withdrawal";
+import { leagueSeason, trackName } from "../src/lib/league-team";
+import { leagueWithdrawals, maxRefusalLength, withdrawalFileName, withdrawalLimits, withdrawalStatement, type WithdrawalKind } from "../src/lib/league-withdrawal";
 import { attachment, presign } from "../src/lib/s3-sign";
 import { leagueWithdrawalKind } from "./schema";
 
@@ -55,7 +56,7 @@ export const current = query({
     const member = await ctx.db.query("leagueTeamMembers").withIndex("by_owner", (q) => q.eq("ownerId", access.user._id).eq("season", leagueSeason)).first();
     const team = member && await ctx.db.get(member.teamId);
     if (!team) return null;
-    const rows = (await requestsOf(ctx, team._id)).filter((row) => row.state === "waiting" || row.state === "refused").sort((a, b) => b.createdAt - a.createdAt);
+    const rows = (await requestsOf(ctx, team._id)).filter((row) => row.state === "waiting" || row.state === "refused").sort((a, b) => b.createdAt - a.createdAt || b._creationTime - a._creationTime);
     const view = async (row: Doc<"leagueWithdrawals"> | undefined) => row ? {
       _id: row._id, state: row.state as "waiting" | "refused", reason: row.reason ?? null, askedAt: row.checkedAt ?? row.createdAt, decidedAt: row.decidedAt ?? null,
       by: await profileName(ctx, row.ownerId), own: row.ownerId === access.user._id, file: row.ownerId === access.user._id ? { name: row.name, size: row.size } : null,
@@ -164,15 +165,22 @@ export async function withdrawalLabel(ctx: Ctx, row: Doc<"leagueWithdrawals">, t
   return `Pengunduran diri ${leagueWithdrawals[row.kind].who} · ${await profileName(ctx, row.ownerId)}, tim “${team.name}”`;
 }
 
-/** Who may open a statement: the one who asked, under the name it was uploaded with. */
+/**
+ * Who may open a statement, and under which name: the one who asked, under the name it was uploaded with; or staff,
+ * under the team's code and who asked, with a line in the owners' log.
+ */
 export const access = internalMutation({
   args: { withdrawalId: v.id("leagueWithdrawals") },
   handler: async (ctx, { withdrawalId }) => {
-    const caller = await participantAccess(ctx);
+    const caller = await dashboardAccess(ctx);
     const row = await ctx.db.get(withdrawalId);
-    if (!caller?.active || !row || (row.state !== "waiting" && row.state !== "refused" && row.state !== "confirmed")) fail("NOT_FOUND", gone);
+    const team = row && await ctx.db.get(row.teamId);
+    if (!caller?.active || !row || !team || (row.state !== "waiting" && row.state !== "refused" && row.state !== "confirmed")) fail("NOT_FOUND", gone);
     if (row.ownerId === caller.user._id) return { key: row.key, name: row.name };
-    fail("NOT_FOUND", gone);
+    if (caller.role === "member" || !caller.profile?.completedAt) fail("NOT_FOUND", gone);
+    const name = withdrawalFileName(team.code, row.kind, await profileName(ctx, row.ownerId));
+    await logAccess(ctx, { actorId: caller.user._id, targetId: row.ownerId, change: "leagueWithdrawalDownload", from: await withdrawalLabel(ctx, row, team), to: name });
+    return { key: row.key, name };
   },
 });
 
@@ -184,5 +192,69 @@ export const download = action({
     const config = bucket();
     if (!config) fail("UPLOADS_OFF", "Penyimpanan berkas belum siap.");
     return presign(config, { method: "GET", key, expiresIn: signedUrlSeconds, now: Date.now(), query: { "response-content-disposition": attachment(name) } });
+  },
+});
+
+// ——— Staff (#589) ———
+
+/**
+ * Every withdrawal request of the season for staff, on the Tech League staff page: the waiting ones first, the oldest
+ * at the top, then the decided ones, the latest first. Each says what it is, who asked, their team and whether it has
+ * paid, and who decided. Requests still uploading or taken back are left out.
+ */
+export const staffList = query({
+  args: {},
+  handler: async (ctx) => {
+    await requireStaff(ctx);
+    const rows = [];
+    for (const state of ["waiting", "confirmed", "refused"] as const) {
+      for (const row of await ctx.db.query("leagueWithdrawals").withIndex("by_state", (q) => q.eq("season", leagueSeason).eq("state", state)).collect()) {
+        const team = await ctx.db.get(row.teamId);
+        if (!team) continue;
+        rows.push({
+          _id: row._id, kind: row.kind, state, reason: row.reason ?? null, askedAt: row.checkedAt ?? row.createdAt, name: row.name, size: row.size, member: await profileName(ctx, row.ownerId),
+          team: { name: team.name, code: team.code, trackName: trackName(team.track), paid: await isRegistered(ctx, team), members: (await ctx.db.query("leagueTeamMembers").withIndex("by_team", (q) => q.eq("teamId", team._id)).collect()).length },
+          decidedAt: row.decidedAt ?? null, decidedBy: row.decidedBy ? await profileName(ctx, row.decidedBy) : null,
+        });
+      }
+    }
+    return rows.sort((a, b) => Number(b.state === "waiting") - Number(a.state === "waiting") || (a.state === "waiting" ? a.askedAt - b.askedAt : (b.decidedAt ?? 0) - (a.decidedAt ?? 0)));
+  },
+});
+
+/**
+ * Staff's decision on a waiting request: "Konfirmasi", or "Tolak" with a reason the one who asked reads. Confirming a
+ * member's request takes them out of the team as leaving does, so their registration documents are deleted and leave
+ * the count (league.removeRow). Confirming a team's marks it withdrawn: it keeps its record and payment, can no longer
+ * hand in works, and its members' own waiting requests are closed. Staff never decide on their own team's request.
+ * Every decision is logged. No money moves here.
+ */
+export const decide = mutation({
+  args: { withdrawalId: v.id("leagueWithdrawals"), decision: v.union(v.literal("confirmed"), v.literal("refused")), reason: v.optional(v.string()) },
+  handler: async (ctx, { withdrawalId, decision, reason }) => {
+    const { user } = await requireStaff(ctx);
+    const row = await ctx.db.get(withdrawalId);
+    const team = row && await ctx.db.get(row.teamId);
+    if (!row || !team) fail("NOT_FOUND", gone);
+    if (row.state !== "waiting") fail("DECIDED", "Pengajuan ini sudah diputuskan atau dibatalkan. Muat ulang daftarnya.");
+    const own = await ctx.db.query("leagueTeamMembers").withIndex("by_owner", (q) => q.eq("ownerId", user._id).eq("season", team.season)).first();
+    if (own?.teamId === team._id) fail("FORBIDDEN", "Pengajuan timmu sendiri diputuskan panitia lain.");
+    const why = decision === "refused" ? (reason ?? "").trim().replace(/\s+/g, " ") : undefined;
+    if (decision === "refused" && !why) fail("VALIDATION", "Tulis alasan supaya pengaju tahu kenapa ditolak.");
+    if (why && why.length > maxRefusalLength) fail("VALIDATION", `Alasan maksimal ${maxRefusalLength} karakter.`);
+    const now = Date.now();
+    const label = await withdrawalLabel(ctx, row, team);
+    if (decision === "confirmed" && row.kind === "member") {
+      const member = await ctx.db.query("leagueTeamMembers").withIndex("by_owner", (q) => q.eq("ownerId", row.ownerId).eq("season", team.season)).first();
+      if (!member || member.teamId !== team._id) fail("STALE", "Anggota ini sudah tidak ada di tim itu. Tolak pengajuannya dengan alasan itu.");
+      if (team.captainId === row.ownerId) fail("CAPTAIN", "Anggota ini sekarang kapten timnya. Ia perlu menyerahkan peran kapten dulu.");
+      await removeRow(ctx, team, member);
+    }
+    if (decision === "confirmed" && row.kind === "team") {
+      await ctx.db.patch(team._id, { withdrawnAt: now, updatedAt: now });
+      for (const other of await requestsOf(ctx, team._id)) if (other._id !== row._id && other.state === "waiting") await ctx.db.patch(other._id, { state: "cancelled", decidedAt: now });
+    }
+    await ctx.db.patch(withdrawalId, { state: decision, reason: why, decidedBy: user._id, decidedAt: now });
+    await logAccess(ctx, { actorId: user._id, targetId: row.ownerId, change: "leagueWithdrawalDecision", from: label, to: why ? `refused: ${why}` : "confirmed" });
   },
 });

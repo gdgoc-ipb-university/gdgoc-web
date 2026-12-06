@@ -54,13 +54,13 @@ describe("league teams", () => {
     const csv = teamsCsv([
       { ...base, name: "Tim B", code: "ABC234", trackName: "UI/UX Design", registration: { paid: true }, members: [{ name: "Rania Putri", captain: true }, { name: "Bima, S.", captain: false }], documents: { accepted: 6, needed: 6 }, accepted: true },
       { ...base, name: "Tim A", code: "XYZ789", trackName: "Business Plan", registration: null, standing: "forming", members: [{ name: "Rania Putri", captain: true }] },
-      { ...base, name: "Tim C", code: "KMN456", trackName: "Business Plan", registration: null, lock, members: [{ name: "Rania Putri", captain: true }], documents: { accepted: 1, needed: 3 }, accepted: false },
+      { ...base, name: "Tim C", code: "KMN456", trackName: "Business Plan", registration: null, lock, members: [{ name: "Rania Putri", captain: true }], documents: { accepted: 1, needed: 3 }, accepted: false, withdrawnAt: Date.parse("2026-12-20T10:00:00+07:00") },
     ], Date.parse("2026-12-08T12:00:00+07:00"));
     const lines = csv.replace(/^\uFEFF/, "").trim().split("\r\n");
-    expect(lines[0]).toBe("kode_tim,nama_tim,kategori,status,pendaftaran,gelombang,harga,didaftarkan,batas_bayar,setuju_guidebook,jumlah_anggota,anggota,kapten,email_kapten,dibuat,dokumen_diterima,diterima");
-    expect(lines[1]).toBe("XYZ789,Tim A,Business Plan,Belum lengkap,Belum terdaftar,,,,,,1,Rania Putri,Rania Putri,rania@example.com,2026-12-01 10:00 WIB,,");
-    expect(lines[2]).toBe("KMN456,Tim C,Business Plan,Anggota cukup,Menunggu pembayaran,Gelombang awal,150000,2026-12-07 09:30 WIB,2026-12-12 23:59 WIB,tidak,1,Rania Putri,Rania Putri,rania@example.com,2026-12-01 10:00 WIB,1/3,tidak");
-    expect(lines[3]).toBe('ABC234,Tim B,UI/UX Design,Anggota cukup,Terdaftar,,,,,,2,"Rania Putri; Bima, S.",Rania Putri,rania@example.com,2026-12-01 10:00 WIB,6/6,ya');
+    expect(lines[0]).toBe("kode_tim,nama_tim,kategori,status,pendaftaran,gelombang,harga,didaftarkan,batas_bayar,setuju_guidebook,jumlah_anggota,anggota,kapten,email_kapten,dibuat,dokumen_diterima,diterima,mengundurkan_diri");
+    expect(lines[1]).toBe("XYZ789,Tim A,Business Plan,Belum lengkap,Belum terdaftar,,,,,,1,Rania Putri,Rania Putri,rania@example.com,2026-12-01 10:00 WIB,,,");
+    expect(lines[2]).toBe("KMN456,Tim C,Business Plan,Anggota cukup,Menunggu pembayaran,Gelombang awal,150000,2026-12-07 09:30 WIB,2026-12-12 23:59 WIB,tidak,1,Rania Putri,Rania Putri,rania@example.com,2026-12-01 10:00 WIB,1/3,tidak,2026-12-20 10:00 WIB");
+    expect(lines[3]).toBe('ABC234,Tim B,UI/UX Design,Anggota cukup,Terdaftar,,,,,,2,"Rania Putri; Bima, S.",Rania Putri,rania@example.com,2026-12-01 10:00 WIB,6/6,ya,');
     expect(teamsFileName(Date.parse("2026-12-01T20:00:00Z"))).toBe("tech-league-tim-2026-12-02.csv");
   });
 

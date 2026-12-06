@@ -247,7 +247,9 @@ export const mine = query({
         // Registration (#459): the lock from "Daftar" and the import's record; pages read the state on their own clock.
         lock: lockOf(team), registration: team.registration ? { paid: team.registration.paid } : null, paid: paidOf(paid),
         // Registration documents (#520): the counts over current members, and "Diterima": paid and every document accepted.
-        documents, accepted: documents.complete && Boolean(team.registration?.paid || paid),
+        documents, accepted: !team.withdrawnAt && documents.complete && Boolean(team.registration?.paid || paid),
+        // The committee confirmed the team's withdrawal (#589).
+        withdrawnAt: team.withdrawnAt ?? null,
         works: { draft: Boolean(draft), version: version?.version ?? null, submittedAt: version?.submittedAt ?? null },
         members: await Promise.all(rows.map(async (item) => ({
           _id: item._id, name: await profileName(ctx, item.ownerId), captain: item.ownerId === team.captainId, you: item._id === row._id, joinedAt: item.joinedAt,
@@ -496,7 +498,7 @@ export const staffTeams = query({
         _id: team._id, name: team.name, code: team.code, track: team.track, trackName: trackName(team.track),
         standing: teamStanding(team, rows.length), createdAt: team.createdAt, submittedAt: team.submittedAt ?? null,
         registration: team.registration ? { paid: team.registration.paid, importedAt: team.registration.importedAt } : null,
-        lock: staffLockOf(team), paid: paidOf(paid), documents, accepted: documents.complete && Boolean(team.registration?.paid || paid),
+        lock: staffLockOf(team), paid: paidOf(paid), documents, accepted: !team.withdrawnAt && documents.complete && Boolean(team.registration?.paid || paid), withdrawnAt: team.withdrawnAt ?? null,
         captain: team.captainId ? { name: await profileName(ctx, team.captainId), email: captain?.email ?? null } : null,
         // `member` says whether the participant is a member, so staff link only members to their member page (#458).
         members: await Promise.all(rows.map(async (row) => ({

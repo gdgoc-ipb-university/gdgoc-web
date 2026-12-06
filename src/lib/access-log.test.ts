@@ -62,6 +62,15 @@ describe("access log sentences", () => {
       .toBe("Aldio Lisafron mengunduh berkas karya tim Tech League “Tim Hujan” (K7M2Q9XA_SOFTWARE_PROPOSAL.pdf).");
   });
 
+  it("describes a decision on a Tech League withdrawal, with the reason when it is refused, and opening its statement (#589)", () => {
+    const what = "Pengunduran diri anggota · Bima Sakti, tim “Tim Hujan”";
+    expect([entry("leagueWithdrawalDecision", what, "confirmed"), entry("leagueWithdrawalDecision", what, "refused: Surat belum ditandatangani."), entry("leagueWithdrawalDownload", what, "K7M2Q9XA_PENGUNDURAN-ANGGOTA_Bima-Sakti.pdf")].map(accessSentence)).toEqual([
+      `Aldio Lisafron mengonfirmasi pengunduran diri Tech League: ${what}.`,
+      `Aldio Lisafron menolak pengunduran diri Tech League: ${what}, dengan alasan “Surat belum ditandatangani.”.`,
+      `Aldio Lisafron membuka surat pengunduran diri Tech League: ${what} (K7M2Q9XA_PENGUNDURAN-ANGGOTA_Bima-Sakti.pdf).`,
+    ]);
+  });
+
   it("describes a decision on a Tech League registration document, with the reason when it is asked again (#520)", () => {
     const what = "Bukti unggahan twibbon · Bima Sakti, tim “Tim Hujan”";
     expect([entry("leagueDocumentReview", what, "accepted"), entry("leagueDocumentReview", what, "again: Tangkapan layarnya terpotong.")].map(accessSentence)).toEqual([

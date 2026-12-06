@@ -91,7 +91,7 @@ async function invitedTeam(ctx: QueryCtx | MutationCtx, input: string) {
 }
 
 /** The caller's team this season and their row in it. */
-export async function myTeam(ctx: MutationCtx) {
+export async function myTeam(ctx: QueryCtx | MutationCtx) {
   const access = await requireParticipant(ctx);
   const row = await membershipOf(ctx, access.user._id);
   const team = row && await ctx.db.get(row.teamId);

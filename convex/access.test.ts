@@ -274,6 +274,8 @@ const OPEN: Record<string, string> = {
   "league.register": "own team, its captain (league.test.ts)",
   "leagueSubmissions.current": "own team's draft and submitted work, every member (leagueSubmissions.test.ts)",
   "leagueSubmissions.saveDraft": "own team, its captain, once registered (leagueSubmissions.test.ts)", "leagueSubmissions.submit": "own team, its captain, once registered (leagueSubmissions.test.ts)",
+  "leagueUploads.request": "own team, its captain, once registered (leagueUploads.test.ts)", "leagueUploads.confirm": "own team's upload, its captain (leagueUploads.test.ts)",
+  "leagueUploads.remove": "own team, its captain (leagueUploads.test.ts)", "leagueUploads.download": "the file's own team, or staff with a log line (leagueUploads.test.ts)",
   "leaguePayments.pay": "own team, its captain (leaguePayments.test.ts)", "leaguePayments.current": "own team's latest attempt, its captain only (leaguePayments.test.ts)",
   "techSupport.mine": "own requests, active members", "techSupport.submit": "own request, active members (techSupport.test.ts)",
   "discord.mine": "own Discord link, during onboarding too", "discord.unlink": "own Discord link, any signed-in account (discord.test.ts)",

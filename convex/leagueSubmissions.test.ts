@@ -13,7 +13,7 @@ function setup() { const t = convexTest(schema, modules); betterAuthTest.registe
 type Test = ReturnType<typeof setup>;
 
 /** A participant with a verified email and a session. */
-export async function account(t: Test, email: string) {
+async function account(t: Test, email: string) {
   const now = Date.now();
   const user = await t.mutation(components.betterAuth.adapter.create, { input: { model: "user", data: { name: email.split("@")[0], email, emailVerified: true, createdAt: now, updatedAt: now } } });
   const session = await t.mutation(components.betterAuth.adapter.create, { input: { model: "session", data: { userId: user._id, token: crypto.randomUUID(), expiresAt: now + 90 * 86400000, createdAt: now, updatedAt: now } } });
@@ -24,7 +24,7 @@ export async function account(t: Test, email: string) {
 }
 
 /** A team of a captain and one teammate, paid unless `paid` is false. */
-export async function team(t: Test, track: LeagueTrack = "software", paid = true) {
+async function team(t: Test, track: LeagueTrack = "software", paid = true) {
   const [captain, mate] = [await account(t, `kapten-${track}@example.com`), await account(t, `anggota-${track}@example.com`)];
   const now = Date.now();
   const teamId = await t.run(async (ctx) => {
@@ -37,7 +37,7 @@ export async function team(t: Test, track: LeagueTrack = "software", paid = true
 }
 
 /** Puts stored uploads in the team's draft, as a finished upload does. */
-export async function attach(t: Test, teamId: Id<"leagueTeams">, captainId: string, fields: string[]) {
+async function attach(t: Test, teamId: Id<"leagueTeams">, captainId: string, fields: string[]) {
   await t.run(async (ctx) => {
     const draft = await ctx.db.query("leagueSubmissions").withIndex("by_team", (q) => q.eq("teamId", teamId)).unique();
     const files = [...(draft?.files ?? [])];

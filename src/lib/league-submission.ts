@@ -21,7 +21,8 @@ export type FileFormat = keyof typeof fileFormats;
 const MB = 1024 * 1024;
 
 type Field = { key: string; label: string; hint: string; required: boolean };
-export type FileField = Field & { kind: "file"; formats: readonly FileFormat[]; maxBytes: number };
+/** `image` is a picture's orientation and smallest size in pixels, read from the uploaded file itself. */
+export type FileField = Field & { kind: "file"; formats: readonly FileFormat[]; maxBytes: number; image?: { ratio: readonly [number, number]; minWidth: number; minHeight: number } };
 /** `hosts` limits a link to those sites and their subdomains; without it any https address is taken. */
 export type LinkField = Field & { kind: "link"; hosts?: readonly string[]; placeholder: string };
 export type WorkField = FileField | LinkField;
@@ -33,7 +34,7 @@ const link = (key: string, label: string, placeholder: string, hint: string, opt
 
 // The three items every category hands in. Software Development's and Business Plan's guidebooks give the format and
 // size of each; UI/UX Design's gives them only for the poster, so its proposal and statement take the others' limits.
-const poster = file("poster", "Poster karya", ["jpg", "png"], 5, "Potret rasio 4:5, minimal 1080 × 1350 piksel.");
+const poster: FileField = { ...file("poster", "Poster karya", ["jpg", "png"], 5, "Potret rasio 4:5, minimal 1080 × 1350 piksel."), image: { ratio: [4, 5], minWidth: 1080, minHeight: 1350 } };
 const originality = file("orisinalitas", "Surat Pernyataan Orisinalitas", ["pdf"], 2, "Memakai template panitia, ditandatangani ketua tim.");
 
 /**
@@ -92,6 +93,17 @@ export function fileProblem(field: FileField, type: string, size: number): strin
 /** Whether a file's first bytes are those of the format it claims, so a renamed file is caught. */
 export function matchesFormat(format: FileFormat, head: Uint8Array) {
   return fileFormats[format].magic.every((byte, index) => head[index] === byte);
+}
+
+/** Why a picture of this pixel size cannot go in this field, or null: too small, or not the field's ratio (within 1%). */
+export function imageProblem(field: FileField, size: { width: number; height: number } | null): string | null {
+  if (!field.image) return null;
+  if (!size) return `${field.label} tidak terbaca sebagai gambar. Simpan ulang sebagai ${formatsLabel(field)}.`;
+  const { ratio: [across, down], minWidth, minHeight } = field.image;
+  const measured = `${field.label} berukuran ${size.width} × ${size.height} piksel.`;
+  if (size.width < minWidth || size.height < minHeight) return `${measured} Minimal ${minWidth} × ${minHeight}.`;
+  if (Math.abs(size.width / size.height - across / down) > 0.01 * (across / down)) return `${measured} Rasionya harus ${across}:${down}.`;
+  return null;
 }
 
 export const maxLinkLength = 500;

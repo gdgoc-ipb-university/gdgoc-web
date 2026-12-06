@@ -150,6 +150,11 @@ describe("paying on the team home", () => {
       expect(registration.textContent).toContain("ReferensiTL23456789ABCDEFGHJK");
       cleanup();
     }
+    // Paid while documents are still missing, the next step is Dokumen, and Pendaftaran still shows the receipt.
+    show(mine({}, { paid, documents: { ...team.documents, missing: 2, submitted: false } }));
+    expect(next().textContent).toContain("Lengkapi dokumen timmu");
+    expect(step().textContent).toContain("Total dibayarRp154.959Biaya pendaftaran Rp150.000 + biaya layanan pembayaran Rp4.959");
+    cleanup();
     // A bank transfer staff marked paid has no service fee.
     show(mine({}, { paid: { ...paid, amount: 150000, fee: 0, method: "transfer" } }));
     expect(step().textContent).toContain("Total dibayarRp150.000Biaya pendaftaran Rp150.000 + biaya layanan pembayaran Rp0");

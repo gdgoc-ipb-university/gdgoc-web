@@ -114,7 +114,7 @@ export function LeagueTeamHome({ mine, forming, onInvite, section }: { mine: Min
     : lock && registration !== "none" ? `${waveOf(lock.wave).label} · ${amountLabel(lock, mine.paymentTest)} · bayar sebelum ${wibLabel(lock.payBy)}`
       : !home.ready ? `Kapten mendaftarkan tim setelah tim berisi minimal ${leagueTeamSize.min} orang dan semua profil peserta lengkap.` : undefined;
   if (section === "pendaftaran") return <ol className="league-steps" aria-label="Langkah pendaftaran">
-    <Step id="pendaftaran" index={3} title="Pendaftaran" done={registration === "paid"} open={next.step === "pendaftaran" || next.step === "karya"} status={registrationLabels[registration]} summary={registrationSummary}
+    <Step id="pendaftaran" index={3} title="Pendaftaran" done={registration === "paid"} open={next.step === "pendaftaran" || next.step === "karya" || registration === "paid"} status={registrationLabels[registration]} summary={registrationSummary}
       link={home.ready ? undefined : { href: leagueHref("/peserta"), label: "Buka Status Tim" }} art={registration === "paid" ? gogoMoods.done : home.ready ? undefined : leagueArt.objectTicket}>
       {team && <Registration team={team} registration={registration} wave={home.wave} canPay={home.canPay} test={mine.paymentTest} now={now} />}
     </Step>

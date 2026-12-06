@@ -37,16 +37,16 @@ async function team(t: Test, track: LeagueTrack = "software", paid = true) {
 }
 
 /** Puts stored uploads in the team's draft, as a finished upload does. */
-async function attach(t: Test, teamId: Id<"leagueTeams">, captainId: string, fields: string[]) {
+async function attach(t: Test, teamId: Id<"leagueTeams">, captainId: string, fields: string[], sha256?: string) {
   await t.run(async (ctx) => {
     const draft = await ctx.db.query("leagueSubmissions").withIndex("by_team", (q) => q.eq("teamId", teamId)).unique();
     const files = [...(draft?.files ?? [])];
     for (const field of fields) {
       const uploadId = await ctx.db.insert("leagueUploads", {
         teamId, season: leagueSeason, field, format: "pdf", key: `2026-27/K7M2Q9XA/${field}/x.pdf`, name: `${field}.pdf`, type: "application/pdf", size: 1234,
-        status: "stored", sha256: "ab".repeat(32), createdBy: captainId, createdAt: Date.now(), checkedAt: Date.now(),
+        status: "stored", sha256: sha256 ?? Buffer.from(field).toString("hex").padEnd(64, "0"), createdBy: captainId, createdAt: Date.now(), checkedAt: Date.now(),
       });
-      files.push({ field, uploadId });
+      files.splice(0, files.length, ...files.filter((item) => item.field !== field), { field, uploadId });
     }
     const row = { files, revision: (draft?.revision ?? 0) + 1, updatedAt: Date.now(), updatedBy: captainId };
     if (draft) await ctx.db.patch(draft._id, row);
@@ -149,7 +149,7 @@ describe("Tech League submissions", () => {
     // Every member sees what was handed in, with each file's name, size and hash, and never the team code.
     const seen = (await mate.query(api.leagueSubmissions.current, {}))!;
     expect(seen).toMatchObject({ versions: 1, final: { version: 1, receipt: first.receipt, submittedBy: "Nama kapten-software", draftRevision: 3, links: [{ field: "repositori" }, { field: "aplikasi" }, { field: "video" }] } });
-    expect(seen.final!.files.map((file) => [file.field, file.name, file.size, file.sha256])).toEqual(softwareFiles.map((field) => [field, `${field}.pdf`, 1234, "ab".repeat(32)]));
+    expect(seen.final!.files.map((file) => [file.field, file.name, file.size, file.sha256])).toEqual(softwareFiles.map((field) => [field, `${field}.pdf`, 1234, Buffer.from(field).toString("hex").padEnd(64, "0")]));
     expect(JSON.stringify(seen)).not.toContain("K7M2Q9XA");
     // The team replaces its work before the deadline: a new version, the old one kept, the latest shown.
     await captain.mutation(api.leagueSubmissions.saveDraft, { links: [...softwareLinks.slice(0, 2), { field: "video", url: "https://youtu.be/baru" }] });
@@ -160,6 +160,21 @@ describe("Tech League submissions", () => {
     const kept = await t.run((ctx) => ctx.db.query("leagueSubmissionVersions").collect());
     expect(kept.map((row) => [row.version, row.draftRevision, row.track, row.links.find((item) => item.field === "video")?.url]))
       .toEqual([[1, 3, "software", "https://youtu.be/abc"], [2, 4, "software", "https://youtu.be/baru"]]);
+  });
+
+  it("refuses to hand in while two items hold the very same file, naming both", async () => {
+    const t = setup();
+    const { captain, teamId } = await team(t, "business");
+    await attach(t, teamId, captain.id, ["keuangan", "poster"]);
+    await attach(t, teamId, captain.id, ["proposal", "bmc", "orisinalitas"], "cd".repeat(32));
+    const { draft } = (await captain.query(api.leagueSubmissions.current, {}))!;
+    const refusal = await captain.mutation(api.leagueSubmissions.submit, { revision: draft!.revision, accepted: true }).catch((error) => error.data);
+    expect(refusal).toEqual({ code: "DUPLICATE", message: "Proposal, Business Model Canvas, dan Surat Pernyataan Orisinalitas berisi berkas yang sama persis. Unggah berkas yang benar untuk tiap butir, lalu kumpulkan." });
+    // Once each item has its own file, the same draft goes in.
+    await attach(t, teamId, captain.id, ["bmc"]);
+    await attach(t, teamId, captain.id, ["orisinalitas"]);
+    const fixed = (await captain.query(api.leagueSubmissions.current, {}))!.draft!;
+    expect((await captain.mutation(api.leagueSubmissions.submit, { revision: fixed.revision, accepted: true })).version).toBe(1);
   });
 
   it("lets UI/UX Design leave only its separate design system link empty", async () => {

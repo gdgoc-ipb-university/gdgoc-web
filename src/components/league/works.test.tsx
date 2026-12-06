@@ -35,7 +35,8 @@ const team = (extra: object = {}) => ({
   standing: "complete", size: { min: 2, max: 4 }, lock: null, registration: null, paid, members: [member("m1", "Rania Putri", { captain: true, you: true }), member("m2", "Bima Sakti")], ...extra,
 });
 const mine = (teamExtra: object | null = {}, extra: object = {}) => ({ eligible: true as const, openEarly: false, paymentConfigured: true, paymentTest: false, submissionsOpenEarly: false, member: false, profile, team: teamExtra && team(teamExtra), ...extra });
-const stored = (field: string, name = `${field}.pdf`) => ({ field, uploadId: `u-${field}`, name, size: 1_258_291, type: "application/pdf", sha256: "ab".repeat(32), uploadedAt: Date.parse("2026-12-22T09:00:00+07:00") });
+const sha = (field: string) => [...field].map((letter) => letter.charCodeAt(0).toString(16)).join("").padEnd(64, "0");
+const stored = (field: string, name = `${field}.pdf`) => ({ field, uploadId: `u-${field}`, name, size: 1_258_291, type: "application/pdf", sha256: sha(field), uploadedAt: Date.parse("2026-12-22T09:00:00+07:00") });
 const softwareLinks = [{ field: "repositori", url: "https://github.com/tim/proyek" }, { field: "aplikasi", url: "https://tim.example.com/" }, { field: "video", url: "https://youtu.be/abc" }];
 const softwareFiles = ["proposal", "poster", "orisinalitas"].map((field) => stored(field));
 const submission = (extra: object = {}) => ({ early: false, uploadsReady: true, registered: true, captain: true, track: "software", guidebook: false, draft: null, final: null, versions: 0, ...extra });
@@ -178,6 +179,18 @@ describe("the captain's form", () => {
     await waitFor(() => expect(calls).toEqual([["leagueSubmissions:submit", { revision: 4, accepted: true }]]));
     await waitFor(() => expect(screen.getByRole("status").textContent).toBe("Karya terkumpul sebagai versi 1."));
   });
+
+  it("says so under each item that holds the same file as another, and waits to hand in", () => {
+    const files = ["proposal", "bmc", "keuangan", "poster", "orisinalitas"].map((field) => ({ ...stored(field), ...(field === "bmc" || field === "orisinalitas" ? { sha256: sha("proposal") } : {}) }));
+    show(mine({ track: "business", trackName: "Business Plan" }), submission({ track: "business", draft: { revision: 3, updatedAt: Date.now(), links: [], files } }));
+    const canvas = screen.getByLabelText(/^Business Model Canvas/);
+    expect(document.getElementById(canvas.getAttribute("aria-describedby")!.split(" ")[1])?.textContent).toBe("Berkas ini sama persis dengan Proposal dan Surat Pernyataan Orisinalitas. Tiap butir perlu berkasnya sendiri.");
+    expect(screen.getByLabelText(/^Model Keuangan/).getAttribute("aria-invalid")).toBe("false");
+    fireEvent.click(screen.getByRole("checkbox"));
+    fireEvent.click(screen.getByRole("button", { name: /^Kumpulkan karya/ }));
+    expect(screen.getByText("Proposal, Business Model Canvas, dan Surat Pernyataan Orisinalitas berisi berkas yang sama persis. Unggah berkas yang benar untuk tiap butir, lalu kumpulkan.")).toBeTruthy();
+    expect(calls).toEqual([]);
+  });
 });
 
 describe("what was handed in", () => {
@@ -186,7 +199,7 @@ describe("what was handed in", () => {
     expect(section().textContent).toContain("Terkumpul");
     const receipt = within(section()).getByRole("region", { name: "Karya terkumpul" });
     expect(receipt.textContent).toContain("Versi 1, dikumpulkan Selasa, 22 Desember 2026, 09.30 WIB oleh Rania Putri. Nomor tanda terima KR23456789AB.");
-    expect(receipt.textContent).toContain(`proposal.pdf · 1,2 MB UnduhSHA-256 ${"ab".repeat(32)}`);
+    expect(receipt.textContent).toContain(`proposal.pdf · 1,2 MB UnduhSHA-256 ${sha("proposal")}`);
     expect(within(receipt).getByRole("link", { name: "https://github.com/tim/proyek" }).getAttribute("rel")).toBe("noreferrer");
     // A teammate reads; only the captain has the form.
     expect(section().querySelector("form")).toBeNull();

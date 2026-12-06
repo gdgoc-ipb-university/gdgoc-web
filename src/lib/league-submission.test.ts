@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { leagueTracks } from "./league-team";
 import {
-  acceptOf, declaredType, fileFormats, fileProblem, fileRule, imageProblem, leagueWorks, linkProblem, matchesFormat, megabytes, missingWorks, normalizeLink, storedFileName, submissionWindow, workField, type FileField, type LinkField,
+  acceptOf, declaredType, duplicateFiles, duplicateProblem, fileFormats, fileProblem, fileRule, imageProblem, leagueWorks, linkProblem, matchesFormat, megabytes, missingWorks, normalizeLink, storedFileName, submissionWindow, workField, type FileField, type LinkField,
 } from "./league-submission";
 
 const fieldOf = <Kind extends "file" | "link">(track: keyof typeof leagueWorks, key: string) => workField(track, key) as Extract<FileField | LinkField, { kind: Kind }>;
@@ -68,6 +68,12 @@ describe("what each Tech League category hands in", () => {
     expect(missingWorks("business", { links: [], files: [{ field: "proposal" }, { field: "poster" }] })).toEqual(["Business Model Canvas", "Model Keuangan", "Surat Pernyataan Orisinalitas"]);
     const files = ["proposal", "riwayat", "poster", "orisinalitas"].map((field) => ({ field }));
     expect(missingWorks("uiux", { links: [{ field: "desain" }], files })).toEqual([]);
+  });
+
+  it("finds the items that hold one file by its hash, and names them", () => {
+    const file = (field: string, sha256: string) => ({ field, sha256 });
+    expect(duplicateFiles([file("proposal", "a"), file("bmc", "a"), file("keuangan", "b"), file("poster", ""), file("orisinalitas", "")])).toEqual([["proposal", "bmc"]]);
+    expect(duplicateProblem("business", ["proposal", "bmc"])).toBe("Proposal dan Business Model Canvas berisi berkas yang sama persis. Unggah berkas yang benar untuk tiap butir, lalu kumpulkan.");
   });
 
   it("opens on 21 December and closes after 23.59 WIB on 6 January; staging's switch only opens it early", () => {

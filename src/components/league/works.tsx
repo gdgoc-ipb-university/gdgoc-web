@@ -8,7 +8,7 @@ import type { Id } from "../../../convex/_generated/dataModel";
 import { Arrow } from "@/components/icons";
 import { readableError } from "@/lib/draft-session";
 import {
-  acceptOf, declaredType, fileProblem, fileRule, leagueWorks, linkProblem, megabytes, missingWorks, type FileField, type LinkField, type WorkField,
+  acceptOf, declaredType, duplicateFiles, duplicateProblem, fileProblem, fileRule, leagueWorks, linkProblem, megabytes, missingWorks, workLabels, type FileField, type LinkField, type WorkField,
 } from "@/lib/league-submission";
 import type { LeagueTrack } from "@/lib/league-team";
 import { wibLabel } from "@/lib/league-time";
@@ -87,6 +87,8 @@ export function WorksForm({ track, submission, onSubmitted, onCancel }: { track:
   const links = fields.filter((field): field is LinkField => field.kind === "link");
   const value = (field: LinkField) => edits[field.key] ?? saved(field);
   const dirty = links.some((field) => value(field).trim() !== saved(field));
+  // One file in two items (the same SHA-256) is almost always a slip, so each item says so and "Kumpulkan" waits.
+  const same = duplicateFiles(draft.files);
   const handedIn = Boolean(submission.final && submission.draft && submission.final.draftRevision === submission.draft.revision && !dirty);
 
   /** Checks the links as the server will, saves them when they changed, and returns the draft's revision; null on a problem. */
@@ -121,6 +123,7 @@ export function WorksForm({ track, submission, onSubmitted, onCancel }: { track:
     const filled = { files: draft.files, links: links.filter((field) => value(field).trim()).map((field) => ({ field: field.key })) };
     const missing = missingWorks(track, filled);
     if (missing.length) { setError(`Belum lengkap: ${missing.join(", ")}.`); return; }
+    if (same[0]) { setError(duplicateProblem(track, same[0])); return; }
     if (!accepted) { setError("Centang pernyataan di atas tombol Kumpulkan."); return; }
     setBusy("submit");
     try {
@@ -133,7 +136,8 @@ export function WorksForm({ track, submission, onSubmitted, onCancel }: { track:
   return <form className="league-works-form" onSubmit={(event) => void onSave(event)} noValidate aria-busy={busy !== null}>
     {!submission.uploadsReady && <p className="app-notice" role="status">Unggahan berkas belum siap. Tautan sudah bisa disimpan; berkasnya menyusul begitu unggahan dibuka.</p>}
     {fields.map((field) => field.kind === "file"
-      ? <FileItem key={field.key} field={field} file={draft.files.find((item) => item.field === field.key)} ready={submission.uploadsReady} />
+      ? <FileItem key={field.key} field={field} file={draft.files.find((item) => item.field === field.key)} ready={submission.uploadsReady}
+        sameAs={workLabels(track, same.find((group) => group.includes(field.key))?.filter((key) => key !== field.key) ?? [])} />
       : <div className="app-field" key={field.key}><label htmlFor={id(field)}>{field.label} {field.required && required}</label>
         <input id={id(field)} ref={(node) => { inputs.current[field.key] = node; }} type="url" inputMode="url" autoComplete="off" autoCapitalize="none" spellCheck={false} placeholder={field.placeholder} value={value(field)} disabled={busy !== null}
           onChange={(event) => { setEdits((current) => ({ ...current, [field.key]: event.target.value })); setErrors((current) => ({ ...current, [field.key]: "" })); setNotice(""); }}
@@ -168,9 +172,9 @@ export function WorksForm({ track, submission, onSubmitted, onCancel }: { track:
 /**
  * One file item: what is stored now, and a file picker that uploads as soon as a file is chosen. The browser checks the
  * type and size first; the server signs an address only for a file it accepts, and reads the upload back before it
- * counts. A refusal says what to fix, under the field.
+ * counts. A refusal says what to fix, under the field, and so does a file that another item already holds (`sameAs`).
  */
-function FileItem({ field, file, ready }: { field: FileField; file?: StoredFile; ready: boolean }) {
+function FileItem({ field, file, ready, sameAs }: { field: FileField; file?: StoredFile; ready: boolean; sameAs: string }) {
   const request = useAction(api.leagueUploads.request);
   const confirm = useAction(api.leagueUploads.confirm);
   const remove = useMutation(api.leagueUploads.remove);
@@ -206,12 +210,13 @@ function FileItem({ field, file, ready }: { field: FileField; file?: StoredFile;
       <Download file={file} label={field.label} />
       <button type="button" className="text-button league-danger" aria-label={`Hapus ${field.label}`} disabled={busy} onClick={() => void clear()}>Hapus</button></p>}
     <input id={id} type="file" accept={acceptOf(field)} disabled={!ready || busy} onChange={(event) => void upload(event.target)}
-      aria-invalid={Boolean(error)} aria-describedby={`${id}-hint${error ? ` ${id}-error` : ""}`} />
+      aria-invalid={Boolean(error || sameAs)} aria-describedby={`${id}-hint${sameAs ? ` ${id}-same` : ""}${error ? ` ${id}-error` : ""}`} />
     <p className="field-hint" id={`${id}-hint`}>{fileRule(field)}. {field.hint}{file && " Memilih berkas baru mengganti yang ini."}</p>
     {busy && <p className="league-work-progress" role="status">
       <progress aria-label={`Unggahan ${field.label}`} max={1} value={progress === "checking" ? 1 : progress} />
       <span>{progress === "checking" ? "Memeriksa berkas…" : `Mengunggah… ${Math.round(progress * 100)}%`}</span>
     </p>}
+    {sameAs && <p className="field-error" id={`${id}-same`} role="alert">Berkas ini sama persis dengan {sameAs}. Tiap butir perlu berkasnya sendiri.</p>}
     {error && <p className="field-error" id={`${id}-error`} role="alert">{error}</p>}
   </div>;
 }

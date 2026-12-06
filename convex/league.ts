@@ -35,6 +35,13 @@ const openEarly = leagueTeamsOpenEarly;
  */
 export const leaguePaymentTest = () => process.env.LEAGUE_PAYMENT_TEST === "true";
 
+/**
+ * `LEAGUE_SUBMISSIONS_OPEN=true` counts the days before `techLeague.submission.opensAt` as open (#180), so handing in
+ * work can be tried on staging before 21 December. The works deadline still closes it. Like the two switches above, it
+ * is for the development deployment behind staging only; production never sets it.
+ */
+export const leagueSubmissionsOpenEarly = () => process.env.LEAGUE_SUBMISSIONS_OPEN === "true";
+
 /** Forming and joining a team follow `techLeague.registration`; managing a team that exists does not. */
 function requireTeamRegistration() {
   const state = teamRegistrationState(Date.now(), openEarly());
@@ -149,6 +156,8 @@ function staffLockOf(team: Doc<"leagueTeams">) {
  * `paymentConfigured` says whether the deployment has Ngonlenin's API key (#461), so pages show "Bayar pendaftaran" only
  * once payment really works (`paymentReady`), and `paid` is the team's paid payment, for every member. `paymentTest`
  * is staging's `LEAGUE_PAYMENT_TEST`: payment opens early, at the test amount while the wave has no price.
+ * `submissionsOpenEarly` is staging's `LEAGUE_SUBMISSIONS_OPEN` (#180); the team's `trackLocked` says it has handed in
+ * its work.
  */
 export const mine = query({
   args: {},
@@ -168,7 +177,8 @@ export const mine = query({
     const early = openEarly();
     const paymentConfigured = ngonleninConfig({ NGONLENIN_API_KEY: process.env.NGONLENIN_API_KEY }) !== null;
     const paymentTest = leaguePaymentTest();
-    if (!row || !team) return { eligible: true as const, openEarly: early, paymentConfigured, paymentTest, member, profile, team: null };
+    const submissionsOpenEarly = leagueSubmissionsOpenEarly();
+    if (!row || !team) return { eligible: true as const, openEarly: early, paymentConfigured, paymentTest, submissionsOpenEarly, member, profile, team: null };
     const rows = await membersOf(ctx, team._id);
     const captain = team.captainId === access.user._id;
     return {
@@ -176,6 +186,7 @@ export const mine = query({
       openEarly: early,
       paymentConfigured,
       paymentTest,
+      submissionsOpenEarly,
       member,
       profile,
       team: {

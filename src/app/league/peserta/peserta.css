@@ -26,7 +26,6 @@
 .peserta-lanyard { flex: none; display: block; margin-bottom: -14px; position: relative; z-index: 1; }
 .peserta-pass { position: relative; flex: 0 1 auto; min-height: 0; width: 100%; display: flex; flex-direction: column; padding: 8px 14px 12px; border: 2px solid var(--ink); background: var(--pass); color: var(--ink); box-shadow: 6px 6px 0 #172d4329; }
 .peserta-slot { display: block; flex: none; margin: 0 auto 10px; }
-.peserta-pass-close { display: none; }
 /* Only the middle of the pass scrolls; the shadows at either end show there is more, as on the member dashboard. */
 .peserta-pass-body { flex: 1 1 auto; min-height: 0; display: grid; align-content: start; gap: 14px; margin: 0 -6px; padding: 0 6px 4px; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: var(--pass-line) transparent;
   background: linear-gradient(var(--pass) 40%, #fdf6e200) top / 100% 24px no-repeat local, linear-gradient(#fdf6e200, var(--pass) 60%) bottom / 100% 24px no-repeat local, linear-gradient(#172d431f, #172d4300) top / 100% 10px no-repeat scroll, linear-gradient(#172d4300, #172d431f) bottom / 100% 10px no-repeat scroll; }
@@ -105,7 +104,11 @@
   .peserta-rail { position: fixed; z-index: 40; inset: 0 auto 0 0; width: min(320px, 90vw); height: 100dvh; padding: 0 12px 12px; transform: translateX(-105%); visibility: hidden; }
   /* Visible at once when opening, so focus can move into the drawer. */
   .peserta-rail[data-open="true"] { transform: none; visibility: visible; }
-  .peserta-pass-close { position: absolute; top: 6px; right: 6px; display: grid; place-items: center; width: 40px; height: 40px; padding: 0; border: 0; background: none; color: var(--ink); cursor: pointer; }
+  /* Only the pass and its lanyard catch taps: the drawer's empty band beside the lanyard lies over the top bar's Tutup. */
+  .peserta-rail, .peserta-hang { pointer-events: none; }
+  .peserta-pass, .peserta-lanyard { pointer-events: auto; }
+  /* While the drawer is open the top bar sits over the dimmed page, so its Tutup, where Menu was, stays lit and in reach. */
+  .peserta-app[data-menu-open="true"] .peserta-topbar { z-index: 36; }
   .peserta-backdrop { display: block; position: fixed; inset: 0; z-index: 35; background: #172d438c; }
   .peserta-greeting { flex-direction: column; align-items: stretch; }
   .peserta-greeting > div:first-child { flex: none; }

@@ -124,9 +124,9 @@ describe("Dashboard Peserta", () => {
     expect(within(screen.getByRole("complementary", { name: "Dashboard Peserta" })).getByText("Anggota")).toBeTruthy();
   });
 
-  it("opens the rail as a drawer from the Menu button, and closes it on Escape and on a link", async () => {
+  it("opens the rail as a drawer from the Menu button, and closes it from Tutup, on Escape, on the page and on a link", async () => {
     queries["league:mine"] = mine();
-    render(<PesertaShell><PesertaStatus /></PesertaShell>);
+    const { container } = render(<PesertaShell><PesertaStatus /></PesertaShell>);
     const user = userEvent.setup();
     const button = screen.getByRole("button", { name: "Menu" });
     const rail = screen.getByRole("complementary", { name: "Dashboard Peserta" });
@@ -135,7 +135,17 @@ describe("Dashboard Peserta", () => {
     expect(button.getAttribute("aria-expanded")).toBe("true");
     expect(rail.getAttribute("data-open")).toBe("true");
     expect(document.activeElement).toBe(within(menu()).getByRole("link", { name: "Status Tim" }));
+    // One close control, the top bar's button where Menu was.
+    expect(screen.getAllByRole("button", { name: /Tutup/ })).toHaveLength(1);
+    await user.click(screen.getByRole("button", { name: "Tutup" }));
+    expect(rail.getAttribute("data-open")).toBe("false");
+    expect(document.activeElement).toBe(screen.getByRole("button", { name: "Menu" }));
+    await user.click(button);
     await user.keyboard("{Escape}");
+    expect(rail.getAttribute("data-open")).toBe("false");
+    expect(document.activeElement).toBe(screen.getByRole("button", { name: "Menu" }));
+    await user.click(button);
+    await user.click(container.querySelector(".peserta-backdrop")!);
     expect(rail.getAttribute("data-open")).toBe("false");
     expect(document.activeElement).toBe(screen.getByRole("button", { name: "Menu" }));
     await user.click(screen.getByRole("button", { name: "Menu" }));

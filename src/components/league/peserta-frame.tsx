@@ -24,7 +24,8 @@ type LeagueLink = { href: string; label: string; icon: PixelIconName };
  * four colours, inset from the page's edge, and carries the lockup, the team (`team`), the five sections as printed
  * tabs, the league's own links, a barcode and the account; the work stays on the grey-blue page beside it. On phones
  * and tablets a top bar holds the lockup and a Menu button that hangs the same pass over the page as a drawer, as the
- * member dashboard opens its sidebar. The pass scrolls inside itself on a short screen, with the account in view.
+ * member dashboard opens its sidebar; the same button, now "Tutup", closes it, and is the drawer's one close control.
+ * The pass scrolls inside itself on a short screen, with the account in view.
  *
  * The frame shows at once: the section links come from the address alone, so only the account waits for
  * `league.mine` ("loading" until then). `sections` is false, and `account` null, for anyone who is about to be sent to
@@ -72,7 +73,6 @@ export function PesertaFrame({ current, sections, account, team, footer, childre
         <PassLanyard />
         <div className="peserta-pass">
           <PassSlot />
-          <button type="button" className="peserta-pass-close" aria-label="Tutup menu" onClick={closeToToggle}><PixelIcon name="close" size={20} /></button>
           <div className="peserta-pass-body">
             <div className="peserta-pass-head">
               <Lockup className="peserta-brand" />
@@ -101,7 +101,7 @@ export function PesertaFrame({ current, sections, account, team, footer, childre
         </div>
       </div>
     </aside>
-    {open && <div className="peserta-backdrop" aria-hidden="true" onClick={close} />}
+    {open && <div className="peserta-backdrop" aria-hidden="true" onClick={closeToToggle} />}
     <div className="peserta-body">
       <main id="main" className="appreciation-page league-daftar league-peserta">{children}</main>
       {footer}

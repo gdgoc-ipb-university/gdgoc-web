@@ -33,14 +33,18 @@ const setOprec = vi.fn(async () => null);
 const mutations: Record<string, ReturnType<typeof vi.fn>> = { "dashboard:setActive": setActive, "cards:setRevoked": setCardRevoked, "dashboard:setTechSupportHandler": setTechSupportHandler, "photos:removeFor": removePhoto, "memberOprec:set": setOprec };
 // Like Convex, the same arguments return the same object, so results can be compared by reference.
 const results = new Map<string, unknown>();
+// Filtered and name-sorted views load once through the client rather than subscribing (#471); `loads` counts those reads.
+const loads = vi.fn();
+const client = { query: async (ref: FunctionReference<"query">, args: Args) => { loads(getFunctionName(ref), args); return list(getFunctionName(ref), args); } };
 vi.mock("convex/react", () => ({
-  useQuery: (ref: FunctionReference<"query">, args: Args) => {
+  useQuery: (ref: FunctionReference<"query">, args: Args | "skip") => {
+    if (args === "skip") return undefined;
     const key = `${getFunctionName(ref)}${JSON.stringify(args)}`;
     if (!results.has(key)) results.set(key, list(getFunctionName(ref), args));
     return results.get(key);
   },
   useMutation: (ref: FunctionReference<"mutation">) => mutations[getFunctionName(ref)] ?? vi.fn(async () => null),
-  useConvex: () => ({ query: vi.fn() }),
+  useConvex: () => client,
 }));
 type Args = { search: string; filters: Partial<MemberFilters>; sort?: MemberSort; page: number; pageSize: number };
 const healthy = { configured: true, problem: null as string | null, failing: 0, failingMembers: [] as { ownerId: string; name: string }[], removals: 0, removalError: null as string | null };
@@ -87,7 +91,7 @@ beforeEach(() => {
     vi.spyOn(window.history, method).mockImplementation((...args) => { original(...args); window.dispatchEvent(new Event("test:url")); });
   }
 });
-afterEach(() => { cleanup(); vi.restoreAllMocks(); setActive.mockClear(); push.mockClear(); sessionStorage.clear(); });
+afterEach(() => { cleanup(); vi.restoreAllMocks(); setActive.mockClear(); push.mockClear(); loads.mockClear(); sessionStorage.clear(); });
 
 describe("members table", () => {
   it("is an accessible table with numbered pages", async () => {
@@ -311,11 +315,47 @@ describe("members table", () => {
   it("marks members who joined through Tech League, and filters to them (#464)", async () => {
     window.history.replaceState(null, "", "/dashboard/anggota?league=1");
     show("admin");
+    await screen.findByRole("table");
     expect(bodyRows().map((row) => within(row).getByRole("rowheader").textContent)).toEqual([expect.stringContaining("Zahra")]);
     expect(within(bodyRows()[0]).getByText("via Tech League")).toBeTruthy();
     expect(screen.getByRole("list", { name: "Filter aktif" }).textContent).toContain("Lewat Tech League");
     await userEvent.setup().click(screen.getByRole("button", { name: "Filter, 1 aktif" }));
     expect(screen.getByRole("radio", { name: /Lewat Tech League/ })).toHaveProperty("checked", true);
+  });
+});
+
+describe("whole-list views load once (#471)", () => {
+  it("subscribes to the plain list, and loads a filtered one once, again after a change and on return to the tab", async () => {
+    const user = userEvent.setup();
+    show("admin");
+    expect(bodyRows()).toHaveLength(25);
+    expect(loads).not.toHaveBeenCalled();
+
+    window.history.pushState(null, "", "/dashboard/anggota?status=deactivated");
+    await waitFor(() => expect(bodyRows().map((row) => within(row).getByRole("rowheader").textContent)).toEqual([expect.stringContaining("Citra")]));
+    expect(loads).toHaveBeenCalledTimes(1);
+    expect(loads).toHaveBeenLastCalledWith("dashboard:members", expect.objectContaining({ filters: expect.objectContaining({ status: "deactivated" }) }));
+
+    await user.click(screen.getByRole("button", { name: "Kelola Citra" }));
+    await user.click(await screen.findByRole("menuitem", { name: "Aktifkan kembali" }));
+    await user.click(within(await screen.findByRole("alertdialog", { name: "Aktifkan kembali?" })).getByRole("button", { name: "Ya, aktifkan kembali" }));
+    expect(setActive).toHaveBeenCalledWith({ ownerId: "u2", active: true });
+    await waitFor(() => expect(loads).toHaveBeenCalledTimes(2));
+
+    // Back in the tab right after a load: not again. Later: again.
+    act(() => { window.dispatchEvent(new Event("focus")); });
+    expect(loads).toHaveBeenCalledTimes(2);
+    vi.spyOn(Date, "now").mockReturnValue(Date.now() + 60_000);
+    act(() => { window.dispatchEvent(new Event("focus")); });
+    await waitFor(() => expect(loads).toHaveBeenCalledTimes(3));
+  });
+
+  it("sorts by name from a load, not a subscription", async () => {
+    window.history.replaceState(null, "", "/dashboard/anggota?sort=name-asc");
+    show("admin");
+    await screen.findByRole("table");
+    expect(within(bodyRows()[0]).getByRole("rowheader").textContent).toContain("Adi");
+    expect(loads).toHaveBeenCalledTimes(1);
   });
 });
 

@@ -8,9 +8,10 @@ import { useQuery } from "convex/react";
 import type { FunctionReturnType } from "convex/server";
 import { api } from "../../../convex/_generated/api";
 import { divisions } from "@/lib/onboarding";
-import { accessLabels, activeFilterCount, communityLabels, memberAccess, memberCommunity, noFilters, statusLabels, tagLabels, type MemberFilters } from "@/lib/member-table";
+import { accessLabels, activeFilterCount, communityLabels, DEFAULT_SORT, memberAccess, memberCommunity, noFilters, readsEveryMember, statusLabels, tagLabels, type MemberFilters } from "@/lib/member-table";
 import { PixelIcon } from "../pixel-icons";
 import { DashboardDialog, DialogContent, DialogFooter } from "./data-table";
+import { useLoadedQuery } from "./loaded-query";
 
 type Stats = FunctionReturnType<typeof api.dashboard.stats>;
 const count = new Intl.NumberFormat("id-ID");
@@ -62,7 +63,13 @@ export function MemberFilterDialog({ open, onClose, value, search, stats, onAppl
 function FilterForm({ initial, search, stats, onCancel, onApply }: { initial: MemberFilters; search: string; stats: Stats | undefined; onCancel: () => void; onApply: (filters: MemberFilters) => void }) {
   const [draft, setDraft] = useState(initial);
   const set = (next: Partial<MemberFilters>) => setDraft((current) => ({ ...current, ...next }));
-  const preview = useQuery(api.dashboard.members, { search, filters: draft, page: 1, pageSize: 1 });
+  // The count for a filter reads every member, so it is loaded once per change of the draft instead of re-read on each
+  // profile write while the dialog is open (#471).
+  const previewArgs = { search, filters: draft, page: 1, pageSize: 1 };
+  const whole = readsEveryMember({ search, filters: draft, sort: DEFAULT_SORT });
+  const live = useQuery(api.dashboard.members, whole ? "skip" : previewArgs);
+  const loaded = useLoadedQuery(api.dashboard.members, whole ? previewArgs : "skip");
+  const preview = whole ? loaded : live;
   const total = preview?.total;
   const counts = stats && {
     access: { owner: stats.owners, admin: stats.admins, member: stats.members - stats.owners - stats.admins },

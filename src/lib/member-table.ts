@@ -44,6 +44,15 @@ export const memberSorts = ["joined-desc", "joined-asc", "name-asc", "name-desc"
 export type MemberSort = (typeof memberSorts)[number];
 export const DEFAULT_SORT: MemberSort = "joined-desc";
 
+/**
+ * Whether a view of the list needs every onboarded profile: a filter or a name sort without a search (#471). The plain
+ * list, sorted by join date, pages through an index and a search uses the search index, so those stay live; the rest
+ * read about 4,500 profiles, so the page loads them once instead of re-reading them on every profile write.
+ */
+export function readsEveryMember({ search, filters, sort }: { search: string; filters: MemberFilters; sort: MemberSort }) {
+  return !search.trim() && (activeFilterCount(filters) > 0 || sort === "name-asc" || sort === "name-desc");
+}
+
 export const pageSizes = [10, 25, 50, 100] as const;
 export const DEFAULT_PAGE_SIZE = 25;
 /** Upper bound for any caller, e.g. the assignment reviewer picker asks for 6. */

@@ -538,7 +538,8 @@ export default defineSchema({
     .index("by_target", ["targetId", "at"]),
   // One row per deleted account: who deleted it, when, and how many rows of each kind went. No personal data.
   // The last post to the incident channel per path and status (#303); failures since then are counted in `suppressed`.
-  incidentAlerts: defineTable({ key: v.string(), lastPostedAt: v.number(), suppressed: v.number() }).index("by_key", ["key"]),
+  // `ips`: the distinct IPs of the failures held back since the last post, at most MAX_HELD_IPS (#621).
+  incidentAlerts: defineTable({ key: v.string(), lastPostedAt: v.number(), suppressed: v.number(), ips: v.optional(v.array(v.string())) }).index("by_key", ["key"]),
   accountDeletions: defineTable({
     deletedAt: v.number(), deletedBy: v.string(),
     counts: v.object({

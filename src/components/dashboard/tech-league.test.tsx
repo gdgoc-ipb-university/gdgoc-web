@@ -7,12 +7,12 @@ import { ViewerContext, type DashboardViewer } from "./viewer";
 
 // The staff view of Tech League teams and the registration import against a fake Convex.
 const team = (id: string, name: string, code: string, track: string, trackName: string, captain: { name: string; email: string } | null, extra: object = {}) => ({
-  _id: id, name, code, track, trackName, standing: "complete", createdAt: 1, submittedAt: null, registration: null, lock: null, captain,
+  _id: id, name, code, track, trackName, standing: "complete", accepted: false, documents: { needed: 6, accepted: 0, waiting: 0, again: 0, missing: 6, complete: false, submitted: false }, createdAt: 1, submittedAt: null, registration: null, lock: null, captain,
   members: captain ? [{ ownerId: `${id}-c`, name: captain.name, captain: true, member: true }, { ownerId: `${id}-m`, name: "Bima Sakti", captain: false, member: false }] : [], ...extra,
 });
 const teams = [
   team("t1", "Tim Hujan", "ABC234", "software", "Software Development", { name: "Rania Putri", email: "rania@example.com" }),
-  team("t2", "Tim Pelangi", "XYZ789", "uiux", "UI/UX Design", { name: "Sari Dewi", email: "sari@example.com" }, { registration: { paid: true, importedAt: 1 } }),
+  team("t2", "Tim Pelangi", "XYZ789", "uiux", "UI/UX Design", { name: "Sari Dewi", email: "sari@example.com" }, { registration: { paid: true, importedAt: 1 }, accepted: true }),
   team("t3", "Tim Kabut", "KMN456", "business", "Business Plan", null, { standing: "flagged", registration: { paid: false, importedAt: 1 } }),
   team("t4", "Tim Senja", "PQR567", "software", "Software Development", { name: "Dewi Lestari", email: "dewi@example.com" },
     { lock: { wave: "early", price: null, lockedAt: Date.parse("2026-12-07T09:30:00+07:00"), payBy: Date.parse("2099-12-12T23:59:59.999+07:00"), guidebookAccepted: false } }),
@@ -36,6 +36,9 @@ describe("Tech League for staff", () => {
     expect(kabut.textContent).toContain("Tanpa kapten");
     expect(hujan.textContent).toContain("rania@example.com");
     expect(hujan.textContent).toContain("Belum terdaftar");
+    // Registration documents (#520): how many are accepted, or "Diterima" once the team is paid and all are.
+    expect(hujan.textContent).toContain("Dokumen 0/6");
+    expect(pelangi.textContent).toContain("Diterima");
     expect(pelangi.textContent).toContain("Terdaftar");
     expect(table.textContent).not.toContain("bima");
     // "Daftar"'s lock (#459): wave, price, when (here before the guidebook was linked) and the deadline to pay.

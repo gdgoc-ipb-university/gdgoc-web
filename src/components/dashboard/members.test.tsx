@@ -187,7 +187,7 @@ describe("members table", () => {
     show("owner");
     await user.click(screen.getByRole("button", { name: "Kelola Dina" }));
     const menu = screen.getByRole("menu", { name: "Kelola Dina" });
-    expect(within(within(menu).getByRole("group", { name: "Akses" })).getAllByRole("menuitem").map((item) => item.textContent)).toEqual(["Jadikan admin", "Jadikan peninjau apresiasi", "Jadikan pengelola Tech Support"]);
+    expect(within(within(menu).getByRole("group", { name: "Akses" })).getAllByRole("menuitem").map((item) => item.textContent)).toEqual(["Jadikan admin", "Jadikan peninjau apresiasi", "Jadikan pengelola Tech Support", "Jadikan pemeriksa dokumen Tech League"]);
     await user.click(within(within(menu).getByRole("group", { name: "Status" })).getByRole("menuitem", { name: "Nonaktifkan" }));
     const dialog = await screen.findByRole("alertdialog", { name: "Nonaktifkan?" });
     expect(dialog.textContent).toContain("Nonaktifkan Dina?");
@@ -220,7 +220,7 @@ describe("members table", () => {
       expect(within(row("Xena")).queryByText(/Tech Support/)).toBeNull();
       await user.click(screen.getByRole("button", { name: "Kelola Yusuf" }));
       const menu = screen.getByRole("menu", { name: "Kelola Yusuf" });
-      expect(within(within(menu).getByRole("group", { name: "Akses" })).getAllByRole("menuitem").map((item) => item.textContent)).toEqual(["Jadikan admin", "Jadikan peninjau apresiasi"]);
+      expect(within(within(menu).getByRole("group", { name: "Akses" })).getAllByRole("menuitem").map((item) => item.textContent)).toEqual(["Jadikan admin", "Jadikan peninjau apresiasi", "Jadikan pemeriksa dokumen Tech League"]);
       await user.keyboard("{Escape}");
       // Confirming a self-declared Technical tag says what it opens.
       await user.click(screen.getByRole("button", { name: "Kelola Xena" }));

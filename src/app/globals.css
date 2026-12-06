@@ -1835,6 +1835,76 @@ body:has(.osd) .footer-bottom {
   .league-ask-group h2 { position: sticky; top: calc(var(--league-header) + 28px); margin: 14px 0 0; }
 }
 
+/* The home's category scenes lead to their pages (#549): the label carries an arrow, and a scene lifts under the pointer. */
+.league-tracks-art a { display: grid; grid-template-rows: 1fr auto; justify-items: center; gap: 18px; height: 100%; }
+.league-tracks-art span { display: inline-flex; align-items: center; gap: 8px; }
+.league-tracks-art a:hover span { background: #fff9ea; box-shadow: 6px 6px 0 var(--track, var(--google-blue)); }
+.league-tracks-art a:focus-visible { outline-offset: 8px; }
+
+/*
+ * A category's page (#549): the category and its scene on the paper grid, then what a team hands in, the themes, the
+ * shared facts as tiles, the five dates and the two other categories. The category's colour (--track) marks the
+ * number, the headings' squares and the shadows.
+ */
+.league-category { --track: var(--google-blue); }
+.league-category[data-color="yellow"], .league-category-others [data-color="yellow"] { --track: var(--yellow); }
+.league-category[data-color="green"], .league-category-others [data-color="green"] { --track: var(--green); }
+.league-category-others [data-color="blue"] { --track: var(--google-blue); }
+.league-category-hero { --u: 1px; display: grid; justify-items: center; gap: 32px; padding: clamp(36px, 7vh, 80px) var(--gutter) clamp(40px, 7vh, 72px); border-bottom: 2px solid var(--ink); background: var(--paper-grid); background-size: 20px 20px; }
+.league-category-copy { display: grid; justify-items: start; gap: 16px; max-width: 640px; }
+.league-category-eyebrow { display: flex; align-items: center; gap: 10px; font: 400 13px/1 var(--font-vcr), var(--font-pixel), monospace; letter-spacing: .08em; text-transform: uppercase; }
+.league-category-eyebrow span { padding: 6px 7px 5px; border: 2px solid var(--ink); background: var(--track); color: #fff; font-size: 16px; }
+.league-category[data-color="yellow"] .league-category-eyebrow span { color: var(--ink); }
+.league-category-hero h1 { font: 400 clamp(40px, 6.4vw, 92px)/.95 var(--font-vcr), var(--font-pixel), monospace; letter-spacing: 0; text-transform: uppercase; text-wrap: balance; }
+.league-category-lead { color: var(--ink); font-size: clamp(16px, 1.4vw, 19px); line-height: 1.55; }
+.league-category-copy .league-actions { margin-top: 6px; }
+.league-category-copy .button { gap: 12px; min-height: 48px; font-size: 15px; }
+.league-category-copy .button:not(.button-blue) { border: 2px solid var(--ink); background: #fff; color: var(--ink); box-shadow: 3px 3px 0 var(--ink); }
+.league-category-scene { filter: drop-shadow(8px 8px 0 var(--track)); }
+.league-category-body { max-width: 1080px; padding-block: 24px 96px; }
+.league-category-body section { margin-top: 56px; }
+.league-category-body h2 { display: flex; align-items: center; gap: 12px; margin-bottom: 18px; font: 400 clamp(24px, 2.6vw, 34px)/1 var(--font-vcr), var(--font-pixel), monospace; letter-spacing: 0; text-transform: uppercase; }
+.league-category-body h2::before { flex: none; width: 14px; height: 14px; background: var(--track); box-shadow: 2px 2px 0 var(--ink); content: ""; }
+.league-category-line, .league-category-note { max-width: 64ch; color: var(--muted); font-size: 16px; line-height: 1.6; }
+.league-category-note { margin-top: 16px; }
+.league-category-work { --u: 2px; display: grid; align-items: end; gap: 24px 40px; }
+.league-category-work ol { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 14px; margin: 0; padding: 0; list-style: none; }
+.league-category-work li { display: flex; align-items: center; gap: 14px; padding: 12px 14px; border: 2px solid var(--ink); background: #fff; box-shadow: 4px 4px 0 var(--ink); font-size: 17px; font-weight: 600; line-height: 1.3; }
+.league-category-work li span { display: grid; place-items: center; flex: none; width: 32px; height: 32px; background: var(--track); color: #fff; font: 400 16px/1 var(--font-vcr), var(--font-pixel), monospace; }
+.league-category[data-color="yellow"] .league-category-work li span { color: var(--ink); }
+.league-category-object { flex: none; }
+.league-category-chips { display: flex; flex-wrap: wrap; gap: 10px; margin: 16px 0 0; padding: 0; list-style: none; }
+.league-category-chips li { padding: 9px 14px 7px; border: 2px solid var(--ink); background: #fff; font: 400 15px/1 var(--font-vcr), var(--font-pixel), monospace; text-transform: uppercase; }
+.league-category-chips li:nth-child(4n + 1) { box-shadow: 3px 3px 0 var(--google-blue); } .league-category-chips li:nth-child(4n + 2) { box-shadow: 3px 3px 0 var(--red); }
+.league-category-chips li:nth-child(4n + 3) { box-shadow: 3px 3px 0 var(--yellow); } .league-category-chips li:nth-child(4n) { box-shadow: 3px 3px 0 var(--green); }
+.league-category-facts { display: grid; gap: 12px; margin: 0; }
+.league-category-facts div { padding: 16px 18px; border: 2px solid var(--ink); background: #fff; }
+.league-category-facts dt { margin-bottom: 8px; color: var(--muted); font: 400 12px/1 var(--font-vcr), var(--font-pixel), monospace; letter-spacing: .08em; text-transform: uppercase; }
+.league-category-facts dd { margin: 0; font-size: 16px; font-weight: 500; line-height: 1.5; }
+.league-category-dates { display: grid; gap: 10px; margin: 0 0 20px; padding: 0; list-style: none; }
+.league-category-dates li { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 14px; padding: 12px 16px 10px; border-left: 6px solid var(--track); background: #fff; }
+.league-category-dates time { font: 400 22px/1 var(--font-vcr), var(--font-pixel), monospace; text-transform: uppercase; }
+.league-category-dates span { font-weight: 500; }
+.league-category-others { --u: 1px; display: grid; gap: 16px; margin: 0; padding: 0; list-style: none; }
+.league-category-others a { display: grid; justify-items: start; gap: 10px; height: 100%; padding: 18px; border: 2px solid var(--ink); background: #fff; box-shadow: 4px 4px 0 var(--ink); }
+.league-category-others a:hover { box-shadow: 6px 6px 0 var(--track); }
+.league-category-others .pixel-art { justify-self: center; }
+.league-category-others strong { display: inline-flex; align-items: center; gap: 8px; font: 400 20px/1.1 var(--font-vcr), var(--font-pixel), monospace; text-transform: uppercase; }
+.league-category-others span { color: var(--muted); font-size: 15px; line-height: 1.5; }
+.league-category-body section:first-child { margin-top: 32px; }
+@media (max-width: 599px) { .league-category-work .league-category-object { display: none; } }
+@media (min-width: 600px) { .league-category-work li { flex-direction: column; align-items: flex-start; justify-content: space-between; min-height: 128px; padding: 16px; font-size: 18px; } }
+@media (min-width: 900px) { .league-category-work { grid-template-columns: minmax(0, 1fr) auto; } }
+@media (min-width: 600px) {
+  .league-category-hero { --u: 2px; }
+  .league-category-facts, .league-category-others { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (min-width: 900px) { .league-category-dates { grid-template-columns: repeat(5, minmax(0, 1fr)); } .league-category-dates li { flex-direction: column; gap: 8px; } }
+@media (min-width: 1180px) {
+  .league-category-hero { grid-template-columns: minmax(0, 600px) auto; justify-content: center; align-items: center; column-gap: clamp(40px, 5vw, 96px); }
+  .league-category-facts { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+}
+
 /* The hero's scale steps up only where the viewport is tall enough for the copy and the scene together. */
 @media (min-width: 720px) and (min-height: 780px) { .league-hero { --u: 3px; } .league-stage { --g: 2px; } }
 @media (min-width: 900px) {
@@ -1908,6 +1978,9 @@ body:has(.osd) .footer-bottom {
   [data-motion="on"] .league-ask details[open] .league-ask-a { animation: league-ask-in .2s steps(4); }
   [data-motion="on"] .league-ask details[open] .league-ask-a::after { animation: league-ask-caret 1s steps(1) infinite; }
   [data-motion="on"] .league-ask details, [data-motion="on"] .league-ask-toggle { transition: translate .12s steps(2), box-shadow .12s steps(2), rotate .12s steps(2); }
+  /* A category scene on the home lifts two art pixels under the pointer. */
+  [data-motion="on"] .league-tracks-art a:hover .pixel-art { translate: 0 calc(-2 * var(--u)); }
+  [data-motion="on"] .league-tracks-art .pixel-art, [data-motion="on"] .league-tracks-art span { transition: translate .12s steps(2), box-shadow .12s steps(2); }
   /* Gogo hops under the pointer, in whole art pixels. */
   [data-motion="on"] .league-gogo:hover { animation: league-hop .36s steps(1); }
   /* A push past the end of the page draws the blocks in and opens the doorway further. */

@@ -4,6 +4,7 @@ import { LeagueFooter } from "@/components/league/footer";
 import { LeagueHeader } from "@/components/league/header";
 import { LeaguePageFrame } from "@/components/league/page-frame";
 import { LeaguePartnerPage } from "@/components/league/partner";
+import { MediaPackages, SponsorPackages } from "@/components/league/partner-packages";
 import { breadcrumbJsonLd } from "@/lib/breadcrumb";
 import { partnerContact } from "@/lib/league-partner";
 import { leaguePageMetadata, leaguePageUrl } from "@/lib/league-pages";
@@ -30,7 +31,7 @@ export default function LeaguePartner() {
     <a className="skip-link" href="#main">Lewati ke konten</a>
     <LeaguePageFrame>
       <LeagueHeader />
-      <main id="main" className="league-partner"><LeaguePartnerPage /></main>
+      <main id="main" className="league-partner"><LeaguePartnerPage packages={<><SponsorPackages /><MediaPackages /></>} /></main>
     </LeaguePageFrame>
     <LeagueFooter />
   </>;

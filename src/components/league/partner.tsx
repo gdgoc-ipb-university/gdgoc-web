@@ -90,7 +90,7 @@ export function LeaguePartnerPage({ packages }: { packages?: ReactNode }) {
         <ProposalDownload proposal={partnerProposals.mediaPartner} />
       </div>
       <nav className="league-partner-jump" aria-label="Bagian halaman">
-        {[["#tentang", "Tentang"], ["#audiens", "Audiens"], ["#kontak", "Kontak"]].map(([href, label]) => <a key={href} href={href}>{label}</a>)}
+        {[["#tentang", "Tentang"], ["#audiens", "Audiens"], ["#sponsorship", "Sponsorship"], ["#media-partner", "Media partner"], ["#kontak", "Kontak"]].map(([href, label]) => <a key={href} href={href}>{label}</a>)}
       </nav>
     </section>
 

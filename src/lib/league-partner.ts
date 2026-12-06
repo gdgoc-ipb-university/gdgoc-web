@@ -60,6 +60,117 @@ export const partnerInsights = {
   ],
 } as const;
 
+export const sponsorReasons = [
+  { title: "Brand awareness", text: "Dikenal mahasiswa dan pelajar di berbagai daerah Indonesia." },
+  { title: "Product promotion", text: "Promosi produk lewat media sosial dan rangkaian acara." },
+  { title: "Employer branding", text: "Perkenalkan perusahaan dan peluang karier." },
+  { title: "Talent recruitment", text: "Kenali calon talenta lewat karya peserta." },
+] as const;
+
+/** The four sponsorship packages, cheapest first; `highlights` are what each card lists. */
+export const sponsorPackages = [
+  { name: "Hacker", tier: "Bronze", price: 2_000_000, value: 2_450_000, highlights: ["Logo M", "Video 30 detik", "Penyebutan MC 1x"] },
+  { name: "Hipster", tier: "Silver", price: 4_000_000, value: 4_100_000, highlights: ["Logo L", "Video 30 detik", "Penyebutan MC 2x"] },
+  { name: "Hustler", tier: "Gold", price: 6_000_000, value: 8_000_000, highlights: ["Logo XL", "Video 60 detik", "Penyebutan MC 3x"] },
+  { name: "Pioneer", tier: "Platinum", price: 8_000_000, value: 10_200_000, highlights: ["Logo XXL", "Video 120 detik", "Penyebutan MC 4x"] },
+] as const;
+
+/** A cell of a comparison: included, not included, or a value such as "2x". */
+export type PartnerCell = true | false | string;
+export type PartnerRow = { label: string; cells: readonly PartnerCell[] };
+export type PartnerGroup = { name: string; rows: readonly PartnerRow[] };
+
+/** The sponsorship packages compared benefit by benefit, one cell per package in `sponsorPackages`' order. */
+export const sponsorComparison: readonly PartnerGroup[] = [
+  { name: "Brand placement", rows: [
+    { label: "Logo pada feed dan video", cells: [true, true, true, true] },
+    { label: "Logo pada materi acara", cells: [true, true, true, true] },
+    { label: "Logo pada guidebook", cells: [true, true, true, true] },
+    { label: "Ukuran logo", cells: ["M", "L", "XL", "XXL"] },
+    { label: "Logo pada e-certificate", cells: [false, false, true, true] },
+    { label: "Tag akun sponsor pada caption", cells: [false, false, true, true] },
+  ] },
+  { name: "Promotional exposure", rows: [
+    { label: "Durasi video promosi", cells: ["30 detik", "30 detik", "60 detik", "120 detik"] },
+    { label: "Pemutaran video promosi", cells: ["1x", "2x", "2x", "2x"] },
+    { label: "Penyebutan sponsor oleh MC", cells: ["1x", "2x", "3x", "4x"] },
+    { label: "Durasi promosi oleh MC", cells: ["30 detik", "1 menit", "5 menit", "10 menit"] },
+    { label: "Publikasi Instagram Story", cells: ["1x", "2x", "3x", "5x"] },
+    { label: "Pembuatan konten promosi", cells: [false, false, true, true] },
+  ] },
+  { name: "Brand activation", rows: [
+    { label: "Akses materi showcase", cells: [false, false, true, true] },
+    { label: "Prioritas aktivasi brand", cells: [false, false, true, true] },
+  ] },
+  { name: "Reporting", rows: [
+    { label: "Laporan kerja sama", cells: [true, true, true, true] },
+  ] },
+  { name: "Early partnership", rows: [
+    { label: "Konten carousel kolaboratif", cells: [false, "3 konten", "3 konten", "6 konten"] },
+  ] },
+];
+
+export const otherPartnerships = [
+  { name: "Prize Partner", text: "Hadiah bagi pemenang.", color: "blue" },
+  { name: "Technology Partner", text: "Software, API, cloud credits, atau platform.", color: "red" },
+  { name: "Knowledge Partner", text: "Juri, mentor, atau pembicara.", color: "green" },
+  { name: "Talent Partner", text: "Karier, magang, dan pengembangan talenta.", color: "yellow" },
+  { name: "In-Kind Partner", text: "Produk, jasa, merchandise, atau fasilitas.", color: "ink" },
+] as const;
+
+/** The three media partner packages, all barter, with who each is for. */
+export const mediaPackages = [
+  { name: "Standard", for: "Media kampus, organisasi, akun informasi acara lokal, dan komunitas", color: "blue" },
+  { name: "Premium", for: "Portal berita, majalah digital, serta media kreatif dan teknologi", color: "green" },
+  { name: "Exclusive", for: "Media nasional, media lokal besar, dan portal teknologi dengan tim liputan", color: "yellow" },
+] as const;
+
+/** What each side gives, one cell per package in `mediaPackages`' order. */
+export const mediaComparison: readonly PartnerGroup[] = [
+  { name: "Kontribusi media partner", rows: [
+    { label: "Post feed Instagram/TikTok", cells: ["1x", "2x", "3x"] },
+    { label: "Instagram Story", cells: ["2x", "4x", "6x"] },
+    { label: "Artikel atau press release", cells: [false, "1x", "2x"] },
+    { label: "Broadcast message", cells: ["1x", "1x", false] },
+    { label: "Featured event pada Instagram Highlight atau website", cells: [false, false, true] },
+    { label: "Liputan langsung saat acara", cells: [false, false, true] },
+  ] },
+  { name: "Benefit untuk media partner", rows: [
+    { label: "Logo pada poster digital", cells: [true, true, true] },
+    { label: "Logo pada backdrop atau banner acara", cells: [true, true, true] },
+    { label: "Logo pada materi cetak lainnya", cells: [false, true, true] },
+    { label: "Tag atau mention pada postingan utama", cells: [true, false, false] },
+    { label: "Penyebutan oleh MC", cells: ["1x", "2x", "4x"] },
+    { label: "Penayangan video promosi", cells: [false, "2x", "4x"] },
+    { label: "Durasi video promosi", cells: [false, "30–60 detik", "Maks. 60 detik"] },
+    { label: "Instagram Story khusus ucapan terima kasih", cells: [false, true, false] },
+    { label: "Logo ukuran utama pada posisi teratas materi promosi", cells: [false, false, true] },
+    { label: "Akses eksklusif wawancara pembicara utama", cells: [false, false, true] },
+    { label: "Logo pada ID card panitia dan pengisi acara", cells: [false, false, true] },
+  ] },
+];
+
+/** How each media partner contribution is carried out, per package. */
+export const mediaExecution: readonly PartnerRow[] = [
+  { label: "Post feed", cells: ["Poster atau teaser acara", "1 collaborator post atau Reels + 1 carousel informasi acara", "Selama periode kampanye"] },
+  { label: "Instagram Story", cells: ["H-7 dan H-1 acara", "Countdown, informasi acara, reminder hari-H", "Selama periode kampanye"] },
+  { label: "Artikel / press release", cells: [false, "Website atau portal berita", "Press release sebelum acara + liputan setelah acara"] },
+  { label: "Broadcast message", cells: ["Grup atau komunitas internal", "Pembaca atau subscribers", false] },
+  { label: "Featured event", cells: [false, false, "Instagram Highlight atau banner website"] },
+  { label: "Liputan langsung", cells: [false, false, "Dokumentasi atau wawancara saat acara"] },
+  { label: "Video promosi media partner", cells: [false, "2x saat jeda acara", "4x sebelum sesi atau pembicara utama"] },
+  { label: "Penyebutan oleh MC", cells: ["1x", "2x", "4x, sesi pembukaan dan penutupan"] },
+];
+
+export const mediaTerms = [
+  "Skema standar media partner Tech League 2027.",
+  "Barter, tanpa pembayaran tunai.",
+  "Kontribusi dan benefit dapat disesuaikan sesuai kesepakatan.",
+  "Jadwal dan materi publikasi dikoordinasikan sebelum pelaksanaan.",
+  "Video LED/videotron, liputan, wawancara, dan logo pada materi fisik menyesuaikan fasilitas acara.",
+  "Kerja sama di luar paket dapat didiskusikan melalui contact person.",
+] as const;
+
 /** The partnership team's contact, as both proposals close. */
 export const partnerContact = {
   team: "Partnership Team — Tech League 2027",

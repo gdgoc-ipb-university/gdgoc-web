@@ -919,6 +919,8 @@ th[aria-sort="ascending"] .dash-sort, th[aria-sort="descending"] .dash-sort { co
 .dash-league-doc-ask textarea { width: 100%; min-width: 0; padding: 10px; border: 1px solid var(--control-line); font: inherit; }
 .dash-league-works { list-style: none; padding: 0; margin: 14px 0 0; display: grid; gap: 10px; }
 .dash-league-works summary { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; min-height: 44px; cursor: pointer; font-size: 14px; overflow-wrap: anywhere; }
+.dash-league-history { margin-top: 14px; padding-top: 6px; border-top: 1px solid var(--control-line); }
+.dash-league-history ol { margin: 8px 0 0; padding-left: 22px; display: grid; gap: 14px; }
 .dash-league-works summary .app-small { margin-left: auto; }
 .dash-league-works details[open] summary { margin-bottom: 10px; }
 @media (max-width: 760px) { .dash-league-tracks { grid-template-columns: 1fr; } }

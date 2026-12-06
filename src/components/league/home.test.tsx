@@ -60,7 +60,7 @@ describe("league team home", () => {
     expect(within(next()).getByRole("link", { name: /^Daftarkan tim/ }).getAttribute("href")).toBe("/league/peserta/pendaftaran");
     const registration = step("Pendaftaran");
     expect(registration.textContent).toContain("Belum terdaftar");
-    expect(registration.textContent).toContain("Sekarang Gelombang awal, sampai Rabu, 9 Desember 2026, 23.59 WIB. Biaya per tim: Rp69.000.");
+    expect(registration.textContent).toContain("Sekarang Gelombang awal, sampai Rabu, 9 Desember 2026, 23.59 WIB. Biaya pendaftaran per tim: Rp69.000, belum termasuk biaya layanan pembayaran.");
     await user.click(within(registration).getByRole("button", { name: "Daftar" }));
     expect(register).not.toHaveBeenCalled();
     expect(within(registration).getByRole("alert").textContent).toContain("Centang persetujuan");
@@ -176,7 +176,7 @@ describe("league team home", () => {
   });
 
   it("stands Gogo beside the next step by what it asks: something to do, waiting, done, or a closed door", () => {
-    const paid = { amount: 69000, paidAt: Date.parse("2026-12-10T10:00:00+07:00"), reference: "TL23456789ABCDEFGHJK", method: "qris" };
+    const paid = { amount: 71281, price: 69000, fee: 2281, paidAt: Date.parse("2026-12-10T10:00:00+07:00"), reference: "TL23456789ABCDEFGHJK", method: "qris" };
     const cases = [
       [mine(), "open", "gogo-megaphone.png", null],
       [mine({ team: { ...team, captain: false, lock: early } }), "open", "gogo-idle.png", null],

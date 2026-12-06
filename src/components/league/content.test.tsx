@@ -45,6 +45,13 @@ describe("the league's questions (#548)", () => {
     for (const card of cards) expect(card.querySelector(".league-ask-a")!.textContent).not.toBe("");
   });
 
+  it("says the fee leaves out the payment service fee, which is not refunded either (#611)", () => {
+    const answer = leagueFaq(none).find((item) => item.question === "Berapa biaya pendaftarannya?")!.answer.join("");
+    expect(answer).toContain("ditambah biaya layanan pembayaran dari penyedia pembayaran");
+    expect(answer).toContain("QRIS lebih murah daripada virtual account");
+    expect(answer).toContain("Biaya pendaftaran dan biaya layanan pembayaran yang sudah dibayar tidak dapat dikembalikan");
+  });
+
   it("numbers the Tanya jawab page's cards on across its topics, which the header links to", () => {
     const { container } = render(<LeagueQuestions />);
     const nav = screen.getByRole("navigation", { name: "Topik pertanyaan" });

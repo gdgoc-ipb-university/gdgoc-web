@@ -48,7 +48,7 @@ function data(states: States[], { captain = true, paid = true, reason = "Fotonya
       eligible: true as const, openEarly: false, paymentConfigured: true, paymentTest: false, submissionsOpenEarly: false, submissionsClosesAt: Date.parse("2027-01-06T23:59:59.999+07:00"), documentsClosesAt: Date.parse("2027-01-04T23:59:59.999+07:00"), member: false, profile,
       team: team ? {
         _id: "t1", name: "Tim Hujan", track: "software", trackName: "Software Development", captain, inviteCode: null, trackLocked: false, standing: "complete", size: { min: 2, max: 4 }, lock: null, registration: null,
-        paid: paid ? { amount: 69000, paidAt: 1, reference: "TL23456789ABCDEFGHJK", method: "qris" } : null, documents: progress, accepted, works,
+        paid: paid ? { amount: 71281, price: 69000, fee: 2281, paidAt: 1, reference: "TL23456789ABCDEFGHJK", method: "qris" } : null, documents: progress, accepted, works,
         members: people.map((person) => ({ ...person, you: person._id === you, joinedAt: 1, profile: true })),
       } : null,
     },

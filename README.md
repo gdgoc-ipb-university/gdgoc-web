@@ -129,3 +129,8 @@ Never force-push this branch, and never open a pull request from it.
 | `issue-543/hero-mockup` | #543 Tech League hero from the Lead's mockup: the mockup, then the hero at 1440, 1920 and 390 | #544 |
 | `issue-545/header-mark` | #545 the league header with the lettermark before the wordmark at 1440, 390 and 360 | #546 |
 | `issue-180/karya` | #180 Tech League submissions: Dashboard Peserta's Karya at 360 and 1440 for each category in each state (not registered, registered before the window, open without a bucket, open and empty, draft saved, handed in), a teammate's view, a refused poster, and the staff view at 360 and 1440 (`next dev`, local backend and a local S3 stand-in) | #555, #556 |
+| `issue-548/one-portal-faq` | #548 Tech League home: the questions screen at 1440 and 390, and the Tanya jawab page by topic at 1440 and 390 (`next dev`, motion off) | PR_A |
+| `issue-549/category-pages` | #549 a page per category: UI/UX at 1440 (top, what it hands in, the end), Software Development at 390, and the home's scenes as links (`next dev`, motion off) | PR_B |
+| `issue-550/partner-page` | #550 Partner & Sponsor: the hero at 1440 and 390, the figures, Instagram and community, and the light contact card at 1440 (`next dev`, motion off) | PR_C1 |
+| `issue-550/partner-packages` | #550 the sponsorship tiers, the comparison table at 1440 and 390, and the media partner packages (`next dev`, motion off) | PR_C2 |
+| `issue-559/guidebook-facts` | #559 the guidebooks' facts on the category pages: AI-agent rules, judging weights, contact and templates at 1440 and 390, and the UI/UX guidebook's "Tautan Penting" in Figma with its links filled | PR_D |

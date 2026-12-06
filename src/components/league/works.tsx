@@ -23,6 +23,7 @@ type StoredFile = Works["files"][number];
 const required = <span className="field-required" aria-hidden="true">*</span>;
 const noWorks: Works = { links: [], files: [] };
 const unsaved = "Perubahan karya belum disimpan. Tinggalkan halaman ini?";
+const elsewhere = "Karya timmu diubah dari perangkat lain; muat ulang halaman ini, lalu ubah lagi.";
 
 /** Field errors the server sent with a refusal (`fields` on a VALIDATION error), if any. */
 function serverErrors(cause: unknown): Record<string, string> {
@@ -97,6 +98,9 @@ export function WorksForm({ track, submission, onSaved, onCancel }: { track: Lea
   // One file in two items (the same SHA-256) is almost always a slip, so each item says so and the save waits.
   const same = duplicateFiles(chosen);
   const action = opened.edit ? "Simpan perubahan" : "Kumpulkan karya";
+  // Another device saved while this form was open: its edits are on an older submission, so it says so at once and
+  // sends nothing (the server refuses such a save too).
+  const stale = (submission.final?.version ?? 0) !== opened.base;
 
   // Pending edits live only here, so leaving asks first: the browser's own question on reload or close, ours on a link.
   useEffect(() => {
@@ -116,6 +120,7 @@ export function WorksForm({ track, submission, onSaved, onCancel }: { track: Lea
     event.preventDefault();
     if (busy) return;
     setError("");
+    if (stale) { setError(elsewhere); return; }
     const found: Record<string, string> = {};
     for (const field of links) { const problem = linkProblem(field, value(field)); if (problem) found[field.key] = problem; }
     setErrors(found);
@@ -141,6 +146,7 @@ export function WorksForm({ track, submission, onSaved, onCancel }: { track: Lea
 
   const id = (field: WorkField, part = "") => `league-work-${field.key}${part}`;
   return <form className="league-works-form" onSubmit={(event) => void onSave(event)} noValidate aria-busy={busy}>
+    {stale && <p className="app-notice league-works-unsent" role="alert"><strong>Karya timmu diubah dari perangkat lain.</strong> Formulir ini dibuka sebelum perubahan itu, jadi tidak bisa disimpan. Muat ulang halaman ini, lalu ubah lagi.</p>}
     {!submission.uploadsReady && <p className="app-notice" role="status">Unggahan berkas belum siap. Coba lagi nanti.</p>}
     {fields.map((field) => field.kind === "file"
       ? <FileItem key={field.key} field={field} file={files[field.key]} ready={submission.uploadsReady} disabled={busy}

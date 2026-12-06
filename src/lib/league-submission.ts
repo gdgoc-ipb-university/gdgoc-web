@@ -1,5 +1,5 @@
-import type { LeagueTrack } from "./league-team";
-import { endOfDay } from "./league-time";
+import { teamCodeFrom, type LeagueTrack } from "./league-team";
+import { endOfDay, wibLabel } from "./league-time";
 import { startOfDay } from "./schedule";
 import { techLeague } from "./tech-league";
 
@@ -136,6 +136,21 @@ export function submissionWindow(now: number, early = false): SubmissionWindow {
   if (now > submissionClosesAt) return "closed";
   return early || now >= submissionOpensAt ? "open" : "upcoming";
 }
+
+/** What the server and Karya say while nothing can be saved or handed in, naming the moment. */
+export const submissionClosed = {
+  upcoming: `Pengumpulan karya dibuka ${wibLabel(submissionOpensAt)}.`,
+  closed: `Pengumpulan karya sudah ditutup pada ${wibLabel(submissionClosesAt)}.`,
+} as const;
+
+/** A receipt number for one "Kumpulkan": "KR" and 10 letters and digits without look-alikes. Never the team code (#192). */
+export function newReceipt() {
+  for (;;) {
+    const code = teamCodeFrom(crypto.getRandomValues(new Uint8Array(24)), 10);
+    if (code) return `KR${code}`;
+  }
+}
+export const receiptPattern = /^KR[23456789ABCDEFGHJKMNPQRSTUVWXYZ]{10}$/;
 
 /** The name staff and judges download a file under: the team's internal code, its category and the item (#180). */
 export function storedFileName(code: string, track: LeagueTrack, field: string, format: FileFormat) {

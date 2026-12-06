@@ -4,9 +4,8 @@
 //
 // The exports are pixel art stored enlarged: scenes, the mascot and places at 6×, objects at 12×. Each piece is brought
 // down to its natural grid by reading one pixel per cell, and the script stops if that would lose anything. Pages scale
-// the result back up in CSS at whole multiples (`image-rendering: pixelated`). Places that the site already holds as
-// SVG are drawn from those files, which came from the same Figma nodes. The lettermark is not on a pixel grid, so it is
-// only resized. `src/lib/league-art.ts` lists every file with its Figma node and size; keep the two in step.
+// the result back up in CSS at whole multiples (`image-rendering: pixelated`). The lettermark is not on a pixel grid,
+// so it is only resized. `src/lib/league-art.ts` lists every file with its Figma node and size; keep the two in step.
 import { mkdirSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -70,8 +69,6 @@ async function write(name, { data, width, height }) {
 }
 
 const ref = (name, cell = 6) => raw(join(refs, `${name}.png`)).then((image) => toGrid(image, cell, name));
-/** A place the site already holds as SVG: its file is the natural size over a 6× view box, so it is drawn at 6× first. */
-const svg = (path) => raw(join(root, "public", path), 72 * 6).then((image) => toGrid(image, 6, path));
 
 // Gogo: three poses for the hero (wave, then heart on hover and thumbs up on press), and the run for the road.
 await write("gogo-poses", row(await Promise.all(["mascot-pixel-03-wave", "mascot-pixel-04-heart", "mascot-pixel-05-thumbs-up"].map((name) => ref(name)))));
@@ -87,10 +84,9 @@ await write("trophy", trim(await ref("object-piala", 12)));
 for (const [name, source] of [["gogo-idle", "mascot-pixel-02-idle"], ["gogo-thumbs-up", "mascot-pixel-05-thumbs-up"], ["gogo-detective", "mascot-pixel-07-detective"], ["gogo-megaphone", "mascot-pixel-06-megaphone"]]) await write(name, trim(await ref(source)));
 for (const [name, source] of [["object-ticket", "object-tiket"], ["object-clipboard", "object-clipboard-review"], ["object-rocket", "object-roket"], ["object-hourglass", "object-jam-pasir"]]) await write(name, trim(await ref(source, 12)));
 
-// The skyline, in two halves that stand either side of the stage.
+// Dashboard Peserta's campus strip beside the greeting: Gedung AHN and Gerbang IPB Dramaga from Pixel Places.
 const place = async (image) => trim(await image);
-await write("skyline-left", row(await Promise.all([place(svg("landing/stasiun-bogor.svg")), place(svg("landing/istana-bogor.svg")), place(svg("cards/tugu-kujang.svg"))]), 10));
-await write("skyline-right", row(await Promise.all([place(ref("place-gedung-ahn")), place(ref("place-gerbang-ipb-dramaga")), place(svg("landing/graha-widya-wisuda.svg"))]), 10));
+await write("skyline-campus", row(await Promise.all([place(ref("place-gerbang-ipb-dramaga")), place(ref("place-gedung-ahn"))]), 6));
 
 // The lettermark, drawn at up to 106 × 100 CSS pixels, so stored at twice that.
 await sharp(join(refs, "logo-tech-league-mark-tight.png")).trim().resize({ height: 200 }).png({ compressionLevel: 9, effort: 10, palette: true, colours: 64 }).toFile(join(out, "lettermark.png"));

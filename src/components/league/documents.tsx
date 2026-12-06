@@ -6,9 +6,11 @@ import type { FunctionReturnType } from "convex/server";
 import { api } from "../../../convex/_generated/api";
 import type { Id } from "../../../convex/_generated/dataModel";
 import { readableError } from "@/lib/draft-session";
+import { leagueHref } from "@/lib/league";
 import { leagueDocuments, reviewLabels, type DocumentReview } from "@/lib/league-document";
 import { acceptOf, declaredType, fileProblem, megabytes, type FileField } from "@/lib/league-submission";
 import { wibLabel } from "@/lib/league-time";
+import { techLeagueTwibbon } from "@/lib/tech-league";
 import { putFile } from "@/lib/upload";
 
 type Documents = NonNullable<FunctionReturnType<typeof api.leagueDocuments.current>>;
@@ -17,6 +19,11 @@ type Item = Member["documents"][number];
 
 /** The badge colour of each review state; a kind with no file yet stays plain. */
 export const reviewTone: Record<DocumentReview, string> = { waiting: "submitted", again: "revision", accepted: "published" };
+
+/** A kind's hint; the twibbon proof's leads to the league's twibbon maker (#512). */
+export function KindHint({ kind }: { kind: FileField }) {
+  return <>{kind.hint}{kind.key === "twibbon" && <> <a href={leagueHref(techLeagueTwibbon.path)}>Buat twibbon</a>.</>}</>;
+}
 
 /** Opens a five-minute download address for one document the caller may open. */
 export function DocumentDownload({ documentId, label }: { documentId: Id<"leagueDocuments">; label: string }) {
@@ -86,7 +93,7 @@ function DocumentItem({ kind, member, item, canUpload, ready, closed }: { kind: 
     {canUpload && <>
       <input id={id} type="file" aria-label={what} accept={acceptOf(kind)} disabled={!ready || busy} onChange={(event) => void upload(event.target)}
         aria-invalid={Boolean(error)} aria-describedby={`${id}-hint${error ? ` ${id}-error` : ""}`} />
-      <p className="field-hint" id={`${id}-hint`}>{kind.hint}{item.review && " Memilih berkas baru mengganti yang ini."}</p>
+      <p className="field-hint" id={`${id}-hint`}><KindHint kind={kind} />{item.review && " Memilih berkas baru mengganti yang ini."}</p>
     </>}
     {busy && <p className="league-work-progress" role="status">
       <progress aria-label={`Unggahan ${what}`} max={1} value={progress === "checking" ? 1 : progress} />

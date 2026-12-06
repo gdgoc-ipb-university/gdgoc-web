@@ -1,13 +1,14 @@
 import { leagueHome } from "./league";
 import { dayLabel, opensAtTime, startOfDay, windowState } from "./schedule";
 import { organizationId, siteUrl } from "./site";
+import type { TwibbonFrame } from "./twibbon";
 
 /**
  * Tech League 2026/27, shown at the league's own host (`leagueUrl`, #179), or at /program/tech-league where the league
  * has no host yet. Links to the competition use `href`; `path` is the old page, which then redirects to the league root.
  * Program & Development decide every date and figure of the competition. The categories match the landing; the dates
  * and prices are those in Program & Development's guidebook drafts as read on 5 December 2026 (the same timeline in
- * all three tracks' guidebooks), which replaced their sheet's timeline of 11 November (#222). The guidebook, rubric and
+ * all three tracks' guidebooks), which replaced their sheet's timeline of 11 November (#222). The guidebooks, rubric and
  * helpdesk links stay null until Program & Development publishes them: set them here and the landing and its FAQ show
  * them on their own.
  *
@@ -62,7 +63,13 @@ export const techLeague = {
     { label: "Final (daring)", start: "2027-01-17" },
     { label: "Awarding (luring)", start: "2027-01-30" },
   ],
-  guidebookUrl: null as string | null,
+  /**
+   * The guidebooks (PRD 8.1, #512), each null until Program & Development share it: one per category by track, and
+   * `general` for one that covers every category, which a category without its own falls back to. Setting one is one
+   * line here. A Google Drive file's sharing link works as it is: "Lihat guidebook" opens it and "Unduh" downloads the
+   * file (`guidebookDownload`). The keys are the tracks (`LeagueTrack`), spelled out since that type reads this file.
+   */
+  guidebooks: { general: null, software: null, uiux: null, business: null } as Record<"general" | "software" | "uiux" | "business", string | null>,
   /** The judging rubric (PRD 8.1). */
   rubricUrl: null as string | null,
   /** Program & Development's helpdesk form, where participants ask the committee (PRD 8.11). */
@@ -75,6 +82,34 @@ export const techLeague = {
    */
   cariTimUrl: null as string | null,
 } as const;
+
+/**
+ * Tech League's twibbon (#512), made at /twibbon on the league host: the "I'm ready for Tech League" frame at Instagram's
+ * 4:5 portrait size, and the caption the page offers to copy. Dokumen asks every member for a screenshot of this post
+ * with @gdgoc.ipb tagged (`leagueDocuments`). The caption is a working text until Program & Development replace it;
+ * keep Tech League 2026 and the @gdgoc.ipb tag in it.
+ */
+export const techLeagueTwibbon = {
+  path: "/twibbon",
+  width: 1080,
+  height: 1350,
+  frame: "/league/twibbon/tech-league-2026.png",
+  fileName: "tech-league-2026-twibbon.jpg",
+  minZoom: 0.3,
+  maxZoom: 4,
+  background: "#ffffff",
+  caption: [
+    "Aku siap bertanding di Tech League 2026!",
+    "",
+    "Tech League 2026 dari GDGoC IPB University adalah kompetisi teknologi nasional untuk siswa SMA/SMK dan mahasiswa, bertema \u201cAgentic Era: Human-AI Collaboration in the Digital Economy\u201d. Ada tiga kategori: Software Development, UI/UX Design, dan Business Plan.",
+    "",
+    "Bentuk timmu dan daftar di league.gdgocipb.com paling lambat 4 Januari 2027.",
+    "",
+    "@gdgoc.ipb",
+    "",
+    "#TechLeague2026 #GDGoCIPB #GoogleDeveloperGroups",
+  ].join("\n"),
+} as const satisfies TwibbonFrame & { path: string; caption: string };
 
 /** The registration state right now; the page is revalidated hourly, so this is at most an hour stale. */
 export function currentRegistrationState() {

@@ -26,8 +26,9 @@ Shipped on the league host (README, "Tech League"; [DASHBOARD.md](DASHBOARD.md#t
 - Since #456 (29 November), forming and joining a team open only inside `techLeague.registration`, from 7 December; before that Daftar says when. `LEAGUE_TEAMS_OPEN=true` opens them early, and is only for staging's development deployment.
 - Every league function checks `requireMember` (`convex/access.ts`): signed in, member onboarding finished, account active. Finishing member onboarding makes the account a Member of the chapter (`/privasi`), so today only members can enter. Member open recruitment closed on 30 November 2026.
 - Staff: every team at `/dashboard/tech-league` with a CSV, and the import of Program & Development's registration form results, matched by the captain's email.
+- Submissions (#180): Dashboard Peserta's Karya section takes each category's links and files from 21 December to 6 January 2027, 23.59 WIB, with a draft, "Kumpulkan" by the captain, a receipt per version, and the staff view with downloads ([ARCHITECTURE.md](ARCHITECTURE.md#tech-league-submissions)). `LEAGUE_SUBMISSIONS_OPEN=true` opens it early, and is only for staging's development deployment. Of 8.6, the page-count warning, the receipt as a PDF and the deadline banners are not built yet.
 
-Not built yet: the participant profile (8.2), payment (8.4), submissions (#180), the judging sheet (#181), finals, passes and certificates (#182), Discord team channels (#245), announcements, and any theme. The favourite vote is not the league's to build (D15). Issues #180 to #182 still carry the dates of 4 November and are updated to section 6 once this document is accepted.
+Not built yet: the participant profile (8.2), payment (8.4), the judging sheet (#181), finals, passes and certificates (#182), Discord team channels (#245), announcements, and any theme. The favourite vote is not the league's to build (D15). Issues #180 to #182 still carry the dates of 4 November and are updated to section 6 once this document is accepted.
 
 ## 3. Goals, non-goals and measures
 

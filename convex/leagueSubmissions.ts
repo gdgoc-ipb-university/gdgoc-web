@@ -4,7 +4,7 @@ import type { Doc, Id } from "./_generated/dataModel";
 import { participantAccess, requireStaff } from "./access";
 import { leagueSubmissionsOpenEarly, myTeam, paidAttempt, profileName } from "./league";
 import {
-  leagueWorks, linkProblem, missingWorks, newReceipt, normalizeLink, submissionClosed, submissionLimits, submissionWindow, workField,
+  duplicateFiles, duplicateProblem, leagueWorks, linkProblem, missingWorks, newReceipt, normalizeLink, submissionClosed, submissionLimits, submissionWindow, workField,
 } from "../src/lib/league-submission";
 import { leagueSeason, trackName, type LeagueTrack } from "../src/lib/league-team";
 import { bucketConfig } from "../src/lib/s3-sign";
@@ -123,7 +123,7 @@ export const saveDraft = mutation({
 /**
  * "Kumpulkan" (PRD 8.6): hands in the draft at `revision` as the team's next version. One transaction checks the
  * captain, the registration, the window on the server's clock, that the draft is still the revision the captain saw,
- * and that every required item of the category is there. A retry with a revision already handed in returns that
+ * that every required item of the category is there, and that no two items hold the very same file. A retry with a revision already handed in returns that
  * version and writes nothing, also after the deadline. The team may hand in again until the deadline; each time is a
  * new version with its own receipt number, and the latest counts.
  */
@@ -142,6 +142,8 @@ export const submit = mutation({
     const works = await worksOf(ctx, team.track, draft);
     const missing = missingWorks(team.track, works);
     if (missing.length) fail("INCOMPLETE", `Belum lengkap: ${missing.join(", ")}.`);
+    const same = duplicateFiles(works.files)[0];
+    if (same) fail("DUPLICATE", duplicateProblem(team.track, same));
     const now = Date.now();
     if (versions.filter((row) => row.submittedAt > now - submissionLimits.windowMs).length >= submissionLimits.submitsPerHour) fail("RATE_LIMITED", "Timmu terlalu sering mengumpulkan. Coba lagi sebentar lagi.");
     const version = {

@@ -148,6 +148,22 @@ export function missingWorks(track: LeagueTrack, draft: { links: readonly { fiel
   return leagueWorks[track].filter((field) => field.required && !have.has(field.key)).map((field) => field.label);
 }
 
+/**
+ * The file items that hold the very same file, by SHA-256, as groups of item keys: a team that put one PDF in three
+ * items gets one group of three. A file without a hash yet is never counted.
+ */
+export function duplicateFiles(files: readonly { field: string; sha256: string }[]): string[][] {
+  const groups = new Map<string, string[]>();
+  for (const file of files) if (file.sha256) groups.set(file.sha256, [...(groups.get(file.sha256) ?? []), file.field]);
+  return [...groups.values()].filter((group) => group.length > 1);
+}
+
+const listed = new Intl.ListFormat("id-ID", { type: "conjunction" });
+/** The items' labels as a list: "Proposal, Business Model Canvas, dan Surat Pernyataan Orisinalitas". */
+export const workLabels = (track: LeagueTrack, keys: readonly string[]) => listed.format(keys.map((key) => workField(track, key)?.label ?? key));
+/** Why "Kumpulkan" refuses a draft whose items hold one file, naming them. */
+export const duplicateProblem = (track: LeagueTrack, group: readonly string[]) => `${workLabels(track, group)} berisi berkas yang sama persis. Unggah berkas yang benar untuk tiap butir, lalu kumpulkan.`;
+
 export type SubmissionWindow = "upcoming" | "open" | "closed";
 export const submissionOpensAt = startOfDay(techLeague.submission.opensAt);
 /** The works deadline: the last millisecond of 6 January 2027, WIB, with no grace (D9). */

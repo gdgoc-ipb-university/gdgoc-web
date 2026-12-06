@@ -30,6 +30,8 @@ describe("/privasi: Tech League", () => {
       /bukti pelajar atau mahasiswa aktif/, /bukti unggahan twibbon/, /hanya bisa dibuka lewat tautan unduhan sementara oleh anggota yang bersangkutan, kapten timnya, dan pemeriksa dokumen/,
       /Rekan setim lain hanya melihat statusnya/, /setiap unduhan dan keputusan pemeriksa tercatat di riwayat akses/,
       /Dokumenmu dihapus saat kamu keluar dari tim atau akunmu dihapus, dan sisanya dihapus pada 30 Juni 2027/,
+      // The withdrawal statement (#589): what it is, who opens it, and when it goes.
+      /surat pernyataan bertanda tangan yang diunggah \(PDF\)/, /hanya bisa dibuka oleh pengunggahnya serta pemilik dan admin GDGoC IPB/, /Surat dari pengajuan yang kamu batalkan dihapus; surat lainnya dihapus pada 30 Juni 2027/,
     ] },
   ])("says $says", ({ patterns }) => {
     render(<PrivacyPage />);

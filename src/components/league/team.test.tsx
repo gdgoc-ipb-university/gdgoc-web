@@ -9,7 +9,7 @@ import { LeagueTeamArea } from "./team";
 const code = "ABCD2345";
 const team = {
   _id: "t1", name: "Tim Hujan", track: "software", trackName: "Software Development", captain: true, inviteCode: code,
-  trackLocked: false, accepted: false, works: { draft: false, version: null, submittedAt: null }, documents: { needed: 6, accepted: 0, waiting: 6, again: 0, missing: 0, complete: false, submitted: true }, standing: "complete", size: { min: 2, max: 4 },
+  trackLocked: false, accepted: false, withdrawnAt: null, works: { draft: false, version: null, submittedAt: null }, documents: { needed: 6, accepted: 0, waiting: 6, again: 0, missing: 0, complete: false, submitted: true }, standing: "complete", size: { min: 2, max: 4 },
   members: [
     { _id: "m1", name: "Rania Putri", captain: true, you: true, joinedAt: 1, profile: true },
     { _id: "m2", name: "Bima Sakti", captain: false, you: false, joinedAt: 2, profile: true },

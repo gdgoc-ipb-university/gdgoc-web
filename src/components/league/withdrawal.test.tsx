@@ -1,0 +1,137 @@
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import axe from "axe-core";
+import { getFunctionName, type FunctionReference } from "convex/server";
+import { LeagueTeamArea } from "./team";
+
+// Withdrawing from a registered team (#589), in the league's team area against a fake Convex and a fake upload.
+const paid = { amount: 79000, paidAt: Date.parse("2026-12-08T09:00:00+07:00"), reference: "TL23456789ABCDEFGHJK", method: "qris" };
+const team = (extra: object = {}) => ({
+  _id: "t1", name: "Tim Hujan", track: "software", trackName: "Software Development", captain: false, inviteCode: null, trackLocked: false, accepted: false, withdrawnAt: null,
+  works: { draft: false, version: null, submittedAt: null }, documents: { needed: 6, accepted: 0, waiting: 6, again: 0, missing: 0, complete: false, submitted: true }, standing: "complete", size: { min: 2, max: 4 },
+  lock: null, registration: null, paid,
+  members: [
+    { _id: "m1", name: "Rania Putri", captain: true, you: false, joinedAt: 1, profile: true },
+    { _id: "m2", name: "Bima Sakti", captain: false, you: true, joinedAt: 2, profile: true },
+  ],
+  ...extra,
+});
+const captainTeam = (extra: object = {}) => team({ captain: true, inviteCode: "ABCD2345", members: [{ _id: "m1", name: "Rania Putri", captain: true, you: true, joinedAt: 1, profile: true }, { _id: "m2", name: "Bima Sakti", captain: false, you: false, joinedAt: 2, profile: true }], ...extra });
+const current = (extra: object = {}) => ({ locked: true, uploadsReady: true, captain: false, withdrawnAt: null, member: null, team: null, ...extra });
+const waiting = (extra: object = {}) => ({ _id: "w1", state: "waiting", reason: null, askedAt: Date.parse("2026-12-20T10:00:00+07:00"), decidedAt: null, by: "Bima Sakti", own: true, file: { name: "pernyataan.pdf", size: 204_800 }, ...extra });
+
+const queries: Record<string, unknown> = {};
+const calls: [string, unknown][] = [];
+const results: Record<string, unknown> = { "leagueWithdrawals:request": { withdrawalId: "w1", url: "https://bucket.example/put" }, "leagueWithdrawals:confirm": {}, "leagueWithdrawals:download": "https://bucket.example/get" };
+const call = (ref: FunctionReference<"mutation" | "action">) => async (args: unknown) => { calls.push([getFunctionName(ref), args]); return results[getFunctionName(ref)] ?? null; };
+vi.mock("convex/react", () => ({
+  useQuery: (ref: FunctionReference<"query">, args: unknown) => args === "skip" ? undefined : queries[getFunctionName(ref)],
+  useMutation: (ref: FunctionReference<"mutation">) => call(ref),
+  useAction: (ref: FunctionReference<"action">) => call(ref),
+}));
+const put = vi.fn<(url: string, file: Blob, type: string, onProgress: (fraction: number) => void) => Promise<void>>(async () => {});
+vi.mock("@/lib/upload", () => ({ putFile: (url: string, file: Blob, type: string, onProgress: (fraction: number) => void) => put(url, file, type, onProgress) }));
+
+const accessible = async (container: HTMLElement) => {
+  const result = await axe.run(container, { runOnly: { type: "tag", values: ["wcag2a", "wcag2aa", "wcag21aa", "wcag22aa"] }, rules: { "color-contrast": { enabled: false } } });
+  expect(result.violations.map(({ id, nodes }) => ({ id, elements: nodes.map((node) => node.html) }))).toEqual([]);
+};
+const show = (mine: object, withdrawals: object | undefined = current()) => {
+  queries["league:mine"] = { eligible: true, team: mine }; queries["leagueWithdrawals:current"] = withdrawals;
+  return render(<LeagueTeamArea invite={null} onInvite={() => {}} registration="open" />);
+};
+const panel = () => screen.getByRole("region", { name: "Tim Hujan" });
+const pdf = (name = "pernyataan.pdf", size = 204_800, type = "application/pdf") => new File([new Uint8Array(size)], name, { type });
+
+afterEach(() => { cleanup(); calls.length = 0; put.mockClear(); for (const key of Object.keys(queries)) delete queries[key]; });
+
+describe("withdrawing from a registered team", () => {
+  it("keeps Keluar dari tim and Keluarkan while the team is not registered", () => {
+    show(captainTeam({ paid: null }), current({ locked: false, captain: true }));
+    expect(within(panel()).getByRole("button", { name: "Keluar dari tim" })).toBeTruthy();
+    expect(within(panel()).getByRole("button", { name: "Keluarkan" })).toBeTruthy();
+    expect(within(panel()).queryByRole("button", { name: /engundurkan diri/ })).toBeNull();
+  });
+
+  it("gives a member of a registered team one quiet button, and a form with the template, the statement and the fee rule", async () => {
+    const { container } = show(team());
+    expect(within(panel()).queryByRole("button", { name: "Keluar dari tim" })).toBeNull();
+    expect(within(panel()).queryByRole("button", { name: "Tim mengundurkan diri" })).toBeNull();
+    const open = within(panel()).getByRole("button", { name: "Mengundurkan diri dari tim" });
+    expect(open.className).toBe("text-button league-danger");
+    fireEvent.click(open);
+    const form = within(panel()).getByRole("form", { name: "Mengundurkan diri dari tim" });
+    expect(document.activeElement?.textContent).toBe("Mengundurkan diri dari tim");
+    expect(form.textContent).toContain("Biaya pendaftaran tidak dikembalikan.");
+    expect(within(form).getByRole("link", { name: "template surat pernyataan" }).getAttribute("href")).toBe("https://ipb.link/pengunduran-anggota-tech-league");
+    expect(form.textContent).toContain("PDF, maksimal 2 MB");
+    await accessible(container);
+    // Nothing is sent without a statement, or with a file that is not a PDF.
+    fireEvent.click(within(form).getByRole("button", { name: "Ajukan pengunduran diri" }));
+    expect(within(form).getByRole("alert").textContent).toBe("Pilih surat pernyataan yang sudah ditandatangani.");
+    const input = within(form).getByLabelText(/Surat pernyataan pengunduran diri/);
+    fireEvent.change(input, { target: { files: [pdf("surat.png", 1000, "image/png")] } });
+    fireEvent.click(within(form).getByRole("button", { name: "Ajukan pengunduran diri" }));
+    expect(within(form).getByRole("alert").textContent).toContain("PDF");
+    expect(calls).toEqual([]);
+    fireEvent.change(input, { target: { files: [pdf()] } });
+    fireEvent.click(within(form).getByRole("button", { name: "Ajukan pengunduran diri" }));
+    await waitFor(() => expect(calls).toEqual([["leagueWithdrawals:request", { kind: "member", name: "pernyataan.pdf", type: "application/pdf", size: 204_800 }], ["leagueWithdrawals:confirm", { withdrawalId: "w1" }]]));
+    expect(put).toHaveBeenCalledWith("https://bucket.example/put", expect.any(File), "application/pdf", expect.any(Function));
+    // "Batal" closes the form and gives focus back.
+    fireEvent.click(within(form).getByRole("button", { name: "Batal" }));
+    expect(within(panel()).queryByRole("form")).toBeNull();
+    expect(document.activeElement?.textContent).toBe("Mengundurkan diri dari tim");
+  });
+
+  it("shows a waiting request with its statement and lets the one who asked take it back after a second click", async () => {
+    const { container } = show(team(), current({ member: waiting() }));
+    expect(panel().textContent).toContain("Menunggu konfirmasi panitia");
+    expect(panel().textContent).toContain("diajukan Minggu, 20 Desember 2026, 10.00 WIB");
+    expect(panel().textContent).toContain("pernyataan.pdf · 0,2 MB");
+    expect(within(panel()).queryByRole("button", { name: "Mengundurkan diri dari tim" })).toBeNull();
+    await accessible(container);
+    fireEvent.click(within(panel()).getByRole("button", { name: "Batalkan pengajuan" }));
+    expect(calls).toEqual([]);
+    fireEvent.click(within(panel()).getByRole("button", { name: "Ya, batalkan" }));
+    await waitFor(() => expect(calls).toEqual([["leagueWithdrawals:cancel", { withdrawalId: "w1" }]]));
+  });
+
+  it("shows why a request was refused and lets them ask again", () => {
+    show(team(), current({ member: waiting({ state: "refused", reason: "Surat belum ditandatangani." }) }));
+    expect(within(panel()).getByRole("status").textContent).toBe("Pengajuan pengunduran dirimu ditolak panitia. Alasan: Surat belum ditandatangani. Kamu bisa mengajukan lagi.");
+    expect(within(panel()).getByRole("button", { name: "Mengundurkan diri dari tim" })).toBeTruthy();
+  });
+
+  it("gives the captain only the team's withdrawal, behind a box to tick, and no Keluarkan", async () => {
+    const { container } = show(captainTeam(), current({ captain: true }));
+    expect(within(panel()).queryByRole("button", { name: "Keluarkan" })).toBeNull();
+    expect(within(panel()).getByRole("button", { name: "Jadikan kapten" })).toBeTruthy();
+    expect(within(panel()).queryByRole("button", { name: "Mengundurkan diri dari tim" })).toBeNull();
+    expect(panel().textContent).toContain("Untuk keluar sendiri, serahkan peran kapten ke anggota lain dulu.");
+    fireEvent.click(within(panel()).getByRole("button", { name: "Tim mengundurkan diri" }));
+    const form = within(panel()).getByRole("form", { name: "Tim mengundurkan diri" });
+    expect(within(form).getByRole("link", { name: "template surat pernyataan" }).getAttribute("href")).toBe("https://ipb.link/pengunduran-tim-tech-league");
+    expect(form.textContent).toContain("Biaya pendaftaran tidak dikembalikan.");
+    await accessible(container);
+    fireEvent.change(within(form).getByLabelText(/Surat pernyataan pengunduran diri/), { target: { files: [pdf()] } });
+    fireEvent.click(within(form).getByRole("button", { name: "Ajukan pengunduran diri" }));
+    expect(within(form).getByRole("alert").textContent).toBe("Centang pernyataan di atas tombol untuk mengajukan.");
+    expect(calls).toEqual([]);
+    fireEvent.click(within(form).getByRole("checkbox", { name: "Saya kapten Tim Hujan dan mengajukan pengunduran diri seluruh tim." }));
+    fireEvent.click(within(form).getByRole("button", { name: "Ajukan pengunduran diri" }));
+    await waitFor(() => expect(calls.map(([name]) => name)).toEqual(["leagueWithdrawals:request", "leagueWithdrawals:confirm"]));
+    expect(calls[0][1]).toMatchObject({ kind: "team" });
+  });
+
+  it("tells teammates the captain asked to withdraw the team, and everyone once the committee confirmed it", () => {
+    show(team(), current({ team: waiting({ own: false, file: null, by: "Rania Putri" }) }));
+    expect(within(panel()).getByRole("status").textContent).toBe("Kapten timmu mengajukan pengunduran diri tim. Menunggu konfirmasi panitia.");
+    expect(within(panel()).queryByRole("button", { name: "Batalkan pengajuan" })).toBeNull();
+    cleanup();
+    const at = Date.parse("2026-12-21T09:00:00+07:00");
+    show(team({ withdrawnAt: at }), current({ withdrawnAt: at }));
+    expect(within(panel()).getByRole("status").textContent).toContain("Tim Hujan mengundurkan diri. Panitia mengonfirmasinya Senin, 21 Desember 2026, 09.00 WIB.");
+    expect(within(panel()).queryByRole("button", { name: /engundurkan diri|Keluar dari tim/ })).toBeNull();
+  });
+});

@@ -18,7 +18,7 @@ vi.mock("convex/react", () => ({
 const profile = { fullName: "Rania Putri", institutionKind: "campus", campus: "IPB University", studyProgram: "Ilmu Komputer" } as const;
 const member = (id: string, name: string, extra: object = {}) => ({ _id: id, name, captain: false, you: false, joinedAt: 1, profile: true, ...extra });
 const team = {
-  _id: "t1", name: "Tim Hujan", track: "software", trackName: "Software Development", captain: true, inviteCode: "ABCD2345", trackLocked: false, accepted: false, works: { draft: false, version: null, submittedAt: null }, documents: { needed: 6, accepted: 0, waiting: 6, again: 0, missing: 0, complete: false, submitted: true },
+  _id: "t1", name: "Tim Hujan", track: "software", trackName: "Software Development", captain: true, inviteCode: "ABCD2345", trackLocked: false, accepted: false, withdrawnAt: null, works: { draft: false, version: null, submittedAt: null }, documents: { needed: 6, accepted: 0, waiting: 6, again: 0, missing: 0, complete: false, submitted: true },
   standing: "complete", size: { min: 2, max: 4 }, lock: null, registration: null,
   members: [member("m1", "Rania Putri", { captain: true, you: true }), member("m2", "Bima Sakti")],
 };
@@ -80,6 +80,13 @@ describe("league team home", () => {
     // The lock was made while prices were null, so it reads its wave's price as the guidebooks set it.
     expect(registration.textContent).toContain("Gelombang awal · Rp69.000 · bayar sebelum Sabtu, 12 Desember 2026, 23.59 WIB");
     expect(within(registration).queryByRole("button", { name: "Daftar" })).toBeNull();
+  });
+
+  it("gives a withdrawn team no next step, only where it stands (#589)", () => {
+    show(mine({ team: { ...team, lock: early, withdrawnAt: Date.UTC(2026, 11, 20, 3) } }));
+    expect(document.getElementById("league-next-title")).toBeNull();
+    expect(document.querySelector(".league-team-state")?.textContent).toContain("Mengundurkan diri");
+    expect(document.querySelector(".league-team-state")?.textContent).toContain("Panitia mengonfirmasi pengunduran diri tim Minggu, 20 Desember 2026, 10.00 WIB.");
   });
 
   it("lets the captain register again at the day's wave once the deadline passed unpaid", () => {

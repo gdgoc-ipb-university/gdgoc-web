@@ -17,6 +17,7 @@ import { StaffOnly } from "./assignments";
 import { useNow } from "./shared";
 import { DashboardDialog, DialogContent, DialogFooter } from "./data-table";
 import { LeaguePayments, MarkPaid, downloadCsv } from "./league-payments";
+import { LeagueWorks } from "./league-works";
 import { isStaff, useDashboardViewer } from "./viewer";
 
 export const techLeaguePath = "/dashboard/tech-league";
@@ -83,6 +84,8 @@ export function TechLeagueTeams() {
       </div>}
 
     <LeaguePayments />
+
+    <LeagueWorks />
 
     <DashboardDialog open={Boolean(marking)} onClose={() => setMarking(null)} title={`Tandai ${marking?.name ?? "tim"} lunas`}>
       {marking && <MarkPaid team={marking} onDone={() => setMarking(null)} />}

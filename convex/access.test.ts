@@ -160,6 +160,7 @@ const queries: [string, Any, Role[], (ids: Ids) => object][] = [
   ["gatherings.list", api.gatherings.list, STAFF, () => ({})],
   ["league.staffTeams", api.league.staffTeams, STAFF, () => ({})],
   ["leaguePayments.staffPayments", api.leaguePayments.staffPayments, STAFF, () => ({})],
+  ["leagueSubmissions.staffSubmissions", api.leagueSubmissions.staffSubmissions, STAFF, () => ({})],
   ["gatherings.get", api.gatherings.get, STAFF, (ids) => ({ id: ids.gathering })],
   ["discordRoles.health", api.discordRoles.health, STAFF, () => ({})],
   ["gogo.overview", api.gogo.overview, STAFF, () => ({})],

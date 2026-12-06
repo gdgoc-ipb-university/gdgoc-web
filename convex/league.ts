@@ -1,5 +1,6 @@
 import { ConvexError, v } from "convex/values";
 import { internalMutation, mutation, query, type MutationCtx, type QueryCtx } from "./_generated/server";
+import { internal } from "./_generated/api";
 import type { Doc, Id } from "./_generated/dataModel";
 import { participantAccess, requireLeagueAccount, requireParticipant, requireStaff } from "./access";
 import { authComponent } from "./auth";
@@ -9,6 +10,7 @@ import {
 } from "../src/lib/league-team";
 import { normalizeEmail } from "../src/lib/cohort";
 import { normalizeParticipant, participantPrefill, validateParticipant } from "../src/lib/league-participant";
+import { documentProgress, documentsClosesAt, leagueDocuments } from "../src/lib/league-document";
 import { registrationBatch } from "../src/lib/league-import";
 import { submissionClosesAt } from "../src/lib/league-submission";
 import { closeOverride } from "../src/lib/league-time";
@@ -51,6 +53,25 @@ export const leagueSubmissionsOpenEarly = () => process.env.LEAGUE_SUBMISSIONS_O
  * never sets it, and a value that is not a date-time is ignored.
  */
 export const leagueSubmissionsClosesAt = () => closeOverride(process.env.LEAGUE_SUBMISSIONS_CLOSES_AT) ?? submissionClosesAt;
+
+/**
+ * When uploading registration documents closes (#520): `LEAGUE_DOCUMENTS_CLOSES_AT`, read like
+ * `LEAGUE_SUBMISSIONS_CLOSES_AT`, else the last day of registration. Dokumen opens with registration, so staging's
+ * `LEAGUE_TEAMS_OPEN` opens it early too. For the development deployment behind staging only.
+ */
+export const leagueDocumentsClosesAt = () => closeOverride(process.env.LEAGUE_DOCUMENTS_CLOSES_AT) ?? documentsClosesAt;
+
+/** A team's stored registration documents: at most one per member and kind, since a newer file replaces the older row. */
+export async function storedDocuments(ctx: QueryCtx | MutationCtx, teamId: Id<"leagueTeams">) {
+  const rows = await ctx.db.query("leagueDocuments").withIndex("by_team", (q) => q.eq("teamId", teamId)).collect();
+  return rows.filter((row) => row.status === "stored");
+}
+
+/** Where a team's documents stand, counted over its current members only (`documentProgress`). */
+export async function documentsOf(ctx: QueryCtx | MutationCtx, teamId: Id<"leagueTeams">, members: Doc<"leagueTeamMembers">[]) {
+  const stored = await storedDocuments(ctx, teamId);
+  return documentProgress(members.map((member) => leagueDocuments.kinds.map((kind) => stored.find((row) => row.ownerId === member.ownerId && row.kind === kind.key)?.review ?? null)));
+}
 
 /** Forming and joining a team follow `techLeague.registration`; managing a team that exists does not. */
 function requireTeamRegistration() {
@@ -311,10 +332,15 @@ export const leave = mutation({
 /**
  * Takes one member row out of its team and keeps the team valid: the earliest other member becomes captain when the
  * captain went. With no one left, an unregistered team is deleted; a registered one (imported, or locked by "Daftar")
- * stays, flagged without a captain, so staff see that a registered team lost its members. Leaving, removal and account deletion all come here.
+ * stays, flagged without a captain, so staff see that a registered team lost its members. The member's registration
+ * documents are deleted with the row. Leaving, removal and account deletion all come here.
  */
 export async function removeRow(ctx: MutationCtx, team: Doc<"leagueTeams">, row: Doc<"leagueTeamMembers">) {
   await ctx.db.delete(row._id);
+  // The member's registration documents go with them (#520): the rows now, the files right after.
+  const documents = (await ctx.db.query("leagueDocuments").withIndex("by_team", (q) => q.eq("teamId", team._id)).collect()).filter((item) => item.ownerId === row.ownerId);
+  for (const document of documents) await ctx.db.delete(document._id);
+  if (documents.length) await ctx.scheduler.runAfter(0, internal.leagueDocuments.purge, { keys: documents.map((document) => document.key) });
   const rest = await membersOf(ctx, team._id);
   if (!rest.length) {
     if (team.registration || team.registrationLock) return ctx.db.patch(team._id, { captainId: undefined, updatedAt: Date.now() });

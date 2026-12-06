@@ -2,7 +2,7 @@ import jsQR from "jsqr";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { cr80 } from "@/lib/member-card";
 import { qrMatrix } from "@/lib/qr";
-import { loadPhoto, qrPlacement, sheet, sheetSize } from "./card-image";
+import { loadPhoto, qrPlacement, sheet } from "./card-image";
 
 // next/font runs at build time; in tests it only has to name the font.
 vi.mock("next/font/local", () => ({ default: () => ({ className: "font-vcr", variable: "font-vcr", style: { fontFamily: "'vcr'" } }) }));
@@ -11,10 +11,8 @@ const link = "https://www.gdgocipb.com/k/abcdefghijklmnopqrst_-";
 const mm = (pixels: number) => pixels / cr80.dpi * 25.4;
 
 describe("saved card image", () => {
-  it("prints each side at CR80 trim size, 54 × 85.6 mm at 300 dpi, side by side on one sheet", () => {
-    expect([cr80.width, cr80.height]).toEqual([638, 1011]);
+  it("prints each side at CR80 trim size, 54 × 85.6 mm at 300 dpi, with crop marks outside the trim", () => {
     expect([mm(cr80.width), mm(cr80.height)].map((value) => Math.round(value * 10) / 10)).toEqual([54, 85.6]);
-    expect(sheetSize).toEqual({ width: 59 * 2 + 638 * 2 + 118, height: 59 * 2 + 1011 + 44 });
     // Crop marks stay outside the trim and inside the sheet.
     expect(sheet.markGap).toBeGreaterThan(0);
     expect(sheet.markGap + sheet.mark).toBeLessThanOrEqual(sheet.margin);

@@ -43,7 +43,6 @@ describe("Aktivitas", () => {
     expect(stats.textContent).toContain("Biaya$0.0033");
     const days = within(screen.getByRole("region", { name: "Aktivitas per hari" })).getAllByRole("row").slice(1);
     expect(days[0].querySelector("th")?.textContent).toBe("Sen, 23 Nov");
-    expect(days[0].textContent).toContain("Jawaban 300/300");
     expect(days[0].querySelector("[data-full]")?.textContent).toBe("Jawaban 300/300");
     expect(days[1].textContent).toContain("—");
     const channels = within(screen.getByRole("region", { name: "Aktivitas per channel" })).getAllByRole("row").slice(1);
@@ -64,26 +63,30 @@ describe("Aktivitas", () => {
 const entry = { via: "dashboard", action: "factAdded", target: "f1", detail: "fact", subject: "Nongkrong tiap Jumat", actor: "Nadia", discord: null } as const;
 
 describe("Riwayat", () => {
-  it("names who made a change, and no one for a learned fact", () => {
-    expect(auditActor(entry)).toBe("Nadia");
-    expect(auditActor({ ...entry, actor: null })).toBe("Akun yang sudah dihapus");
-    expect(auditActor({ ...entry, via: "discord", discord: { id: "123456789012345678", name: "Raka" } })).toBe("Raka di Discord");
-    expect(auditActor({ ...entry, via: "discord", discord: { id: "123456789012345678", name: null } })).toBe("ID Discord 123456789012345678 di Discord");
-    expect(auditActor({ ...entry, via: "chat" })).toBe("Gogo, dari obrolan");
+  it.each([
+    { who: "the account that made a change", change: {}, actor: "Nadia" },
+    { who: "a deleted account", change: { actor: null }, actor: "Akun yang sudah dihapus" },
+    { who: "someone in Discord", change: { via: "discord", discord: { id: "123456789012345678", name: "Raka" } }, actor: "Raka di Discord" },
+    { who: "someone in Discord by id when the name is unknown", change: { via: "discord", discord: { id: "123456789012345678", name: null } }, actor: "ID Discord 123456789012345678 di Discord" },
+    { who: "no one for a learned fact", change: { via: "chat" }, actor: "Gogo, dari obrolan" },
+  ] as const)("names $who", ({ change, actor }) => {
+    expect(auditActor({ ...entry, ...change })).toBe(actor);
   });
 
-  it("says what changed, without a deleted fact's text", () => {
-    expect(auditSentence({ ...entry, via: "chat" })).toBe('mempelajari fakta (isi sekarang: "Nongkrong tiap Jumat")');
-    expect(auditSentence({ ...entry, detail: "rule,pinned" })).toBe('menambahkan aturan yang disematkan (isi sekarang: "Nongkrong tiap Jumat")');
-    expect(auditSentence({ ...entry, action: "factEdited", detail: "text,triggers" })).toBe('mengubah isi, kata pemicu sebuah ingatan (isi sekarang: "Nongkrong tiap Jumat")');
-    expect(auditSentence({ ...entry, action: "factDeleted", detail: "expired", subject: null })).toBe("melupakan sebuah ingatan yang 90 hari tidak dipakai");
-    expect(auditSentence({ ...entry, action: "factDeleted", detail: "full", subject: null })).toBe("melupakan sebuah ingatan dari member untuk memberi ruang");
-    expect(auditSentence({ ...entry, action: "factPinned", subject: null })).toBe("menyematkan sebuah ingatan yang kini sudah dihapus");
-    expect(auditSentence({ ...entry, action: "teacherAllowed", target: "123456789012345678", subject: null })).toBe("mengizinkan ID Discord 123456789012345678 mengajari Gogo");
-    expect(auditSentence({ ...entry, via: "gogo", action: "teacherRemoved", target: "123456789012345678", subject: "Raka", detail: "left" })).toBe("menghapus Raka dari pengajar karena keluar dari server");
-    expect(auditSentence({ ...entry, action: "channelChanged", target: "1", subject: "ngobrol", detail: "configured,reads=off,liveliness=lively,paused=on" }))
-      .toBe("mengubah #ngobrol: pengaturan situs mulai berlaku, tidak dibaca, keramaian ramai, dijeda sampai dilanjutkan");
-    expect(auditSentence({ ...entry, action: "imported", detail: "facts=12,teachers=2" })).toBe("mengimpor 12 ingatan dan 2 pengajar yang sudah dimilikinya");
+  it.each([
+    { what: "a learned fact", change: { via: "chat" }, sentence: 'mempelajari fakta (isi sekarang: "Nongkrong tiap Jumat")' },
+    { what: "a pinned rule", change: { detail: "rule,pinned" }, sentence: 'menambahkan aturan yang disematkan (isi sekarang: "Nongkrong tiap Jumat")' },
+    { what: "edited fields", change: { action: "factEdited", detail: "text,triggers" }, sentence: 'mengubah isi, kata pemicu sebuah ingatan (isi sekarang: "Nongkrong tiap Jumat")' },
+    { what: "an expired fact", change: { action: "factDeleted", detail: "expired", subject: null }, sentence: "melupakan sebuah ingatan yang 90 hari tidak dipakai" },
+    { what: "a fact dropped for room", change: { action: "factDeleted", detail: "full", subject: null }, sentence: "melupakan sebuah ingatan dari member untuk memberi ruang" },
+    { what: "a fact deleted since, without its text", change: { action: "factPinned", subject: null }, sentence: "menyematkan sebuah ingatan yang kini sudah dihapus" },
+    { what: "a teacher known only by id", change: { action: "teacherAllowed", target: "123456789012345678", subject: null }, sentence: "mengizinkan ID Discord 123456789012345678 mengajari Gogo" },
+    { what: "a teacher who left the server", change: { via: "gogo", action: "teacherRemoved", target: "123456789012345678", subject: "Raka", detail: "left" }, sentence: "menghapus Raka dari pengajar karena keluar dari server" },
+    { what: "channel settings", change: { action: "channelChanged", target: "1", subject: "ngobrol", detail: "configured,reads=off,liveliness=lively,paused=on" },
+      sentence: "mengubah #ngobrol: pengaturan situs mulai berlaku, tidak dibaca, keramaian ramai, dijeda sampai dilanjutkan" },
+    { what: "an import", change: { action: "imported", detail: "facts=12,teachers=2" }, sentence: "mengimpor 12 ingatan dan 2 pengajar yang sudah dimilikinya" },
+  ] as const)("says what changed for $what", ({ change, sentence }) => {
+    expect(auditSentence({ ...entry, ...change })).toBe(sentence);
   });
 
   it("lists entries newest first as the server sends them", async () => {

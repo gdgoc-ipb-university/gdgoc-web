@@ -1,0 +1,359 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import axe from "axe-core";
+import { getFunctionName, type FunctionReference } from "convex/server";
+import { techLeague } from "@/lib/tech-league";
+import { PesertaShell, PesertaStatus } from "./peserta";
+import { PesertaWorks } from "./peserta-sections";
+
+// Karya on Dashboard Peserta (#180) against a fake Convex: every state of the section, and the captain's form.
+let pathname = "/league/peserta/karya";
+const queries: Record<string, unknown> = {};
+const calls: [string, unknown][] = [];
+const answers: Record<string, (args: never) => unknown> = {};
+const call = (ref: FunctionReference<"mutation" | "action">) => async (args: unknown) => {
+  const name = getFunctionName(ref);
+  calls.push([name, args]);
+  return answers[name]?.(args as never) ?? null;
+};
+vi.mock("next/navigation", () => ({ usePathname: () => pathname, useRouter: () => ({ replace: vi.fn(), push: vi.fn() }) }));
+vi.mock("convex/react", () => ({
+  useConvexAuth: () => ({ isLoading: false, isAuthenticated: true }),
+  useQuery: (ref: FunctionReference<"query">, args: unknown) => args === "skip" ? undefined : queries[getFunctionName(ref)],
+  useMutation: (ref: FunctionReference<"mutation">) => call(ref),
+  useAction: (ref: FunctionReference<"action">) => call(ref),
+}));
+vi.mock("@/lib/auth-client", () => ({ authClient: { signOut: vi.fn(), useSession: () => ({ data: { user: { email: "rania@example.com", image: null } } }) } }));
+const puts: [string, string][] = [];
+vi.mock("@/lib/upload", () => ({ putFile: vi.fn(async (url: string, _file: Blob, type: string, onProgress: (fraction: number) => void) => { puts.push([url, type]); onProgress(1); }) }));
+
+const profile = { fullName: "Rania Putri", institutionKind: "campus", campus: "IPB University", studyProgram: "Ilmu Komputer" } as const;
+const member = (id: string, name: string, extra: object = {}) => ({ _id: id, name, captain: false, you: false, joinedAt: 1, profile: true, ...extra });
+const paid = { amount: 69000, paidAt: Date.parse("2026-12-10T10:00:00+07:00"), reference: "TL23456789ABCDEFGHJK", method: "qris" };
+const team = (extra: object = {}) => ({
+  _id: "t1", name: "Tim Hujan", track: "software", trackName: "Software Development", captain: true, inviteCode: "ABCD2345", trackLocked: false, accepted: false, withdrawnAt: null, works: { submittedAt: null, changed: false }, documents: { needed: 6, accepted: 0, waiting: 6, again: 0, missing: 0, complete: false, submitted: true },
+  standing: "complete", size: { min: 2, max: 4 }, lock: null, registration: null, paid, members: [member("m1", "Rania Putri", { captain: true, you: true }), member("m2", "Bima Sakti")], ...extra,
+});
+const mine = (teamExtra: object | null = {}, extra: object = {}) => ({ eligible: true as const, openEarly: false, paymentConfigured: true, paymentTest: false, submissionsOpenEarly: false, submissionsClosesAt: Date.parse("2027-01-06T23:59:59.999+07:00"), documentsClosesAt: Date.parse("2027-01-04T23:59:59.999+07:00"), member: false, profile, team: teamExtra && team(teamExtra), ...extra });
+const sha = (field: string) => [...field].map((letter) => letter.charCodeAt(0).toString(16)).join("").padEnd(64, "0");
+const stored = (field: string, name = `${field}.pdf`) => ({ field, uploadId: `u-${field}`, name, size: 1_258_291, type: "application/pdf", sha256: sha(field), uploadedAt: Date.parse("2026-12-22T09:00:00+07:00") });
+const softwareLinks = [{ field: "repositori", url: "https://github.com/tim/proyek" }, { field: "aplikasi", url: "https://tim.example.com/" }, { field: "video", url: "https://youtu.be/abc" }];
+const softwareFiles = ["proposal", "poster", "orisinalitas"].map((field) => stored(field));
+const submission = (extra: object = {}) => ({ early: false, uploadsReady: true, registered: true, captain: true, track: "software", guidebook: false, documentsMissing: 0, draft: null, final: null, versions: 0, unsent: false, changed: false, ...extra });
+const final = { version: 1, receipt: "KR23456789AB", submittedAt: Date.parse("2026-12-22T09:30:00+07:00"), submittedBy: "Rania Putri", draftRevision: 4, links: softwareLinks, files: softwareFiles };
+
+function show(data = mine(), current: object | undefined = submission()) {
+  queries["league:mine"] = data;
+  queries["leagueSubmissions:current"] = current;
+  return render(<PesertaShell><PesertaWorks /></PesertaShell>);
+}
+const section = () => screen.getByRole("region", { name: "Pengumpulan karya" });
+const accessible = async (container: HTMLElement) => {
+  const result = await axe.run(container, { runOnly: { type: "tag", values: ["wcag2a", "wcag2aa", "wcag21aa", "wcag22aa"] }, rules: { "color-contrast": { enabled: false } } });
+  expect(result.violations.map(({ id, nodes }) => ({ id, elements: nodes.map((node) => node.html) }))).toEqual([]);
+};
+const at = (iso: string) => vi.setSystemTime(Date.parse(iso));
+const choose = (label: RegExp, file: File) => fireEvent.change(screen.getByLabelText(label), { target: { files: [file] } });
+
+beforeEach(() => { vi.useFakeTimers({ toFake: ["Date"] }); at("2026-12-22T10:00:00+07:00"); });
+afterEach(() => { cleanup(); vi.useRealTimers(); calls.length = 0; puts.length = 0; for (const key of Object.keys(answers)) delete answers[key]; for (const key of Object.keys(queries)) delete queries[key]; });
+
+describe("Karya before a team can hand in", () => {
+  it("says when it opens and closes from the season's settings, with a countdown", async () => {
+    at("2026-12-07T09:30:00+07:00");
+    expect(techLeague.submission.closesAt).toBe(techLeague.timeline.find((item) => item.label === "Batas pengumpulan karya dan poster")?.start);
+    const { container } = show(mine({ paid: null }), submission({ registered: false }));
+    expect(section().textContent).toContain("Dibuka 21 Desember 2026");
+    expect(section().textContent).toContain("Pengumpulan ditutup Rabu, 6 Januari 2027, 23.59 WIB.");
+    expect(section().textContent).toContain("Dibuka Senin, 21 Desember 2026, 00.00 WIB");
+    expect(section().textContent).toContain("13 hari 14 jam lagi");
+    // Not registered: why, and where to finish it.
+    const registration = within(section()).getByRole("link", { name: "menu Pendaftaran" });
+    expect(registration.getAttribute("href")).toBe("/league/peserta/pendaftaran");
+    expect(registration.closest("p")?.textContent).toBe("Karya bisa dikumpulkan setelah Tim Hujan terdaftar. Selesaikan pendaftarannya di menu Pendaftaran sebelum Senin, 4 Januari 2027, 23.59 WIB.");
+    expect(within(section()).queryByRole("button")).toBeNull();
+    expect(section().querySelector("input")).toBeNull();
+    await accessible(container);
+  });
+
+  it("keeps an unregistered team out while the window is open, and a registered one waiting before it", () => {
+    show(mine({ paid: null }), submission({ registered: false }));
+    expect(section().textContent).toContain("Karya bisa dikumpulkan setelah Tim Hujan terdaftar.");
+    expect(section().querySelector("form")).toBeNull();
+    cleanup();
+    at("2026-12-12T10:00:00+07:00");
+    show();
+    expect(section().textContent).toContain("Tim Hujan sudah terdaftar. Sambil menunggu, kerjakan karya Software Development timmu.");
+    expect(section().querySelector("form")).toBeNull();
+    cleanup();
+    show(mine(null), undefined);
+    expect(within(section()).getByRole("link", { name: "Bentuk atau gabung ke tim di Status Tim" }).getAttribute("href")).toBe("/league/peserta");
+  });
+
+  it("opens before 21 December only under staging's switch", () => {
+    at("2026-12-06T10:00:00+07:00");
+    show();
+    expect(section().querySelector("form")).toBeNull();
+    cleanup();
+    show(mine({}, { submissionsOpenEarly: true }), submission({ early: true }));
+    expect(section().querySelector("form")).not.toBeNull();
+    expect(section().textContent).toContain("Sebelum Rabu, 6 Januari 2027, 23.59 WIB");
+  });
+
+  it("follows the close the deployment gives, so staging can pull the deadline forward", () => {
+    const moved = { submissionsClosesAt: Date.parse("2026-12-22T15:00:00+07:00") };
+    show(mine({}, moved));
+    expect(section().textContent).toContain("sebelum Selasa, 22 Desember 2026, 15.00 WIB");
+    expect(section().textContent).toContain("5 jam lagi");
+    expect(section().querySelector("form")).not.toBeNull();
+    cleanup();
+    at("2026-12-22T15:01:00+07:00");
+    show(mine({}, moved));
+    expect(section().textContent).toContain("Pengumpulan karya dan poster ditutup Selasa, 22 Desember 2026, 15.00 WIB.");
+    expect(section().querySelector("form")).toBeNull();
+  });
+});
+
+describe("the captain's form", () => {
+  const press = (name: RegExp) => fireEvent.click(within(section()).getByRole("button", { name }));
+  const alerts = () => within(section()).getAllByRole("alert").map((alert) => alert.textContent);
+  const legacy = (files = softwareFiles, links = softwareLinks) => submission({ draft: { revision: 3, updatedAt: 1, links, files } });
+
+  it("takes each file in its item's formats, with one button that hands in the whole form", async () => {
+    const { container } = show();
+    const proposal = screen.getByLabelText(/^Proposal Teknis/) as HTMLInputElement;
+    expect([proposal.type, proposal.accept]).toEqual(["file", ".pdf,application/pdf"]);
+    expect(within(section()).getAllByRole("button").map((button) => button.textContent?.trim())).toEqual(["Kumpulkan karya"]);
+    expect(section().textContent).toContain("Isian di atas baru tersimpan setelah kamu menekan Kumpulkan karya");
+    await accessible(container);
+  });
+
+  it("ties a wrong link's error to its field and sends nothing", async () => {
+    show(mine(), legacy());
+    const repository = screen.getByLabelText(/^Tautan repositori kode/) as HTMLInputElement;
+    expect(repository.value).toBe("https://github.com/tim/proyek");
+    fireEvent.change(repository, { target: { value: "https://bitbucket.org/tim/proyek" } });
+    press(/^Kumpulkan karya/);
+    await waitFor(() => expect(repository.getAttribute("aria-invalid")).toBe("true"));
+    expect(document.getElementById(repository.getAttribute("aria-describedby")!.split(" ")[1])?.textContent).toBe("Tautan repositori kode harus beralamat di github.com, gitlab.com.");
+    expect(document.activeElement).toBe(repository);
+    expect(calls).toEqual([]);
+  });
+
+  it("uploads a chosen file straight to the signed address, has the server check it, and keeps it in the form only", async () => {
+    answers["leagueUploads:request"] = () => ({ uploadId: "u1", url: "https://bucket.example/put?sig=1" });
+    answers["leagueUploads:confirm"] = () => ({ file: { ...stored("proposal", "Proposal Tim Hujan.pdf"), uploadId: "u1" } });
+    show();
+    choose(/^Proposal Teknis/, new File(["%PDF-1.7"], "Proposal Tim Hujan.pdf", { type: "application/pdf" }));
+    await waitFor(() => expect(section().textContent).toContain("Proposal Tim Hujan.pdf · 1,2 MB"));
+    expect(calls).toEqual([["leagueUploads:request", { field: "proposal", name: "Proposal Tim Hujan.pdf", type: "application/pdf", size: 8 }], ["leagueUploads:confirm", { uploadId: "u1" }]]);
+    expect(puts).toEqual([["https://bucket.example/put?sig=1", "application/pdf"]]);
+    // "Hapus" takes it out of the form, without a call.
+    press(/^Hapus Proposal Teknis/);
+    expect(section().textContent).not.toContain("Proposal Tim Hujan.pdf");
+    expect(calls).toHaveLength(2);
+  });
+
+  it("refuses a wrong type or size in the browser, and shows what the server refused, under the field", async () => {
+    show();
+    const proposal = screen.getByLabelText(/^Proposal Teknis/);
+    choose(/^Proposal Teknis/, new File(["x"], "proposal.docx", { type: "application/vnd.openxmlformats-officedocument.wordprocessingml.document" }));
+    await waitFor(() => expect(within(section()).getByRole("alert").textContent).toBe("Proposal Teknis harus berupa PDF."));
+    expect(proposal.getAttribute("aria-describedby")).toBe("league-work-proposal-hint league-work-proposal-error");
+    expect(calls).toEqual([]);
+    answers["leagueUploads:request"] = () => ({ uploadId: "u2", url: "https://bucket.example/put" });
+    answers["leagueUploads:confirm"] = () => ({ error: "Poster karya berukuran 800 × 1000 piksel. Minimal 1080 × 1350." });
+    choose(/^Poster karya/, new File(["png"], "poster.png", { type: "image/png" }));
+    await waitFor(() => expect(alerts()).toContain("Poster karya berukuran 800 × 1000 piksel. Minimal 1080 × 1350."));
+  });
+
+  it("says uploads are not ready without a bucket", () => {
+    show(mine(), submission({ uploadsReady: false }));
+    expect(within(section()).getByRole("status").textContent).toBe("Unggahan berkas belum siap. Coba lagi nanti.");
+    expect((screen.getByLabelText(/^Proposal Teknis/) as HTMLInputElement).disabled).toBe(true);
+  });
+
+  it("names what is missing instead of handing in, then hands in the whole form in one save", async () => {
+    answers["leagueSubmissions:save"] = () => ({ version: 1, receipt: "KR23456789AB", submittedAt: Date.now() });
+    show(mine(), legacy(softwareFiles.slice(0, 2)));
+    press(/^Kumpulkan karya/);
+    expect(alerts()).toEqual(["Belum lengkap: Surat Pernyataan Orisinalitas."]);
+    answers["leagueUploads:request"] = () => ({ uploadId: "u-orisinalitas", url: "https://bucket.example/put" });
+    answers["leagueUploads:confirm"] = () => ({ file: stored("orisinalitas") });
+    choose(/^Surat Pernyataan Orisinalitas/, new File(["%PDF-1.7"], "orisinalitas.pdf", { type: "application/pdf" }));
+    await waitFor(() => expect(section().textContent).toContain("orisinalitas.pdf · 1,2 MB"));
+    press(/^Kumpulkan karya/);
+    expect(alerts()).toEqual(["Centang pernyataan di atas tombol Kumpulkan karya."]);
+    fireEvent.click(screen.getByRole("checkbox"));
+    press(/^Kumpulkan karya/);
+    await waitFor(() => expect(calls.at(-1)?.[0]).toBe("leagueSubmissions:save"));
+    expect(calls.at(-1)?.[1]).toEqual({ base: 0, accepted: true, links: softwareLinks, files: ["proposal", "poster", "orisinalitas"].map((field) => ({ field, uploadId: `u-${field}` })) });
+  });
+
+  it("says so under each item that holds the same file as another, and waits to hand in", () => {
+    const files = ["proposal", "bmc", "keuangan", "poster", "orisinalitas"].map((field) => ({ ...stored(field), ...(field === "bmc" || field === "orisinalitas" ? { sha256: sha("proposal") } : {}) }));
+    show(mine({ track: "business", trackName: "Business Plan" }), submission({ track: "business", draft: { revision: 3, updatedAt: Date.now(), links: [], files } }));
+    const canvas = screen.getByLabelText(/^Business Model Canvas/);
+    expect(document.getElementById(canvas.getAttribute("aria-describedby")!.split(" ")[1])?.textContent).toBe("Berkas ini sama persis dengan Proposal dan Surat Pernyataan Orisinalitas. Tiap butir perlu berkasnya sendiri.");
+    expect(screen.getByLabelText(/^Model Keuangan/).getAttribute("aria-invalid")).toBe("false");
+    fireEvent.click(screen.getByRole("checkbox"));
+    press(/^Kumpulkan karya/);
+    expect(screen.getByText("Proposal, Business Model Canvas, dan Surat Pernyataan Orisinalitas berisi berkas yang sama persis. Unggah berkas yang benar untuk tiap butir, lalu kumpulkan.")).toBeTruthy();
+    expect(calls).toEqual([]);
+  });
+
+  it("waits to hand in while registration documents are missing, and points to Dokumen", () => {
+    show(mine(), { ...legacy(), documentsMissing: 2 });
+    expect(section().textContent).toContain("Dokumen pendaftaran dulu. 2 dokumen anggota timmu belum diunggah.");
+    expect(within(section()).getByRole("link", { name: "menu Dokumen" }).getAttribute("href")).toBe("/league/peserta/dokumen");
+    fireEvent.click(screen.getByRole("checkbox"));
+    press(/^Kumpulkan karya/);
+    expect(alerts()).toEqual(["Dokumen pendaftaran timmu belum lengkap: 2 dokumen belum diunggah. Unggah dulu di menu Dokumen, lalu kumpulkan karya."]);
+    expect(calls).toEqual([]);
+  });
+
+  it("asks before the page is left with pending edits, and not otherwise", () => {
+    show(mine(), legacy());
+    const leave = () => { const event = new Event("beforeunload", { cancelable: true }); window.dispatchEvent(event); return event.defaultPrevented; };
+    expect(leave()).toBe(false);
+    fireEvent.change(screen.getByLabelText(/^Tautan video demonstrasi/), { target: { value: "https://youtu.be/baru" } });
+    expect(leave()).toBe(true);
+    const confirm = vi.spyOn(window, "confirm").mockReturnValue(false);
+    const link = screen.getAllByRole("link").find((item) => item.getAttribute("target") !== "_blank" && !item.getAttribute("href")!.startsWith("#"))!;
+    expect(fireEvent.click(link)).toBe(false);
+    expect(confirm).toHaveBeenCalledWith("Perubahan karya belum disimpan. Tinggalkan halaman ini?");
+    confirm.mockRestore();
+  });
+});
+
+describe("what was handed in", () => {
+  const press = (name: RegExp | string) => fireEvent.click(within(section()).getByRole("button", { name }));
+  const alerts = () => within(section()).getAllByRole("alert").map((alert) => alert.textContent);
+  const handed = (extra: object = {}) => submission({ final, versions: 1, changed: false, ...extra });
+
+  it("shows every member the time, the receipt number and each item, never a version number", async () => {
+    const { container } = show(mine({ captain: false }), handed({ captain: false }));
+    const receipt = within(section()).getByRole("region", { name: "Karya terkumpul" });
+    expect(receipt.textContent).toContain("Dikumpulkan Selasa, 22 Desember 2026, 09.30 WIB oleh Rania Putri. Nomor tanda terima KR23456789AB.");
+    expect(receipt.textContent).toContain("proposal.pdf · 1,2 MB");
+    expect(within(receipt).getByRole("link", { name: "https://youtu.be/abc" })).toBeTruthy();
+    expect(within(receipt).getAllByRole("button", { name: /^Unduh/ })).toHaveLength(3);
+    expect(receipt.textContent).toContain("Kapten timmu bisa mengubah karya ini sampai batas waktu.");
+    expect(section().textContent).not.toMatch(/versi|Versi|SHA-256|draf|Draf/);
+    expect(section().querySelector("form")).toBeNull();
+    expect(within(section()).queryByRole("button", { name: /Ubah|Hapus|Kumpulkan|Simpan/ })).toBeNull();
+    await accessible(container);
+    cleanup();
+    show(mine({ captain: false }), handed({ captain: false, changed: true, versions: 3, final: { ...final, version: 3, submittedAt: Date.parse("2026-12-24T20:15:00+07:00") } }));
+    expect(section().textContent).toContain("Terakhir diubah Kamis, 24 Desember 2026, 20.15 WIB oleh Rania Putri.");
+    expect(section().textContent).not.toMatch(/versi|Versi/);
+  });
+
+  it("opens the form filled with what is handed in behind \"Ubah karya\", and \"Batal\" drops the edits", async () => {
+    show(mine(), handed());
+    expect(section().querySelector("form")).toBeNull();
+    press("Ubah karya");
+    expect(document.activeElement?.textContent).toBe("Ubah karya");
+    const video = screen.getByLabelText(/^Tautan video demonstrasi/) as HTMLInputElement;
+    expect(video.value).toBe("https://youtu.be/abc");
+    expect(section().querySelector("form")?.textContent).toContain("poster.pdf · 1,2 MB");
+    fireEvent.change(video, { target: { value: "https://youtu.be/lain" } });
+    press(/^Hapus Poster karya/);
+    press("Batal");
+    expect(section().querySelector("form")).toBeNull();
+    expect(document.activeElement?.id).toBe("league-works-receipt-title");
+    expect(calls).toEqual([]);
+    press("Ubah karya");
+    expect((screen.getByLabelText(/^Tautan video demonstrasi/) as HTMLInputElement).value).toBe("https://youtu.be/abc");
+    expect(section().querySelector("form")?.textContent).toContain("poster.pdf · 1,2 MB");
+  });
+
+  it("refuses a save that leaves an item empty, naming it, then swaps the whole submission on \"Simpan perubahan\"", async () => {
+    answers["leagueSubmissions:save"] = () => ({ version: 2, receipt: "KRBBBBBBBBBB", submittedAt: Date.now() });
+    show(mine(), handed());
+    press("Ubah karya");
+    press(/^Simpan perubahan/);
+    expect(alerts()).toEqual(["Belum ada yang diubah."]);
+    press(/^Hapus Poster karya/);
+    press(/^Simpan perubahan/);
+    expect(alerts()).toEqual(["Belum lengkap: Poster karya."]);
+    answers["leagueUploads:request"] = () => ({ uploadId: "u-baru", url: "https://bucket.example/put" });
+    answers["leagueUploads:confirm"] = () => ({ file: { ...stored("poster", "poster-baru.png"), uploadId: "u-baru", sha256: "b".repeat(64) } });
+    choose(/^Poster karya/, new File(["png"], "poster-baru.png", { type: "image/png" }));
+    await waitFor(() => expect(section().querySelector("form")?.textContent).toContain("poster-baru.png"));
+    // What is handed in has not moved yet.
+    expect(within(section()).getByRole("region", { name: "Karya terkumpul" }).textContent).toContain("poster.pdf");
+    fireEvent.click(screen.getByRole("checkbox"));
+    press(/^Simpan perubahan/);
+    await waitFor(() => expect(section().querySelector("form")).toBeNull());
+    expect(calls.at(-1)).toEqual(["leagueSubmissions:save", { base: 1, accepted: true, links: softwareLinks, files: [{ field: "proposal", uploadId: "u-proposal" }, { field: "poster", uploadId: "u-baru" }, { field: "orisinalitas", uploadId: "u-orisinalitas" }] }]);
+    expect(document.activeElement?.id).toBe("league-works-receipt-title");
+  });
+
+  it("says so when another device changed the work first, and keeps the form", async () => {
+    answers["leagueSubmissions:save"] = () => { throw Object.assign(new Error("x"), { data: { code: "CONFLICT", message: "Karya timmu diubah dari perangkat lain; muat ulang halaman ini, lalu ubah lagi." } }); };
+    show(mine(), handed());
+    press("Ubah karya");
+    fireEvent.change(screen.getByLabelText(/^Tautan video demonstrasi/), { target: { value: "https://youtu.be/lain" } });
+    fireEvent.click(screen.getByRole("checkbox"));
+    press(/^Simpan perubahan/);
+    await waitFor(() => expect(alerts()).toEqual(["Karya timmu diubah dari perangkat lain; muat ulang halaman ini, lalu ubah lagi."]));
+    expect(section().querySelector("form")).not.toBeNull();
+  });
+
+  it("tells an open form at once that another device saved, keeps what was typed, and sends nothing", () => {
+    const view = show(mine(), handed());
+    press("Ubah karya");
+    fireEvent.change(screen.getByLabelText(/^Tautan video demonstrasi/), { target: { value: "https://youtu.be/lain" } });
+    queries["leagueSubmissions:current"] = handed({ changed: true, versions: 2, final: { ...final, version: 2, receipt: "KRBBBBBBBBBB" } });
+    view.rerender(<PesertaShell><PesertaWorks /></PesertaShell>);
+    expect(alerts()).toEqual(["Karya timmu diubah dari perangkat lain. Formulir ini dibuka sebelum perubahan itu, jadi tidak bisa disimpan. Muat ulang halaman ini, lalu ubah lagi."]);
+    expect((screen.getByLabelText(/^Tautan video demonstrasi/) as HTMLInputElement).value).toBe("https://youtu.be/lain");
+    fireEvent.click(screen.getByRole("checkbox"));
+    press(/^Simpan perubahan/);
+    expect(alerts()).toContain("Karya timmu diubah dari perangkat lain; muat ulang halaman ini, lalu ubah lagi.");
+    expect(calls).toEqual([]);
+    press("Batal");
+    expect(section().querySelector("form")).toBeNull();
+    expect(within(section()).getByRole("region", { name: "Karya terkumpul" }).textContent).toContain("KRBBBBBBBBBB");
+  });
+
+  it("is read-only after the deadline, with the receipt or a plain line that nothing was handed in", () => {
+    at("2027-01-07T08:00:00+07:00");
+    show(mine(), handed());
+    expect(section().textContent).toContain("Pengumpulan karya dan poster ditutup Rabu, 6 Januari 2027, 23.59 WIB.");
+    expect(section().textContent).toContain("Ini karya yang dinilai.");
+    expect(section().querySelector("form")).toBeNull();
+    expect(within(section()).queryByRole("button", { name: /Ubah|Hapus|Kumpulkan|Simpan/ })).toBeNull();
+    cleanup();
+    show(mine(), submission({ draft: { revision: 2, updatedAt: 1, links: softwareLinks, files: [] } }));
+    expect(section().textContent).toContain("Tidak terkumpul");
+    expect(within(section()).getByRole("status").textContent).toBe("Tidak ada karya yang terkumpul. Tim Hujan tidak mengumpulkan karya sampai batas waktu.");
+    expect(section().querySelector("input")).toBeNull();
+  });
+});
+
+describe("the next step of a registered team", () => {
+  const next = (data: ReturnType<typeof mine>) => { pathname = "/league/peserta"; queries["league:mine"] = data; render(<PesertaShell><PesertaStatus /></PesertaShell>); return screen.getByRole("region", { name: /Kumpulkan|Timmu terdaftar|Karya timmu|Pengumpulan karya/ }); };
+  afterEach(() => { pathname = "/league/peserta/karya"; });
+
+  it("waits for 21 December, then sends the team to Karya, and follows staging's switch", () => {
+    at("2026-12-12T10:00:00+07:00");
+    expect(next(mine()).textContent).toContain("Timmu terdaftar");
+    cleanup();
+    const early = next(mine({}, { submissionsOpenEarly: true }));
+    expect(early.textContent).toContain("Kumpulkan karya timmu");
+    expect(within(early).getByRole("link", { name: /^Kumpulkan karya/ }).getAttribute("href")).toBe("/league/peserta/karya");
+    expect(early.textContent).toContain("Sebelum Rabu, 6 Januari 2027, 23.59 WIB");
+    cleanup();
+    at("2026-12-22T10:00:00+07:00");
+    expect(within(next(mine({ captain: false }))).getByRole("link", { name: /^Lihat karya tim/ }).getAttribute("href")).toBe("/league/peserta/karya");
+    cleanup();
+    expect(next(mine({ trackLocked: true })).textContent).toContain("Karya timmu sudah terkumpul");
+    cleanup();
+    expect(next(mine({}, { submissionsClosesAt: Date.parse("2026-12-23T12:00:00+07:00") })).textContent).toContain("Sebelum Rabu, 23 Desember 2026, 12.00 WIB");
+    cleanup();
+    at("2027-01-07T08:00:00+07:00");
+    expect(next(mine()).textContent).toContain("Pengumpulan karya sudah ditutup");
+  });
+});

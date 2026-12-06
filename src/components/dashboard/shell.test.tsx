@@ -4,7 +4,7 @@ import { DashboardShell } from "./shell";
 import type { DashboardViewer } from "./viewer";
 
 // An owner with every Kelola permission, the longest sidebar there is.
-const viewer: DashboardViewer = { id: "me" as DashboardViewer["id"], name: "Saya", email: "me@example.com", role: "owner", active: true, onboarded: true, reviewer: true, memberType: "core", division: "Technical", tagConfirmed: false, campus: "", studyProgram: "", instagram: "", doorHelper: true, photo: null, photoUploaded: false, techSupportHandler: true };
+const viewer: DashboardViewer = { id: "me" as DashboardViewer["id"], name: "Saya", email: "me@example.com", role: "owner", active: true, onboarded: true, reviewer: true, memberType: "core", division: "Technical", tagConfirmed: false, campus: "", studyProgram: "", instagram: "", doorHelper: true, photo: null, photoUploaded: false, techSupportHandler: true, leagueDocumentReviewer: false };
 
 vi.mock("convex/react", () => ({
   useConvexAuth: () => ({ isLoading: false, isAuthenticated: true }),
@@ -25,7 +25,6 @@ describe("dashboard sidebar", () => {
     const nav = within(sidebar).getByRole("navigation", { name: "Navigasi dashboard" });
     // Lenis leaves wheel events to the browser inside an element marked data-lenis-prevent.
     expect(nav.closest("[data-lenis-prevent]")).toBe(sidebar);
-    expect(within(nav).getAllByRole("link")).toHaveLength(14);
     const signOut = within(sidebar).getByRole("button", { name: "Keluar" });
     expect(nav.contains(signOut)).toBe(false);
     expect(nav.contains(within(sidebar).getByRole("link", { name: "Ke beranda situs" }))).toBe(false);

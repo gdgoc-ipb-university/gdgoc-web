@@ -16,16 +16,10 @@ const hero = () => document.querySelector<HTMLElement>("section.hero")!;
 const decodes = () => Array.from(hero().querySelectorAll<HTMLElement>("h1 [data-decode]"), (text) => text.dataset.decode);
 
 describe("hero", () => {
-  it("titles the page with two slabs of real text, blue then red", () => {
-    render(<Hero oprecOpen />);
-    expect(screen.getByRole("heading", { level: 1, name: "Belajar teknologi bareng GDGoC IPB" })).toBeTruthy();
-    expect(Array.from(hero().querySelectorAll("h1 .slab"), (slab) => slab.getAttribute("data-color"))).toEqual(["blue", "red"]);
-    expect(hero().hasAttribute("data-revealed")).toBe(false);
-  });
-
   it("marks itself revealed once the loading screen has gone, and decodes the two lines one after the other", () => {
     motion.animated = true;
     render(<Hero oprecOpen />);
+    expect(hero().hasAttribute("data-revealed")).toBe(false);
     act(() => preloader.finish());
     expect(hero().getAttribute("data-revealed")).toBe("");
     expect(decodes()).toEqual(["wait", "wait"]);

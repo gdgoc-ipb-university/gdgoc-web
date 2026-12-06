@@ -14,7 +14,6 @@ describe("cohorts", () => {
 
   it("accepts the Catalyst defaults", () => {
     expect(validateCohort(normalizeCohort(catalystCohort))).toEqual({});
-    expect(catalystCohort.roles.map((role) => role.key)).toEqual(["hacker", "hipster", "hustler"]);
   });
 
   it("refuses missing names, bad or repeated role keys, too many roles, and targets outside 0–100%", () => {

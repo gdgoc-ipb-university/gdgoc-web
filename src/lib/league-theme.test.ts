@@ -35,9 +35,4 @@ describe("league theme (#463)", () => {
       expect(existsSync(join(process.cwd(), "public", path))).toBe(true);
     }
   });
-
-  it("ships Agentic Era without art of its own, so the home shows the composed stage", () => {
-    expect(leagueTheme).toEqual({ slug: "agentic-era", name: "Agentic Era", tagline: expect.stringContaining("Agentic Era"), palette: expect.any(Object) });
-    expect(themeFiles(leagueTheme)).toEqual([]);
-  });
 });

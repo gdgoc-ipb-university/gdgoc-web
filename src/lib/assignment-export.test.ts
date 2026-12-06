@@ -9,14 +9,19 @@ const row = (overrides: Partial<ExportRow> = {}): ExportRow => ({
 const lines = (csv: string) => csv.replace(/^﻿/, "").trimEnd().split("\r\n");
 
 describe("assignment export", () => {
-  it("quotes separators and defuses cells a spreadsheet would run as formulas", () => {
-    expect(csvCell("Budi, S.Kom")).toBe('"Budi, S.Kom"');
-    expect(csvCell('Kata "bagus"')).toBe('"Kata ""bagus"""');
-    expect(csvCell("baris\nbaru")).toBe('"baris\nbaru"');
-    expect(csvCell("=HYPERLINK(\"x\")")).toBe('"\'=HYPERLINK(""x"")"');
-    expect(csvCell("+62 812")).toBe("'+62 812");
-    expect(csvCell(-1)).toBe("-1");
-    expect(csvCell(null)).toBe("");
+  it.each([
+    ["Budi, S.Kom", '"Budi, S.Kom"'],
+    ['Kata "bagus"', '"Kata ""bagus"""'],
+    ["baris\nbaru", '"baris\nbaru"'],
+    ["=HYPERLINK(\"x\")", '"\'=HYPERLINK(""x"")"'],
+    ["+62 812", "'+62 812"],
+    [-1, "-1"],
+    [null, ""],
+  ])("quotes separators and defuses formulas, writing %j as %j", (value, cell) => {
+    expect(csvCell(value)).toBe(cell);
+  });
+
+  it("starts the file with a byte order mark and ends each row with CRLF", () => {
     expect(toCsv([["a", 1]])).toBe("﻿a,1\r\n");
   });
 

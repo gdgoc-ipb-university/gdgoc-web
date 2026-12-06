@@ -1,0 +1,38 @@
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { cleanup, render, screen, within } from "@testing-library/react";
+import { categoryHref, leagueCategories, whatsapp } from "@/lib/league-categories";
+import { techLeague } from "@/lib/tech-league";
+import CategoryPage, { generateMetadata } from "./page";
+
+vi.mock("@/components/header", () => ({ useNavViewer: () => null }));
+vi.mock("@/components/league/header", () => ({ LeagueHeader: () => null }));
+vi.mock("@/components/league/footer", () => ({ LeagueFooter: () => null }));
+const notFound = vi.hoisted(() => vi.fn(() => { throw new Error("NEXT_NOT_FOUND"); }));
+vi.mock("next/navigation", () => ({ notFound, usePathname: () => "/" }));
+
+afterEach(cleanup);
+
+const params = (slug: string) => ({ params: Promise.resolve({ slug }) });
+const jsonLd = (container: HTMLElement) => Array.from(container.querySelectorAll("script[type='application/ld+json']"), (script) => JSON.parse(script.textContent ?? "null"));
+
+describe("a category's page (#549)", () => {
+  it("is a 404 for a slug that is not a category", async () => {
+    await expect(CategoryPage(params("data-ai"))).rejects.toThrow("NEXT_NOT_FOUND");
+  });
+
+  it.each(leagueCategories)("weighs $name's judging to 100 in each part (#559)", (category) => {
+    for (const part of [...category.criteria.preliminary.parts, ...category.criteria.final.parts]) expect(part.items.reduce((sum, item) => sum + item.weight, 0)).toBe(100);
+  });
+
+  it.each(leagueCategories)("shows $name, leads to the other two and to its contact on WhatsApp, and has its own canonical inside the season's event", async (category) => {
+    const { container } = render(await CategoryPage(params(category.slug)));
+    expect(screen.getByRole("heading", { level: 1 }).textContent).toBe(category.name);
+    const others = container.querySelector<HTMLElement>("[aria-labelledby='league-category-others']")!;
+    expect(within(others).getAllByRole("link").map((link) => link.getAttribute("href"))).toEqual(leagueCategories.filter((other) => other !== category).map(categoryHref));
+    expect(screen.getByRole("link", { name: new RegExp(category.contact.name) }).getAttribute("href")).toBe(whatsapp(category.contact.phone));
+    const [event] = jsonLd(container);
+    expect(event.superEvent).toEqual({ "@id": `${techLeague.url}#event` });
+    expect(event.url).toMatch(new RegExp(`/kategori/${category.slug}$`));
+    expect((await generateMetadata(params(category.slug))).alternates?.canonical).toBe(event.url);
+  });
+});

@@ -17,3 +17,15 @@ export type GogoMood = keyof typeof gogoMoods;
 export function PesertaWaiting({ label }: { label: string }) {
   return <div className="app-panel league-peserta-waiting" role="status"><PesertaArt art={gogoMoods.wait} /><span>{label}</span></div>;
 }
+
+/**
+ * The campus beside Dashboard Peserta's greeting (direction C, 6 December 2026): Gerbang IPB Dramaga and Gedung AHN
+ * under two of the hero's clouds, at one art pixel per CSS pixel. The only scenery on these pages, and decoration.
+ */
+export function PesertaSkyline() {
+  return <div className="peserta-skyline" aria-hidden="true">
+    <PixelArt art={leagueArt.cloudBig} className="peserta-cloud peserta-cloud-big" priority />
+    <PixelArt art={leagueArt.cloudSmall} className="peserta-cloud peserta-cloud-small" priority />
+    <PixelArt art={leagueArt.skylineCampus} className="peserta-campus" priority />
+  </div>;
+}

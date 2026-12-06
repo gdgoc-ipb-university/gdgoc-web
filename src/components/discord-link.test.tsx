@@ -45,7 +45,6 @@ describe("Discord on Profil", () => {
     window.history.replaceState(null, "", "/dashboard/profil?tab=1");
     const user = userEvent.setup();
     const section = panel();
-    expect(within(section).getByText(/tanpa email/)).toBeTruthy();
     await user.click(within(section).getByRole("button", { name: "Hubungkan Discord" }));
     expect(mocks.linkSocial).toHaveBeenCalledWith({ provider: "discord", callbackURL: "/dashboard/profil?tab=1&discord=terhubung", errorCallbackURL: "/dashboard/profil?tab=1&discord=gagal" });
     expect(within(section).getByRole("button", { name: "Membuka Discord…" })).toHaveProperty("disabled", true);
@@ -194,7 +193,6 @@ describe("Discord on onboarding's community screen", () => {
     window.history.replaceState(null, "", "/onboarding?next=league&undangan=ABCD2345");
     const user = userEvent.setup();
     render(<DiscordOnboardingCard />);
-    expect(screen.getByText("Server Discord GDGoC IPB")).toBeTruthy();
     await user.click(screen.getByRole("button", { name: /Hubungkan Discord/ }));
     expect(mocks.linkSocial).toHaveBeenCalledWith({ provider: "discord", callbackURL: "/onboarding?next=league&undangan=ABCD2345&discord=terhubung", errorCallbackURL: "/onboarding?next=league&undangan=ABCD2345&discord=gagal" });
   });

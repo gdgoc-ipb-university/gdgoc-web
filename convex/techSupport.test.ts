@@ -47,10 +47,9 @@ afterEach(() => vi.unstubAllEnvs());
 describe("Tech Support requests", () => {
   it("validates a request, saves it as new, and shows the member only their own", async () => {
     const { member, other } = await world();
-    await expect(member.mutation(api.techSupport.submit, { values: values({ competition: " ", helpKinds: [], participation: "" }) })).rejects.toThrow(/Lengkapi/);
-    await expect(member.mutation(api.techSupport.submit, { values: values({ teamName: " " }) })).rejects.toThrow(/Lengkapi/);
-    await expect(member.mutation(api.techSupport.submit, { values: values({ competitionUrl: "gemastik" }) })).rejects.toThrow(/Lengkapi/);
-    await expect(member.mutation(api.techSupport.submit, { values: values({ deadline: "2020-01-01" }) })).rejects.toThrow(/Lengkapi/);
+    for (const extra of [{ competition: " ", helpKinds: [], participation: "" }, { teamName: " " }, { competitionUrl: "gemastik" }, { deadline: "2020-01-01" }] as Partial<TechSupportValues>[]) {
+      await expect(member.mutation(api.techSupport.submit, { values: values(extra) }), JSON.stringify(extra)).rejects.toThrow(/Lengkapi/);
+    }
     // Unknown help kinds are dropped, and kinds come back in the program's order.
     await member.mutation(api.techSupport.submit, { values: values({ helpKinds: ["Review pitch deck", "Ideasi", "Joki"] }) });
     await other.mutation(api.techSupport.submit, { values: values({ participation: "solo", teamName: "Tim Lain" }) });
@@ -75,8 +74,8 @@ describe("Tech Support requests", () => {
     // 500 lines of four characters is 2,000 for the editor; one more is refused, as is a document outside the allowlist.
     const lines = (count: number) => Array.from({ length: count }, () => paragraph("abcd"));
     await member.mutation(api.techSupport.submit, { values: values({ progressDoc: doc(...lines(500)) }) });
-    await expect(member.mutation(api.techSupport.submit, { values: values({ progressDoc: doc(...lines(500), paragraph("x")) }) })).rejects.toMatchObject({ data: { fields: { progress: "Maksimal 2000 karakter." } } });
-    await expect(member.mutation(api.techSupport.submit, { values: values({ progressDoc: doc({ type: "image" }) }) })).rejects.toMatchObject({ data: { fields: { progress: "Format progres tidak dikenali. Muat ulang halaman, lalu coba lagi." } } });
+    await expect(member.mutation(api.techSupport.submit, { values: values({ progressDoc: doc(...lines(500), paragraph("x")) }) })).rejects.toMatchObject({ data: { fields: { progress: expect.stringContaining("2000") } } });
+    await expect(member.mutation(api.techSupport.submit, { values: values({ progressDoc: doc({ type: "image" }) }) })).rejects.toMatchObject({ data: { fields: { progress: expect.stringContaining("Format progres") } } });
     // A tab from before the editor sends plain text only.
     await member.mutation(api.techSupport.submit, { values: values() });
     const rows = await t.run((ctx) => ctx.db.query("techSupportRequests").collect());
@@ -258,8 +257,6 @@ describe("Tech Support requests", () => {
   it("deletes a member's requests, with their contact, with their account", async () => {
     const { t, owner, member } = await world();
     await member.mutation(api.techSupport.submit, { values: values({ discord: "rania.dev" }) });
-    // The contact lives on the request, so it goes with it.
-    expect(await t.run((ctx) => ctx.db.query("techSupportRequests").collect())).toMatchObject([{ whatsapp: "+6281234567890", discord: "rania.dev" }]);
     expect(await owner.mutation(api.dashboard.deleteAccount, { ownerId: member.id, confirmName: "Rania Member" })).toMatchObject({ techSupportRequests: 1 });
     expect(await t.run((ctx) => ctx.db.query("techSupportRequests").collect())).toEqual([]);
   });

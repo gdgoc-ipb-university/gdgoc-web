@@ -1,6 +1,6 @@
 import { endOfDay } from "./league-time";
 import { rangeLabel, startOfDay, windowState } from "./schedule";
-import { techLeagueFees, type LeagueWaveFee } from "./tech-league";
+import { techLeagueFees, waveOpensAt, type LeagueWaveFee } from "./tech-league";
 
 // The landing's price block (#463, PRD 8.1): every wave's fee per team, and the wave a team that registers now locks.
 // It reads `techLeagueFees`, which Program & Development fill in; this file only shows them.
@@ -17,15 +17,15 @@ export type FeeRow = { key: LeagueWaveFee["key"]; label: string; start: string; 
 
 /**
  * The price block at `now`, or null while it stays hidden: once the last wave has ended, and while the wave a team would
- * lock now (or the first, before registration opens) has no price yet. A wave runs from 00:00 WIB on its first day to
- * 23.59 WIB on its last, the same days `waveAt` gives Daftar. `line` names that wave and when its price ends: "Harga
+ * lock now (or the first, before registration opens) has no price yet. A wave runs from 00:00 WIB on its first day (the
+ * first from 14.00 WIB, with registration) to 23.59 WIB on its last, the same days `waveAt` gives Daftar. `line` names that wave and when its price ends: "Harga
  * gelombang awal berlaku sampai Rabu, 9 Desember."
  */
 export function feeBlock(now: number, waves: LeagueWaveFee[] = techLeagueFees.waves) {
-  const index = waves.findIndex((wave) => windowState(now, { opensAt: wave.start, closesAt: wave.end }) !== "closed");
+  const index = waves.findIndex((wave) => windowState(now, { opensAt: wave.start, opensTime: wave.opensTime, closesAt: wave.end }) !== "closed");
   const wave = waves[index];
   if (!wave || wave.price === null) return null;
-  const open = now >= startOfDay(wave.start);
+  const open = now >= waveOpensAt(wave);
   const until = wibDay.format(endOfDay(wave.end));
   const line = open ? `Harga ${lower(wave.label)} berlaku sampai ${until}.` : `Harga ${lower(wave.label)} berlaku mulai ${wibDay.format(startOfDay(wave.start))} sampai ${until}.`;
   const rows: FeeRow[] = waves.map((item, at) => ({
@@ -37,12 +37,12 @@ export function feeBlock(now: number, waves: LeagueWaveFee[] = techLeagueFees.wa
 }
 
 /**
- * The last moment at or before `now` when the price block changed: a wave's first 00:00 WIB, or the end of its last
- * day. It stays the same between changes, so the browser can watch it without re-rendering every minute, and
+ * The last moment at or before `now` when the price block changed: a wave's start (`waveOpensAt`), or the end of its
+ * last day. It stays the same between changes, so the browser can watch it without re-rendering every minute, and
  * `feeBlock(feeStageAt(now))` is `feeBlock(now)`.
  */
 export function feeStageAt(now: number, waves: LeagueWaveFee[] = techLeagueFees.waves) {
-  const changes = waves.flatMap((wave) => [startOfDay(wave.start), endOfDay(wave.end) + 1]);
+  const changes = waves.flatMap((wave) => [waveOpensAt(wave), endOfDay(wave.end) + 1]);
   return Math.max(0, ...changes.filter((time) => time <= now));
 }
 

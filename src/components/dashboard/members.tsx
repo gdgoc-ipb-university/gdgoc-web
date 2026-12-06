@@ -178,10 +178,11 @@ function DiscordRoleHealth() {
   </div>;
 }
 
-export function AccessBadges({ row }: { row: Pick<Row, "role" | "reviewer" | "reviewsByTag" | "techSupportHandler" | "techSupportByTag"> }) {
+export function AccessBadges({ row }: { row: Pick<Row, "role" | "reviewer" | "reviewsByTag" | "techSupportHandler" | "techSupportByTag" | "leagueDocumentReviewer"> }) {
   return <span className="dash-badges"><span className="dash-role" data-role={row.role}>{roleLabels[row.role]}</span>
     {(row.reviewer || row.reviewsByTag) && row.role === "member" && <span className="dash-role" data-role="reviewer">Peninjau Apresiasi</span>}
     {row.techSupportHandler && row.role === "member" && <span className="dash-role" data-role="support">Pengelola Tech Support</span>}
+    {row.leagueDocumentReviewer && row.role === "member" && <span className="dash-role" data-role="reviewer">Pemeriksa dokumen Tech League</span>}
     {/* Handling it as a confirmed Technical Core Team or BoD member, not by an owner's grant. */}
     {!row.techSupportHandler && row.techSupportByTag && row.role === "member" && <span className="dash-role" data-role="support">Tech Support · divisi Technical</span>}</span>;
 }
@@ -282,6 +283,7 @@ export function MemberActions({ row, viewer, labelled = false }: { row: Pick<Row
   const setRole = useMutation(api.dashboard.setRole);
   const setReviewer = useMutation(api.dashboard.setReviewer);
   const setTechSupportHandler = useMutation(api.dashboard.setTechSupportHandler);
+  const setLeagueDocumentReviewer = useMutation(api.dashboard.setLeagueDocumentReviewer);
   const setActive = useMutation(api.dashboard.setActive);
   const setMemberType = useMutation(api.dashboard.setMemberType);
   const setCardRevoked = useMutation(api.cards.setRevoked);
@@ -303,6 +305,10 @@ export function MemberActions({ row, viewer, labelled = false }: { row: Pick<Row
   if (!self && owner && row.role === "member" && (row.techSupportHandler || (row.active && !row.techSupportByTag))) actions.push(row.techSupportHandler
     ? { key: "unsupport", group: "access", icon: "user-x", label: "Cabut pengelola Tech Support", confirm: `Cabut akses antrean Tech Support dari ${row.fullName}? Catatan yang sudah ia tulis tetap tersimpan.${row.techSupportByTag ? " Ia tetap bisa membukanya lewat divisi Technical." : ""}`, run: () => setTechSupportHandler({ ownerId: row.ownerId, handler: false }) }
     : { key: "support", group: "access", icon: "user-plus", label: "Jadikan pengelola Tech Support", confirm: `Jadikan ${row.fullName} pengelola Tech Support? Ia bisa membuka antrean permintaan mentoring, melihat email pemohon, mencatat mentor, dan mengubah status.`, run: () => setTechSupportHandler({ ownerId: row.ownerId, handler: true }) });
+  // Review of Tech League registration documents (#520), granted the same way; admins review by role.
+  if (!self && owner && row.role === "member" && (row.leagueDocumentReviewer || row.active)) actions.push(row.leagueDocumentReviewer
+    ? { key: "undocuments", group: "access", icon: "user-x", label: "Cabut pemeriksa dokumen Tech League", confirm: `Cabut akses pemeriksa dokumen Tech League dari ${row.fullName}? Keputusan yang sudah ia buat tetap berlaku.`, run: () => setLeagueDocumentReviewer({ ownerId: row.ownerId, reviewer: false }) }
+    : { key: "documents", group: "access", icon: "user-plus", label: "Jadikan pemeriksa dokumen Tech League", confirm: `Jadikan ${row.fullName} pemeriksa dokumen Tech League? Ia bisa membuka dokumen pendaftaran peserta, yang berisi data pribadi, lalu menerima atau meminta ulang. Setiap unduhan dan keputusannya tercatat.`, run: () => setLeagueDocumentReviewer({ ownerId: row.ownerId, reviewer: true }) });
   const tagAccess = row.division === "Media & Creative" ? " Core Team dan BoD Media & Creative yang terkonfirmasi bisa meninjau apresiasi."
     : row.division === "Technical" ? " Core Team dan BoD Technical yang terkonfirmasi bisa mengelola antrean Tech Support." : "";
   // A Core Team tag a member chose before tags became staff-assigned (#156) counts once staff confirm it; for Media & Creative that also grants Apresiasi review, for Technical the Tech Support queue.

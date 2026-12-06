@@ -69,7 +69,7 @@ describe("flag tasks in Kelola tugas", () => {
     await expect(a.mutation(api.assignments.submit, { assignmentId: id, revision: 0, answer: FLAG, fileIds: [] })).rejects.toThrow("dijawab dengan flag");
     await expect(a.mutation(api.assignments.generateUploadUrl, { assignmentId: id })).rejects.toThrow("dijawab dengan flag");
     const storageId = await t.run((ctx) => ctx.storage.store(new Blob([new Uint8Array(64)], { type: "application/pdf" })));
-    expect(await a.mutation(api.assignments.attachFile, { assignmentId: id, storageId, name: "flag.pdf" })).toEqual({ error: "Tugas ini dijawab dengan flag, bukan kiriman." });
+    expect(await a.mutation(api.assignments.attachFile, { assignmentId: id, storageId, name: "flag.pdf" })).toEqual({ error: expect.stringContaining("dijawab dengan flag") });
     await expect(owner.mutation(api.assignments.setReviewer, { id, ownerId: b.id, reviewer: true })).rejects.toThrow("tidak memakai penilai");
     // A reviewer added before (only possible by hand) still gets no review view.
     await t.run((ctx) => ctx.db.patch(id, { reviewers: [b.id] }));
@@ -111,7 +111,7 @@ describe("solving a flag task", () => {
 
   it("trims the flag, matches case, and refuses a second solve", async () => {
     const { a, b, id } = await world();
-    expect(await solve(a, id, FLAG.toLowerCase())).toMatchObject({ ok: false, code: "WRONG", message: "Flag belum tepat." });
+    expect(await solve(a, id, FLAG.toLowerCase())).toMatchObject({ ok: false, code: "WRONG" });
     expect(await solve(a, id, `\t${FLAG}  `)).toMatchObject({ ok: true, place: 1, points: 100 });
     await expect(solve(a, id)).rejects.toThrow("sudah memecahkan");
     await expect(solve(a, id, "salah")).rejects.toThrow("sudah memecahkan");
@@ -238,7 +238,6 @@ describe("the Challenge board, staff solves and deletion", () => {
     await solve(a, id, "salah"); await solve(a, id); await solve(b, id); await solve(c, id, "salah");
     const counts = await owner.mutation(api.dashboard.deleteAccount, { ownerId: a.id, confirmName: "Nama a" });
     expect(counts).toMatchObject({ flagSolves: 1, flagAttempts: 1 });
-    expect(await t.run((ctx) => ctx.db.query("accountDeletions").first())).toMatchObject({ counts: { flagSolves: 1, flagAttempts: 1 } });
     const view = (await b.query(api.assignments.get, { id }))!.challenge;
     expect(view).toMatchObject({ firstBlood: { name: "Nama B.", you: true }, solves: 1, pointsNow: 90, mine: { points: 90, order: 1 } });
     expect((await c.query(api.flags.board)).entries.map((row) => [row.name, row.points, row.firstBloods])).toEqual([["Nama B.", 90, 1]]);

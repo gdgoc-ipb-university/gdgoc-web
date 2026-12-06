@@ -18,3 +18,22 @@ export function sendFile(url: string, file: Blob, onProgress: (fraction: number)
     request.send(file);
   });
 }
+
+/**
+ * Uploads a file to a signed bucket address with `PUT` and progress events, for Tech League's submission files (#180).
+ * The address is signed for one content type, so `type` must be the one it was asked for.
+ */
+export function putFile(url: string, file: Blob, type: string, onProgress: (fraction: number) => void, signal?: AbortSignal) {
+  return new Promise<void>((resolve, reject) => {
+    const request = new XMLHttpRequest();
+    const failed = () => reject(new Error("Unggahan gagal. Periksa koneksi, lalu coba lagi."));
+    request.open("PUT", url);
+    request.setRequestHeader("Content-Type", type);
+    request.upload.onprogress = (event) => { if (event.lengthComputable) onProgress(event.loaded / event.total); };
+    request.onload = () => request.status >= 200 && request.status < 300 ? resolve() : failed();
+    request.onerror = failed;
+    request.onabort = () => reject(new DOMException("Unggahan dibatalkan.", "AbortError"));
+    signal?.addEventListener("abort", () => request.abort(), { once: true });
+    request.send(file);
+  });
+}

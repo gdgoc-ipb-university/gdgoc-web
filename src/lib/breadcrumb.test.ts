@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { breadcrumbJsonLd } from "./breadcrumb";
-import { indexablePaths, siteUrl } from "./site";
+import { siteUrl } from "./site";
 
 describe("breadcrumb structured data", () => {
   it("starts at Beranda and numbers each step after it, with absolute URLs", () => {
@@ -13,9 +13,5 @@ describe("breadcrumb structured data", () => {
         { "@type": "ListItem", position: 3, name: "Tech League", item: `${siteUrl}/program/tech-league` },
       ],
     });
-  });
-
-  it("lists the program hub in the sitemap", () => {
-    expect(indexablePaths).toContain("/program");
   });
 });

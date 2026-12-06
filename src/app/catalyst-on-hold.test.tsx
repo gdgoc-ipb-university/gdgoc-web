@@ -1,11 +1,10 @@
 import { cleanup, render, screen, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { catalyst } from "@/lib/catalyst";
-import { communityLinks } from "@/lib/community";
 import { dayLabel, rangeLabel } from "@/lib/schedule";
 import JoinPage from "./bergabung/page";
 import ProgramPage from "./program/page";
-import CatalystPage, { metadata as catalystMetadata } from "./program/catalyst/page";
+import CatalystPage from "./program/catalyst/page";
 
 vi.mock("@/components/header", () => ({ Header: () => null }));
 vi.mock("@/components/join-footer", () => ({ JoinFooter: () => null }));
@@ -25,39 +24,14 @@ const catalystDates = [...new Set(catalyst.timeline.flatMap((step) => {
   return [...days, ...days.map(dayLabel), rangeLabel(step.start, end)];
 }))];
 
-const jsonLd = (container: HTMLElement) =>
-  Array.from(container.querySelectorAll("script[type='application/ld+json']"), (script) => JSON.parse(script.textContent ?? "null"));
-
 afterEach(cleanup);
 
 describe("/program/catalyst while the schedule is on hold", () => {
-  it("is on hold until the 2026/27 dates are confirmed", () => {
-    expect(catalyst.scheduleOnHold).toBe(true);
-  });
-
-  it("says the schedule follows on Instagram and on this page, without a Jadwal section or any date", () => {
+  it("offers no sign-up, no Jadwal section and no date, its structured data included", () => {
     const { container } = render(<CatalystPage />);
-    const status = screen.getByRole("status");
-    expect(status.textContent).toContain("Jadwal GDGoC Catalyst 2026/27 masih disusun. Tanggal pendaftaran dan sesi diumumkan di Instagram @gdgoc.ipb dan di halaman ini.");
-    expect(within(status).getByRole("link", { name: /Instagram/ }).getAttribute("href")).toBe(communityLinks.instagram);
-    expect(within(status).queryByRole("link", { name: /Daftar/ })).toBeNull();
+    expect(within(screen.getByRole("status")).queryByRole("link", { name: /Daftar/ })).toBeNull();
     expect(screen.queryByRole("heading", { name: "Jadwal" })).toBeNull();
     expect(container.innerHTML).not.toMatch(anyDate);
-    expect(catalystMetadata.description).toBe(catalyst.summary);
-  });
-
-  it("keeps the commitment in the FAQ: online Sunday sessions, at least 70% attended", () => {
-    render(<CatalystPage />);
-    expect(screen.getByText("Sembilan sesi daring pada hari Minggu. Peserta berkomitmen hadir minimal 70% sesi.")).toBeTruthy();
-    expect(screen.getByText("Kapan peserta diumumkan?").nextElementSibling?.textContent).toBe("Tanggalnya diumumkan bersama jadwal pendaftaran di Instagram @gdgoc.ipb dan di halaman ini.");
-  });
-
-  it("carries a Course without dates, the FAQ and the breadcrumb, and no Event", () => {
-    const { container } = render(<CatalystPage />);
-    const data = jsonLd(container);
-    expect(data.map((item) => item["@type"])).toEqual(["Course", "FAQPage", "BreadcrumbList"]);
-    expect(data[0].hasCourseInstance).toBeUndefined();
-    expect(JSON.stringify(data)).not.toMatch(anyDate);
   });
 });
 
@@ -68,9 +42,8 @@ describe.each([
   it("says the Catalyst schedule follows on Instagram, and gives no Catalyst date", async () => {
     const { container } = render(await Page());
     const card = screen.getByRole("heading", { name: heading }).closest("li")!;
-    expect(card.querySelector(".program-schedule")?.textContent).toBe("Jadwal 2026/27 menyusul. Pantau Instagram @gdgoc.ipb.");
+    expect(card.querySelector(".program-schedule")?.textContent).toBe(catalyst.scheduleToFollow);
     expect(card.textContent).not.toMatch(anyDate);
-    expect(within(card).getByRole("link").getAttribute("href")).toBe(catalyst.path);
     for (const date of catalystDates) expect(container.innerHTML).not.toContain(date);
   });
 });

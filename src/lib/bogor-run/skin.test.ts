@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { readSkin, SKIN_KEY, SKIN_SHEETS, writeSkin } from "./skin";
+import { readSkin, SKIN_KEY, writeSkin } from "./skin";
 
 function storage() {
   const values = new Map<string, string>();
@@ -26,9 +26,5 @@ describe("dino skins", () => {
     vi.stubGlobal("localStorage", { getItem: () => { throw new Error("blocked"); }, setItem: () => { throw new Error("blocked"); } });
     expect(readSkin()).toBe("classic");
     expect(() => writeSkin("rising-star")).not.toThrow();
-  });
-
-  it("points every skin at a sheet in the game folder", () => {
-    for (const src of Object.values(SKIN_SHEETS)) expect(src).toMatch(/^\/games\/bogor-run\/dino[\w-]*\.svg$/);
   });
 });

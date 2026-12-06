@@ -21,9 +21,14 @@ export function startOfDay(date: string) {
   return Date.parse(`${date}T00:00:00+07:00`);
 }
 
-/** A sign-up window opens at 00:00 WIB on its first day and closes at the end of its last day, WIB. */
-export function windowState(now: number, window: { opensAt: string; closesAt: string }) {
-  if (now < startOfDay(window.opensAt)) return "upcoming" as const;
+/** When a window opens: 00:00 WIB on its first day, or at `opensTime` ("14:00", WIB) on that day when it has one. */
+export function opensAtTime(window: { opensAt: string; opensTime?: string }) {
+  return Date.parse(`${window.opensAt}T${window.opensTime ?? "00:00"}:00+07:00`);
+}
+
+/** A sign-up window opens at 00:00 WIB on its first day (or at its `opensTime`) and closes at the end of its last day, WIB. */
+export function windowState(now: number, window: { opensAt: string; opensTime?: string; closesAt: string }) {
+  if (now < opensAtTime(window)) return "upcoming" as const;
   if (now < startOfDay(window.closesAt) + 86400000) return "open" as const;
   return "closed" as const;
 }

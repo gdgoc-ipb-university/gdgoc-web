@@ -32,7 +32,8 @@ export const techLeague = {
     "Tech League GDGoC IPB: kompetisi nasional untuk Software Development, UI/UX Design, dan Business Plan. Pendaftaran tim dibuka 7 Desember 2026.",
   categories: ["Software Development", "UI/UX Design", "Business Plan"],
   // Early and regular registration. The works deadline, 6 January, is `timeline`'s, not this.
-  registration: { opensAt: "2026-12-07", closesAt: "2027-01-04" },
+  // Opens at 14.00 WIB on 7 December, not at midnight (Aldio, 6 December 2026).
+  registration: { opensAt: "2026-12-07", opensTime: "14:00", closesAt: "2027-01-04" },
   /**
    * When teams hand in their work on Dashboard Peserta's Karya section (#512, PRD 8.6): uploads open on 21 December
    * and close with `timeline`'s works deadline, 23.59 WIB on its day. Karya and a paid team's next step read these.

@@ -1,6 +1,6 @@
 # 0020. Tech League registration payments through Ngonlenin
 
-- Status: Accepted
+- Status: Accepted; who pays the fees superseded by [0021](0021-participants-pay-the-payment-service-fee.md)
 - Date: 2026-12-05
 - Links: #461, epic #33, [PRD](../TECH_LEAGUE_PRD.md) D7 and D20, shipped in #495 to #501 and #504. Decided by the Lead on 5 December 2026, proposed by Aldio (Web Tech).
 

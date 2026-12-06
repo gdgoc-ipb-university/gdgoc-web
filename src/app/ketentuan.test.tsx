@@ -23,6 +23,10 @@ describe("/ketentuan", () => {
     // Payment (#461): the captain pays through Ngonlenin, and the site makes no refunds.
     { rule: "who processes the registration fee", pattern: /diproses Ngonlenin/ },
     { rule: "the site makes no refunds", pattern: /Website ini tidak memproses pengembalian dana/ },
+    // The payment service fee (#611): the team pays it on top, it is the provider's, and neither fee is refunded.
+    { rule: "the team pays the payment service fee on top", pattern: /Biaya pendaftaran belum termasuk biaya layanan pembayaran: kapten membayar keduanya/ },
+    { rule: "the service fee is the payment provider's", pattern: /biaya penyedia pembayaran, bukan biaya panitia/ },
+    { rule: "neither fee is refunded", pattern: /Biaya pendaftaran dan biaya layanan pembayaran yang sudah dibayar tidak dikembalikan/ },
     // Registration documents (#520): real, the member's own, and what "diterima" needs.
     { rule: "registration documents are real and the member's own", pattern: /Unggah hanya dokumen yang asli dan milik anggota yang bersangkutan/ },
     { rule: "a team is accepted once paid with every document accepted", pattern: /diterima setelah pembayarannya lunas dan semua dokumen anggotanya diterima panitia/ },
@@ -32,6 +36,11 @@ describe("/ketentuan", () => {
   ])("says $rule", ({ pattern }) => {
     render(<TermsPage />);
     expect(document.body.textContent).toMatch(pattern);
+  });
+
+  it("no longer says the committee bears the payment service fee (#611)", () => {
+    render(<TermsPage />);
+    expect(document.body.textContent).not.toMatch(/ditanggung panitia/);
   });
 
   it("names no payment date, since the terms take effect before payment opens (#502)", () => {

@@ -35,7 +35,7 @@ function feeAnswer(): FaqPart[] {
   const waves = techLeagueFees.waves.filter((wave) => wave.price !== null);
   if (!waves.length) return ["Biayanya diumumkan di halaman ini setelah ditetapkan."];
   const prices = waves.map((wave) => `${rupiah(wave.price!)} per tim untuk ${lower(wave.label)} (${rangeLabel(wave.start, wave.end)})`);
-  return [`${listLabel(prices)}. Harganya mengikuti gelombang saat kapten mendaftarkan tim, lalu kapten membayarnya di Dashboard Peserta. Biaya yang sudah dibayar tidak dapat dikembalikan, termasuk bila tim mengundurkan diri atau didiskualifikasi.`];
+  return [`${listLabel(prices)}. Harganya mengikuti gelombang saat kapten mendaftarkan tim, lalu kapten membayarnya di Dashboard Peserta, ditambah biaya layanan pembayaran dari penyedia pembayaran. Besarnya tergantung cara bayar, QRIS lebih murah daripada virtual account, dan terlihat sebelum membayar. Biaya pendaftaran dan biaya layanan pembayaran yang sudah dibayar tidak dapat dikembalikan, termasuk bila tim mengundurkan diri atau didiskualifikasi.`];
 }
 
 /** Where the full rules are: each guidebook that is set, linked; a category still without one says so (#512). */

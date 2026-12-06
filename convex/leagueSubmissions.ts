@@ -1,12 +1,12 @@
 import { ConvexError, v } from "convex/values";
 import { mutation, query, type MutationCtx, type QueryCtx } from "./_generated/server";
 import type { Doc, Id } from "./_generated/dataModel";
-import { participantAccess } from "./access";
+import { participantAccess, requireStaff } from "./access";
 import { leagueSubmissionsOpenEarly, myTeam, paidAttempt, profileName } from "./league";
 import {
   leagueWorks, linkProblem, missingWorks, newReceipt, normalizeLink, submissionClosed, submissionLimits, submissionWindow, workField,
 } from "../src/lib/league-submission";
-import { leagueSeason, type LeagueTrack } from "../src/lib/league-team";
+import { leagueSeason, trackName, type LeagueTrack } from "../src/lib/league-team";
 import { bucketConfig } from "../src/lib/s3-sign";
 import { techLeague } from "../src/lib/tech-league";
 
@@ -152,5 +152,31 @@ export const submit = mutation({
     await ctx.db.insert("leagueSubmissionVersions", version);
     await ctx.db.patch(team._id, { submittedAt: now, updatedAt: now });
     return receiptOf(version);
+  },
+});
+
+/**
+ * Every team's work for staff, on the Tech League staff page: the latest submitted version, the draft, and how many
+ * versions there are, latest activity first. Teams that have saved nothing are left out. `draftChanged` says the draft
+ * moved on after the last "Kumpulkan", so staff know the team may hand in again. Judging is #181, not this.
+ */
+export const staffSubmissions = query({
+  args: {},
+  handler: async (ctx) => {
+    await requireStaff(ctx);
+    const teams = await ctx.db.query("leagueTeams").withIndex("by_season", (q) => q.eq("season", leagueSeason)).collect();
+    const rows = [];
+    for (const team of teams) {
+      const [draft, versions] = await Promise.all([draftOf(ctx, team._id), versionsOf(ctx, team._id)]);
+      if (!draft && !versions.length) continue;
+      const final = versions[0] ? await versionView(ctx, versions[0]) : null;
+      rows.push({
+        _id: team._id, name: team.name, code: team.code, track: team.track, trackName: trackName(team.track),
+        draft: draft ? { revision: draft.revision, updatedAt: draft.updatedAt, ...(await worksOf(ctx, team.track, draft)) } : null,
+        final, versions: versions.length, draftChanged: Boolean(draft && final && draft.revision !== final.draftRevision),
+        at: Math.max(draft?.updatedAt ?? 0, final?.submittedAt ?? 0),
+      });
+    }
+    return rows.sort((a, b) => b.at - a.at);
   },
 });

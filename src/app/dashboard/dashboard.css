@@ -906,6 +906,10 @@ th[aria-sort="ascending"] .dash-sort, th[aria-sort="descending"] .dash-sort { co
 .dash-league-check p { margin: 0; }
 .dash-league-id { font-size: 12px; letter-spacing: 0; overflow-wrap: anywhere; }
 .dash-league-twice { color: #9b3024; }
+.dash-league-works { list-style: none; padding: 0; margin: 14px 0 0; display: grid; gap: 10px; }
+.dash-league-works summary { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; min-height: 44px; cursor: pointer; font-size: 14px; overflow-wrap: anywhere; }
+.dash-league-works summary .app-small { margin-left: auto; }
+.dash-league-works details[open] summary { margin-bottom: 10px; }
 @media (max-width: 760px) { .dash-league-tracks { grid-template-columns: 1fr; } }
 
 /* Gogo (#405): route tabs styled as the board tabs, the sync line, and the memory table. */

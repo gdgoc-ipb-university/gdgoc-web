@@ -185,4 +185,29 @@ describe("Tech League submissions", () => {
     at("2026-12-22T11:00:01+07:00");
     expect(await captain.mutation(api.leagueSubmissions.submit, { revision, accepted: true })).toMatchObject({ version: submissionLimits.submitsPerHour + 1 });
   });
+
+  it("shows staff each team's draft and latest version, and nothing to anyone else", async () => {
+    const t = setup();
+    const { captain, mate, teamId } = await team(t);
+    await team(t, "business");
+    vi.stubEnv("APPRECIATION_ADMIN_EMAILS", "owner@example.com");
+    const owner = await account(t, "owner@example.com");
+    await t.run((ctx) => ctx.db.insert("memberProfiles", { ownerId: owner.id, fullName: "Nama owner", campus: "IPB University", studyProgram: "Ilmu Komputer", nextStep: 4, revision: 1, updatedAt: Date.now(), memberType: "member", completedAt: Date.now() }));
+    await expect(mate.query(api.leagueSubmissions.staffSubmissions, {})).rejects.toThrow();
+    // A team that has saved nothing is not listed.
+    expect(await owner.query(api.leagueSubmissions.staffSubmissions, {})).toEqual([]);
+    await captain.mutation(api.leagueSubmissions.saveDraft, { links: softwareLinks });
+    await attach(t, teamId, captain.id, softwareFiles);
+    const [draft] = await owner.query(api.leagueSubmissions.staffSubmissions, {});
+    expect(draft).toMatchObject({ name: "Tim software", code: "K7M2Q9XA", trackName: "Software Development", final: null, versions: 0, draftChanged: false, draft: { revision: 2 } });
+    at("2026-12-23T08:00:00+07:00");
+    await captain.mutation(api.leagueSubmissions.submit, { revision: 2, accepted: true });
+    const [handed, ...rest] = await owner.query(api.leagueSubmissions.staffSubmissions, {});
+    expect(rest).toEqual([]);
+    expect(handed).toMatchObject({ versions: 1, draftChanged: false, at: Date.parse("2026-12-23T08:00:00+07:00"), final: { version: 1, submittedBy: "Nama kapten-software", links: [{ field: "repositori", url: "https://github.com/tim/proyek" }, {}, {}] } });
+    expect(handed.final!.files.map((file) => file.name)).toEqual(["proposal.pdf", "poster.pdf", "orisinalitas.pdf"]);
+    // The captain changes a link after handing in: staff see the draft has moved on.
+    await captain.mutation(api.leagueSubmissions.saveDraft, { links: [{ field: "repositori", url: "gitlab.com/tim/proyek" }, ...softwareLinks.slice(1)] });
+    expect((await owner.query(api.leagueSubmissions.staffSubmissions, {}))[0]).toMatchObject({ versions: 1, draftChanged: true, final: { links: [{ url: "https://github.com/tim/proyek" }, {}, {}] } });
+  });
 });

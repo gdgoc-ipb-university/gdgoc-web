@@ -301,6 +301,23 @@ describe("what was handed in", () => {
     expect(section().querySelector("form")).not.toBeNull();
   });
 
+  it("tells an open form at once that another device saved, keeps what was typed, and sends nothing", () => {
+    const view = show(mine(), handed());
+    press("Ubah karya");
+    fireEvent.change(screen.getByLabelText(/^Tautan video demonstrasi/), { target: { value: "https://youtu.be/lain" } });
+    queries["leagueSubmissions:current"] = handed({ changed: true, versions: 2, final: { ...final, version: 2, receipt: "KRBBBBBBBBBB" } });
+    view.rerender(<PesertaShell><PesertaWorks /></PesertaShell>);
+    expect(alerts()).toEqual(["Karya timmu diubah dari perangkat lain. Formulir ini dibuka sebelum perubahan itu, jadi tidak bisa disimpan. Muat ulang halaman ini, lalu ubah lagi."]);
+    expect((screen.getByLabelText(/^Tautan video demonstrasi/) as HTMLInputElement).value).toBe("https://youtu.be/lain");
+    fireEvent.click(screen.getByRole("checkbox"));
+    press(/^Simpan perubahan/);
+    expect(alerts()).toContain("Karya timmu diubah dari perangkat lain; muat ulang halaman ini, lalu ubah lagi.");
+    expect(calls).toEqual([]);
+    press("Batal");
+    expect(section().querySelector("form")).toBeNull();
+    expect(within(section()).getByRole("region", { name: "Karya terkumpul" }).textContent).toContain("KRBBBBBBBBBB");
+  });
+
   it("is read-only after the deadline, with the receipt or a plain line that nothing was handed in", () => {
     at("2027-01-07T08:00:00+07:00");
     show(mine(), handed());

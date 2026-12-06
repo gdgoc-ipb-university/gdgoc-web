@@ -148,7 +148,7 @@ export function PesertaWorks() {
           <h3 ref={heading} tabIndex={-1}>Ubah karya</h3>
           <p>Ganti berkas atau tautan di bawah ini, lalu tekan Simpan perubahan. Batal mengembalikan semuanya seperti yang sudah terkumpul.</p>
         </>}
-        <WorksForm key={final?.receipt ?? "baru"} track={team.track} submission={submission} onSaved={() => setEditing(false)} onCancel={final ? () => setEditing(false) : undefined} />
+        <WorksForm track={team.track} submission={submission} onSaved={() => setEditing(false)} onCancel={final ? () => setEditing(false) : undefined} />
       </>)}
     {team && state === "closed" && submission && !final && <p className="app-notice" role="status"><strong>Tidak ada karya yang terkumpul.</strong> {team.name} tidak mengumpulkan karya sampai batas waktu.</p>}
     {team && !(registered && state === "open") && !submission?.final && <>

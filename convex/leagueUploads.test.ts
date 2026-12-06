@@ -117,12 +117,12 @@ describe("Tech League submission files", () => {
     expect(await code(mate.action(api.leagueUploads.confirm, { uploadId: first.uploadId }))).toBe("NOT_FOUND");
     const bytes = pdf();
     store.put(first.url, bytes);
-    expect(await captain.action(api.leagueUploads.confirm, { uploadId: first.uploadId })).toEqual({});
+    expect(await captain.action(api.leagueUploads.confirm, { uploadId: first.uploadId })).toEqual({ file: expect.objectContaining({ field: "proposal", uploadId: first.uploadId, name: "SoftDev_Tim_Kapten_Proposal.pdf", size: 2048, sha256: expect.stringMatching(/^[0-9a-f]{64}$/) }) });
     expect(store.reads.at(-1)!.searchParams.get("X-Amz-Expires")).toBe("60");
     const draft = (await mate.query(api.leagueSubmissions.current, {}))!.draft!;
     expect(draft).toMatchObject({ revision: 1, files: [{ field: "proposal", name: "SoftDev_Tim_Kapten_Proposal.pdf", size: 2048, type: "application/pdf", sha256: await sha256Hex(bytes) }] });
     // Confirming again changes nothing.
-    expect(await captain.action(api.leagueUploads.confirm, { uploadId: first.uploadId })).toEqual({});
+    expect(await captain.action(api.leagueUploads.confirm, { uploadId: first.uploadId })).toEqual({ file: expect.objectContaining({ field: "proposal", uploadId: first.uploadId, name: "SoftDev_Tim_Kapten_Proposal.pdf", size: 2048, sha256: expect.stringMatching(/^[0-9a-f]{64}$/) }) });
     expect((await mate.query(api.leagueSubmissions.current, {}))!.draft!.revision).toBe(1);
     // A second upload replaces the item; the captain can also take it out.
     const second = await captain.action(api.leagueUploads.request, { ...proposal(3000), name: "v2.pdf" });

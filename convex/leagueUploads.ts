@@ -1,7 +1,7 @@
 import { ConvexError, v } from "convex/values";
 import { action, internalMutation, internalQuery, mutation } from "./_generated/server";
 import { internal } from "./_generated/api";
-import type { Id } from "./_generated/dataModel";
+import type { Doc, Id } from "./_generated/dataModel";
 import { dashboardAccess } from "./access";
 import { logAccess } from "./accessLog";
 import { myTeam } from "./league";
@@ -28,6 +28,10 @@ function fileField(track: Parameters<typeof workField>[0], key: string) {
   if (field?.kind !== "file") fail("VALIDATION", "Butir ini bukan berkas kategori timmu.");
   return field;
 }
+
+/** A stored upload as the form shows it before it is saved: the shape `worksOf` gives a file of the submission. */
+const storedFile = (upload: Doc<"leagueUploads">) => ({ field: upload.field, uploadId: upload._id, name: upload.name, size: upload.size, type: upload.type, sha256: upload.sha256 ?? "", uploadedAt: upload.checkedAt ?? upload.createdAt });
+type Settled = { error?: string; file?: ReturnType<typeof storedFile> };
 
 /** Checks the captain, the window, the field and the file's declared type and size, then records a pending upload. */
 export const claim = internalMutation({
@@ -71,7 +75,7 @@ export const pending = internalQuery({
     const { user, team } = await myTeam(ctx);
     const upload = await ctx.db.get(uploadId);
     if (!upload || upload.teamId !== team._id || team.captainId !== user._id) fail("NOT_FOUND", "Unggahan ini tidak ditemukan.");
-    return { key: upload.key, field: upload.field, format: upload.format as FileFormat, size: upload.size, status: upload.status, track: team.track };
+    return { key: upload.key, field: upload.field, format: upload.format as FileFormat, size: upload.size, status: upload.status, track: team.track, file: upload.status === "stored" ? storedFile(upload) : undefined };
   },
 });
 
@@ -99,14 +103,13 @@ export async function readBack(config: BucketConfig, field: FileField, upload: {
 /**
  * After the browser has uploaded: reads the object back (`readBack`), and accepts it only if its size is the one
  * declared, its first bytes are those of its format, and a poster has the pixel size the guidebooks ask. The SHA-256 is
- * the server's own. An accepted file takes its item's place in the draft; a refused one says why and the draft stays as
- * it was.
+ * the server's own. An accepted file comes back as the form shows it (`file`); a refused one says why.
  */
 export const confirm = action({
   args: { uploadId: v.id("leagueUploads") },
-  handler: async (ctx, { uploadId }): Promise<{ error?: string }> => {
+  handler: async (ctx, { uploadId }): Promise<Settled> => {
     const upload = await ctx.runQuery(internal.leagueUploads.pending, { uploadId });
-    if (upload.status !== "pending") return upload.status === "stored" ? {} : { error: "Berkas ini ditolak. Unggah ulang." };
+    if (upload.status !== "pending") return upload.file ? { file: upload.file } : { error: "Berkas ini ditolak. Unggah ulang." };
     const config = bucket();
     if (!config) fail("UPLOADS_OFF", notReady);
     return ctx.runMutation(internal.leagueUploads.settle, { uploadId, ...(await readBack(config, fileField(upload.track, upload.field), upload)) });
@@ -116,9 +119,9 @@ export const confirm = action({
 /** Records what `confirm` found. A stored file replaces its item in the draft, inside the window, by the captain. */
 export const settle = internalMutation({
   args: { uploadId: v.id("leagueUploads"), size: v.optional(v.number()), sha256: v.optional(v.string()), error: v.optional(v.string()) },
-  handler: async (ctx, { uploadId, size, sha256, error }): Promise<{ error?: string }> => {
+  handler: async (ctx, { uploadId, size, sha256, error }): Promise<Settled> => {
     const upload = await ctx.db.get(uploadId);
-    if (!upload || upload.status !== "pending") return upload?.status === "stored" ? {} : { error: error ?? "Berkas ini ditolak. Unggah ulang." };
+    if (!upload || upload.status !== "pending") return upload?.status === "stored" ? { file: storedFile(upload) } : { error: error ?? "Berkas ini ditolak. Unggah ulang." };
     const now = Date.now();
     if (error || size === undefined || !sha256) {
       await ctx.db.patch(uploadId, { status: "rejected", error: error ?? "Tidak terbaca.", checkedAt: now });
@@ -129,7 +132,7 @@ export const settle = internalMutation({
     await ctx.db.patch(uploadId, { status: "stored", size, sha256, checkedAt: now });
     const draft = await draftOf(ctx, team._id);
     await writeDraft(ctx, team, user._id, { links: draft?.links ?? [], files: [...(draft?.files ?? []).filter((item) => item.field !== upload.field), { field: upload.field, uploadId }] });
-    return {};
+    return { file: storedFile({ ...upload, status: "stored", size, sha256, checkedAt: now }) };
   },
 });
 

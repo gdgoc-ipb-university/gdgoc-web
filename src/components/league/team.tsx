@@ -53,8 +53,8 @@ export function LeagueTeamArea({ invite, onInvite, registration }: { invite: str
 function RegistrationClosed({ state, invite = false, onClose }: { state: Exclude<Registration, "open">; invite?: boolean; onClose?: () => void }) {
   const [opens, closes] = [dayLabel(techLeague.registration.opensAt), dayLabel(techLeague.registration.closesAt)];
   const text = state === "upcoming"
-    ? invite ? { title: `Undangan ini bisa dibuka mulai ${opens}.`, body: `Pendaftaran tim belum dibuka. Simpan tautan undangannya, lalu buka lagi mulai ${opens} pukul 00.00 WIB.` }
-      : { title: `Bentuk timmu mulai ${opens}, pukul 00.00 WIB.`, body: "Formulir tim dan kotak kode undangan muncul di sini saat itu. Sambil menunggu, ajak calon anggota timmu masuk dan melengkapi profil peserta, supaya mereka bisa langsung bergabung." }
+    ? invite ? { title: `Undangan ini bisa dibuka mulai ${opens}.`, body: `Pendaftaran tim belum dibuka. Simpan tautan undangannya, lalu buka lagi mulai ${opens} pukul 14.00 WIB.` }
+      : { title: `Bentuk timmu mulai ${opens}, pukul 14.00 WIB.`, body: "Formulir tim dan kotak kode undangan muncul di sini saat itu. Sambil menunggu, ajak calon anggota timmu masuk dan melengkapi profil peserta, supaya mereka bisa langsung bergabung." }
     : invite ? { title: "Undangan ini tidak bisa dipakai lagi.", body: `Pendaftaran tim ditutup pada ${closes}, jadi tim tidak menerima anggota baru.` }
       : { title: "Kamu belum punya tim musim ini.", body: "Tim tidak bisa dibentuk atau menerima anggota baru lagi. Kabar Tech League berikutnya diumumkan di Instagram GDGoC IPB." };
   return <section className="app-panel league-closed" aria-labelledby="league-closed-title">

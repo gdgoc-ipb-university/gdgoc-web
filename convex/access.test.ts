@@ -276,7 +276,7 @@ const OPEN: Record<string, string> = {
   "league.rotateInvite": "own team, its captain", "league.rename": "own team, its captain", "league.changeTrack": "own team, its captain",
   "league.register": "own team, its captain (league.test.ts)",
   "leagueSubmissions.current": "own team's draft and submitted work, every member (leagueSubmissions.test.ts)",
-  "leagueSubmissions.saveDraft": "own team, its captain, once registered (leagueSubmissions.test.ts)", "leagueSubmissions.submit": "own team, its captain, once registered (leagueSubmissions.test.ts)",
+  "leagueSubmissions.saveDraft": "own team, its captain, once registered (leagueSubmissions.test.ts)", "leagueSubmissions.submit": "own team, its captain, once registered (leagueSubmissions.test.ts)", "leagueSubmissions.restore": "own team, its captain, once registered (leagueSubmissions.test.ts)",
   "leagueUploads.request": "own team, its captain, once registered (leagueUploads.test.ts)", "leagueUploads.confirm": "own team's upload, its captain (leagueUploads.test.ts)",
   "leagueDocuments.current": "own team's document statuses, every member; files only for their owner and the captain (leagueDocuments.test.ts)",
   "leagueDocuments.request": "own team's member, its captain (leagueDocuments.test.ts)", "leagueDocuments.confirm": "own team's upload, its captain (leagueDocuments.test.ts)",

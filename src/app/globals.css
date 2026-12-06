@@ -1600,6 +1600,10 @@ body:has(.osd) .footer-bottom {
 .league-doc .field-hint { margin: 6px 0 0; }
 .league-works-again { margin: 0 0 8px; }
 .league-works-submit .league-works-unsent { margin: 0 0 12px; }
+.league-works-cancel { margin: 16px 0 0; }
+.league-works-leave { margin: 16px 0 0; }
+.league-works-leave:focus-visible { outline: 3px solid var(--blue); outline-offset: 2px; }
+.league-works-leave p { margin: 0 0 12px; }
 .league-works-receipt code { font-family: var(--font-mono), monospace; overflow-wrap: anywhere; }
 .league-works-summary { display: grid; gap: 14px; margin: 16px 0; }
 .league-works-summary dt { font-size: 13px; font-weight: 700; }

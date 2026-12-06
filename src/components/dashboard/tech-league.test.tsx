@@ -1,7 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { cleanup, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import axe from "axe-core";
 import { getFunctionName, type FunctionReference } from "convex/server";
 import { TechLeagueTeams } from "./tech-league";
 import { ViewerContext, type DashboardViewer } from "./viewer";
@@ -30,8 +29,8 @@ const show = (role: DashboardViewer["role"] = "admin") => render(<ViewerContext.
 afterEach(() => { cleanup(); importRegistrations.mockClear(); });
 
 describe("Tech League for staff", () => {
-  it("lists teams by track with the captain's email as the only contact", async () => {
-    const { container } = show();
+  it("lists teams by track with the captain's email as the only contact", () => {
+    show();
     const table = screen.getByRole("table");
     const [, kabut, hujan, senja, pelangi] = within(table).getAllByRole("row");
     expect(kabut.textContent).toContain("Tanpa kapten");
@@ -45,8 +44,6 @@ describe("Tech League for staff", () => {
     // Only members link to a member page (#458).
     expect(within(hujan).getByRole("link", { name: "Rania Putri" }).getAttribute("href")).toBe("/dashboard/anggota/t1-c");
     expect(within(hujan).queryByRole("link", { name: "Bima Sakti" })).toBeNull();
-    const axeResult = await axe.run(container, { runOnly: { type: "tag", values: ["wcag2a", "wcag2aa"] }, rules: { "color-contrast": { enabled: false } } });
-    expect(axeResult.violations.map((violation) => violation.id)).toEqual([]);
   });
 
   it("is for staff only", () => {

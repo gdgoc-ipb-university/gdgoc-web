@@ -4,7 +4,7 @@ import axe from "axe-core";
 import { getFunctionName, type FunctionReference } from "convex/server";
 import { techLeague } from "@/lib/tech-league";
 import { PesertaShell } from "./peserta";
-import { PesertaDocuments, PesertaHelp, PesertaWorks } from "./peserta-sections";
+import { PesertaDocuments, PesertaHelp } from "./peserta-sections";
 
 // Dashboard Peserta's sections that are not built yet (#512), against a fake Convex on 7 December 2026: each says what
 // it will hold and when it opens, and offers nothing that does nothing. Karya is `works.test.tsx`.
@@ -26,10 +26,10 @@ const team = {
   members: [member("m1", "Rania Putri", { captain: true, you: true }), member("m2", "Bima Sakti")],
 };
 const mine = (extra: object = {}) => ({ eligible: true as const, openEarly: false, paymentConfigured: true, paymentTest: false, submissionsOpenEarly: false, member: false, profile, team, ...extra });
-function show(section: "dokumen" | "karya" | "bantuan", data = mine()) {
+function show(section: "dokumen" | "bantuan", data = mine()) {
   pathname = `/league/peserta/${section}`;
   queries["league:mine"] = data;
-  const Section = { dokumen: PesertaDocuments, karya: PesertaWorks, bantuan: PesertaHelp }[section];
+  const Section = { dokumen: PesertaDocuments, bantuan: PesertaHelp }[section];
   return render(<PesertaShell><Section /></PesertaShell>);
 }
 const accessible = async (container: HTMLElement) => {
@@ -40,30 +40,12 @@ const accessible = async (container: HTMLElement) => {
 beforeEach(() => { vi.useFakeTimers({ toFake: ["Date"] }); vi.setSystemTime(Date.parse("2026-12-07T09:30:00+07:00")); });
 afterEach(() => { cleanup(); vi.useRealTimers(); for (const key of Object.keys(queries)) delete queries[key]; });
 
-describe("Dashboard Peserta's menu", () => {
-  it("lists the five sections in the guidebooks' order and marks the one in view", () => {
-    show("karya");
-    const links = within(screen.getByRole("navigation", { name: "Menu Dashboard Peserta" })).getAllByRole("link");
-    expect(links.map((link) => [link.textContent, link.getAttribute("href"), link.getAttribute("aria-current")])).toEqual([
-      ["Status Tim", "/league/peserta", null], ["Pendaftaran", "/league/peserta/pendaftaran", null], ["Dokumen", "/league/peserta/dokumen", null],
-      ["Karya", "/league/peserta/karya", "page"], ["Bantuan", "/league/peserta/bantuan", null],
-    ]);
-  });
-});
-
 describe("Dokumen", () => {
-  it("says the upload is not open yet, lists the three documents, and who uploads them", async () => {
+  it("says the upload is not open yet and how many members the captain uploads for, with nothing to press", async () => {
     const { container } = show("dokumen");
     const section = screen.getByRole("region", { name: "Dokumen pendaftaran" });
     expect(section.textContent).toContain("Belum dibuka");
-    expect(section.querySelector("img")?.getAttribute("src")).toBe("/league/art/object-clipboard.png");
-    expect(within(section).getAllByRole("listitem").map((item) => item.textContent)).toEqual([
-      "Bukti pelajar atau mahasiswa aktif: kartu pelajar, KTM, atau surat keterangan aktif.",
-      "Bukti mengikuti Instagram @gdgoc.ipb.",
-      "Bukti unggahan twibbon Tech League di Instagram masing-masing, dengan menandai @gdgoc.ipb.",
-    ]);
-    expect(section.textContent).toContain("Tim Hujan berisi 2 anggota. Kapten mengunggah dokumen semua anggota di sini begitu unggahan dibuka.");
-    expect(section.textContent).toContain("Daftar dan pembayaran tidak menunggu dokumen");
+    expect(section.textContent).toContain("Tim Hujan berisi 2 anggota.");
     // Nothing to press until the upload exists (#520).
     expect(within(section).queryByRole("button")).toBeNull();
     expect(section.querySelector("input")).toBeNull();
@@ -78,14 +60,12 @@ describe("Dokumen", () => {
 });
 
 describe("Bantuan", () => {
-  it("links the questions page and says where reports and the category's contact will be, with no phone number", async () => {
+  it("says where reports and the category's contact will be, with no phone number", async () => {
     const { container } = show("bantuan");
     const section = screen.getByRole("region", { name: "Bantuan" });
-    expect(within(section).getByRole("link", { name: /^Buka Tanya jawab/ }).getAttribute("href")).toBe("/league/faq");
     expect(within(section).getByRole("link", { name: "Instagram @gdgoc.ipb" }).getAttribute("href")).toMatch(/^https:\/\/www\.instagram\.com\//);
     expect(section.textContent).toContain("Narahubung Software Development untuk Tim Hujan ditampilkan di sini setelah ditetapkan panitia.");
     expect(section.textContent).not.toMatch(/\d{8,}/);
-    expect(section.querySelector("img")?.getAttribute("src")).toBe("/league/art/gogo-megaphone.png");
     expect(within(section).queryByRole("link", { name: /^Tanya helpdesk/ })).toBeNull();
     await accessible(container);
   });

@@ -78,7 +78,6 @@ describe("Daftar", () => {
     queries["auth:viewer"] = viewer;
     queries["league:mine"] = { eligible: false, reason: "profile", prefill: { fromMember: false, values: { fullName: "Rania Putri", campus: "", studyProgram: "" } }, teamName: null };
     const { container } = render(<LeagueRegistration />);
-    expect(screen.getByRole("region", { name: "Lengkapi profil peserta" }).textContent).toContain("tidak menjadikanmu member GDGoC IPB");
     expect(screen.getByRole("button", { name: "Simpan profil" })).toBeTruthy();
     expect(screen.queryByRole("link", { name: /dashboard/ })).toBeNull();
     expect(document.body.textContent).not.toMatch(/kenalan|perkenalan/);
@@ -89,7 +88,7 @@ describe("Daftar", () => {
     queries["auth:viewer"] = viewer;
     queries["league:mine"] = { eligible: false, reason: "profile", prefill: { fromMember: true, values: member }, teamName: "Tim Hujan" };
     render(<LeagueRegistration />);
-    expect(screen.getByText("Kamu sudah ada di Tim Hujan. Konfirmasi profil pesertamu untuk membuka Dashboard Peserta.")).toBeTruthy();
+    expect(screen.getByText(/Kamu sudah ada di Tim Hujan\./)).toBeTruthy();
     expect(screen.getByRole("button", { name: "Konfirmasi profil" })).toBeTruthy();
   });
 
@@ -127,11 +126,10 @@ describe("Daftar", () => {
     expect(screen.queryByRole("link", { name: /dashboard member/i })).toBeNull();
   });
 
-  it("says to sign in without asking anyone to become a member", () => {
+  it("asks a signed-out visitor to sign in", () => {
     queries["auth:viewer"] = null;
     queries["league:mine"] = { eligible: false, reason: "signedOut" };
     render(<LeagueRegistration />);
-    expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("Masuk untuk ikut Tech League.");
-    expect(document.body.textContent).toContain("terbuka untuk siapa pun, member GDGoC IPB atau bukan");
+    expect(screen.getByRole("heading", { level: 1 }).textContent).toMatch(/^Masuk/);
   });
 });

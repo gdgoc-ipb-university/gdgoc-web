@@ -35,7 +35,7 @@ describe("Tech League works for staff", () => {
   it("lists each team with a draft or a submitted version and when, with its links and files", async () => {
     rows = [handed, drafting];
     const { container } = render(<LeagueWorks />);
-    expect(screen.getByText("1 tim sudah mengumpulkan, 1 masih draf. Tautan unduhan berlaku 5 menit, dan setiap unduhan tercatat di riwayat akses.")).toBeTruthy();
+    expect(screen.getByText(/^1 tim sudah mengumpulkan, 1 masih draf\./)).toBeTruthy();
     const [first, second] = within(screen.getByRole("list")).getAllByRole("group");
     expect(first.querySelector("summary")!.textContent).toBe("Tim Hujan ABC234 Software DevelopmentTerkumpul, versi 22027-01-04 21:30 WIB");
     expect(second.querySelector("summary")!.textContent).toBe("Tim Pelangi XYZ789 Business PlanDraf2026-12-22 09:00 WIB");

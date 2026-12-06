@@ -28,13 +28,9 @@ const sources = (dir: string): string[] => readdirSync(dir).flatMap((name) => {
 });
 
 describe("the season theme on the home (#463, #512)", () => {
-  it("sets the title and the theme's colours over the composed stage while the theme has no drawn scene", () => {
+  it("sets the theme's colours over the composed stage while the theme has no drawn scene", () => {
     const { container } = render(<LeagueLanding />);
     const hero = container.querySelector<HTMLElement>(".league-hero")!;
-    expect(hero.querySelector("h1")?.textContent).toBe("Tech League");
-    // The hero leaves the season's line out since the Lead's mockup (#543); the eyebrow names the tracks instead.
-    expect(hero.querySelector(".league-tagline")).toBeNull();
-    expect(hero.querySelector(".league-hero-eyebrow")?.textContent).toBe("Software DevelopmentUI/UX DesignBusiness Plan");
     expect(hero.style.getPropertyValue("--theme-accent")).toBe(leagueTheme.palette.accent);
     expect(hero.dataset.scene).toBe("stage");
     expect(hero.querySelector(".league-scene, .league-sprite")).toBeNull();

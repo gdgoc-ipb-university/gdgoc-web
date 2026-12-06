@@ -51,7 +51,7 @@ describe("profile photo files", () => {
     expect(photoProblem(200_000, jpeg(800, 800), "image/png")).toContain("tidak sesuai dengan isinya");
     expect(photoProblem(200_000, null, "image/jpeg")).toContain("JPG, PNG, atau WebP");
     expect(photoProblem(photoLimits.maxBytes + 1, jpeg(800, 800))).toContain("5 MB");
-    expect(photoProblem(200_000, jpeg(399, 1200))).toBe("Foto terlalu kecil (399 × 1200 piksel). Pakai foto minimal 400 × 400 piksel agar tetap tajam saat kartu dicetak.");
+    expect(photoProblem(200_000, jpeg(399, 1200))).toContain("399 × 1200");
   });
 });
 

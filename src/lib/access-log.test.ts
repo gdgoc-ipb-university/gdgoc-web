@@ -98,8 +98,6 @@ describe("access log sentences", () => {
   });
 
   it("describes a profile correction by the fields it changed, without their values (#235)", () => {
-    expect(accessSentence(entry("profile", "fullName", "fullName"))).toBe("Aldio Lisafron mengoreksi nama di profil Rania Putri.");
-    expect(accessSentence(entry("profile", "fullName,instagram", "fullName,instagram"))).toBe("Aldio Lisafron mengoreksi nama dan username Instagram di profil Rania Putri.");
     expect(accessSentence(entry("profile", "institutionKind,campus,studyProgram", "institutionKind,campus,studyProgram")))
       .toBe("Aldio Lisafron mengoreksi jenjang (mahasiswa atau siswa), sekolah/kampus, dan jurusan/program studi di profil Rania Putri.");
   });

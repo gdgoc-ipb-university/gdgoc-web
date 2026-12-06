@@ -1827,7 +1827,53 @@ body:has(.osd) .footer-bottom {
 .league-portal-foot a { display: inline-flex; align-items: center; gap: 4px; padding-block: 5px; }
 .league-portal-foot a:hover { color: #fff; text-decoration: underline; text-underline-offset: 3px; }
 .league-portal-foot a:focus-visible { outline-color: var(--yellow); outline-offset: 2px; }
-.league-detail { padding-bottom: 72px; }
+
+/*
+ * The league's content pages, Jadwal and Tanya jawab (#512, docs/DESIGN.md). Each opens like the home's story screens:
+ * the title in the pixel face, one line, and one illustration on the screen's grid, standing on the ink line that ends
+ * the opening. The content follows with room around it.
+ */
+.league-detail { --u: 2px; padding-bottom: clamp(72px, 12vh, 128px); }
+.league-opening { display: grid; justify-items: center; gap: clamp(28px, 5vh, 44px); padding: clamp(40px, 8vh, 72px) var(--gutter) 0; border-bottom: 2px solid var(--ink); background: var(--paper-grid); background-size: 20px 20px; text-align: center; }
+.league-opening h1 { font: 400 clamp(38px, 7.4vw, 84px)/1 var(--font-vcr), var(--font-pixel), monospace; letter-spacing: 0; text-transform: uppercase; text-wrap: balance; }
+.league-opening p { max-width: 40ch; margin-top: clamp(14px, 2vh, 20px); color: var(--muted); font-size: clamp(15px, 1.4vw, 18px); line-height: 1.5; text-wrap: balance; }
+.league-detail-body { width: min(1120px, calc(100% - var(--gutter) * 2)); margin-inline: auto; padding-top: clamp(44px, 8vh, 88px); }
+.league-detail-body h2 { margin-bottom: clamp(18px, 3vh, 28px); font: 400 clamp(24px, 2.6vw, 32px)/1.1 var(--font-vcr), var(--font-pixel), monospace; letter-spacing: 0; text-transform: uppercase; }
+.league-detail-body .league-divider { margin-top: clamp(56px, 9vh, 96px); }
+.league-detail-body .league-divider + section { margin-top: clamp(36px, 6vh, 56px); }
+.league-detail-body .league-note { max-width: 70ch; margin-top: 20px; }
+/* The timeline: each phase is a row, its name after a square in one of the four colours, its steps beside it on wide screens. */
+.league-detail .league-phase { display: grid; gap: 18px 40px; padding-block: clamp(24px, 4vh, 36px); border-top: 1px solid var(--line); }
+.league-detail .league-phase + .league-phase { margin-top: 0; }
+.league-detail .league-phase:last-of-type { border-bottom: 1px solid var(--line); }
+.league-detail .league-phase h3 { display: flex; align-items: center; align-self: start; gap: 10px; margin: 0; font: 400 clamp(17px, 1.5vw, 20px)/1.2 var(--font-vcr), var(--font-pixel), monospace; letter-spacing: .04em; color: var(--ink); }
+.league-detail .league-phase h3::before { flex: none; width: 12px; height: 12px; margin-top: -2px; background: var(--track, var(--google-blue)); content: ""; }
+.league-detail [data-color="red"] { --track: var(--red); }
+.league-detail [data-color="yellow"] { --track: var(--yellow); }
+.league-detail [data-color="green"] { --track: var(--green); }
+.league-detail .league-timeline { gap: clamp(16px, 2.6vh, 24px); border-left: 0; }
+.league-detail .league-timeline li { grid-template-columns: minmax(0, 19rem) minmax(0, 1fr); align-items: baseline; gap: 4px 24px; padding: 0; }
+.league-detail .league-timeline time { font-size: 14px; font-variant-numeric: tabular-nums; }
+.league-detail .league-timeline span { font-size: clamp(16px, 1.3vw, 18px); font-weight: 500; line-height: 1.4; }
+.league-detail .league-timeline small { margin-top: 4px; font-size: 14px; font-weight: 400; line-height: 1.5; }
+/* The questions: each beside its answer on wide screens, the answer in ink at a reading measure. */
+.league-detail .league-faq { gap: 0; }
+.league-detail .league-faq > div { display: grid; gap: 10px 48px; padding-block: clamp(24px, 4vh, 36px); border-top: 1px solid var(--line); }
+.league-detail .league-faq > div:first-child { padding-top: 0; border-top: 0; }
+.league-detail .league-faq > div:last-child { border-bottom: 1px solid var(--line); }
+.league-detail .league-faq dt { font: 600 clamp(19px, 1.7vw, 24px)/1.25 var(--font-space), sans-serif; letter-spacing: -0.02em; text-wrap: balance; }
+.league-detail .league-faq dd { max-width: 62ch; margin: 0; color: var(--ink); font-size: clamp(16px, 1.2vw, 17px); line-height: 1.65; }
+.league-detail-body > .league-actions { margin-top: clamp(28px, 5vh, 40px); }
+@media (max-width: 760px) { .league-detail .league-timeline li { grid-template-columns: 1fr; } }
+@media (min-width: 761px) { .league-detail .league-fees { grid-template-columns: repeat(auto-fit, minmax(240px, 340px)); } }
+@media (min-width: 900px) {
+  /* Wide screens: the title at the left, the illustration at the right, both on the ink line. */
+  .league-opening { grid-template-columns: minmax(0, 1fr) auto; align-items: end; justify-items: start; column-gap: clamp(32px, 5vw, 72px); padding-inline: max(var(--gutter), calc((100% - 1120px) / 2)); text-align: left; }
+  .league-opening-copy { align-self: center; padding-bottom: clamp(40px, 8vh, 72px); }
+  .league-detail .league-phase { grid-template-columns: 200px minmax(0, 1fr); }
+  .league-detail .league-faq > div { grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); }
+}
+@media (min-width: 1100px) { .league-detail { --u: 3px; } }
 
 /*
  * League motion (#512, docs/DESIGN.md). Every rule here needs the site's motion switch on and no system request for

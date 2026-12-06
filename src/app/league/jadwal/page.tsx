@@ -2,9 +2,11 @@ import type { Metadata } from "next";
 import { JsonLd } from "@/components/json-ld";
 import { LeagueSchedule } from "@/components/league/content";
 import { LeagueHeader } from "@/components/league/header";
+import { LeagueOpening } from "@/components/league/opening";
 import { LeaguePageFrame } from "@/components/league/page-frame";
 import { LeaguePortal } from "@/components/league/portal";
 import { breadcrumbJsonLd } from "@/lib/breadcrumb";
+import { leagueArt } from "@/lib/league-art";
 import { leaguePageMetadata, leaguePageUrl } from "@/lib/league-pages";
 import { techLeague } from "@/lib/tech-league";
 
@@ -20,9 +22,11 @@ export default function LeagueSchedulePage() {
     <a className="skip-link" href="#main">Lewati ke konten</a>
     <LeaguePageFrame>
       <LeagueHeader />
-      <main id="main" className="league-page league-detail section-width">
-        <h1>Jadwal dan biaya</h1>
-        <LeagueSchedule />
+      <main id="main" className="league-detail">
+        <LeagueOpening title="Jadwal dan biaya" line="Semua tanggal dari registrasi sampai awarding, dan biaya pendaftaran per tim." art={leagueArt.sceneCalendar} />
+        <div className="league-detail-body">
+          <LeagueSchedule />
+        </div>
       </main>
     </LeaguePageFrame>
     <LeaguePortal from="/jadwal" />

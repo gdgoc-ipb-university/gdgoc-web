@@ -32,13 +32,15 @@ export function leagueFaq(urls: LeagueLinkUrls): FaqItem[] {
 export const techLeagueFaq = leagueFaq(techLeague);
 
 const phases = [...new Set(techLeague.timeline.map((step) => step.phase))];
+/** The square before each phase's name, in the four colours in turn. */
+const phaseColors = ["blue", "red", "yellow", "green"] as const;
 
 /** The full timeline by phase, then the price per wave once set: the Jadwal page (#512). */
 export function LeagueSchedule() {
   return <>
     <section id="jadwal" aria-labelledby="league-timeline">
       <h2 id="league-timeline">Jadwal</h2>
-      {phases.map((phase) => <div key={phase} className="league-phase">
+      {phases.map((phase, index) => <div key={phase} className="league-phase" data-color={phaseColors[index % phaseColors.length]}>
         <h3>{phase}</h3>
         <ol className="league-timeline">{techLeague.timeline.filter((step) => step.phase === phase).map((step) => <li key={step.label}>
           <time dateTime={step.start}>{rangeLabel(step.start, "end" in step ? step.end : undefined)}</time>

@@ -42,4 +42,17 @@ describe("/privasi: Tech League", () => {
     expect(section("Penyimpanan dan layanan")).toMatch(/profil peserta dan tim Tech League/);
     expect(section("Mengubah atau menghapus data")).toMatch(/profil peserta Tech League, data peserta program/);
   });
+
+  it("says where the team's works are kept and who can open them (#180)", () => {
+    render(<PrivacyPage />);
+    const text = section("Tech League");
+    expect(text).toMatch(/Begitu pengumpulan karya dibuka, kapten tim yang sudah terdaftar mengumpulkan karya timnya di Dashboard Peserta/);
+    expect(text).toMatch(/Berkas diunggah langsung dari browser ke penyimpanan privat di Cloudflare R2, terpisah dari salinan cadangan database/);
+    expect(text).toMatch(/hanya bisa dibuka lewat tautan unduhan sementara yang kami buat untuk anggota tim itu atau panitia/);
+    expect(text).toMatch(/nama, ukuran, jenis, dan sidik SHA-256 setiap berkas/);
+    expect(text).toMatch(/Seluruh anggota tim melihat draf dan karya yang dikumpulkan timnya/);
+    expect(text).toMatch(/setiap unduhan mereka tercatat di riwayat akses/);
+    expect(text).toMatch(/Karya adalah milik tim, jadi tetap tersimpan saat akun salah satu anggotanya dihapus/);
+    expect(text).not.toMatch(/21 Desember/);
+  });
 });

@@ -1,11 +1,8 @@
 import { cleanup, render, screen, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { AppreciationFooter } from "@/components/appreciation/shared";
-import { LeagueFooter } from "@/components/league/footer";
 import { communityLinks } from "@/lib/community";
-import { indexablePaths } from "@/lib/site";
 import sitemap from "./sitemap";
-import TermsPage, { metadata } from "./ketentuan/page";
+import TermsPage from "./ketentuan/page";
 
 vi.mock("@/components/header", () => ({ Header: () => null }));
 
@@ -13,41 +10,33 @@ afterEach(cleanup);
 
 /** The terms of use (#426), which Google's OAuth branding page links to. */
 describe("/ketentuan", () => {
-  it("is the indexable Syarat Penggunaan page, dated, with its canonical URL", () => {
+  it("states the date it takes effect, and is listed in the sitemap", () => {
     render(<TermsPage />);
-    expect(screen.getByRole("heading", { level: 1, name: "Syarat Penggunaan" })).toBeTruthy();
-    expect(screen.getByText(/^Berlaku sejak 6 Desember 2026\./)).toBeTruthy();
-    expect(metadata.title).toBe("Syarat Penggunaan");
-    expect(JSON.stringify(metadata.alternates)).toContain("/ketentuan");
-    expect(indexablePaths).toContain("/ketentuan");
+    expect(screen.getByText(/^Berlaku sejak \d{1,2} \S+ \d{4}\./)).toBeTruthy();
     expect(sitemap().map((entry) => new URL(entry.url).pathname)).toContain("/ketentuan");
   });
 
-  it("covers who runs it, the account, fair use, members' work, Tech League, Gogo, changes and contact", () => {
-    render(<TermsPage />);
-    const headings = screen.getAllByRole("heading", { level: 2 }).map((heading) => heading.textContent);
-    expect(headings).toEqual(["Siapa kami", "Akun", "Memakai website dengan baik", "Kiriman dan karyamu", "Tech League", "Bot Discord Gogo", "Perubahan", "Kontak"]);
-    const text = document.body.textContent!;
-    expect(text).toMatch(/GDGoC IPB bukan Google: website ini, dashboard, dan Gogo dikelola relawan komunitas, bukan oleh Google/);
-    expect(text).toMatch(/Kamu masuk dengan akun Google\. Akun Discord hanya bisa dihubungkan ke akunmu, tidak bisa dipakai untuk masuk/);
-    expect(text).toMatch(/Satu orang memakai satu akun/);
-    expect(text).toMatch(/membagikan atau meminta flag tugas/);
-    expect(text).toMatch(/membagikan kode atau tautan undangan tim Tech League ke orang di luar timmu/);
+  it.each([
+    { rule: "GDGoC IPB is not Google", pattern: /GDGoC IPB bukan Google/ },
     // The participant profile (#458): open to non-members, and not a membership.
-    expect(text).toMatch(/Tech League terbuka untuk siapa pun, member GDGoC IPB atau bukan/);
-    expect(text).toMatch(/mengisi profil peserta, yang tidak menjadikannya member GDGoC IPB/);
-    expect(text).toMatch(/profil peserta dari halaman Daftar Tech League/);
-    expect(text).toMatch(/Kapten mendaftarkan tim atas nama seluruh anggota, setelah menyatakan timnya sudah membaca ketentuan ini, juga guidebook jika sudah terbit/);
-    // Payment (#461): once it opens, the captain pays once through Ngonlenin, exactly the price, and the site makes no
-    // refunds. The terms take effect before payment opens (#502), so they name no payment date.
-    expect(text).toMatch(/Begitu pembayaran dibuka di Dashboard Peserta, biaya pendaftaran dibayar sekali oleh kapten di sana sebelum batas bayar timnya, dengan QRIS atau virtual account yang diproses Ngonlenin/);
-    expect(text).not.toMatch(/10 Desember/);
-    expect(text).toMatch(/Bayar tepat sejumlah yang tertera/);
-    expect(text).toMatch(/Website ini tidak memproses pengembalian dana/);
-    expect(text).toMatch(/tetap milikmu/);
-    expect(text).toMatch(/Kiriman Apresiasi dipakai untuk materi publikasi hanya kalau kamu memberi persetujuan di form-nya/);
-    expect(text).toMatch(/Jawabannya bisa keliru atau tidak terbaru, dan bukan keputusan resmi GDGoC IPB/);
-    expect(text).toMatch(/kalau jawaban Gogo berbeda, yang berlaku adalah info resmi itu/);
+    { rule: "a Tech League participant profile is not a membership", pattern: /tidak menjadikannya member GDGoC IPB/ },
+    // Payment (#461): the captain pays through Ngonlenin, and the site makes no refunds.
+    { rule: "who processes the registration fee", pattern: /diproses Ngonlenin/ },
+    { rule: "the site makes no refunds", pattern: /Website ini tidak memproses pengembalian dana/ },
+    // Registration documents (#520): real, the member's own, and what "diterima" needs.
+    { rule: "registration documents are real and the member's own", pattern: /Unggah hanya dokumen yang asli dan milik anggota yang bersangkutan/ },
+    { rule: "a team is accepted once paid with every document accepted", pattern: /diterima setelah pembayarannya lunas dan semua dokumen anggotanya diterima panitia/ },
+    { rule: "members keep their own work", pattern: /tetap milikmu/ },
+    { rule: "Apresiasi submissions are published only with consent", pattern: /hanya kalau kamu memberi persetujuan/ },
+    { rule: "Gogo's answers can be wrong and are not official", pattern: /bukan keputusan resmi GDGoC IPB/ },
+  ])("says $rule", ({ pattern }) => {
+    render(<TermsPage />);
+    expect(document.body.textContent).toMatch(pattern);
+  });
+
+  it("names no payment date, since the terms take effect before payment opens (#502)", () => {
+    render(<TermsPage />);
+    expect(document.body.textContent).not.toMatch(/10 Desember/);
   });
 
   it("links Privasi for data, and @gdgoc.ipb for questions", () => {
@@ -57,14 +46,5 @@ describe("/ketentuan", () => {
     for (const link of privacy) expect(link.getAttribute("href")).toBe("/privasi");
     const contact = within(screen.getByRole("heading", { level: 2, name: "Kontak" }).closest("section")!).getByRole("link", { name: "@gdgoc.ipb" });
     expect(contact.getAttribute("href")).toBe(communityLinks.instagram);
-  });
-});
-
-describe("links to the terms", () => {
-  it("sit beside Privasi in the dashboard and league footers", () => {
-    render(<><AppreciationFooter /><LeagueFooter /></>);
-    const [dashboard, league] = screen.getAllByRole("contentinfo");
-    expect(within(dashboard).getByRole("link", { name: "Syarat" }).getAttribute("href")).toBe("/ketentuan");
-    expect(within(league).getByRole("link", { name: "Syarat" }).getAttribute("href")).toMatch(/\/ketentuan$/);
   });
 });

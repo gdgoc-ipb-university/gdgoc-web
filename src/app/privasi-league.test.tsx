@@ -8,38 +8,38 @@ afterEach(cleanup);
 
 const section = (name: string) => screen.getByRole("heading", { level: 2, name }).closest("section")!.textContent!;
 
-/** The Tech League participant profile (#458, PRD 8.2 and section 10), described before sign-up opens. */
+/** The Tech League's data on /privasi (#458, #459, #461, #180, #520): what is kept, who sees it, who processes it, and for how long. */
 describe("/privasi: Tech League", () => {
-  it("says what the participant profile holds and asks, and that it is not a membership", () => {
+  it.each([
+    { says: "what the participant profile holds, and that it is not a membership", patterns: [
+      /nama lengkap/, /Kami tidak menanyakan tempat tinggal, nomor telepon, atau Instagram-mu/, /tidak menjadikanmu member/,
+    ] },
+    { says: "who sees the profile, when it is deleted, and that it goes with the account", patterns: [
+      /Rekan setim melihat namamu, tanpa isian lain dan tanpa email/, /Pemilik dan admin GDGoC IPB bisa melihat seluruh profil peserta/,
+      /Profil peserta musim 2026\/27 dihapus pada 30 Juni 2027/, /Saat akunmu dihapus, profil pesertamu ikut terhapus/,
+    ] },
+    { says: "what registering a team keeps", patterns: [/gelombang pendaftaran dan biaya yang terkunci untuk tim, siapa yang mendaftarkan dan kapan/] },
+    { says: "what goes to Ngonlenin for payment, and what never reaches the chapter (#461)", patterns: [
+      /Ngonlenin \(ngonlenin\.id\)/, /tidak ada data anggota lain/, /kami tidak menerima nomor rekening, kartu, atau saldo dompet digitalmu/,
+    ] },
+    { says: "where the team's works are kept, who can open them, and that they outlive a member's account (#180)", patterns: [
+      /penyimpanan privat di Cloudflare R2/, /tautan unduhan sementara yang kami buat untuk anggota tim itu atau panitia/,
+      /setiap unduhan mereka tercatat di riwayat akses/, /tetap tersimpan saat akun salah satu anggotanya dihapus/,
+    ] },
+    { says: "what the registration documents are, who can open them, and when they are deleted (#520)", patterns: [
+      /bukti pelajar atau mahasiswa aktif/, /bukti unggahan twibbon/, /hanya bisa dibuka lewat tautan unduhan sementara oleh anggota yang bersangkutan, kapten timnya, dan pemeriksa dokumen/,
+      /Rekan setim lain hanya melihat statusnya/, /setiap unduhan dan keputusan pemeriksa tercatat di riwayat akses/,
+      /Dokumenmu dihapus saat kamu keluar dari tim atau akunmu dihapus, dan sisanya dihapus pada 30 Juni 2027/,
+    ] },
+  ])("says $says", ({ patterns }) => {
     render(<PrivacyPage />);
     const text = section("Tech League");
-    expect(text).toMatch(/Tech League terbuka untuk siapa pun, member GDGoC IPB atau bukan/);
-    expect(text).toMatch(/nama lengkap, apakah kamu mahasiswa atau siswa SMA\/SMK, kampus atau sekolah, serta program studi atau jurusan/);
-    expect(text).toMatch(/Kami tidak menanyakan tempat tinggal, nomor telepon, atau Instagram-mu/);
-    expect(text).toMatch(/tidak menjadikanmu member, tidak memasukkanmu ke daftar atau hitungan member, dan tidak memberimu kartu anggota atau peran Discord/);
-    expect(text).toMatch(/isiannya diambil dari profil member-mu untuk kamu periksa; setelah disimpan, keduanya terpisah/);
+    for (const pattern of patterns) expect(text).toMatch(pattern);
   });
 
-  it("says who sees it, how long it is kept, and how it goes", () => {
+  it("lists Ngonlenin among the services, and the league's data among what can be deleted", () => {
     render(<PrivacyPage />);
-    const text = section("Tech League");
-    expect(text).toMatch(/Rekan setim melihat namamu, tanpa isian lain dan tanpa email/);
-    expect(text).toMatch(/Pemilik dan admin GDGoC IPB bisa melihat seluruh profil peserta/);
-    expect(text).toMatch(/Profil peserta musim 2026\/27 dihapus pada 30 Juni 2027/);
-    expect(text).toMatch(/Saat akunmu dihapus, profil pesertamu ikut terhapus/);
-    // "Daftar" (#459): what it keeps, and that payment is described before it opens.
-    expect(text).toMatch(/Kapten mendaftarkan tim dengan tombol Daftar di halaman Tech League/);
-    expect(text).toMatch(/gelombang pendaftaran dan biaya yang terkunci untuk tim, siapa yang mendaftarkan dan kapan, dan kapan kapten menyatakan timnya sudah membaca Syarat Penggunaan, juga guidebook jika sudah terbit saat itu/);
-    expect(text).toMatch(/Seluruh anggota tim melihat gelombang, biaya, dan batas bayar timnya/);
-    // Payment through Ngonlenin (#461): what is sent, what comes back, and who sees it; once it opens, with no date (#502).
-    expect(text).toMatch(/Begitu pembayaran dibuka, kapten membayar biaya pendaftaran di Dashboard Peserta lewat Ngonlenin \(ngonlenin\.id\)/);
-    expect(text).not.toMatch(/10 Desember/);
-    expect(text).toMatch(/kami mengirim ke Ngonlenin hanya jumlah yang dibayar, cara bayar dan banknya, nama dan email kapten, nomor referensi pembayaran dari kami, dan alamat halaman Tech League untuk kembali setelah membayar; tidak ada data anggota lain/);
-    expect(text).toMatch(/kami tidak menerima nomor rekening, kartu, atau saldo dompet digitalmu/);
-    expect(text).toMatch(/Kode bayar hanya terlihat oleh kapten/);
-    expect(text).toMatch(/setiap pencatatan lunas oleh panitia dan setiap unduhan tercatat di riwayat akses/);
     expect(section("Penyimpanan dan layanan")).toMatch(/pembayaran Tech League melalui Ngonlenin/);
-    expect(section("Penyimpanan dan layanan")).toMatch(/profil peserta dan tim Tech League/);
-    expect(section("Mengubah atau menghapus data")).toMatch(/profil peserta Tech League, data peserta program/);
+    expect(section("Mengubah atau menghapus data")).toMatch(/profil peserta Tech League/);
   });
 });

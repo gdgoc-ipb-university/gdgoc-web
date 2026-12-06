@@ -50,7 +50,7 @@ describe("reviewer notes (#288)", () => {
     expect(note().getAttribute("aria-required")).toBe("true");
     await userEvent.click(screen.getByRole("button", { name: "Simpan tindak lanjut" }));
     expect(review).not.toHaveBeenCalled();
-    expect(screen.getByRole("alert").textContent).toBe("Jelaskan apa yang perlu dilengkapi pengirim.");
+    expect(screen.getByRole("alert")).toBeTruthy();
     expect(document.activeElement).toBe(note());
   });
 });

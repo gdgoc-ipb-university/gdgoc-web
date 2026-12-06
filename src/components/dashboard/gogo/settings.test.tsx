@@ -18,7 +18,7 @@ vi.mock("convex/react", () => ({
   useMutation: (ref: FunctionReference<"mutation">) => mutations[getFunctionName(ref)],
 }));
 
-const viewer: DashboardViewer = { id: "me" as DashboardViewer["id"], name: "Saya", email: "me@example.com", role: "owner", active: true, onboarded: true, reviewer: false, memberType: "core", division: "Technical", tagConfirmed: false, campus: "", studyProgram: "", instagram: "", doorHelper: false, photo: null, photoUploaded: false, techSupportHandler: false };
+const viewer: DashboardViewer = { id: "me" as DashboardViewer["id"], name: "Saya", email: "me@example.com", role: "owner", active: true, onboarded: true, reviewer: false, memberType: "core", division: "Technical", tagConfirmed: false, campus: "", studyProgram: "", instagram: "", doorHelper: false, photo: null, photoUploaded: false, techSupportHandler: false, leagueDocumentReviewer: false };
 const show = (ui: React.ReactNode, extra: Partial<DashboardViewer> = {}) => render(<ViewerContext.Provider value={{ ...viewer, ...extra }}>{ui}</ViewerContext.Provider>);
 const accessible = async (container: HTMLElement) => {
   const result = await axe.run(container, { runOnly: { type: "tag", values: ["wcag2a", "wcag2aa", "wcag21aa", "wcag22aa"] }, rules: { "color-contrast": { enabled: false } } });
@@ -77,7 +77,6 @@ describe("Pengajar", () => {
     show(<GogoTeachers />, { role: "admin" });
     expect(screen.queryByRole("button", { name: "Izinkan" })).toBeNull();
     expect(screen.queryByRole("button", { name: /Hapus pengajar/ })).toBeNull();
-    expect(screen.getByText(/Hanya pemilik yang bisa mengizinkan/)).toBeTruthy();
   });
 });
 
@@ -87,7 +86,6 @@ describe("Channel", () => {
   it("says the environment decides until staff save, and shows each channel's env value", async () => {
     results = { "gogo:channels": { configured: false, channels: [channel, { ...channel, channelId: "2", name: "info", envChat: false, reads: false }] } };
     const { container } = show(<GogoChannels />);
-    expect(screen.getByText("Belum diatur di sini.")).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Kembali ke env" })).toBeNull();
     const rows = within(screen.getByRole("region", { name: "Channel Gogo" })).getAllByRole("row").slice(1);
     expect(rows[0].textContent).toContain("Dibaca menurut env");

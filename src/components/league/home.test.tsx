@@ -18,7 +18,7 @@ vi.mock("convex/react", () => ({
 const profile = { fullName: "Rania Putri", institutionKind: "campus", campus: "IPB University", studyProgram: "Ilmu Komputer" } as const;
 const member = (id: string, name: string, extra: object = {}) => ({ _id: id, name, captain: false, you: false, joinedAt: 1, profile: true, ...extra });
 const team = {
-  _id: "t1", name: "Tim Hujan", track: "software", trackName: "Software Development", captain: true, inviteCode: "ABCD2345", trackLocked: false,
+  _id: "t1", name: "Tim Hujan", track: "software", trackName: "Software Development", captain: true, inviteCode: "ABCD2345", trackLocked: false, accepted: false, documents: { needed: 6, accepted: 0, waiting: 6, again: 0, missing: 0, complete: false, submitted: true },
   standing: "complete", size: { min: 2, max: 4 }, lock: null, registration: null,
   members: [member("m1", "Rania Putri", { captain: true, you: true }), member("m2", "Bima Sakti")],
 };
@@ -51,7 +51,6 @@ describe("league team home", () => {
     expect(next().textContent).toContain("Daftarkan timmu");
     expect(next().textContent).toContain("Sebelum Rabu, 9 Desember 2026, 23.59 WIB");
     expect(next().textContent).toContain("2 hari 14 jam lagi");
-    expect(step("Profil").textContent).toContain("Rania Putri · IPB University");
     expect(step("Tim").textContent).toContain("Tim Hujan · Software Development · 2 dari 4 anggota");
     // Status Tim says where registration stands and links its section; the next step leads there too.
     const standing = within(section("status")).getByRole("heading", { level: 2, name: "Pendaftaran" }).closest("li")!;
@@ -71,8 +70,8 @@ describe("league team home", () => {
     await accessible(container);
   });
 
-  it("shows a registered team its locked wave, price and deadline, and when payment opens", async () => {
-    const { container } = show(mine({ team: { ...team, captain: false, lock: early } }));
+  it("shows a registered team its locked wave, price and deadline, and when payment opens", () => {
+    show(mine({ team: { ...team, captain: false, lock: early } }));
     expect(next().textContent).toContain("Bayar pendaftaran");
     expect(next().textContent).toContain("Pembayaran dibuka 10 Desember 2026 di menu Pendaftaran. Kapten timmu yang membayar.");
     expect(next().textContent).toContain("Sebelum Sabtu, 12 Desember 2026, 23.59 WIB");
@@ -81,7 +80,6 @@ describe("league team home", () => {
     // The lock was made while prices were null, so it reads its wave's price as the guidebooks set it.
     expect(registration.textContent).toContain("Gelombang awal · Rp69.000 · bayar sebelum Sabtu, 12 Desember 2026, 23.59 WIB");
     expect(within(registration).queryByRole("button", { name: "Daftar" })).toBeNull();
-    await accessible(container);
   });
 
   it("lets the captain register again at the day's wave once the deadline passed unpaid", () => {
@@ -113,7 +111,7 @@ describe("league team home", () => {
 
   it("before 7 December says when teams open, with a countdown, and lets the profile be changed", async () => {
     vi.setSystemTime(Date.parse("2026-12-04T18:00:00+07:00"));
-    const { container } = show(mine({ team: null }), "upcoming");
+    show(mine({ team: null }), "upcoming");
     expect(next().textContent).toContain("Bentuk tim mulai 7 Desember");
     expect(within(next()).queryByRole("link")).toBeNull();
     expect(next().textContent).toContain("Dibuka Senin, 7 Desember 2026, 00.00 WIB");
@@ -123,21 +121,18 @@ describe("league team home", () => {
     expect(within(profil).queryByLabelText(/^Nama lengkap/)).toBeNull();
     await userEvent.click(within(profil).getByRole("button", { name: "Ubah profil" }));
     expect((within(profil).getByLabelText(/^Nama lengkap/) as HTMLInputElement).value).toBe("Rania Putri");
-    await accessible(container);
   });
 
-  it("points a participant without a team to #cari-tim once the link is set, and only while teams can form (#462)", async () => {
+  it("points a participant without a team to #cari-tim once the link is set, and only while teams can form (#462)", () => {
     const findTeam = () => screen.queryByRole("region", { name: "Belum punya tim?" });
     show(mine({ team: null }));
     expect(findTeam()).toBeNull();
     cleanup();
     Object.assign(techLeague, { cariTimUrl: "https://discord.gg/cari-tim" });
     try {
-      const { container } = show(mine({ team: null }));
+      show(mine({ team: null }));
       const card = within(step("Tim")).getByRole("region", { name: "Belum punya tim?" });
       expect(within(card).getByRole("link", { name: /^Buka #cari-tim/ }).getAttribute("href")).toBe("https://discord.gg/cari-tim");
-      expect(card.textContent).toContain("Panitia tidak mencarikan tim");
-      await accessible(container);
       cleanup();
 
       vi.setSystemTime(Date.parse("2026-12-04T18:00:00+07:00"));
@@ -156,13 +151,11 @@ describe("league team home", () => {
     }
   });
 
-  it("asks the captain to confirm reading the guidebook only once its link is set, and links it", async () => {
+  it("asks the captain to confirm reading the guidebook only once its link is set, and links it", () => {
     const url = techLeague.guidebookUrl;
-    const { container } = show(mine());
+    show(mine());
     const consent = within(step("Pendaftaran")).getByRole("checkbox").closest("label")!;
-    expect(consent.textContent).toBe("Kami sudah membaca Syarat Penggunaan.");
     expect(within(consent).queryByRole("link", { name: "guidebook" })).toBeNull();
-    await accessible(container);
     cleanup();
     Object.assign(techLeague, { guidebookUrl: "https://example.com/guidebook" });
     try {

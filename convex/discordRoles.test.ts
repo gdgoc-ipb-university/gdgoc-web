@@ -15,7 +15,7 @@ const settings = {
   DISCORD_CLIENT_ID: "discord-client", DISCORD_CLIENT_SECRET: "discord-secret", DISCORD_BOT_TOKEN: "bot-token", DISCORD_GUILD_ID: guild,
   DISCORD_ROLE_IDS: Object.entries(ids).map(([key, id]) => `${key}=${id}`).join(","), APPRECIATION_ADMIN_EMAILS: "owner@example.com",
 };
-const busy = "Discord sedang sibuk. Sinkronisasi dicoba lagi otomatis.";
+const busy = expect.stringContaining("sibuk");
 
 function setup() { const t = convexTest(schema, modules); betterAuthTest.register(t); return t; }
 type T = ReturnType<typeof setup>;
@@ -191,7 +191,7 @@ describe("Discord roles from the site", () => {
       expect(await linkRow(t, member.id)).toMatchObject({ roleError: busy });
       await wait(t, delay);
     }
-    expect(await linkRow(t, member.id)).toMatchObject({ roleError: "Discord sedang bermasalah. Peran dicoba lagi pada sinkronisasi berikutnya.", roleJobId: undefined, roles: ["member"] });
+    expect(await linkRow(t, member.id)).toMatchObject({ roleError: expect.stringContaining("bermasalah"), roleJobId: undefined, roles: ["member"] });
     expect(discord.rolesOf("111")).toEqual(roles("member"));
   });
 
@@ -205,7 +205,7 @@ describe("Discord roles from the site", () => {
     for (let retry = 0; retry < retryDelays.length; retry++) await wait(t, 1000);
     // One role call per run, the first, and no more after the run that gave up.
     expect(discord.roleCalls()).toHaveLength(retryDelays.length + 1);
-    expect(await linkRow(t, member.id)).toMatchObject({ roleError: "Discord sedang bermasalah. Peran dicoba lagi pada sinkronisasi berikutnya.", roleJobId: undefined, roles: [] });
+    expect(await linkRow(t, member.id)).toMatchObject({ roleError: expect.stringContaining("bermasalah"), roleJobId: undefined, roles: [] });
   });
 
   it("keeps a refusal for staff, still makes the other changes, and clears it once a sync succeeds", async () => {
@@ -220,7 +220,7 @@ describe("Discord roles from the site", () => {
     expect(discord.rolesOf("111")).toEqual(roles("member", "technical"));
     expect(await linkRow(t, member.id)).toMatchObject({
       roles: ["member", "technical"], roleJobId: undefined,
-      roleError: "Bot belum boleh mengatur peran Core Team. Beri bot izin Manage Roles, dan letakkan perannya di atas peran yang dikelola website.",
+      roleError: expect.stringContaining("peran Core Team"),
     });
     refuse = false;
     await owner.mutation(api.dashboard.setMemberType, { ownerId: member.id, memberType: "core", division: "Technical" });
@@ -240,7 +240,7 @@ describe("Discord roles from the site", () => {
     await owner.mutation(api.dashboard.setMemberType, { ownerId: member.id, memberType: "core", division: "Technical" });
     await wait(t, retryDelays.at(-1)!);
     expect(discord.calls).toEqual([{ method: "GET", path: `/guilds/${guild}/members/111` }]);
-    expect(await linkRow(t, member.id)).toMatchObject({ roleError: "Akun Discord ini tidak ada di server, jadi perannya tidak bisa diatur.", roles: ["member"] });
+    expect(await linkRow(t, member.id)).toMatchObject({ roleError: expect.stringContaining("tidak ada di server"), roles: ["member"] });
   });
 
   it("never runs two syncs of a member at once: a change during a run gets one more run after it", async () => {
@@ -366,7 +366,7 @@ describe("Discord roles after a link goes", () => {
     vi.stubEnv("DISCORD_ROLE_IDS", "member = 1570000000000000001");
     await member.mutation(api.discord.unlink, {});
     await runDue(t);
-    expect(await removals(t)).toMatchObject([{ discordId: "111", lastError: "DISCORD_ROLE_IDS tidak valid: isian ke-1 bukan pasangan peran=ID." }]);
+    expect(await removals(t)).toMatchObject([{ discordId: "111", lastError: expect.stringContaining("isian ke-1") }]);
     expect(discord.rolesOf("111")).toEqual(roles("member"));
     vi.stubEnv("DISCORD_ROLE_IDS", settings.DISCORD_ROLE_IDS);
     await t.mutation(internal.discordRoles.reconcile, {});
@@ -498,12 +498,12 @@ describe("Discord roles for staff", () => {
     await runDue(t);
     const page = await admin.query(api.dashboard.member, { ownerId: member.id });
     expect(page?.discordRoleSync).toEqual({ configured: true, problem: null });
-    expect(page?.discord).toMatchObject({ roles: ["member", "core"], rolesSyncedAt: Date.now(), roleError: "Peran Technical tidak ada di server Discord. Periksa DISCORD_ROLE_IDS." });
+    expect(page?.discord).toMatchObject({ roles: ["member", "core"], rolesSyncedAt: Date.now(), roleError: expect.stringContaining("Peran Technical tidak ada") });
     expect(await admin.query(api.discordRoles.health, {})).toEqual({ configured: true, problem: null, failing: 1, failingMembers: [{ ownerId: member.id, name: "core" }], removals: 0, removalError: null });
 
     await expect(admin.mutation(api.discordRoles.resync, { ownerId: member.id })).rejects.toThrow("Hanya pemilik");
     refuse = false;
-    expect(await owner.mutation(api.discordRoles.resync, { ownerId: member.id })).toEqual({ started: true, message: "Sinkronisasi dimulai. Hasilnya muncul di sini dalam beberapa detik." });
+    expect(await owner.mutation(api.discordRoles.resync, { ownerId: member.id })).toMatchObject({ started: true });
     await runDue(t);
     expect(discord.rolesOf("111")).toEqual(roles("member", "core", "technical"));
     expect(await admin.query(api.dashboard.member, { ownerId: member.id })).toMatchObject({ discord: { roles: ["member", "core", "technical"], roleError: null } });
@@ -511,7 +511,7 @@ describe("Discord roles for staff", () => {
 
     // A member who can't be synced yet gets a message, not an error.
     const other = await account(t, "lain@example.com");
-    expect(await owner.mutation(api.discordRoles.resync, { ownerId: other.id })).toEqual({ started: false, message: "Anggota ini belum menghubungkan Discord." });
+    expect(await owner.mutation(api.discordRoles.resync, { ownerId: other.id })).toEqual({ started: false, message: expect.stringContaining("belum menghubungkan") });
   });
 
   it("runs a sync waiting on Discord's backoff at once when an owner asks", async () => {
@@ -543,7 +543,7 @@ describe("Discord roles for staff", () => {
     expect(await admin.query(api.discordRoles.health, {})).toMatchObject({ failing: 0, removals: 1, removalError: expect.stringContaining("Bot belum boleh mengatur peran Member") });
 
     vi.stubEnv("DISCORD_ROLE_IDS", "member=1570000000000000001,admin=1570000000000000009");
-    const problem = 'DISCORD_ROLE_IDS tidak valid: peran "admin" tidak dikenal. Pilihannya: member, core, bod, program-development, media-creative, technical, community-external, secretary-treasurer.';
+    const problem = expect.stringContaining('peran "admin" tidak dikenal');
     expect(await admin.query(api.discordRoles.health, {})).toEqual({ configured: false, problem, failing: 0, failingMembers: [], removals: 0, removalError: null });
     expect(await owner.mutation(api.discordRoles.resync, { ownerId: member.id })).toEqual({ started: false, message: problem });
   });

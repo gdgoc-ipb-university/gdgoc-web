@@ -1,5 +1,6 @@
 import { ConvexError, v } from "convex/values";
 import { internalMutation, mutation, query, type MutationCtx, type QueryCtx } from "./_generated/server";
+import { internal } from "./_generated/api";
 import type { Doc, Id } from "./_generated/dataModel";
 import { participantAccess, requireLeagueAccount, requireParticipant, requireStaff } from "./access";
 import { authComponent } from "./auth";
@@ -9,7 +10,10 @@ import {
 } from "../src/lib/league-team";
 import { normalizeEmail } from "../src/lib/cohort";
 import { normalizeParticipant, participantPrefill, validateParticipant } from "../src/lib/league-participant";
+import { documentProgress, documentsClosesAt, leagueDocuments } from "../src/lib/league-document";
 import { registrationBatch } from "../src/lib/league-import";
+import { submissionClosesAt } from "../src/lib/league-submission";
+import { closeOverride } from "../src/lib/league-time";
 import { payByFor, payByOf, paymentOpen, teamRegistrationClosed, teamRegistrationState, techLeague, waveAt } from "../src/lib/tech-league";
 import { ngonleninConfig } from "../src/lib/ngonlenin";
 
@@ -34,6 +38,40 @@ const openEarly = leagueTeamsOpenEarly;
  * Like `LEAGUE_TEAMS_OPEN`, it is for the development deployment behind staging only; production never sets it.
  */
 export const leaguePaymentTest = () => process.env.LEAGUE_PAYMENT_TEST === "true";
+
+/**
+ * `LEAGUE_SUBMISSIONS_OPEN=true` counts the days before `techLeague.submission.opensAt` as open (#180), so handing in
+ * work can be tried on staging before 21 December. The works deadline still closes it. Like the two switches above, it
+ * is for the development deployment behind staging only; production never sets it.
+ */
+export const leagueSubmissionsOpenEarly = () => process.env.LEAGUE_SUBMISSIONS_OPEN === "true";
+
+/**
+ * When handing in closes: `LEAGUE_SUBMISSIONS_CLOSES_AT`, an ISO date-time with its offset
+ * ("2026-12-08T15:00:00+07:00"), when it is set and valid, else the works deadline. It lets staging pull the deadline
+ * forward to check that nothing gets in after it. For the development deployment behind staging only; production
+ * never sets it, and a value that is not a date-time is ignored.
+ */
+export const leagueSubmissionsClosesAt = () => closeOverride(process.env.LEAGUE_SUBMISSIONS_CLOSES_AT) ?? submissionClosesAt;
+
+/**
+ * When uploading registration documents closes (#520): `LEAGUE_DOCUMENTS_CLOSES_AT`, read like
+ * `LEAGUE_SUBMISSIONS_CLOSES_AT`, else the last day of registration. Dokumen opens with registration, so staging's
+ * `LEAGUE_TEAMS_OPEN` opens it early too. For the development deployment behind staging only.
+ */
+export const leagueDocumentsClosesAt = () => closeOverride(process.env.LEAGUE_DOCUMENTS_CLOSES_AT) ?? documentsClosesAt;
+
+/** A team's stored registration documents: at most one per member and kind, since a newer file replaces the older row. */
+export async function storedDocuments(ctx: QueryCtx | MutationCtx, teamId: Id<"leagueTeams">) {
+  const rows = await ctx.db.query("leagueDocuments").withIndex("by_team", (q) => q.eq("teamId", teamId)).collect();
+  return rows.filter((row) => row.status === "stored");
+}
+
+/** Where a team's documents stand, counted over its current members only (`documentProgress`). */
+export async function documentsOf(ctx: QueryCtx | MutationCtx, teamId: Id<"leagueTeams">, members: Doc<"leagueTeamMembers">[]) {
+  const stored = await storedDocuments(ctx, teamId);
+  return documentProgress(members.map((member) => leagueDocuments.kinds.map((kind) => stored.find((row) => row.ownerId === member.ownerId && row.kind === kind.key)?.review ?? null)));
+}
 
 /** Forming and joining a team follow `techLeague.registration`; managing a team that exists does not. */
 function requireTeamRegistration() {
@@ -84,7 +122,7 @@ async function invitedTeam(ctx: QueryCtx | MutationCtx, input: string) {
 }
 
 /** The caller's team this season and their row in it. */
-export async function myTeam(ctx: MutationCtx) {
+export async function myTeam(ctx: QueryCtx | MutationCtx) {
   const access = await requireParticipant(ctx);
   const row = await membershipOf(ctx, access.user._id);
   const team = row && await ctx.db.get(row.teamId);
@@ -149,6 +187,10 @@ function staffLockOf(team: Doc<"leagueTeams">) {
  * `paymentConfigured` says whether the deployment has Ngonlenin's API key (#461), so pages show "Bayar pendaftaran" only
  * once payment really works (`paymentReady`), and `paid` is the team's paid payment, for every member. `paymentTest`
  * is staging's `LEAGUE_PAYMENT_TEST`: payment opens early, at the test amount while the wave has no price.
+ * `submissionsOpenEarly` is staging's `LEAGUE_SUBMISSIONS_OPEN` (#180) and `submissionsClosesAt` when handing in closes
+ * on this deployment, the works deadline unless staging moved it, with `documentsClosesAt` the same for Dokumen (#520).
+ * The team's `documents` counts its members' registration documents and `accepted` is "Diterima"; the team's `trackLocked` says it has handed in
+ * its work.
  */
 export const mine = query({
   args: {},
@@ -168,14 +210,19 @@ export const mine = query({
     const early = openEarly();
     const paymentConfigured = ngonleninConfig({ NGONLENIN_API_KEY: process.env.NGONLENIN_API_KEY }) !== null;
     const paymentTest = leaguePaymentTest();
-    if (!row || !team) return { eligible: true as const, openEarly: early, paymentConfigured, paymentTest, member, profile, team: null };
+    const [submissionsOpenEarly, submissionsClosesAt, documentsClosesAt] = [leagueSubmissionsOpenEarly(), leagueSubmissionsClosesAt(), leagueDocumentsClosesAt()];
+    if (!row || !team) return { eligible: true as const, openEarly: early, paymentConfigured, paymentTest, submissionsOpenEarly, submissionsClosesAt, documentsClosesAt, member, profile, team: null };
     const rows = await membersOf(ctx, team._id);
     const captain = team.captainId === access.user._id;
+    const [documents, paid] = [await documentsOf(ctx, team._id, rows), await paidAttempt(ctx, team._id)];
     return {
       eligible: true as const,
       openEarly: early,
       paymentConfigured,
       paymentTest,
+      submissionsOpenEarly,
+      submissionsClosesAt,
+      documentsClosesAt,
       member,
       profile,
       team: {
@@ -183,7 +230,9 @@ export const mine = query({
         captain, inviteCode: captain && inviteCodePattern.test(team.inviteToken) ? team.inviteToken : null, trackLocked: Boolean(team.submittedAt),
         standing: teamStanding(team, rows.length), size: leagueTeamSize,
         // Registration (#459): the lock from "Daftar" and the import's record; pages read the state on their own clock.
-        lock: lockOf(team), registration: team.registration ? { paid: team.registration.paid } : null, paid: paidOf(await paidAttempt(ctx, team._id)),
+        lock: lockOf(team), registration: team.registration ? { paid: team.registration.paid } : null, paid: paidOf(paid),
+        // Registration documents (#520): the counts over current members, and "Diterima": paid and every document accepted.
+        documents, accepted: documents.complete && Boolean(team.registration?.paid || paid),
         members: await Promise.all(rows.map(async (item) => ({
           _id: item._id, name: await profileName(ctx, item.ownerId), captain: item.ownerId === team.captainId, you: item._id === row._id, joinedAt: item.joinedAt,
           profile: Boolean(await participantOf(ctx, item.ownerId)),
@@ -288,10 +337,15 @@ export const leave = mutation({
 /**
  * Takes one member row out of its team and keeps the team valid: the earliest other member becomes captain when the
  * captain went. With no one left, an unregistered team is deleted; a registered one (imported, or locked by "Daftar")
- * stays, flagged without a captain, so staff see that a registered team lost its members. Leaving, removal and account deletion all come here.
+ * stays, flagged without a captain, so staff see that a registered team lost its members. The member's registration
+ * documents are deleted with the row. Leaving, removal and account deletion all come here.
  */
 export async function removeRow(ctx: MutationCtx, team: Doc<"leagueTeams">, row: Doc<"leagueTeamMembers">) {
   await ctx.db.delete(row._id);
+  // The member's registration documents go with them (#520): the rows now, the files right after.
+  const documents = (await ctx.db.query("leagueDocuments").withIndex("by_team", (q) => q.eq("teamId", team._id)).collect()).filter((item) => item.ownerId === row.ownerId);
+  for (const document of documents) await ctx.db.delete(document._id);
+  if (documents.length) await ctx.scheduler.runAfter(0, internal.leagueDocuments.purge, { keys: documents.map((document) => document.key) });
   const rest = await membersOf(ctx, team._id);
   if (!rest.length) {
     if (team.registration || team.registrationLock) return ctx.db.patch(team._id, { captainId: undefined, updatedAt: Date.now() });
@@ -406,6 +460,7 @@ export const changeTrack = mutation({
 
 /**
  * Every team of the season for owners and admins: track, standing, registration and payment, "Daftar"'s lock (#459),
+ * its registration documents in numbers and whether it is "Diterima" (#520),
  * members by name, and the captain's email as the team's one contact. Teammates' emails are not shown.
  */
 export const staffTeams = query({
@@ -416,11 +471,12 @@ export const staffTeams = query({
     return Promise.all(teams.map(async (team) => {
       const rows = await membersOf(ctx, team._id);
       const captain = team.captainId ? await authComponent.getAnyUserById(ctx, team.captainId) : null;
+      const [documents, paid] = [await documentsOf(ctx, team._id, rows), await paidAttempt(ctx, team._id)];
       return {
         _id: team._id, name: team.name, code: team.code, track: team.track, trackName: trackName(team.track),
         standing: teamStanding(team, rows.length), createdAt: team.createdAt, submittedAt: team.submittedAt ?? null,
         registration: team.registration ? { paid: team.registration.paid, importedAt: team.registration.importedAt } : null,
-        lock: staffLockOf(team), paid: paidOf(await paidAttempt(ctx, team._id)),
+        lock: staffLockOf(team), paid: paidOf(paid), documents, accepted: documents.complete && Boolean(team.registration?.paid || paid),
         captain: team.captainId ? { name: await profileName(ctx, team.captainId), email: captain?.email ?? null } : null,
         // `member` says whether the participant is a member, so staff link only members to their member page (#458).
         members: await Promise.all(rows.map(async (row) => ({

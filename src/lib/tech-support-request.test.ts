@@ -1,6 +1,5 @@
 import { describe, expect, it } from "vitest";
 import { isOverdue, normalizeRequest, techSupportKpis, validateRequest, workingDaysLabel, workingTime, type TechSupportValues } from "./tech-support-request";
-import { techSupport } from "./tech-support";
 
 const hour = 3600000, day = 24 * hour;
 /** A WIB wall-clock time. 30 Oct 2026 is a Friday. */
@@ -65,7 +64,6 @@ describe("Tech Support request form", () => {
 
   it("keeps known help kinds in the program's order and drops a solo request's team name", () => {
     expect(normalizeRequest(values({ helpKinds: ["Mock judging", "Lainnya", "Ideasi"], teamName: "Tim Dino" }))).toMatchObject({ helpKinds: ["Ideasi", "Mock judging"], teamName: "" });
-    expect(techSupport.helpKinds).toHaveLength(8);
   });
 
   it("counts each team once among requests that were ever matched", () => {

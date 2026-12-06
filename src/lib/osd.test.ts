@@ -20,11 +20,13 @@ describe("on-screen display mode", () => {
 });
 
 describe("tape counter", () => {
-  it("counts hours, minutes, seconds and frames from the scroll position", () => {
-    expect(tapeCounter(0)).toBe("SP 0:00:00:00");
-    expect(tapeCounter(96)).toBe("SP 0:00:01:00");
-    expect(tapeCounter(96 * 11 + 57.6)).toBe("SP 0:00:11:18");
-    expect(tapeCounter(96 * 75)).toBe("SP 0:01:15:00");
-    expect(tapeCounter(-40)).toBe("SP 0:00:00:00");
+  it.each([
+    [0, "SP 0:00:00:00"],
+    [96, "SP 0:00:01:00"],
+    [96 * 11 + 57.6, "SP 0:00:11:18"],
+    [96 * 75, "SP 0:01:15:00"],
+    [-40, "SP 0:00:00:00"],
+  ])("counts hours, minutes, seconds and frames from the scroll position, %d px reading %s", (scroll, counter) => {
+    expect(tapeCounter(scroll)).toBe(counter);
   });
 });

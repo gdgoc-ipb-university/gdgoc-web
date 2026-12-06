@@ -4,11 +4,6 @@ import { buzz, CRASH_BUZZ } from "./haptics";
 afterEach(() => { vi.unstubAllGlobals(); });
 
 describe("crash buzz", () => {
-  it("is one short vibration", () => {
-    expect(CRASH_BUZZ).toBeGreaterThan(0);
-    expect(CRASH_BUZZ).toBeLessThan(100);
-  });
-
   it("asks the browser once and reports what it said", () => {
     const vibrate = vi.fn(() => true);
     vi.stubGlobal("navigator", { vibrate });

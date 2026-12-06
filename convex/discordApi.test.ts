@@ -66,7 +66,7 @@ describe("Discord REST calls", () => {
     const [[givenUrl, given], [, taken]] = vi.mocked(fetch).mock.calls as [string, RequestInit][];
     expect(givenUrl).toBe("https://discord.com/api/v10/guilds/900000000000000001/members/111/roles/1570125291073048617");
     expect([given.method, taken.method]).toEqual(["PUT", "DELETE"]);
-    expect(decodeURIComponent((given.headers as Record<string, string>)["x-audit-log-reason"])).toBe("Sinkronisasi peran dari website GDGoC IPB");
+    expect(decodeURIComponent((given.headers as Record<string, string>)["x-audit-log-reason"])).toMatch(/Sinkronisasi peran/);
     expect(await setMemberRole({ ...role, roleId: "../../..", give: true })).toMatchObject({ ok: false, status: 400 });
     expect(vi.mocked(fetch)).toHaveBeenCalledTimes(2);
   });

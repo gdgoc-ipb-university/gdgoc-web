@@ -1,0 +1,228 @@
+/// <reference types="vite/client" />
+import { convexTest } from "convex-test";
+import betterAuthTest from "@convex-dev/better-auth/test";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { api, components } from "./_generated/api";
+import type { Id } from "./_generated/dataModel";
+import schema from "./schema";
+import { leagueSeason } from "../src/lib/league-team";
+import { sha256Hex } from "../src/lib/s3-sign";
+
+const modules = import.meta.glob("./**/*.ts");
+function setup() { const t = convexTest(schema, modules); betterAuthTest.register(t); return t; }
+type Test = ReturnType<typeof setup>;
+
+/** A participant with a verified email and a session. */
+async function account(t: Test, email: string) {
+  const now = Date.now();
+  const user = await t.mutation(components.betterAuth.adapter.create, { input: { model: "user", data: { name: email.split("@")[0], email, emailVerified: true, createdAt: now, updatedAt: now } } });
+  const session = await t.mutation(components.betterAuth.adapter.create, { input: { model: "session", data: { userId: user._id, token: crypto.randomUUID(), expiresAt: now + 90 * 86400000, createdAt: now, updatedAt: now } } });
+  await t.run((ctx) => ctx.db.insert("leagueParticipants", {
+    ownerId: user._id, season: leagueSeason, fullName: `Nama ${email.split("@")[0]}`, institutionKind: "campus", campus: "IPB University", studyProgram: "Ilmu Komputer", completedAt: now, updatedAt: now,
+  }));
+  return Object.assign(t.withIdentity({ subject: user._id, sessionId: session._id, email }), { id: user._id as string });
+}
+
+/** A team of a captain and two teammates, with each member's row id. */
+async function team(t: Test, tag = "a") {
+  const people = [await account(t, `kapten-${tag}@example.com`), await account(t, `bima-${tag}@example.com`), await account(t, `citra-${tag}@example.com`)];
+  const now = Date.now();
+  const rows = await t.run(async (ctx) => {
+    const teamId = await ctx.db.insert("leagueTeams", { season: leagueSeason, name: `Tim ${tag}`, track: "software", code: `K7M2Q9X${tag.toUpperCase()}`, inviteToken: `INVITE2${tag}`, captainId: people[0].id, createdBy: people[0].id, createdAt: now, updatedAt: now });
+    const ids: Id<"leagueTeamMembers">[] = [];
+    for (const owner of people) ids.push(await ctx.db.insert("leagueTeamMembers", { teamId, season: leagueSeason, ownerId: owner.id, joinedAt: now }));
+    return ids;
+  });
+  const [captain, bima, citra] = people;
+  return { captain, bima, citra, rows };
+}
+
+const host = "https://acct123.r2.cloudflarestorage.com";
+/** A bucket in memory: it keeps what the browser puts, answers the server's signed GET, and records each DELETE. */
+function fakeBucket() {
+  const objects = new Map<string, Uint8Array>();
+  const deleted: string[] = [];
+  vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+    const path = decodeURIComponent(new URL(String(input)).pathname);
+    if (init?.method === "DELETE") { deleted.push(path); objects.delete(path); return new Response(null, { status: 204 }); }
+    const body = objects.get(path);
+    return body ? new Response(body as BodyInit, { headers: { "content-length": String(body.length) } }) : new Response("NoSuchKey", { status: 404 });
+  }));
+  return { objects, deleted, put: (url: string, bytes: Uint8Array) => { objects.set(decodeURIComponent(new URL(url).pathname), bytes); } };
+}
+const jpg = (size = 2048) => { const bytes = new Uint8Array(size).fill(0x20); bytes.set([0xff, 0xd8, 0xff, 0xe0]); return bytes; };
+const code = (promise: Promise<unknown>) => promise.then(() => "OK", (error) => error.data?.code as string);
+const card = (memberId: Id<"leagueTeamMembers">, extra: object = {}) => ({ memberId, kind: "pelajar", name: "ktm.jpg", type: "image/jpeg", size: 2048, ...extra });
+/** Lets the deletes a mutation scheduled run. */
+const settle = async (t: Test) => { await new Promise((resolve) => setTimeout(resolve, 0)); await t.finishInProgressScheduledFunctions(); };
+/** One finished upload by `captain` for a member. */
+async function upload(store: ReturnType<typeof fakeBucket>, captain: Awaited<ReturnType<typeof account>>, args: ReturnType<typeof card>, bytes = jpg(args.size)) {
+  const { url, documentId } = await captain.action(api.leagueDocuments.request, args);
+  store.put(url, bytes);
+  expect(await captain.action(api.leagueDocuments.confirm, { documentId })).toEqual({});
+  return { url, documentId };
+}
+
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.setSystemTime(Date.parse("2026-12-10T10:00:00+07:00"));
+  for (const [name, value] of Object.entries({ R2_ACCOUNT_ID: "acct123", R2_ACCESS_KEY_ID: "key-id", R2_SECRET_ACCESS_KEY: "secret", LEAGUE_SUBMISSIONS_BUCKET: "league-submissions" })) vi.stubEnv(name, value);
+});
+afterEach(() => { vi.useRealTimers(); vi.unstubAllEnvs(); vi.unstubAllGlobals(); });
+
+describe("Tech League registration documents", () => {
+  it("takes a member's document from the captain, under the team's code and the member, and counts it once read back", async () => {
+    const t = setup();
+    const store = fakeBucket();
+    const { captain, bima, rows } = await team(t);
+    const { url, documentId } = await captain.action(api.leagueDocuments.request, card(rows[1]));
+    expect(new URL(url).origin).toBe(host);
+    expect(new URL(url).pathname).toMatch(new RegExp(`^/league-submissions/2026-27/K7M2Q9XA/dokumen/${rows[1]}/pelajar/[0-9a-f-]{36}\\.jpg$`));
+    expect(new URL(url).searchParams.get("X-Amz-Expires")).toBe("300");
+    expect(await code(captain.action(api.leagueDocuments.confirm, { documentId }))).toBe("RETRY");
+    expect((await bima.query(api.leagueDocuments.current, {}))!.progress).toMatchObject({ needed: 9, missing: 9 });
+    const bytes = jpg();
+    store.put(url, bytes);
+    expect(await captain.action(api.leagueDocuments.confirm, { documentId })).toEqual({});
+    expect(await t.run((ctx) => ctx.db.get(documentId))).toMatchObject({ ownerId: bima.id, kind: "pelajar", status: "stored", review: "waiting", size: 2048, sha256: await sha256Hex(bytes), createdBy: captain.id });
+    const seen = (await bima.query(api.leagueDocuments.current, {}))!;
+    expect(seen).toMatchObject({ captain: false, uploadsReady: true, accepted: false, progress: { needed: 9, waiting: 1, missing: 8, submitted: false } });
+    expect(seen.members[1]).toMatchObject({ name: "Nama bima-a", you: true, documents: [{ kind: "pelajar", review: "waiting", file: { documentId, name: "ktm.jpg", size: 2048 } }, { kind: "instagram", review: null, file: null }, { kind: "twibbon", review: null, file: null }] });
+  });
+
+  it("refuses anyone but the captain, another team's member, a wrong kind or type, and a file whose bytes are not its type", async () => {
+    const t = setup();
+    const store = fakeBucket();
+    const { captain, bima, rows } = await team(t);
+    const other = await team(t, "b");
+    expect(await code(bima.action(api.leagueDocuments.request, card(rows[1])))).toBe("FORBIDDEN");
+    expect(await code(captain.action(api.leagueDocuments.request, card(other.rows[1])))).toBe("NOT_FOUND");
+    expect(await code(captain.action(api.leagueDocuments.request, card(rows[1], { kind: "paspor" })))).toBe("VALIDATION");
+    expect(await code(captain.action(api.leagueDocuments.request, card(rows[1], { type: "image/heic" })))).toBe("VALIDATION");
+    expect(await code(captain.action(api.leagueDocuments.request, card(rows[1], { size: 5 * 1024 * 1024 + 1 })))).toBe("VALIDATION");
+    expect(await t.run((ctx) => ctx.db.query("leagueDocuments").collect())).toEqual([]);
+    const { url, documentId } = await captain.action(api.leagueDocuments.request, card(rows[1]));
+    store.put(url, new Uint8Array(2048).fill(0x41));
+    expect(await captain.action(api.leagueDocuments.confirm, { documentId })).toEqual({ error: "Isi berkas ini bukan JPG. Simpan ulang dalam format itu, lalu unggah lagi." });
+    expect((await captain.query(api.leagueDocuments.current, {}))!.progress.missing).toBe(9);
+    vi.stubEnv("R2_SECRET_ACCESS_KEY", "");
+    expect(await code(captain.action(api.leagueDocuments.request, card(rows[1])))).toBe("UPLOADS_OFF");
+    expect((await captain.query(api.leagueDocuments.current, {}))!.uploadsReady).toBe(false);
+  });
+
+  it("opens and closes with registration on the server's clock, and follows staging's two switches", async () => {
+    const t = setup();
+    fakeBucket();
+    const { captain, rows } = await team(t);
+    const ask = () => code(captain.action(api.leagueDocuments.request, card(rows[0])));
+    vi.setSystemTime(Date.parse("2026-12-06T23:59:00+07:00"));
+    expect(await ask()).toBe("CLOSED");
+    vi.stubEnv("LEAGUE_TEAMS_OPEN", "true");
+    expect(await ask()).toBe("OK");
+    expect(await captain.query(api.leagueDocuments.current, {})).toMatchObject({ early: true, closesAt: Date.parse("2027-01-04T23:59:59.999+07:00") });
+    vi.stubEnv("LEAGUE_DOCUMENTS_CLOSES_AT", "2026-12-06T12:00:00+07:00");
+    await expect(captain.action(api.leagueDocuments.request, card(rows[0]))).rejects.toMatchObject({ data: { code: "CLOSED", message: "Unggahan dokumen sudah ditutup pada Minggu, 6 Desember 2026, 12.00 WIB." } });
+    expect((await captain.query(api.leagueDocuments.current, {}))!.closesAt).toBe(Date.parse("2026-12-06T12:00:00+07:00"));
+    vi.stubEnv("LEAGUE_DOCUMENTS_CLOSES_AT", "segera");
+    vi.setSystemTime(Date.parse("2027-01-04T23:59:00+07:00"));
+    expect(await ask()).toBe("OK");
+    vi.setSystemTime(Date.parse("2027-01-05T00:00:00+07:00"));
+    expect(await ask()).toBe("CLOSED");
+  });
+
+  it("opens a file only for the member it is about, their captain, and reviewers, whose opening is logged", async () => {
+    const t = setup();
+    const store = fakeBucket();
+    const { captain, bima, citra, rows } = await team(t);
+    const outsider = (await team(t, "b")).captain;
+    const { documentId } = await upload(store, captain, card(rows[1]));
+    const open = (who: typeof captain) => who.action(api.leagueDocuments.download, { documentId });
+    for (const who of [bima, captain]) expect(new URL(await open(who)).searchParams.get("response-content-disposition")).toBe('attachment; filename="ktm.jpg"');
+    // A teammate sees the status, never the file.
+    expect((await citra.query(api.leagueDocuments.current, {}))!.members[1].documents[0]).toMatchObject({ review: "waiting", file: null });
+    for (const who of [citra, outsider]) expect(await code(open(who))).toBe("NOT_FOUND");
+    vi.stubEnv("APPRECIATION_ADMIN_EMAILS", "owner@example.com");
+    const owner = await account(t, "owner@example.com");
+    await t.run((ctx) => ctx.db.insert("memberProfiles", { ownerId: owner.id, fullName: "Nama owner", campus: "IPB University", studyProgram: "Ilmu Komputer", nextStep: 4, revision: 1, updatedAt: Date.now(), memberType: "member", completedAt: Date.now() }));
+    const address = new URL(await open(owner));
+    expect(address.searchParams.get("response-content-disposition")).toBe('attachment; filename="K7M2Q9XA_PELAJAR_Nama-bima-a.jpg"');
+    expect(address.searchParams.get("X-Amz-Expires")).toBe("300");
+    expect(await t.run((ctx) => ctx.db.query("accessLog").collect())).toMatchObject([{ actorId: owner.id, targetId: bima.id, change: "leagueDocumentDownload", from: "Bukti pelajar atau mahasiswa aktif · Nama bima-a, tim “Tim a”", to: "K7M2Q9XA_PELAJAR_Nama-bima-a.jpg" }]);
+  });
+
+  it("lets the captain replace a waiting document, deleting the old file, and locks an accepted one", async () => {
+    const t = setup();
+    const store = fakeBucket();
+    const { captain, rows } = await team(t);
+    const first = await upload(store, captain, card(rows[1]));
+    const second = await upload(store, captain, card(rows[1], { name: "ktm-baru.jpg", size: 3000 }));
+    await settle(t);
+    expect(store.deleted).toEqual([new URL(first.url).pathname]);
+    expect((await t.run((ctx) => ctx.db.get(first.documentId)))).toMatchObject({ status: "replaced" });
+    expect((await captain.query(api.leagueDocuments.current, {}))!.members[1].documents[0]).toMatchObject({ review: "waiting", file: { documentId: second.documentId, name: "ktm-baru.jpg" } });
+    await t.run((ctx) => ctx.db.patch(second.documentId, { review: "accepted" }));
+    expect(await code(captain.action(api.leagueDocuments.request, card(rows[1])))).toBe("LOCKED");
+    // Asked again, it can be replaced.
+    await t.run((ctx) => ctx.db.patch(second.documentId, { review: "again", reason: "Fotonya buram." }));
+    expect((await captain.query(api.leagueDocuments.current, {}))!.members[1].documents[0]).toMatchObject({ review: "again", reason: "Fotonya buram." });
+    await upload(store, captain, card(rows[1]));
+    expect((await captain.query(api.leagueDocuments.current, {}))!.progress).toMatchObject({ waiting: 1, again: 0 });
+    await settle(t);
+  });
+
+  it("deletes a member's documents and files when they leave the team, and stops counting them", async () => {
+    const t = setup();
+    const store = fakeBucket();
+    const { captain, bima, rows } = await team(t);
+    const mine = await upload(store, captain, card(rows[0]));
+    const theirs = await upload(store, captain, card(rows[1]));
+    await bima.mutation(api.league.leave, {});
+    await settle(t);
+    expect(store.deleted).toEqual([new URL(theirs.url).pathname]);
+    expect(await t.run((ctx) => ctx.db.get(theirs.documentId))).toBeNull();
+    expect((await captain.query(api.leagueDocuments.current, {}))!.progress).toMatchObject({ needed: 6, waiting: 1, missing: 5 });
+    expect(await t.run((ctx) => ctx.db.get(mine.documentId))).not.toBeNull();
+  });
+
+  it("lets reviewers accept a document or ask for it again with a reason, oldest first, and logs each decision", async () => {
+    const t = setup();
+    const store = fakeBucket();
+    const { captain, bima, rows } = await team(t);
+    vi.stubEnv("APPRECIATION_ADMIN_EMAILS", "owner@example.com");
+    const member = async (email: string) => {
+      const who = await account(t, email);
+      await t.run((ctx) => ctx.db.insert("memberProfiles", { ownerId: who.id, fullName: `Nama ${email.split("@")[0]}`, campus: "IPB University", studyProgram: "Ilmu Komputer", nextStep: 4, revision: 1, updatedAt: Date.now(), memberType: "member", completedAt: Date.now() }));
+      return who;
+    };
+    const [owner, granted] = [await member("owner@example.com"), await member("pemeriksa@example.com")];
+    const first = await upload(store, captain, card(rows[1]));
+    vi.setSystemTime(Date.now() + 60_000);
+    const second = await upload(store, captain, card(rows[1], { kind: "twibbon", name: "twibbon.jpg" }));
+    // Not a reviewer until an owner grants it; the grant and its end are logged.
+    expect(await code(granted.query(api.leagueDocuments.queue, {}))).toBe("FORBIDDEN");
+    expect(await code(granted.mutation(api.leagueDocuments.decide, { documentId: first.documentId, decision: "accepted" }))).toBe("FORBIDDEN");
+    await owner.mutation(api.dashboard.setLeagueDocumentReviewer, { ownerId: granted.id, reviewer: true });
+    expect(await granted.query(api.dashboard.viewer, {})).toMatchObject({ role: "member", leagueDocumentReviewer: true });
+    const queue = await granted.query(api.leagueDocuments.queue, {});
+    expect(queue.map((row) => [row._id, row.kind, row.review, row.member, row.team.name, row.team.paid])).toEqual([
+      [first.documentId, "pelajar", "waiting", "Nama bima-a", "Tim a", false], [second.documentId, "twibbon", "waiting", "Nama bima-a", "Tim a", false],
+    ]);
+    await granted.mutation(api.leagueDocuments.decide, { documentId: first.documentId, decision: "accepted" });
+    expect(await code(granted.mutation(api.leagueDocuments.decide, { documentId: second.documentId, decision: "again", reason: "  " }))).toBe("VALIDATION");
+    await granted.mutation(api.leagueDocuments.decide, { documentId: second.documentId, decision: "again", reason: " Tangkapan layarnya   terpotong. " });
+    await granted.mutation(api.leagueDocuments.decide, { documentId: second.documentId, decision: "again", reason: "Tangkapan layarnya terpotong." });
+    expect((await bima.query(api.leagueDocuments.current, {}))!.members[1].documents.map((item) => [item.review, item.reason])).toEqual([["accepted", null], [null, null], ["again", "Tangkapan layarnya terpotong."]]);
+    expect(await code(captain.action(api.leagueDocuments.request, card(rows[1])))).toBe("LOCKED");
+    const what = (kind: string) => `${kind} · Nama bima-a, tim “Tim a”`;
+    expect((await t.run((ctx) => ctx.db.query("accessLog").collect())).map((row) => [row.change, row.actorId, row.targetId, row.from, row.to])).toEqual([
+      ["leagueDocumentReviewer", owner.id, granted.id, "off", "on"],
+      ["leagueDocumentReview", granted.id, bima.id, what("Bukti pelajar atau mahasiswa aktif"), "accepted"],
+      ["leagueDocumentReview", granted.id, bima.id, what("Bukti unggahan twibbon"), "again: Tangkapan layarnya terpotong."],
+    ]);
+    await owner.mutation(api.dashboard.setLeagueDocumentReviewer, { ownerId: granted.id, reviewer: false });
+    expect(await code(granted.query(api.leagueDocuments.queue, {}))).toBe("FORBIDDEN");
+    // A reviewer who is in the team does not decide on its documents.
+    await t.run(async (ctx) => { await ctx.db.insert("leagueTeamMembers", { teamId: (await ctx.db.get(rows[0]))!.teamId, season: leagueSeason, ownerId: owner.id, joinedAt: Date.now() }); });
+    expect(await code(owner.mutation(api.leagueDocuments.decide, { documentId: second.documentId, decision: "accepted" }))).toBe("FORBIDDEN");
+  });
+});

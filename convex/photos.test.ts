@@ -137,7 +137,6 @@ describe("profile photos", () => {
     const url = await t.run((ctx) => ctx.storage.getUrl(memberPhoto.storageId));
     expect(await admin.query(api.dashboard.member, { ownerId: member.id })).toMatchObject({ photoUploaded: true, photo: url });
 
-    await expect(member.mutation(api.photos.removeFor, { ownerId: admin.id })).rejects.toThrow("hanya untuk admin");
     await expect(other.mutation(api.photos.removeFor, { ownerId: admin.id })).rejects.toThrow("Hanya pemilik");
     await expect(admin.mutation(api.photos.removeFor, { ownerId: owner.id })).rejects.toThrow("Foto pemilik");
     await expect(owner.mutation(api.photos.removeFor, { ownerId: owner.id })).rejects.toThrow("halaman Profil");

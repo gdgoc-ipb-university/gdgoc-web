@@ -96,6 +96,22 @@ export async function requireTechSupportHandler(ctx: QueryCtx | MutationCtx) {
   return access;
 }
 
+/**
+ * Review of Tech League registration documents (#520): owners, and active accounts that are admins or were granted
+ * `leagueDocumentReviewer` by an owner. The one check the queue, the viewer and the sidebar use.
+ */
+export function handlesLeagueDocuments(role: DashboardRole, profile: Doc<"memberProfiles"> | null) {
+  if (role === "owner") return true;
+  if (!profile || profile.deactivatedAt) return false;
+  return role === "admin" || Boolean(profile.leagueDocumentReviewer);
+}
+
+export async function requireLeagueDocumentReviewer(ctx: QueryCtx | MutationCtx) {
+  const access = await requireMember(ctx);
+  if (!handlesLeagueDocuments(access.role, access.profile)) throw new ConvexError({ code: "FORBIDDEN", message: "Akses ini hanya untuk pemeriksa dokumen Tech League." });
+  return access;
+}
+
 /** Who can ask for a Tech Support mentor: any active, onboarded member, with no community tag required (#92). Narrow it here. */
 export async function requireTechSupportRequester(ctx: QueryCtx | MutationCtx) {
   return requireMember(ctx);

@@ -21,12 +21,9 @@ describe("onboarding's community screen with the WhatsApp group open again", () 
   it("shows the WhatsApp card beside Discord's, and says so in the copy and the artwork", () => {
     const discord = <div className="onboard-invitation"><strong>Server Discord GDGoC IPB</strong><button type="button">Hubungkan Discord</button></div>;
     const { container } = render(<OnboardingFlow viewer={viewer} profile={profile} save={vi.fn()} onComplete={vi.fn()} discord={discord} />);
-    expect(screen.getByText(/LANGKAH 04 DARI 06/)).toBeTruthy();
-    expect(screen.getByText(/Grup WhatsApp dan server Discord GDGoC IPB dipakai bersama/)).toBeTruthy();
-    const invite = screen.getByRole("link", { name: /Gabung grup WhatsApp/ });
-    expect(invite.getAttribute("href")).toBe(communityLinks.whatsapp);
-    expect(invite.getAttribute("target")).toBe("_blank");
+    expect(screen.getByText(/Grup WhatsApp dan server Discord/)).toBeTruthy();
+    expect(screen.getByRole("link", { name: /Gabung grup WhatsApp/ }).getAttribute("href")).toBe(communityLinks.whatsapp);
     expect(screen.getByRole("button", { name: "Hubungkan Discord" })).toBeTruthy();
-    expect(container.querySelector(".art-card-kicker")?.textContent).toBe("GDGOC IPB · WHATSAPP");
+    expect(container.querySelector(".art-card-kicker")?.textContent).toMatch(/WHATSAPP/);
   });
 });

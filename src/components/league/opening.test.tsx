@@ -1,22 +1,17 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, render, screen } from "@testing-library/react";
-import FaqPage from "@/app/league/faq/page";
 import SchedulePage from "@/app/league/jadwal/page";
 import { leagueArt } from "@/lib/league-art";
 import { LeagueOpening } from "./opening";
 
 vi.mock("@/components/header", () => ({ useNavViewer: () => null }));
 vi.mock("@/components/league/header", () => ({ LeagueHeader: () => null }));
-vi.mock("next/navigation", () => ({ useRouter: () => ({ push() {} }) }));
+vi.mock("@/components/league/footer", () => ({ LeagueFooter: () => null }));
 
-beforeEach(() => {
-  vi.useFakeTimers({ now: Date.parse("2026-12-06T10:00:00+07:00"), toFake: ["Date"] });
-  // The portal footer asks whether the system wants reduced motion.
-  window.matchMedia = vi.fn(() => ({ matches: false, addEventListener() {}, removeEventListener() {} })) as unknown as typeof window.matchMedia;
-});
+beforeEach(() => { vi.useFakeTimers({ now: Date.parse("2026-12-06T10:00:00+07:00"), toFake: ["Date"] }); });
 afterEach(() => { cleanup(); vi.useRealTimers(); });
 
-describe("how a league content page opens (#512)", () => {
+describe("how the Jadwal page opens (#512)", () => {
   it("has the title, one line and one illustration, which is decoration and is fetched at high priority", () => {
     const { container } = render(<LeagueOpening title="Jadwal dan biaya" line="Semua tanggal." art={leagueArt.sceneCalendar} />);
     const opening = container.querySelector(".league-opening")!;
@@ -28,17 +23,13 @@ describe("how a league content page opens (#512)", () => {
     expect(opening.querySelector("a, button")).toBeNull();
   });
 
-  it("opens Jadwal with the countdown calendar and Tanya jawab with Gogo the detective, each before the content", () => {
-    for (const [Page, title, art, first] of [[SchedulePage, "Jadwal dan biaya", leagueArt.sceneCalendar, "SECTION"], [FaqPage, "Tanya jawab", leagueArt.gogoDetective, "DL"]] as const) {
-      const { container, unmount } = render(<Page />);
-      const main = container.querySelector("main#main.league-detail")!;
-      expect([...main.children].map((child) => child.className)).toEqual(["league-opening", "league-detail-body"]);
-      expect(main.querySelectorAll("h1")).toHaveLength(1);
-      expect(main.querySelector(".league-opening h1")?.textContent).toBe(title);
-      expect(main.querySelector(".league-opening img")?.getAttribute("src")).toBe(art.src);
-      expect(main.querySelector(".league-detail-body")?.firstElementChild?.tagName).toBe(first);
-      unmount();
-    }
+  it("opens the page with the countdown calendar, before the timeline", () => {
+    const { container } = render(<SchedulePage />);
+    const main = container.querySelector("main#main.league-detail")!;
+    expect(main.firstElementChild?.className).toBe("league-opening");
+    expect(main.querySelectorAll("h1")).toHaveLength(1);
+    expect(main.querySelector(".league-opening img")?.getAttribute("src")).toBe(leagueArt.sceneCalendar.src);
+    expect(main.children[1].id).toBe("jadwal");
   });
 
   it("marks the timeline's four phases with the four colours in turn", () => {

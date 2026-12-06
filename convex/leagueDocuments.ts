@@ -1,0 +1,281 @@
+import { ConvexError, v } from "convex/values";
+import { action, internalAction, internalMutation, internalQuery, mutation, query, type MutationCtx } from "./_generated/server";
+import { internal } from "./_generated/api";
+import type { Doc, Id } from "./_generated/dataModel";
+import { dashboardAccess, handlesLeagueDocuments, participantAccess, requireLeagueDocumentReviewer } from "./access";
+import { logAccess } from "./accessLog";
+import { documentsOf, leagueDocumentsClosesAt, leagueTeamsOpenEarly, myTeam, profileName, storedDocuments } from "./league";
+import { bucket, isRegistered } from "./leagueSubmissions";
+import { readBack } from "./leagueUploads";
+import { documentFileName, documentKind, documentLimits, documentsClosed, documentsWindow, leagueDocuments, maxReasonLength } from "../src/lib/league-document";
+import { fileFormats, fileProblem, formatOf, signedUrlSeconds, type FileFormat } from "../src/lib/league-submission";
+import { leagueSeason, trackName } from "../src/lib/league-team";
+import { attachment, presign } from "../src/lib/s3-sign";
+
+// Each team member's registration documents (#520, PRD 8.2): proof of active study, of following @gdgoc.ipb, and of the
+// twibbon post. They are personal data, kept in the same private bucket as the works and through the same steps
+// (leagueUploads.ts): a signed `PUT` for one object, then the server reads it back and checks its size, first bytes
+// and SHA-256. The captain uploads for every member, inside the window on the server's clock. Every member sees every
+// member's status; a file opens only for the member it is about, the captain, and reviewers, who decide on each document in the queue at the end of this file.
+
+function fail(code: string, message: string): never { throw new ConvexError({ code, message }); }
+const notReady = "Unggahan berkas belum siap. Coba lagi nanti.";
+const gone = "Dokumen ini tidak ditemukan.";
+
+/** The document kind, or a refusal. */
+function kindOf(key: string) {
+  const kind = documentKind(key);
+  if (!kind) fail("VALIDATION", "Jenis dokumen ini tidak dikenal.");
+  return kind;
+}
+
+/** The captain, inside the documents window on the server's clock, and the member of their team the document is about. */
+async function uploader(ctx: MutationCtx, memberId: Id<"leagueTeamMembers">) {
+  const mine = await myTeam(ctx);
+  if (mine.team.captainId !== mine.user._id) fail("FORBIDDEN", "Kapten timmu yang mengunggah dokumen semua anggota.");
+  const closesAt = leagueDocumentsClosesAt();
+  const state = documentsWindow(Date.now(), leagueTeamsOpenEarly(), closesAt);
+  if (state !== "open") fail("CLOSED", documentsClosed(state, closesAt));
+  const member = await ctx.db.get(memberId);
+  if (!member || member.teamId !== mine.team._id) fail("NOT_FOUND", "Anggota ini tidak ada di timmu.");
+  return { ...mine, member };
+}
+
+/** The member's stored document of one kind in this team, if any. */
+async function currentOf(ctx: MutationCtx, teamId: Id<"leagueTeams">, ownerId: string, kind: string) {
+  return (await storedDocuments(ctx, teamId)).find((row) => row.ownerId === ownerId && row.kind === kind) ?? null;
+}
+const locked = "Dokumen ini sudah diterima panitia, jadi tidak bisa diganti.";
+
+/**
+ * The caller's team's documents, for every member: per member and kind where it stands, the reason when the committee
+ * asked for it again, and the file itself (`file`) only for the member it is about and for the captain. `early` and
+ * `closesAt` are the window as this deployment has it; the page reads it on its own clock. `accepted` is "Diterima":
+ * paid and every document accepted. Null without a participant profile or a team.
+ */
+export const current = query({
+  args: {},
+  handler: async (ctx) => {
+    const access = await participantAccess(ctx);
+    if (!access?.participant || !access.active) return null;
+    const row = await ctx.db.query("leagueTeamMembers").withIndex("by_owner", (q) => q.eq("ownerId", access.user._id).eq("season", leagueSeason)).first();
+    const team = row && await ctx.db.get(row.teamId);
+    if (!team) return null;
+    const captain = team.captainId === access.user._id;
+    const rows = await ctx.db.query("leagueTeamMembers").withIndex("by_team", (q) => q.eq("teamId", team._id)).collect();
+    const stored = await storedDocuments(ctx, team._id);
+    const progress = await documentsOf(ctx, team._id, rows);
+    return {
+      early: leagueTeamsOpenEarly(), closesAt: leagueDocumentsClosesAt(), uploadsReady: bucket() !== null, captain, progress,
+      accepted: progress.complete && await isRegistered(ctx, team),
+      members: await Promise.all(rows.map(async (item) => ({
+        _id: item._id, name: await profileName(ctx, item.ownerId), you: item._id === row._id, captain: item.ownerId === team.captainId,
+        documents: leagueDocuments.kinds.map((kind) => {
+          const document = stored.find((entry) => entry.ownerId === item.ownerId && entry.kind === kind.key);
+          return {
+            kind: kind.key, review: document?.review ?? null, reason: document?.review === "again" ? document.reason ?? null : null, uploadedAt: document?.checkedAt ?? null,
+            file: document && (captain || item._id === row._id) ? { documentId: document._id, name: document.name, size: document.size } : null,
+          };
+        }),
+      }))),
+    };
+  },
+});
+
+/** Checks the captain, the window, the member, the kind and the file's declared type and size, then records a pending upload. */
+export const claim = internalMutation({
+  args: { memberId: v.id("leagueTeamMembers"), kind: v.string(), name: v.string(), type: v.string(), size: v.number() },
+  handler: async (ctx, args) => {
+    const { user, team, member } = await uploader(ctx, args.memberId);
+    if (!bucket()) fail("UPLOADS_OFF", notReady);
+    const kind = kindOf(args.kind);
+    if ((await currentOf(ctx, team._id, member.ownerId, kind.key))?.review === "accepted") fail("LOCKED", locked);
+    const problem = fileProblem(kind, args.type, args.size);
+    if (problem) fail("VALIDATION", problem);
+    const now = Date.now();
+    const recent = await ctx.db.query("leagueDocuments").withIndex("by_team", (q) => q.eq("teamId", team._id).gt("createdAt", now - documentLimits.windowMs)).collect();
+    if (recent.length >= documentLimits.uploadsPerHour) fail("RATE_LIMITED", "Timmu terlalu sering mengunggah. Coba lagi sebentar lagi.");
+    const format = formatOf(kind, args.type)!;
+    const key = `${leagueSeason.replace(/\W+/g, "-")}/${team.code}/dokumen/${member._id}/${kind.key}/${crypto.randomUUID()}.${fileFormats[format].extension}`;
+    const name = args.name.replace(/[\u0000-\u001f]/g, "").trim().slice(0, 200) || `${kind.key}.${fileFormats[format].extension}`;
+    const documentId = await ctx.db.insert("leagueDocuments", {
+      teamId: team._id, season: leagueSeason, ownerId: member.ownerId, kind: kind.key, format, key, name, type: args.type, size: args.size, status: "pending", createdBy: user._id, createdAt: now,
+    });
+    return { documentId, key };
+  },
+});
+
+/**
+ * Gives the captain an address to upload one member's document to, for five minutes. The signature covers the content
+ * type and the exact size the server accepted. `confirm` must follow the upload.
+ */
+export const request = action({
+  args: { memberId: v.id("leagueTeamMembers"), kind: v.string(), name: v.string(), type: v.string(), size: v.number() },
+  handler: async (ctx, args): Promise<{ documentId: Id<"leagueDocuments">; url: string }> => {
+    const { documentId, key } = await ctx.runMutation(internal.leagueDocuments.claim, args);
+    const config = bucket();
+    if (!config) fail("UPLOADS_OFF", notReady);
+    const url = await presign(config, { method: "PUT", key, expiresIn: signedUrlSeconds, now: Date.now(), headers: { "content-type": args.type, "content-length": String(args.size) } });
+    return { documentId, url };
+  },
+});
+
+/** A pending upload of the caller's team, for its captain: where the object is and what it must be. */
+export const pending = internalQuery({
+  args: { documentId: v.id("leagueDocuments") },
+  handler: async (ctx, { documentId }) => {
+    const { user, team } = await myTeam(ctx);
+    const document = await ctx.db.get(documentId);
+    if (!document || document.teamId !== team._id || team.captainId !== user._id) fail("NOT_FOUND", gone);
+    return { key: document.key, kind: document.kind, format: document.format as FileFormat, size: document.size, status: document.status };
+  },
+});
+
+/**
+ * After the browser has uploaded: reads the object back and accepts it only if its size is the one declared and its
+ * first bytes are those of its format. An accepted file becomes the member's document of that kind, waiting for the
+ * committee, and the file it replaces is deleted; a refused one says why and nothing changes.
+ */
+export const confirm = action({
+  args: { documentId: v.id("leagueDocuments") },
+  handler: async (ctx, { documentId }): Promise<{ error?: string }> => {
+    const upload = await ctx.runQuery(internal.leagueDocuments.pending, { documentId });
+    if (upload.status !== "pending") return upload.status === "rejected" ? { error: "Berkas ini ditolak. Unggah ulang." } : {};
+    const config = bucket();
+    if (!config) fail("UPLOADS_OFF", notReady);
+    return ctx.runMutation(internal.leagueDocuments.settle, { documentId, ...(await readBack(config, kindOf(upload.kind), upload)) });
+  },
+});
+
+/** Records what `confirm` found. A stored file takes the place of the member's document of that kind, by the captain, inside the window. */
+export const settle = internalMutation({
+  args: { documentId: v.id("leagueDocuments"), size: v.optional(v.number()), sha256: v.optional(v.string()), error: v.optional(v.string()) },
+  handler: async (ctx, { documentId, size, sha256, error }): Promise<{ error?: string }> => {
+    const document = await ctx.db.get(documentId);
+    if (!document || document.status !== "pending") return document?.status === "rejected" || !document ? { error: error ?? "Berkas ini ditolak. Unggah ulang." } : {};
+    const now = Date.now();
+    if (error || size === undefined || !sha256) {
+      await ctx.db.patch(documentId, { status: "rejected", error: error ?? "Tidak terbaca.", checkedAt: now });
+      return { error: error ?? "Berkas ini tidak terbaca. Unggah ulang." };
+    }
+    const member = await ctx.db.query("leagueTeamMembers").withIndex("by_owner", (q) => q.eq("ownerId", document.ownerId).eq("season", document.season)).first();
+    if (!member) fail("NOT_FOUND", "Anggota ini tidak ada di timmu.");
+    const { team } = await uploader(ctx, member._id);
+    if (document.teamId !== team._id) fail("NOT_FOUND", gone);
+    const old = await currentOf(ctx, team._id, document.ownerId, document.kind);
+    if (old?.review === "accepted") fail("LOCKED", locked);
+    if (old) {
+      await ctx.db.patch(old._id, { status: "replaced", review: undefined });
+      await ctx.scheduler.runAfter(0, internal.leagueDocuments.purge, { keys: [old.key] });
+    }
+    await ctx.db.patch(documentId, { status: "stored", size, sha256, checkedAt: now, review: "waiting" });
+    return {};
+  },
+});
+
+/**
+ * Deletes objects from the bucket: a document a newer file replaced, and a member's documents when they leave their
+ * team or their account is deleted (league.removeRow). Each is tried once; one that fails stays in the bucket with no
+ * row pointing at it.
+ */
+export const purge = internalAction({
+  args: { keys: v.array(v.string()) },
+  handler: async (_ctx, { keys }) => {
+    const config = bucket();
+    if (!config) return;
+    for (const key of keys) {
+      try { await fetch(await presign(config, { method: "DELETE", key, expiresIn: 60, now: Date.now() }), { method: "DELETE" }); } catch { /* left in the bucket */ }
+    }
+  },
+});
+
+/** What a reviewer and the log call one document: "Bukti … · Nama, tim “…”". */
+export async function documentLabel(ctx: MutationCtx, document: Doc<"leagueDocuments">, team: Doc<"leagueTeams">) {
+  return `${documentKind(document.kind)?.label ?? document.kind} · ${await profileName(ctx, document.ownerId)}, tim “${team.name}”`;
+}
+
+/**
+ * Who may open a stored document, and under which name: the member it is about and their captain, under the name it
+ * was uploaded with; or a reviewer, under the team's code, the kind and the member, with a line in the owners' log.
+ */
+export const access = internalMutation({
+  args: { documentId: v.id("leagueDocuments") },
+  handler: async (ctx, { documentId }) => {
+    const caller = await dashboardAccess(ctx);
+    const document = await ctx.db.get(documentId);
+    const team = document && await ctx.db.get(document.teamId);
+    if (!caller?.active || !document || !team || document.status !== "stored") fail("NOT_FOUND", gone);
+    const member = await ctx.db.query("leagueTeamMembers").withIndex("by_owner", (q) => q.eq("ownerId", caller.user._id).eq("season", team.season)).first();
+    if (member?.teamId === team._id && (document.ownerId === caller.user._id || team.captainId === caller.user._id)) return { key: document.key, name: document.name };
+    if (!handlesLeagueDocuments(caller.role, caller.profile)) fail("NOT_FOUND", gone);
+    const name = documentFileName(team.code, document.kind, await profileName(ctx, document.ownerId), document.format as FileFormat);
+    await logAccess(ctx, { actorId: caller.user._id, targetId: document.ownerId, change: "leagueDocumentDownload", from: await documentLabel(ctx, document, team), to: name });
+    return { key: document.key, name };
+  },
+});
+
+/** A download address for one stored document, for five minutes. */
+export const download = action({
+  args: { documentId: v.id("leagueDocuments") },
+  handler: async (ctx, { documentId }): Promise<string> => {
+    const { key, name } = await ctx.runMutation(internal.leagueDocuments.access, { documentId });
+    const config = bucket();
+    if (!config) fail("UPLOADS_OFF", "Penyimpanan berkas belum siap.");
+    return presign(config, { method: "GET", key, expiresIn: signedUrlSeconds, now: Date.now(), query: { "response-content-disposition": attachment(name) } });
+  },
+});
+
+// ——— Review (#520) ———
+
+/**
+ * Every stored document of the season for reviewers (`handlesLeagueDocuments`), the longest-waiting first: what it is,
+ * whose, their team and whether it has paid, where it stands, and who decided. The page filters by state. A member who
+ * left their team has no documents left, so everything here belongs to a current member.
+ */
+export const queue = query({
+  args: {},
+  handler: async (ctx) => {
+    await requireLeagueDocumentReviewer(ctx);
+    const teams = new Map<Id<"leagueTeams">, { name: string; code: string; trackName: string; paid: boolean } | null>();
+    const rows = [];
+    for (const review of ["waiting", "again", "accepted"] as const) {
+      for (const document of await ctx.db.query("leagueDocuments").withIndex("by_review", (q) => q.eq("season", leagueSeason).eq("review", review)).collect()) {
+        if (document.status !== "stored") continue;
+        if (!teams.has(document.teamId)) {
+          const team = await ctx.db.get(document.teamId);
+          teams.set(document.teamId, team && { name: team.name, code: team.code, trackName: trackName(team.track), paid: await isRegistered(ctx, team) });
+        }
+        const team = teams.get(document.teamId);
+        if (!team) continue;
+        rows.push({
+          _id: document._id, kind: document.kind, review, reason: document.reason ?? null, uploadedAt: document.checkedAt ?? document.createdAt, name: document.name, size: document.size, type: document.type,
+          member: await profileName(ctx, document.ownerId), team, reviewedAt: document.reviewedAt ?? null, reviewedBy: document.reviewedBy ? await profileName(ctx, document.reviewedBy) : null,
+        });
+      }
+    }
+    return rows.sort((a, b) => a.uploadedAt - b.uploadedAt);
+  },
+});
+
+/**
+ * A reviewer's decision on one stored document: "Terima", or "Minta ulang" with a reason the team reads in Dokumen. An
+ * accepted document is locked for the captain; asking again, also of an accepted one, lets them replace it. Deciding
+ * the same again changes nothing. A reviewer never decides on their own team's documents. Every decision is logged.
+ */
+export const decide = mutation({
+  args: { documentId: v.id("leagueDocuments"), decision: v.union(v.literal("accepted"), v.literal("again")), reason: v.optional(v.string()) },
+  handler: async (ctx, { documentId, decision, reason }) => {
+    const { user } = await requireLeagueDocumentReviewer(ctx);
+    const document = await ctx.db.get(documentId);
+    const team = document && await ctx.db.get(document.teamId);
+    if (!document || !team || document.status !== "stored") fail("NOT_FOUND", "Dokumen ini sudah diganti atau dihapus. Muat ulang antrean.");
+    const own = await ctx.db.query("leagueTeamMembers").withIndex("by_owner", (q) => q.eq("ownerId", user._id).eq("season", team.season)).first();
+    if (own?.teamId === team._id) fail("FORBIDDEN", "Dokumen timmu sendiri diperiksa pemeriksa lain.");
+    const why = decision === "again" ? (reason ?? "").trim().replace(/\s+/g, " ") : undefined;
+    if (decision === "again" && !why) fail("VALIDATION", "Tulis alasan supaya tim tahu apa yang perlu diperbaiki.");
+    if (why && why.length > maxReasonLength) fail("VALIDATION", `Alasan maksimal ${maxReasonLength} karakter.`);
+    if (document.review === decision && document.reason === why) return;
+    await ctx.db.patch(documentId, { review: decision, reason: why, reviewedBy: user._id, reviewedAt: Date.now() });
+    await logAccess(ctx, { actorId: user._id, targetId: document.ownerId, change: "leagueDocumentReview", from: await documentLabel(ctx, document, team), to: why ? `again: ${why}` : "accepted" });
+  },
+});

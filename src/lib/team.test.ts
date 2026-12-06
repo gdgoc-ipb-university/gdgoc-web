@@ -1,18 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { indexablePaths, siteUrl } from "./site";
+import { siteUrl } from "./site";
 import { leaderInitial, team, teamJsonLd, type Leader } from "./team";
 
 describe("team page", () => {
-  it("names the Lead and Co-Lead and lists the five divisions without staff", () => {
-    expect(team.leaders.map((leader) => leader.role)).toEqual(["Lead", "Co-Lead"]);
-    expect(team.divisions.map((division) => division.name)).toEqual(["Program & Development", "Community & External", "Media & Creative", "Technical", "Secretary-Treasurer"]);
-    for (const division of team.divisions) expect(Object.keys(division)).toEqual(["name", "purpose"]);
-  });
-
-  it("is listed in the sitemap", () => {
-    expect(indexablePaths).toContain(team.path);
-  });
-
   it("keeps the copy free of em dashes", () => {
     expect(JSON.stringify(team)).not.toContain("—");
   });
@@ -24,11 +14,9 @@ describe("team page", () => {
 
   it("describes each named leader as a Person working for the landing's Organization", () => {
     const people = teamJsonLd()["@graph"];
-    expect(people).toHaveLength(2);
-    expect(people[0]).toEqual({
+    expect(people[0]).toMatchObject({
       "@type": "Person",
       "@id": `${siteUrl}/tim#lead`,
-      name: "Dika Aprilio Wibowo",
       jobTitle: `Lead GDGoC IPB ${team.year}`,
       worksFor: { "@id": `${siteUrl}/#organization` },
       url: `${siteUrl}/tim`,

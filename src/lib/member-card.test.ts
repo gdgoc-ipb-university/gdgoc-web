@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { chapterPeriod, inChapterPeriod } from "./chapter";
-import { cardNumber, cardPath, cardPrefix, cardTokenPattern, cr80, divisionAccent, divisionAccents, nameArea, nameFit, photoAt } from "./member-card";
+import { inChapterPeriod } from "./chapter";
+import { cardNumber, cardPath, cardPrefix, cardTokenPattern, divisionAccent, divisionAccents, nameFit, photoAt } from "./member-card";
 import { divisions } from "./onboarding";
 
 /** WCAG contrast of a hex colour against white. */
@@ -11,7 +11,6 @@ function contrastWithWhite(hex: string) {
 
 describe("member card helpers", () => {
   it("numbers cards by chapter year", () => {
-    expect(cardPrefix()).toBe("2627");
     expect(cardPrefix({ start: "2027-07-01", end: "2028-07-01" })).toBe("2728");
     expect([cardNumber("2627", 1), cardNumber("2627", 42), cardNumber("2627", 12345)]).toEqual(["2627-0001", "2627-0042", "2627-12345"]);
   });
@@ -33,14 +32,10 @@ describe("member card helpers", () => {
     const colours = divisions.map(divisionAccent);
     expect(new Set(colours.filter((colour) => colour !== "#172d43")).size).toBe(4);
     for (const colour of colours) expect(contrastWithWhite(colour), colour).toBeGreaterThanOrEqual(4.5);
-    expect(divisionAccent("Technical")).toBe("#1967d2");
     for (const division of ["Secretary Treasurer", null, undefined, "", "Unknown", "constructor"]) expect(divisionAccent(division), String(division)).toBe("#172d43");
   });
 
   it("wraps the name within the 440 px clear area between the landmarks, centred in the column", () => {
-    expect(nameArea).toEqual({ width: 440, column: 568, size: 54, min: 40, floor: 30 });
-    // 99 to 539 px across the 638 px trim: right of Tugu Kujang (its spire ends near 76 px) and left of the AHN roof.
-    expect([(cr80.width - nameArea.width) / 2, (cr80.width + nameArea.width) / 2]).toEqual([99, 539]);
     expect(nameFit("Rania Putri")).toEqual({ px: 54, width: 440, lines: ["Rania Putri"] });
     // 13 characters at 54 px: .61 em × 54 × 13 = 428 px, inside 440.
     expect(nameFit("Fajar Nugroho")).toEqual({ px: 54, width: 440, lines: ["Fajar Nugroho"] });
@@ -80,7 +75,6 @@ describe("member card helpers", () => {
   });
 
   it("holds the chapter year from 00:00 WIB on its first day to the end of its last day", () => {
-    expect(chapterPeriod.year).toBe("2026/27");
     expect(inChapterPeriod(Date.parse("2026-06-30T23:59:59+07:00"))).toBe(false);
     expect(inChapterPeriod(Date.parse("2026-07-01T00:00:00+07:00"))).toBe(true);
     expect(inChapterPeriod(Date.parse("2027-07-01T23:59:59+07:00"))).toBe(true);

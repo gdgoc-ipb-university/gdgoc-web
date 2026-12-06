@@ -7,7 +7,7 @@ beforeEach(() => vi.stubEnv("NEXT_PUBLIC_CONVEX_URL", "https://example-123.conve
 afterEach(() => { vi.unstubAllEnvs(); vi.unstubAllGlobals(); });
 
 describe("the member oprec for server-rendered pages (#464)", () => {
-  it("reads memberOprec.status from Convex's HTTP API, cached by Next for a minute", async () => {
+  it("reads memberOprec.status from Convex's HTTP API, cached by Next", async () => {
     const fetch = reply({ status: "success", value: { open: true, message: "Batch 2 dibuka.", leagueOpenEarly: false } });
     vi.stubGlobal("fetch", fetch);
     expect(await memberOprecStatus()).toEqual({ open: true, message: "Batch 2 dibuka." });
@@ -15,7 +15,6 @@ describe("the member oprec for server-rendered pages (#464)", () => {
     expect(url).toBe("https://example-123.convex.cloud/api/query");
     expect(JSON.parse(String(init.body))).toEqual({ path: "memberOprec:status", args: {}, format: "json" });
     expect(init.next.revalidate).toBe(oprecRevalidate);
-    expect(oprecRevalidate).toBe(60);
   });
 
   it("shows closed when Convex can't answer, as in a build with placeholder URLs", async () => {

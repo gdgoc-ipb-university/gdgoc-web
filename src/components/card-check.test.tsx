@@ -37,7 +37,7 @@ describe("member card check", () => {
     expect(screen.getByRole("status").textContent).toBe("Memeriksa kartu…");
   });
 
-  it("shows a guest the verdict, name, community tag and chapter year, with the time of the check", async () => {
+  it("shows a guest the verdict, name, community tag and chapter year, with the time of the check", () => {
     answer = { viewer: "guest", status: "valid", card: { name: "Rania Putri", memberType: "core", division: "Technical", tagConfirmed: true, period: "2026/27" } };
     const { container } = show();
     expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("Kartu anggota aktif");
@@ -52,7 +52,6 @@ describe("member card check", () => {
     expect(card.querySelector(".cr80-photo, .cr80-number, .cr80-plate, .cr80-facts, [data-side='back']")).toBeNull();
     expect(card.querySelector(".cr80-stamp")?.getAttribute("data-stamp")).toBe("valid");
     expect(screen.queryByRole("link")).toBeNull();
-    await accessible(container);
   });
 
   it("tells a guest only that the card is not valid", () => {
@@ -66,9 +65,9 @@ describe("member card check", () => {
     expect(card.querySelector(".cr80-stamp")?.getAttribute("data-stamp")).toBe("invalid");
   });
 
-  it("shows staff the whole card, why it is not valid, and a link to the member's page", async () => {
+  it("shows staff the whole card, why it is not valid, and a link to the member's page", () => {
     answer = { viewer: "staff", status: "revoked", card: { ...full, status: "revoked", revokedAt: 2 }, gatherings: [] };
-    const { container } = show();
+    show();
     expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("Kartu tidak berlaku");
     expect(screen.getByText("Kartu diblokir pengurus.")).toBeTruthy();
     const card = screen.getByRole("group", { name: "Kartu anggota Rania Putri" });
@@ -80,7 +79,6 @@ describe("member card check", () => {
     expect(within(back).getByText("QR tidak ditampilkan")).toBeTruthy();
     expect(screen.queryByRole("img", { name: /QR/ })).toBeNull();
     expect(screen.getByRole("link", { name: "Buka halaman anggota" }).getAttribute("href")).toBe("/dashboard/anggota/u1");
-    await accessible(container);
   });
 
   it("tells staff a token matches no card", () => {

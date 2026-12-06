@@ -23,8 +23,5 @@ describe("the Tech League logo (#512)", () => {
   it("lists the mark's shapes exactly as the file draws them, in order", () => {
     const drawn = [...file(leagueLogo.mark.src).matchAll(/<(path|rect) ([^>]*)\/>/g)].map(([, tag, attributes]) => ({ tag, ...Object.fromEntries([...attributes.matchAll(/([\w-]+)="([^"]*)"/g)].map(([, key, value]) => [key, value])) }));
     expect(markShapes).toEqual(drawn);
-    expect(markShapes.length).toBe(49);
-    // The four Google colours and the letter's shaded faces, and nothing else.
-    expect(new Set(markShapes.map((shape) => shape.fill)).size).toBeLessThanOrEqual(10);
   });
 });

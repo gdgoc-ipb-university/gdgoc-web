@@ -12,8 +12,8 @@ import { techLeague, techLeagueJsonLd } from "@/lib/tech-league";
 
 /**
  * Tech League's home, served at the league host's root by src/proxy.ts (#179). Where the league has no host yet it is
- * previewed at /league on the main host, and kept out of search there. Its timeline and questions are on /jadwal and
- * /faq (#512), which the portal footer leads to.
+ * previewed at /league on the main host, and kept out of search there. It reads as one page down to the questions, then
+ * the portal leads to Daftar (#548); the full timeline and every question are on /jadwal and /faq.
  */
 export const metadata: Metadata = {
   title: "Tech League",
@@ -36,6 +36,6 @@ export default function LeaguePage() {
       <LeagueHeader />
       <main id="main" className="league-home"><LeagueLanding /></main>
     </LeaguePageFrame>
-    <LeaguePortal from="/" />
+    <LeaguePortal />
   </>;
 }

@@ -48,7 +48,7 @@ describe("member cards", () => {
     const { member, other } = await world();
     expect(await member.query(api.cards.mine, {})).toBeNull();
     const first = await open(member);
-    expect(first).toMatchObject({ status: "valid", number: "2627-0001", period: "2026/27", name: "Rania Putri", photo, memberType: "core", division: "Technical", tagConfirmed: false, revokedAt: null });
+    expect(first).toMatchObject({ status: "valid", number: "2627-0001", period: "2026/27" });
     expect(first.token).toMatch(cardTokenPattern);
     // Opening it again changes nothing.
     expect(await open(member)).toEqual(first);

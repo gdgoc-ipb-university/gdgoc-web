@@ -17,6 +17,7 @@ import { StaffOnly } from "./assignments";
 import { useNow } from "./shared";
 import { DashboardDialog, DialogContent, DialogFooter } from "./data-table";
 import { LeaguePayments, MarkPaid, downloadCsv } from "./league-payments";
+import { LeagueWorks } from "./league-works";
 import { isStaff, useDashboardViewer } from "./viewer";
 
 export const techLeaguePath = "/dashboard/tech-league";
@@ -84,6 +85,8 @@ export function TechLeagueTeams() {
 
     <LeaguePayments />
 
+    <LeagueWorks />
+
     <DashboardDialog open={Boolean(marking)} onClose={() => setMarking(null)} title={`Tandai ${marking?.name ?? "tim"} lunas`}>
       {marking && <MarkPaid team={marking} onDone={() => setMarking(null)} />}
     </DashboardDialog>
@@ -104,6 +107,8 @@ function TeamRow({ team, now, onMarkPaid }: { team: Team; now: number; onMarkPai
     <td><span className="dash-league-badges">
       <span className="app-status dash-status" data-status={standingTone[team.standing]}>{standingLabels[team.standing]}</span>
       <span className="app-status dash-status" data-status={registrationTone[state]}>{registrationLabels[state]}</span>
+      {/* Registration documents (#520): "Diterima" once paid and all accepted, else how many are. */}
+      <span className="app-status dash-status" data-status={team.accepted ? "done" : "missing"}>{team.accepted ? "Diterima" : `Dokumen ${team.documents.accepted}/${team.documents.needed}`}</span>
     </span>
     {/* "Daftar"'s lock (#459): the wave and price it locked, when (and whether before the guidebook), and the deadline to pay. */}
     {team.lock && <small className="dash-league-lock">{waveOf(team.lock.wave).label} · {priceLabel(team.lock.price)} · didaftarkan {jakartaStamp(team.lock.lockedAt)}{team.lock.guidebookAccepted === false && ", sebelum guidebook terbit"} · bayar sebelum {jakartaStamp(team.lock.payBy)}</small>}

@@ -39,7 +39,7 @@ export async function sha256Hex(data: ArrayBuffer | Uint8Array) {
 }
 
 export type PresignRequest = {
-  method: "GET" | "PUT" | "HEAD";
+  method: "GET" | "PUT" | "HEAD" | "DELETE";
   /** The object's key inside the bucket, without a leading slash. */
   key: string;
   /** How long the address works, in seconds: 1 to 604800. */

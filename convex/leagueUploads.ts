@@ -7,11 +7,11 @@ import { logAccess } from "./accessLog";
 import { myTeam } from "./league";
 import { bucket, draftOf, writeDraft, writer } from "./leagueSubmissions";
 import {
-  fileFormats, fileProblem, formatOf, imageProblem, matchesFormat, signedUrlSeconds, storedFileName, submissionLimits, workField, type FileFormat,
+  fileFormats, fileProblem, formatOf, imageProblem, matchesFormat, signedUrlSeconds, storedFileName, submissionLimits, workField, type FileField, type FileFormat,
 } from "../src/lib/league-submission";
 import { leagueSeason } from "../src/lib/league-team";
 import { imageFacts } from "../src/lib/profile-photo";
-import { attachment, presign, sha256Hex } from "../src/lib/s3-sign";
+import { attachment, presign, sha256Hex, type BucketConfig } from "../src/lib/s3-sign";
 
 // A Tech League team's submission files (#180, PRD 8.6), kept in a private Cloudflare R2 bucket. The bytes never pass
 // through Convex on the way up: an action signs a short-lived `PUT` address for one object, one content type and one
@@ -76,9 +76,31 @@ export const pending = internalQuery({
 });
 
 /**
- * After the browser has uploaded: reads the object back, and accepts it only if its size is the one declared, its first
- * bytes are those of its format, and a poster has the pixel size the guidebooks ask. The SHA-256 is the server's own.
- * An accepted file takes its item's place in the draft; a refused one says why and the draft stays as it was.
+ * Reads an uploaded object back once and checks it against what was declared: its size, its first bytes for its
+ * format, and a picture's pixel size where the field asks one. Returns the size and SHA-256 the server saw, or why the
+ * file is refused. The registration documents (leagueDocuments.ts) pass through here too.
+ */
+export async function readBack(config: BucketConfig, field: FileField, upload: { key: string; format: FileFormat; size: number }): Promise<{ size: number; sha256: string } | { error: string }> {
+  let response: Response;
+  try { response = await fetch(await presign(config, { method: "GET", key: upload.key, expiresIn: 60, now: Date.now() })); } catch { fail("RETRY", "Penyimpanan berkas tidak menjawab. Coba lagi."); }
+  if (response.status === 404) fail("RETRY", "Berkasmu belum sampai. Unggah ulang.");
+  if (!response.ok) fail("RETRY", `Penyimpanan berkas menjawab ${response.status}. Coba lagi.`);
+  const tooLarge = `${field.label} melebihi batas ukurannya.`;
+  if (Number(response.headers.get("content-length") ?? 0) > field.maxBytes) { await response.body?.cancel(); return { error: tooLarge }; }
+  const bytes = new Uint8Array(await response.arrayBuffer());
+  if (bytes.length > field.maxBytes) return { error: tooLarge };
+  if (bytes.length !== upload.size) return { error: "Berkas yang sampai tidak utuh. Unggah ulang." };
+  if (!matchesFormat(upload.format, bytes)) return { error: `Isi berkas ini bukan ${fileFormats[upload.format].label}. Simpan ulang dalam format itu, lalu unggah lagi.` };
+  const picture = imageProblem(field, field.image ? imageFacts(bytes) : null);
+  if (picture) return { error: picture };
+  return { size: bytes.length, sha256: await sha256Hex(bytes) };
+}
+
+/**
+ * After the browser has uploaded: reads the object back (`readBack`), and accepts it only if its size is the one
+ * declared, its first bytes are those of its format, and a poster has the pixel size the guidebooks ask. The SHA-256 is
+ * the server's own. An accepted file takes its item's place in the draft; a refused one says why and the draft stays as
+ * it was.
  */
 export const confirm = action({
   args: { uploadId: v.id("leagueUploads") },
@@ -87,21 +109,7 @@ export const confirm = action({
     if (upload.status !== "pending") return upload.status === "stored" ? {} : { error: "Berkas ini ditolak. Unggah ulang." };
     const config = bucket();
     if (!config) fail("UPLOADS_OFF", notReady);
-    const field = fileField(upload.track, upload.field);
-    let response: Response;
-    try { response = await fetch(await presign(config, { method: "GET", key: upload.key, expiresIn: 60, now: Date.now() })); } catch { fail("RETRY", "Penyimpanan berkas tidak menjawab. Coba lagi."); }
-    if (response.status === 404) fail("RETRY", "Berkasmu belum sampai. Unggah ulang.");
-    if (!response.ok) fail("RETRY", `Penyimpanan berkas menjawab ${response.status}. Coba lagi.`);
-    const settle = (result: { size: number; sha256: string } | { error: string }) => ctx.runMutation(internal.leagueUploads.settle, { uploadId, ...result });
-    const tooLarge = `${field.label} melebihi batas ukurannya.`;
-    if (Number(response.headers.get("content-length") ?? 0) > field.maxBytes) { await response.body?.cancel(); return settle({ error: tooLarge }); }
-    const bytes = new Uint8Array(await response.arrayBuffer());
-    if (bytes.length > field.maxBytes) return settle({ error: tooLarge });
-    if (bytes.length !== upload.size) return settle({ error: "Berkas yang sampai tidak utuh. Unggah ulang." });
-    if (!matchesFormat(upload.format, bytes)) return settle({ error: `Isi berkas ini bukan ${fileFormats[upload.format].label}. Simpan ulang dalam format itu, lalu unggah lagi.` });
-    const picture = imageProblem(field, field.image ? imageFacts(bytes) : null);
-    if (picture) return settle({ error: picture });
-    return settle({ size: bytes.length, sha256: await sha256Hex(bytes) });
+    return ctx.runMutation(internal.leagueUploads.settle, { uploadId, ...(await readBack(config, fileField(upload.track, upload.field), upload)) });
   },
 });
 

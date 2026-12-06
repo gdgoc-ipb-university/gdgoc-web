@@ -34,7 +34,7 @@ const team = (extra: object = {}) => ({
   _id: "t1", name: "Tim Hujan", track: "software", trackName: "Software Development", captain: true, inviteCode: "ABCD2345", trackLocked: false,
   standing: "complete", size: { min: 2, max: 4 }, lock: null, registration: null, paid, members: [member("m1", "Rania Putri", { captain: true, you: true }), member("m2", "Bima Sakti")], ...extra,
 });
-const mine = (teamExtra: object | null = {}, extra: object = {}) => ({ eligible: true as const, openEarly: false, paymentConfigured: true, paymentTest: false, submissionsOpenEarly: false, member: false, profile, team: teamExtra && team(teamExtra), ...extra });
+const mine = (teamExtra: object | null = {}, extra: object = {}) => ({ eligible: true as const, openEarly: false, paymentConfigured: true, paymentTest: false, submissionsOpenEarly: false, submissionsClosesAt: Date.parse("2027-01-06T23:59:59.999+07:00"), member: false, profile, team: teamExtra && team(teamExtra), ...extra });
 const sha = (field: string) => [...field].map((letter) => letter.charCodeAt(0).toString(16)).join("").padEnd(64, "0");
 const stored = (field: string, name = `${field}.pdf`) => ({ field, uploadId: `u-${field}`, name, size: 1_258_291, type: "application/pdf", sha256: sha(field), uploadedAt: Date.parse("2026-12-22T09:00:00+07:00") });
 const softwareLinks = [{ field: "repositori", url: "https://github.com/tim/proyek" }, { field: "aplikasi", url: "https://tim.example.com/" }, { field: "video", url: "https://youtu.be/abc" }];
@@ -98,6 +98,19 @@ describe("Karya before a team can hand in", () => {
     show(mine({}, { submissionsOpenEarly: true }), submission({ early: true }));
     expect(section().querySelector("form")).not.toBeNull();
     expect(section().textContent).toContain("Sebelum Rabu, 6 Januari 2027, 23.59 WIB");
+  });
+
+  it("follows the close the deployment gives, so staging can pull the deadline forward", () => {
+    const moved = { submissionsClosesAt: Date.parse("2026-12-22T15:00:00+07:00") };
+    show(mine({}, moved));
+    expect(section().textContent).toContain("sebelum Selasa, 22 Desember 2026, 15.00 WIB");
+    expect(section().textContent).toContain("5 jam lagi");
+    expect(section().querySelector("form")).not.toBeNull();
+    cleanup();
+    at("2026-12-22T15:01:00+07:00");
+    show(mine({}, moved));
+    expect(section().textContent).toContain("Pengumpulan karya dan poster ditutup Selasa, 22 Desember 2026, 15.00 WIB.");
+    expect(section().querySelector("form")).toBeNull();
   });
 });
 
@@ -275,6 +288,8 @@ describe("the next step of a registered team", () => {
     expect(within(next(mine({ captain: false }))).getByRole("link", { name: /^Lihat karya tim/ }).getAttribute("href")).toBe("/league/peserta/karya");
     cleanup();
     expect(next(mine({ trackLocked: true })).textContent).toContain("Karya timmu sudah terkumpul");
+    cleanup();
+    expect(next(mine({}, { submissionsClosesAt: Date.parse("2026-12-23T12:00:00+07:00") })).textContent).toContain("Sebelum Rabu, 23 Desember 2026, 12.00 WIB");
     cleanup();
     at("2027-01-07T08:00:00+07:00");
     expect(next(mine()).textContent).toContain("Pengumpulan karya sudah ditutup");

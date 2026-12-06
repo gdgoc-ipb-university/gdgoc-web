@@ -2,7 +2,7 @@ import { ConvexError, v } from "convex/values";
 import { mutation, query, type MutationCtx, type QueryCtx } from "./_generated/server";
 import type { Doc, Id } from "./_generated/dataModel";
 import { participantAccess, requireStaff } from "./access";
-import { leagueSubmissionsOpenEarly, myTeam, paidAttempt, profileName } from "./league";
+import { leagueSubmissionsClosesAt, leagueSubmissionsOpenEarly, myTeam, paidAttempt, profileName } from "./league";
 import {
   duplicateFiles, duplicateProblem, leagueWorks, linkProblem, missingWorks, newReceipt, normalizeLink, submissionClosed, submissionLimits, submissionWindow, workField,
 } from "../src/lib/league-submission";
@@ -51,13 +51,17 @@ export async function versionView(ctx: Ctx, row: Doc<"leagueSubmissionVersions">
   };
 }
 
-/** The captain of a registered team, inside the submission window on the server's clock. */
+/**
+ * The captain of a registered team, inside the submission window on the server's clock. Saving, uploading, confirming,
+ * removing and "Kumpulkan" all pass here, so staging's close time (`leagueSubmissionsClosesAt`) holds for each.
+ */
 export async function writer(ctx: MutationCtx) {
   const mine = await myTeam(ctx);
   if (mine.team.captainId !== mine.user._id) fail("FORBIDDEN", "Kapten timmu yang menyimpan dan mengumpulkan karya.");
   if (!(await isRegistered(ctx, mine.team))) fail("NOT_REGISTERED", "Karya bisa dikumpulkan setelah timmu terdaftar. Selesaikan pendaftaran di menu Pendaftaran.");
-  const state = submissionWindow(Date.now(), leagueSubmissionsOpenEarly());
-  if (state !== "open") fail("CLOSED", submissionClosed[state]);
+  const closesAt = leagueSubmissionsClosesAt();
+  const state = submissionWindow(Date.now(), leagueSubmissionsOpenEarly(), closesAt);
+  if (state !== "open") fail("CLOSED", submissionClosed(state, closesAt));
   return mine;
 }
 

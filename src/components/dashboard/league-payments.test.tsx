@@ -11,7 +11,7 @@ import { ViewerContext, type DashboardViewer } from "./viewer";
 const at = (iso: string) => Date.parse(iso);
 const lock = { wave: "regular", price: 150000, lockedAt: at("2026-12-10T09:00:00+07:00"), payBy: at("2099-12-13T23:59:59.999+07:00") };
 const team = (id: string, name: string, code: string, extra: object = {}) => ({
-  _id: id, name, code, track: "software", trackName: "Software Development", standing: "complete", createdAt: 1, submittedAt: null, registration: null, lock, paid: null,
+  _id: id, name, code, track: "software", trackName: "Software Development", standing: "complete", accepted: false, documents: { needed: 6, accepted: 0, waiting: 0, again: 0, missing: 6, complete: false, submitted: false }, createdAt: 1, submittedAt: null, registration: null, lock, paid: null,
   captain: { name: "Rania Putri", email: `${id}@example.com` }, members: [{ ownerId: `${id}-c`, name: "Rania Putri", captain: true, member: false }], ...extra,
 });
 const teams = [team("t1", "Tim Hujan", "ABC234"), team("t2", "Tim Pelangi", "XYZ789", { paid: { amount: 150000, paidAt: at("2026-12-10T10:20:00+07:00") } })];

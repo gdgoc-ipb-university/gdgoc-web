@@ -124,11 +124,11 @@ When sign-in breaks on the server, a message goes to the Core Team's private `#i
 - **Convex:** `convex/http.ts` registers the auth routes with `withAuthAlerts(createAuth)` (`convex/incidents.ts`). It alerts on any auth response that is a 5xx or 429, the JWKS fetch Convex makes to itself included, on an error thrown by the handler, and on an OAuth callback that sends the member to the error page for a server-side reason (`SERVER_CALLBACK_ERRORS` in `src/lib/incident-alert.ts`). Browser-side reasons such as `state_mismatch` or a cancelled consent don't alert.
 - **The site:** the `/api/auth` route (`src/lib/auth-alert.ts`) alerts when it can't reach Convex, or gets a 5xx or 429 that Convex didn't mark with `x-gdgoc-alerted`: a tunnel, proxy or runtime failure.
 
-A message gives the time in WIB, the host, the method and path without the query string, the status, and a short error with emails, tokens, long ids and the last two parts of IPs removed.
+A message gives the time in WIB, the host, the method and path without the query string, the status, the request's full IP, and a short error with emails, tokens, long ids and the last two parts of IPs removed (#621). On Convex the IP is the one Better Auth's limiter keys on, `x-gdgoc-client-ip` and then the first `x-forwarded-for` entry, so it is what the request claims: a direct caller of the Convex site URL can set that header (#330). On the site it is the visitor's address from Cloudflare's headers (`clientIp`). Only values made of an address's characters are shown; anything else reads `unknown`, so a header can't add Discord formatting. `/privasi` tells members their IP can be posted there.
 
-Each path and status posts at most once every 10 minutes, and the next post counts the failures held back in between:
+Each path and status posts at most once every 10 minutes, and the next post counts the failures held back in between and lists their distinct IPs, at most 10 of up to 50 kept, so a single noisy address reads differently from a room locked out:
 
-- **Convex:** the `incidentAlerts` table keeps each key's last post and counts the failures held back. A warm isolate asks it at most once a minute per key and counts the rest in memory. Otherwise a failing request costs one small mutation.
+- **Convex:** the `incidentAlerts` table keeps each key's last post, counts the failures held back and keeps their IPs (`ips`) until the next post clears them. A warm isolate asks it at most once a minute per key and counts the rest in memory. Otherwise a failing request costs one small mutation.
 - **The site:** the throttle lives in memory per server instance, since Convex may be what's down. Production runs one server, so during an outage it posts once per window.
 
 Successful requests run nothing extra. Without `INCIDENT_WEBHOOK_URL`, neither side alerts.

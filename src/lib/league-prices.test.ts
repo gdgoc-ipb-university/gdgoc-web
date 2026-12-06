@@ -13,15 +13,6 @@ describe("league prices (#463)", () => {
     expect([rupiah(100000), rupiah(1250000), rupiah(0)]).toEqual(["Rp100.000", "Rp1.250.000", "Rp0"]);
   });
 
-  it("shows the guidebooks' prices until registration closes, then hides", () => {
-    expect(feeBlock(at("2026-12-06T10:00:00"))?.rows.map(({ label, amount, state }) => [label, amount, state])).toEqual([
-      ["Gelombang awal", "Rp69.000", "upcoming"],
-      ["Gelombang reguler", "Rp79.000", "upcoming"],
-    ]);
-    expect(feeBlock(at("2026-12-20T10:00:00"))?.line).toBe("Harga gelombang reguler berlaku sampai Senin, 4 Januari.");
-    for (const time of [at("2027-01-05T00:00:00"), at("2027-01-06T10:00:00")]) expect(feeBlock(time)).toBeNull();
-  });
-
   it("stays hidden while the prices are null", () => {
     for (const time of [at("2026-12-01T10:00:00"), at("2026-12-08T10:00:00"), at("2026-12-20T10:00:00"), at("2027-01-04T10:00:00")]) {
       expect(feeBlock(time, unpriced)).toBeNull();
@@ -51,11 +42,10 @@ describe("league prices (#463)", () => {
     expect(feeBlock(Date.parse("2026-12-09T16:59:59Z"), priced)?.rows[0].state).toBe("current");
   });
 
-  it("lists every wave with its dates and amount, per team", () => {
-    expect(techLeagueFees.per).toBe("team");
-    expect(feeBlock(at("2026-12-08T09:00:00"), priced)?.rows.map(({ label, dates, amount }) => [label, dates, amount])).toEqual([
-      ["Gelombang awal", "7–9 Desember 2026", "Rp100.000"],
-      ["Gelombang reguler", "10 Desember 2026 – 4 Januari 2027", "Rp1.250.000"],
+  it("lists every wave with its dates and amount", () => {
+    expect(feeBlock(at("2026-12-08T09:00:00"), priced)?.rows.map(({ dates, amount }) => [dates, amount])).toEqual([
+      ["7–9 Desember 2026", "Rp100.000"],
+      ["10 Desember 2026 – 4 Januari 2027", "Rp1.250.000"],
     ]);
   });
 

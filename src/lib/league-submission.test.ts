@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { leagueTracks } from "./league-team";
 import {
-  fileFormats, fileProblem, fileRule, imageProblem, leagueWorks, linkProblem, matchesFormat, megabytes, missingWorks, normalizeLink, storedFileName, submissionClosesAt, submissionOpensAt, submissionWindow, workField, type FileField, type LinkField,
+  acceptOf, declaredType, fileFormats, fileProblem, fileRule, imageProblem, leagueWorks, linkProblem, matchesFormat, megabytes, missingWorks, normalizeLink, storedFileName, submissionClosesAt, submissionOpensAt, submissionWindow, workField, type FileField, type LinkField,
 } from "./league-submission";
 
 const fieldOf = <Kind extends "file" | "link">(track: keyof typeof leagueWorks, key: string) => workField(track, key) as Extract<FileField | LinkField, { kind: Kind }>;
@@ -34,6 +34,14 @@ describe("what each Tech League category hands in", () => {
     expect(fileProblem(proposal, "image/png", 1000)).toBe("Proposal Teknis harus berupa PDF.");
     expect(fileProblem(proposal, "application/pdf", 0)).toBe("Berkas ini kosong.");
     expect(fileProblem(fieldOf<"file">("uiux", "riwayat"), "application/zip", 10)).toBe("Bukti riwayat pengerjaan terakhir harus berupa JPG atau PNG atau PDF.");
+  });
+
+  it("declares a type from the extension when the browser gives none or another", () => {
+    const model = fieldOf<"file">("business", "keuangan");
+    expect([declaredType(model, "Model.XLSX", ""), declaredType(model, "model.xlsx", "application/octet-stream")]).toEqual([fileFormats.xlsx.type, fileFormats.xlsx.type]);
+    expect(declaredType(fieldOf<"file">("business", "poster"), "poster.JPEG", "")).toBe("image/jpeg");
+    expect(declaredType(model, "model.pdf", "application/pdf")).toBe("application/pdf");
+    expect(acceptOf(fieldOf<"file">("business", "poster"))).toBe(".jpg,image/jpeg,.png,image/png");
   });
 
   it("tells a real file from a renamed one by its first bytes", () => {

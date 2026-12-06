@@ -11,6 +11,7 @@ import { readableError } from "@/lib/draft-session";
 import { leagueHref, mainHref } from "@/lib/league";
 import { amountDue, testAmount } from "@/lib/league-payment";
 import { paymentReady } from "@/lib/league-registration";
+import { submissionClosesAt, submissionOpensAt, submissionWindow } from "@/lib/league-submission";
 import { leagueTeamSize, priceLabel, registrationLabels, registrationState } from "@/lib/league-team";
 import { countdownLabel, deviceLabel, endOfDay, wibLabel } from "@/lib/league-time";
 import { dayLabel, startOfDay } from "@/lib/schedule";
@@ -26,13 +27,12 @@ import { LeagueTeamArea } from "./team";
 type Mine = Extract<FunctionReturnType<typeof api.league.mine>, { eligible: true }>;
 type Team = NonNullable<Mine["team"]>;
 type Forming = ReturnType<typeof teamRegistrationState>;
-type StepKey = "profil" | "tim" | "pendaftaran";
+type StepKey = "profil" | "tim" | "pendaftaran" | "karya";
 /** The one next action (PRD 8.5): its step, what to do, and the moment it opens or is due. */
 type Next = { step: StepKey; title: string; text: string; at?: number; opens?: boolean; action?: string };
 
 const paymentOpens = startOfDay(techLeagueFees.payment.opensAt);
 const registrationCloses = endOfDay(techLeague.registration.closesAt);
-const submissionOpens = startOfDay(techLeague.submission.opensAt);
 /** The Pendaftaran section of Dashboard Peserta, where the step itself is. */
 const pendaftaranHref = leagueHref("/peserta/pendaftaran");
 
@@ -66,8 +66,13 @@ function teamHome(mine: Mine, forming: Forming, now: number) {
         : team.captain ? { step: "pendaftaran", title: "Bayar pendaftaran", at, text: `Bayar ${amount} dengan QRIS atau virtual account untuk menyelesaikan pendaftaran timmu.`, action: "Bayar pendaftaran" }
           : { step: "pendaftaran", title: "Kapten timmu yang membayar pendaftaran", at, text: `Ingatkan kaptenmu membayar ${amount} sebelum batasnya. Status timmu berubah menjadi Terdaftar begitu pembayaran diterima.` };
   } else {
-    next = now < submissionOpens ? { step: "pendaftaran", title: "Timmu terdaftar", text: "Pengumpulan karya dibuka di menu Karya. Sambil menunggu, kerjakan karya timmu.", at: submissionOpens, opens: true }
-      : { step: "pendaftaran", title: "Timmu terdaftar", text: "Pengumpulan karya sedang disiapkan di menu Karya." };
+    // Handing in opens on 21 December, or earlier under staging's switch, and closes at the works deadline (#180).
+    const works = submissionWindow(now, mine.submissionsOpenEarly);
+    const handIn = team.captain ? "Kumpulkan karya" : "Lihat karya tim";
+    next = works === "upcoming" ? { step: "karya", title: "Timmu terdaftar", text: "Pengumpulan karya dibuka di menu Karya. Sambil menunggu, kerjakan karya timmu.", at: submissionOpensAt, opens: true }
+      : team.trackLocked ? { step: "karya", title: "Karya timmu sudah terkumpul", text: works === "open" ? "Timmu boleh mengumpulkan ulang di menu Karya sampai batas waktu; versi terakhir yang dinilai." : "Tanda terimanya ada di menu Karya.", ...(works === "open" ? { at: submissionClosesAt } : {}), action: "Lihat karya tim" }
+        : works === "open" ? { step: "karya", title: "Kumpulkan karya timmu", text: team.captain ? "Isi tautan dan unggah berkas karya timmu di menu Karya, lalu tekan Kumpulkan." : "Kapten timmu yang mengumpulkan karya di menu Karya. Kamu bisa melihat drafnya di sana.", at: submissionClosesAt, action: handIn }
+          : { step: "karya", title: "Pengumpulan karya sudah ditutup", text: "Timmu tidak mengumpulkan karya sampai batas waktu." };
   }
   // Gogo beside the next step: something to do, done once paid, a closed door, or waiting on a day or a teammate.
   const mood: GogoMood = next.action ? "act" : registration === "paid" ? "done" : next.at ? "wait" : "problem";
@@ -93,7 +98,7 @@ export function LeagueTeamHome({ mine, forming, onInvite, section }: { mine: Min
     : lock && registration !== "none" ? `${waveOf(lock.wave).label} · ${amountLabel(lock, mine.paymentTest)} · bayar sebelum ${wibLabel(lock.payBy)}`
       : !home.ready ? `Kapten mendaftarkan tim setelah tim berisi minimal ${leagueTeamSize.min} orang dan semua profil peserta lengkap.` : undefined;
   if (section === "pendaftaran") return <ol className="league-steps" aria-label="Langkah pendaftaran">
-    <Step id="pendaftaran" index={3} title="Pendaftaran" done={registration === "paid"} open={next.step === "pendaftaran"} status={registrationLabels[registration]} summary={registrationSummary}
+    <Step id="pendaftaran" index={3} title="Pendaftaran" done={registration === "paid"} open={next.step === "pendaftaran" || next.step === "karya"} status={registrationLabels[registration]} summary={registrationSummary}
       link={home.ready ? undefined : { href: leagueHref("/peserta"), label: "Buka Status Tim" }} art={registration === "paid" ? gogoMoods.done : home.ready ? undefined : leagueArt.objectTicket}>
       {team && <Registration team={team} registration={registration} wave={home.wave} canPay={home.canPay} test={mine.paymentTest} now={now} />}
     </Step>
@@ -144,7 +149,7 @@ function NextStep({ next, now, mood }: { next: Next; now: number; mood: GogoMood
       <span>{next.opens ? "Dibuka" : "Sebelum"} <strong>{wibLabel(next.at)}</strong>{device && <> ({device})</>}</span>
       {countdown && <span className="league-countdown">{countdown}</span>}
     </p>}
-    {next.action && (next.step === "pendaftaran" ? <Link className="button button-blue" href={pendaftaranHref}>{next.action} <Arrow /></Link>
+    {next.action && (next.step === "pendaftaran" || next.step === "karya" ? <Link className="button button-blue" href={next.step === "karya" ? leagueHref("/peserta/karya") : pendaftaranHref}>{next.action} <Arrow /></Link>
       : <a className="button button-blue" href={`#league-step-${next.step}`}>{next.action} <Arrow /></a>)}
   </section>;
 }

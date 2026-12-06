@@ -87,6 +87,9 @@ await write("trophy", trim(await ref("object-piala", 12)));
 for (const [name, source] of [["gogo-idle", "mascot-pixel-02-idle"], ["gogo-thumbs-up", "mascot-pixel-05-thumbs-up"], ["gogo-detective", "mascot-pixel-07-detective"], ["gogo-megaphone", "mascot-pixel-06-megaphone"]]) await write(name, trim(await ref(source)));
 for (const [name, source] of [["object-ticket", "object-tiket"], ["object-clipboard", "object-clipboard-review"], ["object-rocket", "object-roket"], ["object-hourglass", "object-jam-pasir"]]) await write(name, trim(await ref(source, 12)));
 
+// One scene to open the Jadwal page, cut to its drawn pixels; the questions open with Gogo the detective, above.
+await write("scene-calendar", trim(await ref("scene-kalender-hitung-mundur")));
+
 // The skyline, in two halves that stand either side of the stage.
 const place = async (image) => trim(await image);
 await write("skyline-left", row(await Promise.all([place(svg("landing/stasiun-bogor.svg")), place(svg("landing/istana-bogor.svg")), place(svg("cards/tugu-kujang.svg"))]), 10));

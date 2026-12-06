@@ -24,6 +24,8 @@ export const leagueArt = {
   objectClipboard: art("object-clipboard", 44, 60, "Pixel Objects 02 Clipboard review 687:8999"),
   objectRocket: art("object-rocket", 53, 57, "Pixel Objects 39 Roket 689:9016"),
   objectHourglass: art("object-hourglass", 46, 58, "Pixel Objects 34 Jam pasir 689:9011"),
+  /** The scene that opens the Jadwal page, cut to its drawn pixels; the questions open with Gogo the detective. */
+  sceneCalendar: art("scene-calendar", 144, 107, "Archive V1 scene 15 Kalender hitung mundur 692:9297"),
   /** One scene per category, drawn for the 2026/27 season on its own grid. */
   sceneSoftware: art("scene-software.webp", 265, 153, "design/league/scene-software.svg"),
   sceneUiux: art("scene-uiux.webp", 265, 154, "design/league/scene-uiux.svg"),

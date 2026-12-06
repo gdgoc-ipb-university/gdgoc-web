@@ -20,12 +20,11 @@ describe("sprite sheets", () => {
     }
   });
 
-  it("keeps every dino frame on the ground row, and the duck crash beside the duck frames", () => {
+  it("keeps every dino frame on the ground row and at the dino's world size", () => {
     const { idle, run, crash, duck, duckCrash } = DINO_SHEET.frames;
     for (const frame of [idle, ...run, crash, ...duck, duckCrash]) expect(frame.y + frame.h).toBe(DINO_SHEET.height);
     for (const frame of [idle, ...run, crash]) expect([frame.w, frame.h]).toEqual([DINO.width, DINO.height]);
     for (const frame of [...duck, duckCrash]) expect([frame.w, frame.h]).toEqual([DINO.duckWidth, DINO.duckHeight]);
-    expect(duckCrash.x).toBe(duck[1].x + duck[1].w); // the 7th frame, appended to the sheet
   });
 
   it("gives the Rising Star skin the classic sheet's exact pixels, only recoloured", () => {

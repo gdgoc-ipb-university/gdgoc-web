@@ -5,7 +5,7 @@ import type { LeagueLinkUrls } from "@/lib/league-status";
 import { leagueFaq, techLeagueFaq } from "@/lib/league-faq";
 import { LeagueQuestions } from "./content";
 import { LeagueLanding } from "./landing";
-import { LeagueLinks } from "./links";
+import { GuidebookLinks, LeagueGuidebooks, LeagueLinks } from "./links";
 
 // A guest, so the main button stays the one the page renders.
 vi.mock("@/components/header", () => ({ useNavViewer: () => null }));
@@ -14,8 +14,10 @@ vi.mock("@/components/header", () => ({ useNavViewer: () => null }));
 beforeEach(() => { vi.useFakeTimers({ now: Date.parse("2026-12-01T10:00:00+07:00"), toFake: ["Date"] }); });
 afterEach(() => { cleanup(); vi.useRealTimers(); });
 
-const none: LeagueLinkUrls = { guidebookUrl: null, rubricUrl: null, helpdeskUrl: null };
-const all = { guidebookUrl: "https://example.com/guidebook", rubricUrl: "https://example.com/rubrik", helpdeskUrl: "https://example.com/helpdesk" };
+const books = { general: null, software: null, uiux: null, business: null };
+const none: LeagueLinkUrls = { guidebooks: books, rubricUrl: null, helpdeskUrl: null };
+const drive = "https://drive.google.com/file/d/1AbC-d_9xYz/view?usp=sharing";
+const all = { guidebooks: { ...books, software: "https://example.com/software.pdf", uiux: drive }, rubricUrl: "https://example.com/rubrik", helpdeskUrl: "https://example.com/helpdesk" };
 // Without a helpdesk, other questions go to Bantuan in Dashboard Peserta, each category's contact and Instagram (#559).
 const withoutHelpdesk = expect.arrayContaining(["/league/peserta/bantuan", communityLinks.instagram]);
 const answerLinks = (urls: LeagueLinkUrls, question: string) => leagueFaq(urls).find((item) => item.question === question)!.answer.flatMap((part) => typeof part === "string" ? [] : [part.href]);
@@ -24,12 +26,44 @@ describe("league landing (#460)", () => {
   it.each([
     { name: "none set", urls: none, buttons: [], rules: [], help: withoutHelpdesk },
     { name: "the rubric alone", urls: { ...none, rubricUrl: all.rubricUrl }, buttons: [all.rubricUrl], rules: [all.rubricUrl], help: withoutHelpdesk },
-    { name: "all three", urls: all, buttons: [all.guidebookUrl, all.rubricUrl, all.helpdeskUrl], rules: [all.guidebookUrl, all.rubricUrl], help: [all.helpdeskUrl] },
-  ])("links the guidebook, rubric and helpdesk wherever they are set, the helpdesk in place of Bantuan and the contacts ($name)", ({ urls, buttons, rules, help }) => {
+    { name: "all three", urls: all, buttons: [all.rubricUrl, all.helpdeskUrl], rules: [all.guidebooks.software, drive, all.rubricUrl], help: [all.helpdeskUrl] },
+  ])("links the guidebooks, rubric and helpdesk wherever they are set, the helpdesk in place of Bantuan and the contacts ($name)", ({ urls, buttons, rules, help }) => {
     render(<div><LeagueLinks urls={urls} /></div>);
     expect(screen.queryAllByRole("link").map((link) => [link.getAttribute("href"), link.getAttribute("target")])).toEqual(buttons.map((href) => [href, "_blank"]));
     expect(answerLinks(urls, "Di mana aturan lengkapnya?")).toEqual(rules);
     expect(answerLinks(urls, "Saya punya pertanyaan lain.")).toEqual(help);
+  });
+});
+
+describe("the guidebooks (#512)", () => {
+  it("says they come later and links nothing while none is set", () => {
+    const { container } = render(<div><LeagueGuidebooks books={books} /><GuidebookLinks url={null} name="UI/UX Design" /></div>);
+    expect(container.querySelectorAll("a")).toHaveLength(0);
+    expect(container.textContent).toBe("Guidebook dibagikan di sini setelah terbit.".repeat(2));
+  });
+
+  it("offers each category's guidebook to view in a new tab and, where it can, to download", () => {
+    render(<LeagueGuidebooks books={all.guidebooks} />);
+    const view = screen.getByRole("link", { name: "Lihat guidebook UI/UX Design" });
+    expect([view.getAttribute("href"), view.getAttribute("target")]).toEqual([drive, "_blank"]);
+    expect(screen.getByRole("link", { name: "Unduh guidebook UI/UX Design" }).getAttribute("href")).toBe("https://drive.google.com/uc?export=download&id=1AbC-d_9xYz");
+    expect(screen.getByRole("link", { name: "Unduh guidebook Software Development" }).getAttribute("href")).toBe("https://example.com/software.pdf");
+    // Business Plan has none yet: it says so beside its name.
+    expect(screen.getByText("Business Plan").parentElement!.textContent).toBe("Business Plan Guidebook dibagikan di sini setelah terbit.");
+  });
+
+  it("hides Unduh where a plain download isn't possible, and lets a general guidebook stand for categories without their own", () => {
+    render(<LeagueGuidebooks books={{ ...books, general: "https://docs.google.com/document/d/1AbC/edit", business: "https://example.com/bp.pdf" }} />);
+    expect(screen.getAllByRole("listitem").map((item) => item.querySelector("strong")!.textContent)).toEqual(["Semua kategori", "Business Plan"]);
+    expect(screen.getByRole("link", { name: "Lihat guidebook Semua kategori" })).toBeTruthy();
+    expect(screen.queryByRole("link", { name: "Unduh guidebook Semua kategori" })).toBeNull();
+  });
+
+  it("answers where the full rules are with each guidebook that is set", () => {
+    expect(answerLinks({ ...none, guidebooks: { ...books, uiux: drive } }, "Di mana aturan lengkapnya?")).toEqual([drive]);
+    const answer = leagueFaq({ ...none, guidebooks: { ...books, uiux: drive } }).find((item) => item.question === "Di mana aturan lengkapnya?")!.answer;
+    expect(answer.map((part) => typeof part === "string" ? part : part.text).join("")).toBe("Di guidebook tiap kategori: Software Development (dibagikan setelah terbit), UI/UX Design, dan Business Plan (dibagikan setelah terbit). Tiap guidebook bisa dilihat atau diunduh di bagian Guidebook halaman ini.");
+    expect(answerLinks({ ...none, guidebooks: { ...books, general: "https://example.com/umum.pdf" } }, "Di mana aturan lengkapnya?")).toEqual(["https://example.com/umum.pdf"]);
   });
 });
 

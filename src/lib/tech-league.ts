@@ -8,7 +8,7 @@ import type { TwibbonFrame } from "./twibbon";
  * has no host yet. Links to the competition use `href`; `path` is the old page, which then redirects to the league root.
  * Program & Development decide every date and figure of the competition. The categories match the landing; the dates
  * and prices are those in Program & Development's guidebook drafts as read on 5 December 2026 (the same timeline in
- * all three tracks' guidebooks), which replaced their sheet's timeline of 11 November (#222). The guidebook, rubric and
+ * all three tracks' guidebooks), which replaced their sheet's timeline of 11 November (#222). The guidebooks, rubric and
  * helpdesk links stay null until Program & Development publishes them: set them here and the landing and its FAQ show
  * them on their own.
  *
@@ -63,7 +63,13 @@ export const techLeague = {
     { label: "Final (daring)", start: "2027-01-17" },
     { label: "Awarding (luring)", start: "2027-01-30" },
   ],
-  guidebookUrl: null as string | null,
+  /**
+   * The guidebooks (PRD 8.1, #512), each null until Program & Development share it: one per category by track, and
+   * `general` for one that covers every category, which a category without its own falls back to. Setting one is one
+   * line here. A Google Drive file's sharing link works as it is: "Lihat guidebook" opens it and "Unduh" downloads the
+   * file (`guidebookDownload`). The keys are the tracks (`LeagueTrack`), spelled out since that type reads this file.
+   */
+  guidebooks: { general: null, software: null, uiux: null, business: null } as Record<"general" | "software" | "uiux" | "business", string | null>,
   /** The judging rubric (PRD 8.1). */
   rubricUrl: null as string | null,
   /** Program & Development's helpdesk form, where participants ask the committee (PRD 8.11). */

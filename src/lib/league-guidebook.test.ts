@@ -1,0 +1,38 @@
+import { describe, expect, it } from "vitest";
+import { anyGuidebook, guidebookDownload, guidebookFor, type Guidebooks } from "./league-guidebook";
+import { techLeague } from "./tech-league";
+
+const none: Guidebooks = { general: null, software: null, uiux: null, business: null };
+
+describe("the guidebooks (#512)", () => {
+  it("are all unset until Program & Development share them", () => {
+    expect(techLeague.guidebooks).toEqual(none);
+    expect(anyGuidebook()).toBe(false);
+  });
+
+  it("gives a team its category's guidebook, else the general one", () => {
+    const books = { ...none, uiux: "https://example.com/uiux.pdf", general: "https://example.com/umum.pdf" };
+    expect(guidebookFor("uiux", books)).toBe("https://example.com/uiux.pdf");
+    expect(guidebookFor("software", books)).toBe("https://example.com/umum.pdf");
+    expect(guidebookFor("software", none)).toBeNull();
+    expect(anyGuidebook(books)).toBe(true);
+  });
+
+  it("downloads a Google Drive file through Drive's direct-download address for its id", () => {
+    const direct = "https://drive.google.com/uc?export=download&id=1AbC-d_9xYz";
+    expect(guidebookDownload("https://drive.google.com/file/d/1AbC-d_9xYz/view?usp=sharing")).toBe(direct);
+    expect(guidebookDownload("https://drive.google.com/file/d/1AbC-d_9xYz/view")).toBe(direct);
+    expect(guidebookDownload("https://drive.google.com/open?id=1AbC-d_9xYz")).toBe(direct);
+    expect(guidebookDownload("https://drive.google.com/uc?export=view&id=1AbC-d_9xYz")).toBe(direct);
+  });
+
+  it("downloads a link to a PDF as it is, and offers no download where a plain one isn't possible", () => {
+    expect(guidebookDownload("https://example.com/guidebook/software.pdf")).toBe("https://example.com/guidebook/software.pdf");
+    expect(guidebookDownload("https://example.com/Guidebook.PDF?v=2")).toBe("https://example.com/Guidebook.PDF?v=2");
+    expect(guidebookDownload("https://drive.google.com/drive/folders/1AbC-d_9xYz")).toBeNull();
+    expect(guidebookDownload("https://docs.google.com/document/d/1AbC-d_9xYz/edit")).toBeNull();
+    expect(guidebookDownload("https://www.canva.com/design/abc/view")).toBeNull();
+    expect(guidebookDownload("http://example.com/guidebook.pdf")).toBeNull();
+    expect(guidebookDownload("bukan tautan")).toBeNull();
+  });
+});

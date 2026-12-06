@@ -592,6 +592,11 @@ body:has(.osd) .footer-bottom {
 .league-phase + .league-phase { margin-top: 24px; }
 .league-phase h3 { margin: 0 0 8px; font: 500 12px/1.6 var(--font-mono), monospace; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
 .league-note { margin-top: 12px; font-size: 13px; color: var(--muted); }
+/* The guidebooks (#512): "Lihat guidebook" and "Unduh" side by side, one row per category, and the line while unset. */
+.league-guidebook-links { display: inline-flex; flex-wrap: wrap; gap: 4px 16px; }
+.league-guidebooks { display: grid; gap: 10px; margin: 12px 0 0; padding: 0; list-style: none; }
+.league-guidebooks li { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 16px; }
+.league-guidebook-pending { color: var(--muted); }
 /* Prices per wave (#463): the current wave's price is marked in words as well as by its border. */
 .league-fees-now { margin-bottom: 14px; font-weight: 600; }
 .league-fees { list-style: none; padding: 0; margin: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }

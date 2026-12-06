@@ -4,11 +4,11 @@ import { fileProblem } from "./league-submission";
 import { techLeague } from "./tech-league";
 
 describe("Tech League registration documents", () => {
-  it("asks three kinds of each member, as a picture or a PDF up to 5 MB", () => {
+  it("asks three kinds of each member, as a picture or a PDF up to 2 MB", () => {
     expect(leagueDocuments.kinds.map((kind) => kind.key)).toEqual(["pelajar", "instagram", "twibbon"]);
     for (const kind of leagueDocuments.kinds) {
-      expect(fileProblem(kind, "image/png", 5 * 1024 * 1024)).toBeNull();
-      expect(fileProblem(kind, "application/pdf", 5 * 1024 * 1024 + 1)).toContain("Maksimal 5 MB");
+      expect(fileProblem(kind, "image/png", 2 * 1024 * 1024)).toBeNull();
+      expect(fileProblem(kind, "application/pdf", 2 * 1024 * 1024 + 1)).toContain("Maksimal 2 MB");
       expect(fileProblem(kind, "image/heic", 1000)).toContain("harus berupa JPG atau PNG atau PDF");
     }
   });

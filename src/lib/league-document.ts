@@ -11,7 +11,7 @@ import { techLeague } from "./tech-league";
 
 const MB = 1024 * 1024;
 const proof = (key: string, label: string, hint: string): FileField =>
-  ({ key, kind: "file", label, hint, required: true, formats: ["jpg", "png", "pdf"], maxBytes: 5 * MB });
+  ({ key, kind: "file", label, hint, required: true, formats: ["jpg", "png", "pdf"], maxBytes: 2 * MB });
 
 export const leagueDocuments = {
   /** Dokumen opens and closes with registration, on the server's clock. */

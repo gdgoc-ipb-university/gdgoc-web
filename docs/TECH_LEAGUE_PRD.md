@@ -28,6 +28,7 @@ Shipped on the league host (README, "Tech League"; [DASHBOARD.md](DASHBOARD.md#t
 - Staff: every team at `/dashboard/tech-league` with a CSV, and the import of Program & Development's registration form results, matched by the captain's email.
 - Submissions (#180): Dashboard Peserta's Karya section takes each category's links and files from 21 December to 6 January 2027, 23.59 WIB, with a draft, "Kumpulkan" by the captain, a receipt per version, and the staff view with downloads ([ARCHITECTURE.md](ARCHITECTURE.md#tech-league-submissions)). `LEAGUE_SUBMISSIONS_OPEN=true` opens it early, and is only for staging's development deployment. Of 8.6, the page-count warning, the receipt as a PDF and the deadline banners are not built yet.
 - Registration documents (#520): Dashboard Peserta's Dokumen section takes each member's three documents from the captain while registration is open, a reviewers' page in the member dashboard accepts each or asks for it again, and a team is "Diterima" once it is paid and every document is accepted (D23, [ARCHITECTURE.md](ARCHITECTURE.md#tech-league-registration-documents)). "Kumpulkan" waits until every document is uploaded (D24).
+- Withdrawals (#589): on a registered team a member leaves, or the captain withdraws the team, only with a signed statement that staff confirm (D25, [ARCHITECTURE.md](ARCHITECTURE.md#tech-league-withdrawals)). Status Tim's Dokumen step is done once every document is uploaded, and a Karya step follows it.
 
 Not built yet: the participant profile (8.2), payment (8.4), the judging sheet (#181), finals, passes and certificates (#182), Discord team channels (#245), announcements, and any theme. The favourite vote is not the league's to build (D15). Issues #180 to #182 still carry the dates of 4 November and are updated to section 6 once this document is accepted.
 
@@ -427,6 +428,7 @@ Each is a working choice so the build can start. Confirming or changing one is a
 | D22 | "Daftar" locks the wave and its price on the server; the team pays within a window Program & Development sets, at that price | A team keeps the wave it registered in even when it pays later, and payment can ship after registration opens (M1b) | Settled by Aldio, 1 Dec; the window: Director P&D |
 | D23 | Registration documents, as working answers of 6 Dec 2026: uploaded while registration is open (7 December to 4 January, 23.59 WIB); JPG, PNG or PDF up to 2 MB (5 MB until QA's round of 6 December; files already stored stay), a screenshot being enough for the two Instagram proofs; verified by owners, admins and members an owner grants the role; a team is "Diterima" once it is paid and every current member's three documents are accepted. Each is one value in `src/lib/league-document.ts` | The guidebooks name the documents but not when, in what form, or what "diterima" needs; registration opens on 7 December | Settled by Aldio, 6 Dec; Program & Development to confirm |
 | D24 | A team hands in its works only after every member's registration documents are uploaded; uploaded is enough, accepted or not | The documents show who is taking part before their work is judged; counting an asked-again document as uploaded keeps a late review from locking a team out | Settled by Aldio, 6 Dec |
+| D25 | Once a team is registered ("Daftar" pressed and not lapsed, or paid), a member leaves and a team withdraws only by a signed statement (PDF, 2 MB, from Program & Development's templates) that staff confirm or refuse with a reason. A confirmed member leaves the team with their documents; a confirmed team is marked "Mengundurkan diri" and can no longer hand in works. The fee is not returned | A registered team should not lose a member, or drop out, without a statement and the committee knowing | Settled by Aldio, 6 Dec |
 
 ## 13. Open questions for Program & Development and the Lead
 
@@ -457,8 +459,9 @@ New questions from the drafts:
 20. UI/UX Design's pitch deck is a "PPT" with no format or size; the other two ask for a PDF of at most 20 MB and 15 slides.
 21. Whether the preliminary counts toward the winner in Software Development and Business Plan, as it does in UI/UX Design (60/40).
 22. **Working answer (D23, D24).** The registration documents: uploaded before registration closes, payment and documents do not wait for each other, and "Diterima" needs both. Still open: what happens to a paid team whose document is never accepted, since there are no refunds; and how a team that misses the documents' close on 4 January hands in its works by 6 January, since "Kumpulkan" waits for the documents.
-23. How long a reserve finalist has to confirm once a finalist withdraws.
-24. The drafts still hold placeholders: the templates, the twibbon, the official channel and the guidebook's own link.
+23. **Working answer (D25).** Withdrawals. Still open: whether the captain may still remove a member of a registered team (the site stops it), whether a team that falls below two members after a withdrawal may compete, and whether a withdrawn team may be reinstated.
+24. How long a reserve finalist has to confirm once a finalist withdraws.
+25. The drafts still hold placeholders: the templates, the twibbon, the official channel and the guidebook's own link.
 
 ## 14. Platforms studied
 

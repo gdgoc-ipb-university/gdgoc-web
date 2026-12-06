@@ -2202,7 +2202,44 @@ body:has(.osd) .footer-bottom {
 .league-portal-foot a { display: inline-flex; align-items: center; gap: 4px; padding-block: 5px; }
 .league-portal-foot a:hover { color: #fff; text-decoration: underline; text-underline-offset: 3px; }
 .league-portal-foot a:focus-visible { outline-color: var(--yellow); outline-offset: 2px; }
-.league-detail { padding-bottom: 72px; }
+
+/*
+ * The Jadwal page (#512, docs/DESIGN.md). It opens like Tanya jawab: the title in the pixel face, one line, and one
+ * illustration on the screen's grid, standing on the ink line that ends the opening. The timeline follows as rows
+ * with room around them.
+ */
+.league-detail { --u: 2px; padding-block: clamp(36px, 6vh, 64px) 96px; }
+.league-opening { display: grid; align-items: end; gap: 24px 32px; border-bottom: 2px solid var(--ink); }
+.league-opening h1 { font: 400 clamp(44px, 7vw, 96px)/.95 var(--font-vcr), var(--font-pixel), monospace; letter-spacing: 0; text-transform: uppercase; }
+.league-opening p { max-width: 52ch; margin-top: 16px; color: var(--muted); font-size: clamp(15px, 1.3vw, 18px); line-height: 1.5; }
+.league-detail section { margin-top: clamp(40px, 7vh, 64px); }
+.league-detail h2 { margin-bottom: clamp(18px, 3vh, 28px); font: 400 clamp(22px, 2.4vw, 30px)/1 var(--font-vcr), var(--font-pixel), monospace; letter-spacing: 0; text-transform: uppercase; }
+.league-detail .league-divider { margin-top: clamp(56px, 9vh, 96px); }
+.league-detail .league-divider + section { margin-top: clamp(36px, 6vh, 56px); }
+.league-detail .league-note { max-width: 70ch; margin-top: 20px; }
+/* Each phase is a row, its name after a square in one of the four colours, its steps beside it on wide screens. */
+.league-detail .league-phase { display: grid; gap: 18px 40px; padding-block: clamp(24px, 4vh, 36px); border-top: 1px solid var(--line); }
+.league-detail .league-phase + .league-phase { margin-top: 0; }
+.league-detail .league-phase:last-of-type { border-bottom: 1px solid var(--line); }
+.league-detail .league-phase h3 { display: flex; align-items: center; align-self: start; gap: 10px; margin: 0; font: 400 clamp(17px, 1.5vw, 20px)/1.2 var(--font-vcr), var(--font-pixel), monospace; letter-spacing: .04em; color: var(--ink); }
+.league-detail .league-phase h3::before { flex: none; width: 12px; height: 12px; margin-top: -2px; background: var(--track, var(--google-blue)); content: ""; }
+.league-detail [data-color="red"] { --track: var(--red); }
+.league-detail [data-color="yellow"] { --track: var(--yellow); }
+.league-detail [data-color="green"] { --track: var(--green); }
+.league-detail .league-timeline { gap: clamp(16px, 2.6vh, 24px); border-left: 0; }
+.league-detail .league-timeline li { grid-template-columns: minmax(0, 19rem) minmax(0, 1fr); align-items: baseline; gap: 4px 24px; padding: 0; }
+.league-detail .league-timeline time { font-size: 14px; font-variant-numeric: tabular-nums; }
+.league-detail .league-timeline span { font-size: clamp(16px, 1.3vw, 18px); font-weight: 500; line-height: 1.4; }
+.league-detail .league-timeline small { margin-top: 4px; font-size: 14px; font-weight: 400; line-height: 1.5; }
+@media (max-width: 339px) { .league-detail { --u: 1px; } }
+@media (max-width: 760px) { .league-detail .league-timeline li { grid-template-columns: 1fr; } }
+@media (min-width: 761px) { .league-detail .league-fees { grid-template-columns: repeat(auto-fit, minmax(240px, 340px)); } }
+@media (min-width: 760px) {
+  /* Wide screens: the title at the left, the illustration at the right, both on the ink line. */
+  .league-opening { grid-template-columns: minmax(0, 1fr) auto; }
+  .league-opening-copy { padding-bottom: 28px; }
+}
+@media (min-width: 900px) { .league-detail .league-phase { grid-template-columns: 200px minmax(0, 1fr); } }
 
 /*
  * League motion (#512, docs/DESIGN.md). Every rule here needs the site's motion switch on and no system request for

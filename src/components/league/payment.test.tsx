@@ -22,7 +22,7 @@ const profile = { fullName: "Rania Putri", institutionKind: "campus", campus: "I
 const member = (id: string, name: string, extra: object = {}) => ({ _id: id, name, captain: false, you: false, joinedAt: 1, profile: true, ...extra });
 const lock = { wave: "early", price: 150000, payBy: Date.parse("2026-12-12T23:59:59.999+07:00"), lockedAt: Date.parse("2026-12-08T09:30:00+07:00") };
 const team = {
-  _id: "t1", name: "Tim Hujan", track: "software", trackName: "Software Development", captain: true, inviteCode: "ABCD2345", trackLocked: false,
+  _id: "t1", name: "Tim Hujan", track: "software", trackName: "Software Development", captain: true, inviteCode: "ABCD2345", trackLocked: false, accepted: false, documents: { needed: 6, accepted: 0, waiting: 6, again: 0, missing: 0, complete: false, submitted: true },
   standing: "complete", size: { min: 2, max: 4 }, lock, registration: null, paid: null,
   members: [member("m1", "Rania Putri", { captain: true, you: true }), member("m2", "Bima Sakti")],
 };

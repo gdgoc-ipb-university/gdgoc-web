@@ -4,11 +4,11 @@ import axe from "axe-core";
 import { getFunctionName, type FunctionReference } from "convex/server";
 import { techLeague } from "@/lib/tech-league";
 import { PesertaShell } from "./peserta";
-import { PesertaDocuments, PesertaHelp } from "./peserta-sections";
+import { PesertaHelp } from "./peserta-sections";
 
-// Dashboard Peserta's sections that are not built yet (#512), against a fake Convex on 7 December 2026: each says what
-// it will hold and when it opens, and offers nothing that does nothing. Karya is `works.test.tsx`.
-let pathname = "/league/peserta/dokumen";
+// Dashboard Peserta's section that is not built yet (#512), against a fake Convex on 7 December 2026: it says what it
+// will hold, and offers nothing that does nothing. Karya is `works.test.tsx` and Dokumen `documents.test.tsx`.
+let pathname = "/league/peserta/bantuan";
 const queries: Record<string, unknown> = {};
 vi.mock("next/navigation", () => ({ usePathname: () => pathname, useRouter: () => ({ replace: vi.fn(), push: vi.fn() }) }));
 vi.mock("convex/react", () => ({
@@ -21,15 +21,15 @@ vi.mock("@/lib/auth-client", () => ({ authClient: { signOut: vi.fn() } }));
 const profile = { fullName: "Rania Putri", institutionKind: "campus", campus: "IPB University", studyProgram: "Ilmu Komputer" } as const;
 const member = (id: string, name: string, extra: object = {}) => ({ _id: id, name, captain: false, you: false, joinedAt: 1, profile: true, ...extra });
 const team = {
-  _id: "t1", name: "Tim Hujan", track: "software", trackName: "Software Development", captain: true, inviteCode: "ABCD2345", trackLocked: false,
+  _id: "t1", name: "Tim Hujan", track: "software", trackName: "Software Development", captain: true, inviteCode: "ABCD2345", trackLocked: false, accepted: false, documents: { needed: 6, accepted: 0, waiting: 6, again: 0, missing: 0, complete: false, submitted: true },
   standing: "complete", size: { min: 2, max: 4 }, lock: null, registration: null, paid: null,
   members: [member("m1", "Rania Putri", { captain: true, you: true }), member("m2", "Bima Sakti")],
 };
 const mine = (extra: object = {}) => ({ eligible: true as const, openEarly: false, paymentConfigured: true, paymentTest: false, submissionsOpenEarly: false, submissionsClosesAt: Date.parse("2027-01-06T23:59:59.999+07:00"), documentsClosesAt: Date.parse("2027-01-04T23:59:59.999+07:00"), member: false, profile, team, ...extra });
-function show(section: "dokumen" | "bantuan", data = mine()) {
+function show(section: "bantuan", data = mine()) {
   pathname = `/league/peserta/${section}`;
   queries["league:mine"] = data;
-  const Section = { dokumen: PesertaDocuments, bantuan: PesertaHelp }[section];
+  const Section = { bantuan: PesertaHelp }[section];
   return render(<PesertaShell><Section /></PesertaShell>);
 }
 const accessible = async (container: HTMLElement) => {
@@ -39,25 +39,6 @@ const accessible = async (container: HTMLElement) => {
 
 beforeEach(() => { vi.useFakeTimers({ toFake: ["Date"] }); vi.setSystemTime(Date.parse("2026-12-07T09:30:00+07:00")); });
 afterEach(() => { cleanup(); vi.useRealTimers(); for (const key of Object.keys(queries)) delete queries[key]; });
-
-describe("Dokumen", () => {
-  it("says the upload is not open yet and how many members the captain uploads for, with nothing to press", async () => {
-    const { container } = show("dokumen");
-    const section = screen.getByRole("region", { name: "Dokumen pendaftaran" });
-    expect(section.textContent).toContain("Belum dibuka");
-    expect(section.textContent).toContain("Tim Hujan berisi 2 anggota.");
-    // Nothing to press until the upload exists (#520).
-    expect(within(section).queryByRole("button")).toBeNull();
-    expect(section.querySelector("input")).toBeNull();
-    await accessible(container);
-  });
-
-  it("sends a participant without a team to Status Tim", () => {
-    show("dokumen", mine({ team: null }));
-    const link = within(screen.getByRole("region", { name: "Dokumen pendaftaran" })).getByRole("link", { name: "Bentuk atau gabung ke tim di Status Tim" });
-    expect(link.getAttribute("href")).toBe("/league/peserta");
-  });
-});
 
 describe("Bantuan", () => {
   it("says where reports and the category's contact will be, with no phone number", async () => {

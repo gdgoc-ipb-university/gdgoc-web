@@ -7,22 +7,24 @@ import { api } from "../../../convex/_generated/api";
 import { useNow } from "@/components/dashboard/shared";
 import { Arrow } from "@/components/icons";
 import { communityLinks } from "@/lib/community";
-import { leagueHref } from "@/lib/league";
+import { leagueHref, mainHref } from "@/lib/league";
+import { documentsOpensAt, documentsWindow, leagueDocuments } from "@/lib/league-document";
 import { fileRule, leagueWorks, submissionOpensAt, submissionWindow } from "@/lib/league-submission";
 import { registrationState } from "@/lib/league-team";
 import { countdownLabel, deviceLabel, wibLabel, windowLabels } from "@/lib/league-time";
 import { dayLabel } from "@/lib/schedule";
 import { leagueArt, type LeagueArt } from "@/lib/league-art";
 import { techLeague } from "@/lib/tech-league";
+import { DocumentsBoard } from "./documents";
 import { LeagueLinks } from "./links";
 import { usePeserta } from "./peserta";
 import { gogoMoods, PesertaArt } from "./peserta-art";
 import { WorksForm, WorksReceipt, WorksSummary } from "./works";
 
 /**
- * Dashboard Peserta's sections beside Status Tim and Pendaftaran (#512). Dokumen (#520) and Bantuan (#521) are not built
- * yet: each says what it will hold and when it opens, from the season's settings and Program & Development's
- * guidebooks, and never offers an action that does nothing. Karya is the submission intake (#180).
+ * Dashboard Peserta's sections beside Status Tim and Pendaftaran (#512). Dokumen takes each member's registration
+ * documents (#520) and Karya is the submission intake (#180). Bantuan (#521) is not built yet: it says what it will hold
+ * from the season's settings and Program & Development's guidebooks, and never offers an action that does nothing.
  */
 function Section({ id, title, status, art, children }: { id: string; title: string; status?: string; art: LeagueArt; children: ReactNode }) {
   return <section className="app-panel league-peserta-section" aria-labelledby={id}>
@@ -35,19 +37,53 @@ function Section({ id, title, status, art, children }: { id: string; title: stri
 const statusTim = <Link href={leagueHref("/peserta")}>Bentuk atau gabung ke tim di Status Tim</Link>;
 const guidebook = () => techLeague.guidebookUrl ? <a href={techLeague.guidebookUrl} target="_blank" rel="noreferrer">guidebook</a> : null;
 
-/** Dokumen: the three registration documents the guidebooks ask of every member, before the upload exists (#520). */
+/**
+ * Dokumen (#520, PRD 8.2): each member's three registration documents. It opens and closes with registration
+ * (`leagueDocuments.window`, or as staging's switches move it), the captain uploads for every member, and every member
+ * sees where each document stands; a file opens only for the member it is about and the captain. "Diterima" is the
+ * team's once it is paid and every document is accepted. After the close nothing can be uploaded.
+ */
 export function PesertaDocuments() {
-  const { mine: { team } } = usePeserta();
+  const { mine } = usePeserta();
+  const team = mine.team;
+  const now = useNow();
+  const documents = useQuery(api.leagueDocuments.current, team ? {} : "skip");
+  const closesAt = mine.documentsClosesAt;
+  const state = documentsWindow(now, mine.openEarly, closesAt);
+  const at = state === "upcoming" ? documentsOpensAt : closesAt;
+  const [countdown, device] = [countdownLabel(at, now), deviceLabel(at)];
+  const progress = team?.documents;
+  const uploaded = progress ? progress.needed - progress.missing : 0;
+  const status = team?.accepted ? "Diterima" : progress?.again ? "Diminta ulang" : progress?.complete ? "Dokumen lengkap" : progress?.submitted ? "Menunggu pemeriksaan"
+    : state === "upcoming" ? `Dibuka ${dayLabel(leagueDocuments.window.opensAt)}` : state === "closed" ? "Sudah ditutup" : progress && uploaded ? `${uploaded} dari ${progress.needed} diunggah` : "Dibuka";
   const book = guidebook();
-  return <Section id="peserta-dokumen-title" title="Dokumen pendaftaran" status="Belum dibuka" art={leagueArt.objectClipboard}>
-    <p>Panitia memeriksa tiga dokumen dari setiap anggota sebelum tim dinyatakan diterima. Unggahannya belum dibuka; tanggalnya diumumkan di halaman ini dan di Instagram @gdgoc.ipb.</p>
-    <h3>Siapkan untuk setiap anggota</h3>
-    <ol className="league-peserta-list">
-      <li>Bukti pelajar atau mahasiswa aktif: kartu pelajar, KTM, atau surat keterangan aktif.</li>
-      <li>Bukti mengikuti Instagram @gdgoc.ipb.</li>
-      <li>Bukti unggahan twibbon Tech League di Instagram masing-masing, dengan menandai @gdgoc.ipb.</li>
-    </ol>
-    <p>{team ? `${team.name} berisi ${team.members.length} anggota. Kapten mengunggah dokumen semua anggota di sini begitu unggahan dibuka.` : <>Dokumen dikumpulkan per tim. {statusTim} dulu.</>}</p>
+  return <Section id="peserta-dokumen-title" title="Dokumen pendaftaran" status={status} art={team?.accepted ? gogoMoods.done : leagueArt.objectClipboard}>
+    <p>{state === "upcoming" ? `Panitia memeriksa tiga dokumen dari setiap anggota sebelum tim dinyatakan diterima. Unggahannya ditutup ${wibLabel(closesAt)}.`
+      : state === "open" ? `Panitia memeriksa tiga dokumen dari setiap anggota sebelum tim dinyatakan diterima. Kapten mengunggah dokumen semua anggota di sini sebelum ${wibLabel(closesAt)}.`
+        : `Unggahan dokumen ditutup ${wibLabel(closesAt)}.`}</p>
+    {state !== "closed" && <p className="league-deadline">
+      <span>{state === "upcoming" ? "Dibuka" : "Sebelum"} <strong>{wibLabel(at)}</strong>{device && <> ({device})</>}</span>
+      {countdown && <span className="league-countdown">{countdown}</span>}
+    </p>}
+    {team?.accepted ? <p className="app-notice" role="status"><strong>{team.name} diterima.</strong> Pembayaran lunas dan semua dokumen anggota diterima panitia.</p>
+      : progress?.complete ? <p className="app-notice" role="status"><strong>Semua dokumen diterima.</strong> {team!.name} dinyatakan diterima begitu pembayarannya lunas di <Link href={leagueHref("/peserta/pendaftaran")}>menu Pendaftaran</Link>.</p>
+        : progress?.again ? <p className="app-notice" role="status"><strong>{progress.again} dokumen diminta ulang.</strong> Baca alasan panitia di bawah{state === "open" && team?.captain ? ", lalu unggah berkas penggantinya." : "."}</p> : null}
+    {!team ? <>
+      <h3>Siapkan untuk setiap anggota</h3>
+      <ol className="league-peserta-list">{leagueDocuments.kinds.map((kind) => <li key={kind.key}>{kind.label}. {kind.hint}</li>)}</ol>
+      <p>Dokumen dikumpulkan per tim. {statusTim} dulu.</p>
+    </> : state === "upcoming" ? <>
+      <h3>Siapkan untuk setiap anggota</h3>
+      <ol className="league-peserta-list">{leagueDocuments.kinds.map((kind) => <li key={kind.key}>{kind.label}. {kind.hint}</li>)}</ol>
+      <p>{team.name} berisi {team.members.length} anggota. Kapten mengunggah dokumen semua anggota di sini begitu unggahan dibuka.</p>
+    </> : documents === undefined ? <p role="status">Memuat dokumen timmu…</p> : documents && <>
+      {state === "open" && !documents.uploadsReady && team.captain && <p className="app-notice" role="status">Unggahan berkas belum siap. Coba lagi nanti; daftar dokumennya sudah bisa dibaca di bawah.</p>}
+      {state === "open" && !team.captain && <p>Kapten timmu yang mengunggah dokumen semua anggota. Kirim berkasmu ke kapten, lalu pantau statusnya di sini.</p>}
+      {state === "closed" && progress && progress.missing > 0 && <p className="app-notice" role="status"><strong>{progress.missing} dokumen tidak diunggah sampai batas waktu.</strong></p>}
+      <p className="field-hint">Tiap dokumen berupa {fileRule(leagueDocuments.kinds[0])}. Untuk dua bukti Instagram, tangkapan layar sudah cukup.</p>
+      <DocumentsBoard documents={documents} canUpload={state === "open" && team.captain} closed={state === "closed"} />
+    </>}
+    <p className="field-hint">Dokumen ini data pribadi: berkasnya hanya bisa dibuka anggota yang bersangkutan, kapten tim, dan panitia pemeriksa. Rinciannya ada di <a href={mainHref("/privasi")}>Kebijakan Privasi</a>.</p>
     <p className="field-hint">Daftar dan pembayaran tidak menunggu dokumen: gelombang dan harga timmu terkunci saat kapten menekan Daftar.{book && <> Ketentuan lengkapnya ada di {book}.</>}</p>
   </Section>;
 }

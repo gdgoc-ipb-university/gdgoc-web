@@ -9,7 +9,9 @@ import { useNow } from "@/components/dashboard/shared";
 import { Arrow } from "@/components/icons";
 import { readableError } from "@/lib/draft-session";
 import { leagueHref, mainHref } from "@/lib/league";
+import { documentsWindow } from "@/lib/league-document";
 import { amountDue, testAmount } from "@/lib/league-payment";
+import { pesertaHref } from "@/lib/league-peserta";
 import { paymentReady } from "@/lib/league-registration";
 import { submissionOpensAt, submissionWindow } from "@/lib/league-submission";
 import { leagueTeamSize, priceLabel, registrationLabels, registrationState } from "@/lib/league-team";
@@ -27,7 +29,7 @@ import { LeagueTeamArea } from "./team";
 type Mine = Extract<FunctionReturnType<typeof api.league.mine>, { eligible: true }>;
 type Team = NonNullable<Mine["team"]>;
 type Forming = ReturnType<typeof teamRegistrationState>;
-type StepKey = "profil" | "tim" | "pendaftaran" | "karya";
+type StepKey = "profil" | "tim" | "pendaftaran" | "dokumen" | "karya";
 /** The one next action (PRD 8.5): its step, what to do, and the moment it opens or is due. */
 type Next = { step: StepKey; title: string; text: string; at?: number; opens?: boolean; action?: string };
 
@@ -65,6 +67,12 @@ function teamHome(mine: Mine, forming: Forming, now: number) {
       : amount === null ? { step: "pendaftaran", title: "Menunggu harga pendaftaran", at, text: "Panitia belum menetapkan harga gelombang timmu. Tombol bayar muncul di menu Pendaftaran begitu harganya diumumkan." }
         : team.captain ? { step: "pendaftaran", title: "Bayar pendaftaran", at, text: `Bayar ${amount} dengan QRIS atau virtual account untuk menyelesaikan pendaftaran timmu.`, action: "Bayar pendaftaran" }
           : { step: "pendaftaran", title: "Kapten timmu yang membayar pendaftaran", at, text: `Ingatkan kaptenmu membayar ${amount} sebelum batasnya. Status timmu berubah menjadi Terdaftar begitu pembayaran diterima.` };
+  } else if (documentsWindow(now, mine.openEarly, mine.documentsClosesAt) === "open" && team.documents.missing + team.documents.again > 0) {
+    // A paid team's documents come next (#520): "Diterima" needs them accepted, and "Kumpulkan" needs them uploaded.
+    const { missing, again } = team.documents;
+    const what = [missing ? `${missing} dokumen belum diunggah` : "", again ? `${again} dokumen diminta ulang panitia` : ""].filter(Boolean).join(" dan ");
+    next = { step: "dokumen", title: again ? "Unggah ulang dokumen yang diminta" : "Lengkapi dokumen timmu", at: mine.documentsClosesAt, action: team.captain ? "Buka Dokumen" : "Lihat dokumen tim",
+      text: `${what[0].toUpperCase()}${what.slice(1)}. ${team.captain ? "Unggah di menu Dokumen; karya baru bisa dikumpulkan setelah semua dokumen diunggah." : "Kapten timmu yang mengunggahnya di menu Dokumen."}` };
   } else {
     // Handing in opens on 21 December and closes at the works deadline, or as staging's switches move them (#180).
     const submissionClosesAt = mine.submissionsClosesAt;
@@ -83,7 +91,8 @@ function teamHome(mine: Mine, forming: Forming, now: number) {
 /**
  * The team's steps in Dashboard Peserta (#459, #512, PRD 8.5), one section of its menu at a time. "status" is Status
  * Tim: "Langkah berikutnya" with the one action, its deadline in WIB and a countdown, then the Profil and Tim steps, a
- * line on where registration stands, and the guidebook, rubric and helpdesk links once set (#460). "pendaftaran" is the
+ * line on where registration stands and one on the registration documents (#520), the team's status ("Diterima" once it
+ * is paid and every document is accepted), and the guidebook, rubric and helpdesk links once set (#460). "pendaftaran" is the
  * Pendaftaran step on its own page, where the next action leads when it is that step's. The step of the next action is
  * open; finished steps are one line that opens on request. Everything comes from `league.mine`, read on this browser's
  * clock each minute.
@@ -106,6 +115,10 @@ export function LeagueTeamHome({ mine, forming, onInvite, section }: { mine: Min
   </ol>;
   return <>
     <NextStep next={next} now={now} mood={home.mood} />
+    {team && <p className="league-team-state">
+      <span>Status tim</span> <strong className="app-status" data-status={team.accepted ? "published" : undefined}>{team.accepted ? "Diterima" : "Belum diterima"}</strong>{" "}
+      <span>{team.accepted ? "Pembayaran lunas dan semua dokumen anggota diterima panitia." : `Tim diterima setelah pembayarannya lunas dan ${team.documents.needed} dokumen anggota diterima panitia.`}</span>
+    </p>}
     <ol className="league-steps" aria-label="Langkah tim">
       <Step id="profil" index={1} title="Profil" done open={shown === "profil"} onToggle={toggle("profil")} toggleLabel="Ubah profil"
         status="Lengkap" summary={`${mine.profile.fullName} · ${mine.profile.campus}`}>
@@ -119,6 +132,9 @@ export function LeagueTeamHome({ mine, forming, onInvite, section }: { mine: Min
       </Step>
       <Step id="pendaftaran" index={3} title="Pendaftaran" done={registration === "paid"} open={false} status={registrationLabels[registration]} summary={registrationSummary}
         link={{ href: pendaftaranHref, label: "Buka Pendaftaran" }}>{null}</Step>
+      {team && <Step id="dokumen" index={4} title="Dokumen" done={team.documents.complete} open={false} link={{ href: pesertaHref("dokumen"), label: "Buka Dokumen" }}
+        status={team.documents.complete ? "Diterima" : team.documents.again ? "Diminta ulang" : team.documents.submitted ? "Menunggu pemeriksaan" : "Belum lengkap"}
+        summary={`${team.documents.accepted} dari ${team.documents.needed} dokumen diterima${team.documents.missing ? ` · ${team.documents.missing} belum diunggah` : ""}${team.documents.again ? ` · ${team.documents.again} diminta ulang` : ""}`}>{null}</Step>}
     </ol>
     <LeagueLinkRow />
   </>;
@@ -150,7 +166,7 @@ function NextStep({ next, now, mood }: { next: Next; now: number; mood: GogoMood
       <span>{next.opens ? "Dibuka" : "Sebelum"} <strong>{wibLabel(next.at)}</strong>{device && <> ({device})</>}</span>
       {countdown && <span className="league-countdown">{countdown}</span>}
     </p>}
-    {next.action && (next.step === "pendaftaran" || next.step === "karya" ? <Link className="button button-blue" href={next.step === "karya" ? leagueHref("/peserta/karya") : pendaftaranHref}>{next.action} <Arrow /></Link>
+    {next.action && (next.step === "pendaftaran" || next.step === "karya" || next.step === "dokumen" ? <Link className="button button-blue" href={next.step === "pendaftaran" ? pendaftaranHref : pesertaHref(next.step)}>{next.action} <Arrow /></Link>
       : <a className="button button-blue" href={`#league-step-${next.step}`}>{next.action} <Arrow /></a>)}
   </section>;
 }

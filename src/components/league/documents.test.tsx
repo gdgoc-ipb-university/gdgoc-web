@@ -1,0 +1,181 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import axe from "axe-core";
+import { getFunctionName, type FunctionReference } from "convex/server";
+import { documentProgress, type DocumentReview } from "@/lib/league-document";
+import { PesertaShell, PesertaStatus } from "./peserta";
+import { PesertaDocuments } from "./peserta-sections";
+
+// Dokumen on Dashboard Peserta (#520) against a fake Convex: every state of the section, for the captain and a teammate.
+const queries: Record<string, unknown> = {};
+const calls: [string, unknown][] = [];
+const answers: Record<string, (args: never) => unknown> = {};
+const call = (ref: FunctionReference<"mutation" | "action">) => async (args: unknown) => {
+  const name = getFunctionName(ref);
+  calls.push([name, args]);
+  return answers[name]?.(args as never) ?? null;
+};
+let pathname = "/league/peserta/dokumen";
+vi.mock("next/navigation", () => ({ usePathname: () => pathname, useRouter: () => ({ replace: vi.fn(), push: vi.fn() }) }));
+vi.mock("convex/react", () => ({
+  useConvexAuth: () => ({ isLoading: false, isAuthenticated: true }),
+  useQuery: (ref: FunctionReference<"query">, args: unknown) => args === "skip" ? undefined : queries[getFunctionName(ref)],
+  useMutation: (ref: FunctionReference<"mutation">) => call(ref),
+  useAction: (ref: FunctionReference<"action">) => call(ref),
+}));
+vi.mock("@/lib/auth-client", () => ({ authClient: { signOut: vi.fn() } }));
+const puts: [string, string][] = [];
+vi.mock("@/lib/upload", () => ({ putFile: vi.fn(async (url: string, _file: Blob, type: string, onProgress: (fraction: number) => void) => { puts.push([url, type]); onProgress(1); }) }));
+
+type States = [DocumentReview | null, DocumentReview | null, DocumentReview | null];
+const kinds = ["pelajar", "instagram", "twibbon"];
+const profile = { fullName: "Rania Putri", institutionKind: "campus", campus: "IPB University", studyProgram: "Ilmu Komputer" } as const;
+const people = [{ _id: "m1", name: "Rania Putri", captain: true }, { _id: "m2", name: "Bima Sakti", captain: false }];
+/** `league.mine` and `leagueDocuments.current` for one team, from each member's three review states, seen by the captain or by Bima. */
+function data(states: States[], { captain = true, paid = true, reason = "Fotonya buram.", uploadsReady = true, team = true } = {}) {
+  const you = captain ? "m1" : "m2";
+  const progress = documentProgress(states);
+  const members = people.map((person, index) => ({
+    ...person, you: person._id === you,
+    documents: states[index].map((review, at) => ({
+      kind: kinds[at], review, reason: review === "again" ? reason : null, uploadedAt: review ? Date.parse("2026-12-09T08:00:00+07:00") : null,
+      file: review && (captain || person._id === you) ? { documentId: `d-${person._id}-${kinds[at]}`, name: `${kinds[at]}.jpg`, size: 734_003 } : null,
+    })),
+  }));
+  const accepted = progress.complete && paid;
+  return {
+    mine: {
+      eligible: true as const, openEarly: false, paymentConfigured: true, paymentTest: false, submissionsOpenEarly: false, submissionsClosesAt: Date.parse("2027-01-06T23:59:59.999+07:00"), documentsClosesAt: Date.parse("2027-01-04T23:59:59.999+07:00"), member: false, profile,
+      team: team ? {
+        _id: "t1", name: "Tim Hujan", track: "software", trackName: "Software Development", captain, inviteCode: null, trackLocked: false, standing: "complete", size: { min: 2, max: 4 }, lock: null, registration: null,
+        paid: paid ? { amount: 69000, paidAt: 1, reference: "TL23456789ABCDEFGHJK", method: "qris" } : null, documents: progress, accepted,
+        members: people.map((person) => ({ ...person, you: person._id === you, joinedAt: 1, profile: true })),
+      } : null,
+    },
+    current: { early: false, closesAt: Date.parse("2027-01-04T23:59:59.999+07:00"), uploadsReady, captain, progress, accepted, members },
+  };
+}
+function show(states: States[], options?: Parameters<typeof data>[1]) {
+  const { mine, current } = data(states, options);
+  queries["league:mine"] = mine;
+  queries["leagueDocuments:current"] = current;
+  return render(<PesertaShell><PesertaDocuments /></PesertaShell>);
+}
+const section = () => screen.getByRole("region", { name: "Dokumen pendaftaran" });
+const accessible = async (container: HTMLElement) => {
+  const result = await axe.run(container, { runOnly: { type: "tag", values: ["wcag2a", "wcag2aa", "wcag21aa", "wcag22aa"] }, rules: { "color-contrast": { enabled: false } } });
+  expect(result.violations.map(({ id, nodes }) => ({ id, elements: nodes.map((node) => node.html) }))).toEqual([]);
+};
+const at = (iso: string) => vi.setSystemTime(Date.parse(iso));
+const none: States = [null, null, null];
+
+beforeEach(() => { vi.useFakeTimers({ toFake: ["Date"] }); at("2026-12-10T10:00:00+07:00"); });
+afterEach(() => { cleanup(); vi.useRealTimers(); calls.length = 0; puts.length = 0; for (const key of Object.keys(answers)) delete answers[key]; for (const key of Object.keys(queries)) delete queries[key]; });
+
+describe("Dokumen", () => {
+  it("says when it opens and what to prepare before registration opens, with nothing to press", async () => {
+    at("2026-12-06T09:30:00+07:00");
+    const { container } = show([none, none]);
+    expect(section().textContent).toContain("Dibuka 7 Desember 2026");
+    expect(section().textContent).toContain("Dibuka Senin, 7 Desember 2026, 00.00 WIB");
+    expect(section().textContent).toContain("Tim Hujan berisi 2 anggota.");
+    expect(within(section()).getAllByRole("listitem").map((item) => item.textContent?.split(".")[0])).toEqual(["Bukti pelajar atau mahasiswa aktif", "Bukti mengikuti Instagram @gdgoc", "Bukti unggahan twibbon"]);
+    expect(section().querySelector("input, button")).toBeNull();
+    await accessible(container);
+    cleanup();
+    show([none, none], { team: false });
+    expect(within(section()).getByRole("link", { name: "Bentuk atau gabung ke tim di Status Tim" }).getAttribute("href")).toBe("/league/peserta");
+  });
+
+  it("gives the captain one file field per member and document, except an accepted one, and the reason for one asked again", async () => {
+    const { container } = show([["accepted", "waiting", null], ["again", null, null]]);
+    expect(section().textContent).toContain("Diminta ulang");
+    expect(section().textContent).toContain("1 dokumen diminta ulang. Baca alasan panitia di bawah, lalu unggah berkas penggantinya.");
+    expect(section().textContent).toContain("Sebelum Senin, 4 Januari 2027, 23.59 WIB");
+    const bima = within(section()).getByRole("region", { name: "Bima Sakti" });
+    expect(bima.textContent).toContain("Alasan panitia: Fotonya buram.");
+    expect([...section().querySelectorAll('input[type="file"]')].map((input) => input.getAttribute("aria-label"))).toEqual([
+      "Bukti mengikuti Instagram @gdgoc.ipb untuk Rania Putri", "Bukti unggahan twibbon untuk Rania Putri",
+      "Bukti pelajar atau mahasiswa aktif untuk Bima Sakti", "Bukti mengikuti Instagram @gdgoc.ipb untuk Bima Sakti", "Bukti unggahan twibbon untuk Bima Sakti",
+    ]);
+    expect(within(section()).getByRole("region", { name: "Rania Putri (kamu) · kapten" }).textContent).toContain("1 dari 3 dokumen diterima.");
+    expect(within(section()).getByRole("link", { name: "Kebijakan Privasi" })).toBeTruthy();
+    await accessible(container);
+  });
+
+  it("uploads a chosen file for that member straight to the signed address, and shows what the server refused", async () => {
+    show([none, none]);
+    answers["leagueDocuments:request"] = () => ({ documentId: "d9", url: "https://bucket.example/put?sig=1" });
+    answers["leagueDocuments:confirm"] = () => ({ error: "Isi berkas ini bukan JPG. Simpan ulang dalam format itu, lalu unggah lagi." });
+    const field = screen.getByLabelText("Bukti unggahan twibbon untuk Bima Sakti");
+    fireEvent.change(field, { target: { files: [new File(["x".repeat(500)], "twibbon.jpg", { type: "image/jpeg" })] } });
+    await waitFor(() => expect(screen.getByRole("alert").textContent).toBe("Isi berkas ini bukan JPG. Simpan ulang dalam format itu, lalu unggah lagi."));
+    expect(calls).toEqual([["leagueDocuments:request", { memberId: "m2", kind: "twibbon", name: "twibbon.jpg", type: "image/jpeg", size: 500 }], ["leagueDocuments:confirm", { documentId: "d9" }]]);
+    expect(puts).toEqual([["https://bucket.example/put?sig=1", "image/jpeg"]]);
+    expect(field.getAttribute("aria-describedby")?.split(" ").map((id) => document.getElementById(id)?.textContent).at(-1)).toContain("bukan JPG");
+    // A wrong type never leaves the browser.
+    calls.length = 0;
+    fireEvent.change(field, { target: { files: [new File(["x"], "twibbon.heic", { type: "image/heic" })] } });
+    expect(screen.getByRole("alert").textContent).toBe("Bukti unggahan twibbon harus berupa JPG atau PNG atau PDF.");
+    expect(calls).toEqual([]);
+  });
+
+  it("shows a teammate every status but no file field, and only their own files", () => {
+    show([["waiting", "waiting", "accepted"], ["waiting", null, null]], { captain: false });
+    expect(section().querySelector('input[type="file"]')).toBeNull();
+    expect(section().textContent).toContain("Kapten timmu yang mengunggah dokumen semua anggota.");
+    expect(within(section()).getAllByRole("button").map((button) => button.getAttribute("aria-label"))).toEqual(["Unduh Bukti pelajar atau mahasiswa aktif untuk Bima Sakti"]);
+    expect(within(section()).getByRole("region", { name: "Rania Putri · kapten" }).textContent).toContain("Menunggu pemeriksaan");
+  });
+
+  it("calls the team Diterima once it is paid and everything is accepted, and says what is left otherwise", () => {
+    const all: States = ["accepted", "accepted", "accepted"];
+    show([all, all]);
+    expect(section().textContent).toContain("Tim Hujan diterima. Pembayaran lunas dan semua dokumen anggota diterima panitia.");
+    expect(section().querySelector('input[type="file"]')).toBeNull();
+    cleanup();
+    show([all, all], { paid: false });
+    expect(section().textContent).toContain("Semua dokumen diterima. Tim Hujan dinyatakan diterima begitu pembayarannya lunas di menu Pendaftaran.");
+    cleanup();
+    show([["waiting", "waiting", "waiting"], ["waiting", "waiting", "waiting"]]);
+    expect(section().textContent).toContain("Menunggu pemeriksaan");
+  });
+
+  it("is read-only after the close, and says how many documents never came", () => {
+    at("2027-01-05T08:00:00+07:00");
+    show([["accepted", "again", null], none]);
+    expect(section().textContent).toContain("Unggahan dokumen ditutup Senin, 4 Januari 2027, 23.59 WIB.");
+    expect(section().textContent).toContain("4 dokumen tidak diunggah sampai batas waktu.");
+    expect(section().textContent).toContain("Unggahan sudah ditutup; hubungi panitia lewat menu Bantuan.");
+    expect(section().querySelector('input[type="file"]')).toBeNull();
+  });
+});
+
+describe("Status Tim with documents", () => {
+  const status = (states: States[], options?: Parameters<typeof data>[1]) => { pathname = "/league/peserta"; queries["league:mine"] = data(states, options).mine; return render(<PesertaShell><PesertaStatus /></PesertaShell>); };
+  afterEach(() => { pathname = "/league/peserta/dokumen"; });
+
+  it("points a paid team with missing or asked-again documents to Dokumen before Karya", () => {
+    at("2026-12-22T10:00:00+07:00");
+    status([["accepted", "again", null], none]);
+    const next = screen.getByRole("region", { name: "Unggah ulang dokumen yang diminta" });
+    expect(next.textContent).toContain("4 dokumen belum diunggah dan 1 dokumen diminta ulang panitia. Unggah di menu Dokumen; karya baru bisa dikumpulkan setelah semua dokumen diunggah.");
+    expect(next.textContent).toContain("Sebelum Senin, 4 Januari 2027, 23.59 WIB");
+    expect(within(next).getByRole("link", { name: /^Buka Dokumen/ }).getAttribute("href")).toBe("/league/peserta/dokumen");
+    expect(document.getElementById("league-step-dokumen")?.textContent).toContain("1 dari 6 dokumen diterima · 4 belum diunggah · 1 diminta ulang");
+    cleanup();
+    // Everything uploaded: the next step is Karya again, and the team is not yet "Diterima".
+    status([["waiting", "waiting", "waiting"], ["waiting", "waiting", "waiting"]]);
+    expect(screen.getByRole("region", { name: "Kumpulkan karya timmu" })).toBeTruthy();
+    expect(screen.getByText("Belum diterima")).toBeTruthy();
+  });
+
+  it("shows Diterima once the team is paid and every document is accepted", () => {
+    const all: States = ["accepted", "accepted", "accepted"];
+    status([all, all]);
+    expect(screen.getByText("Status tim").parentElement?.textContent).toBe("Status tim Diterima Pembayaran lunas dan semua dokumen anggota diterima panitia.");
+    cleanup();
+    status([all, all], { paid: false });
+    expect(screen.getByText("Status tim").parentElement?.textContent).toContain("Belum diterima");
+  });
+});

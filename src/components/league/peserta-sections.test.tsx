@@ -25,7 +25,7 @@ const team = {
   standing: "complete", size: { min: 2, max: 4 }, lock: null, registration: null, paid: null,
   members: [member("m1", "Rania Putri", { captain: true, you: true }), member("m2", "Bima Sakti")],
 };
-const mine = (extra: object = {}) => ({ eligible: true as const, openEarly: false, paymentConfigured: true, paymentTest: false, submissionsOpenEarly: false, submissionsClosesAt: Date.parse("2027-01-06T23:59:59.999+07:00"), member: false, profile, team, ...extra });
+const mine = (extra: object = {}) => ({ eligible: true as const, openEarly: false, paymentConfigured: true, paymentTest: false, submissionsOpenEarly: false, submissionsClosesAt: Date.parse("2027-01-06T23:59:59.999+07:00"), documentsClosesAt: Date.parse("2027-01-04T23:59:59.999+07:00"), member: false, profile, team, ...extra });
 function show(section: "dokumen" | "bantuan", data = mine()) {
   pathname = `/league/peserta/${section}`;
   queries["league:mine"] = data;

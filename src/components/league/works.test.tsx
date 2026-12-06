@@ -34,12 +34,12 @@ const team = (extra: object = {}) => ({
   _id: "t1", name: "Tim Hujan", track: "software", trackName: "Software Development", captain: true, inviteCode: "ABCD2345", trackLocked: false,
   standing: "complete", size: { min: 2, max: 4 }, lock: null, registration: null, paid, members: [member("m1", "Rania Putri", { captain: true, you: true }), member("m2", "Bima Sakti")], ...extra,
 });
-const mine = (teamExtra: object | null = {}, extra: object = {}) => ({ eligible: true as const, openEarly: false, paymentConfigured: true, paymentTest: false, submissionsOpenEarly: false, submissionsClosesAt: Date.parse("2027-01-06T23:59:59.999+07:00"), member: false, profile, team: teamExtra && team(teamExtra), ...extra });
+const mine = (teamExtra: object | null = {}, extra: object = {}) => ({ eligible: true as const, openEarly: false, paymentConfigured: true, paymentTest: false, submissionsOpenEarly: false, submissionsClosesAt: Date.parse("2027-01-06T23:59:59.999+07:00"), documentsClosesAt: Date.parse("2027-01-04T23:59:59.999+07:00"), member: false, profile, team: teamExtra && team(teamExtra), ...extra });
 const sha = (field: string) => [...field].map((letter) => letter.charCodeAt(0).toString(16)).join("").padEnd(64, "0");
 const stored = (field: string, name = `${field}.pdf`) => ({ field, uploadId: `u-${field}`, name, size: 1_258_291, type: "application/pdf", sha256: sha(field), uploadedAt: Date.parse("2026-12-22T09:00:00+07:00") });
 const softwareLinks = [{ field: "repositori", url: "https://github.com/tim/proyek" }, { field: "aplikasi", url: "https://tim.example.com/" }, { field: "video", url: "https://youtu.be/abc" }];
 const softwareFiles = ["proposal", "poster", "orisinalitas"].map((field) => stored(field));
-const submission = (extra: object = {}) => ({ early: false, uploadsReady: true, registered: true, captain: true, track: "software", guidebook: false, draft: null, final: null, versions: 0, ...extra });
+const submission = (extra: object = {}) => ({ early: false, uploadsReady: true, registered: true, captain: true, track: "software", guidebook: false, documentsMissing: 0, draft: null, final: null, versions: 0, ...extra });
 const final = { version: 1, receipt: "KR23456789AB", submittedAt: Date.parse("2026-12-22T09:30:00+07:00"), submittedBy: "Rania Putri", draftRevision: 4, links: softwareLinks, files: softwareFiles };
 
 function show(data = mine(), current: object | undefined = submission()) {
@@ -202,6 +202,17 @@ describe("the captain's form", () => {
     fireEvent.click(screen.getByRole("checkbox"));
     fireEvent.click(screen.getByRole("button", { name: /^Kumpulkan karya/ }));
     expect(screen.getByText("Proposal, Business Model Canvas, dan Surat Pernyataan Orisinalitas berisi berkas yang sama persis. Unggah berkas yang benar untuk tiap butir, lalu kumpulkan.")).toBeTruthy();
+    expect(calls).toEqual([]);
+  });
+
+  it("keeps the draft open but waits to hand in while registration documents are missing, and points to Dokumen", () => {
+    show(mine(), submission({ documentsMissing: 4, draft: { revision: 3, updatedAt: Date.now(), links: softwareLinks, files: softwareFiles } }));
+    const submit = within(section()).getByRole("group", { name: "Kumpulkan" });
+    expect(submit.textContent).toContain("Dokumen pendaftaran dulu. 4 dokumen anggota timmu belum diunggah.");
+    expect(within(submit).getByRole("link", { name: "menu Dokumen" }).getAttribute("href")).toBe("/league/peserta/dokumen");
+    fireEvent.click(screen.getByRole("checkbox"));
+    fireEvent.click(screen.getByRole("button", { name: /^Kumpulkan karya/ }));
+    expect(screen.getByRole("alert").textContent).toBe("Dokumen pendaftaran timmu belum lengkap: 4 dokumen belum diunggah. Unggah dulu di menu Dokumen, lalu kumpulkan karya.");
     expect(calls).toEqual([]);
   });
 });

@@ -171,19 +171,18 @@ export const submissionClosesAt = endOfDay(techLeague.submission.closesAt);
 
 /**
  * Whether teams can hand in work at `now`: "open" from 00.00 WIB on `techLeague.submission.opensAt` to 23.59 WIB on its
- * last day. `early` counts the days before as open, and is only ever true on the Convex development deployment behind
- * staging (`LEAGUE_SUBMISSIONS_OPEN`, see the README); production never sets it. The close applies either way.
+ * last day. `early` counts the days before as open, and `closesAt` is another close; both come only from the Convex
+ * development deployment behind staging (`LEAGUE_SUBMISSIONS_OPEN` and `LEAGUE_SUBMISSIONS_CLOSES_AT`, see the README),
+ * and production never sets them. The close applies either way.
  */
-export function submissionWindow(now: number, early = false): SubmissionWindow {
-  if (now > submissionClosesAt) return "closed";
+export function submissionWindow(now: number, early = false, closesAt = submissionClosesAt): SubmissionWindow {
+  if (now > closesAt) return "closed";
   return early || now >= submissionOpensAt ? "open" : "upcoming";
 }
 
 /** What the server and Karya say while nothing can be saved or handed in, naming the moment. */
-export const submissionClosed = {
-  upcoming: `Pengumpulan karya dibuka ${wibLabel(submissionOpensAt)}.`,
-  closed: `Pengumpulan karya sudah ditutup pada ${wibLabel(submissionClosesAt)}.`,
-} as const;
+export const submissionClosed = (state: Exclude<SubmissionWindow, "open">, closesAt = submissionClosesAt) =>
+  state === "upcoming" ? `Pengumpulan karya dibuka ${wibLabel(submissionOpensAt)}.` : `Pengumpulan karya sudah ditutup pada ${wibLabel(closesAt)}.`;
 
 /** A receipt number for one "Kumpulkan": "KR" and 10 letters and digits without look-alikes. Never the team code (#192). */
 export function newReceipt() {

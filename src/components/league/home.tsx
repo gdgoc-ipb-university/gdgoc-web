@@ -11,7 +11,7 @@ import { readableError } from "@/lib/draft-session";
 import { leagueHref, mainHref } from "@/lib/league";
 import { amountDue, testAmount } from "@/lib/league-payment";
 import { paymentReady } from "@/lib/league-registration";
-import { submissionClosesAt, submissionOpensAt, submissionWindow } from "@/lib/league-submission";
+import { submissionOpensAt, submissionWindow } from "@/lib/league-submission";
 import { leagueTeamSize, priceLabel, registrationLabels, registrationState } from "@/lib/league-team";
 import { countdownLabel, deviceLabel, endOfDay, wibLabel } from "@/lib/league-time";
 import { dayLabel, startOfDay } from "@/lib/schedule";
@@ -66,8 +66,9 @@ function teamHome(mine: Mine, forming: Forming, now: number) {
         : team.captain ? { step: "pendaftaran", title: "Bayar pendaftaran", at, text: `Bayar ${amount} dengan QRIS atau virtual account untuk menyelesaikan pendaftaran timmu.`, action: "Bayar pendaftaran" }
           : { step: "pendaftaran", title: "Kapten timmu yang membayar pendaftaran", at, text: `Ingatkan kaptenmu membayar ${amount} sebelum batasnya. Status timmu berubah menjadi Terdaftar begitu pembayaran diterima.` };
   } else {
-    // Handing in opens on 21 December, or earlier under staging's switch, and closes at the works deadline (#180).
-    const works = submissionWindow(now, mine.submissionsOpenEarly);
+    // Handing in opens on 21 December and closes at the works deadline, or as staging's switches move them (#180).
+    const submissionClosesAt = mine.submissionsClosesAt;
+    const works = submissionWindow(now, mine.submissionsOpenEarly, submissionClosesAt);
     const handIn = team.captain ? "Kumpulkan karya" : "Lihat karya tim";
     next = works === "upcoming" ? { step: "karya", title: "Timmu terdaftar", text: "Pengumpulan karya dibuka di menu Karya. Sambil menunggu, kerjakan karya timmu.", at: submissionOpensAt, opens: true }
       : team.trackLocked ? { step: "karya", title: "Karya timmu sudah terkumpul", text: works === "open" ? "Timmu boleh mengumpulkan ulang di menu Karya sampai batas waktu; versi terakhir yang dinilai." : "Tanda terimanya ada di menu Karya.", ...(works === "open" ? { at: submissionClosesAt } : {}), action: "Lihat karya tim" }

@@ -114,6 +114,30 @@ describe("Tech League submissions", () => {
     expect(await code(captain.mutation(api.leagueSubmissions.saveDraft, { links: [] }))).toBe("CLOSED");
   });
 
+  it("closes at staging's close time when one is set, and ignores a value that is not a date-time", async () => {
+    const t = setup();
+    const { captain, teamId } = await team(t);
+    at("2026-12-22T10:00:00+07:00");
+    const deadline = Date.parse("2027-01-06T23:59:59.999+07:00");
+    for (const value of ["besok", "2026-12-22", "2026-12-22T09:00:00"]) {
+      vi.stubEnv("LEAGUE_SUBMISSIONS_CLOSES_AT", value);
+      expect(await code(captain.mutation(api.leagueSubmissions.saveDraft, { links: softwareLinks }))).toBe("OK");
+      expect(await captain.query(api.league.mine, {})).toMatchObject({ submissionsClosesAt: deadline });
+    }
+    await attach(t, teamId, captain.id, softwareFiles);
+    const { draft } = (await captain.query(api.leagueSubmissions.current, {}))!;
+    vi.stubEnv("LEAGUE_SUBMISSIONS_CLOSES_AT", "2026-12-22T09:00:00+07:00");
+    expect(await captain.query(api.league.mine, {})).toMatchObject({ submissionsClosesAt: Date.parse("2026-12-22T09:00:00+07:00") });
+    const refusal = await captain.mutation(api.leagueSubmissions.submit, { revision: draft!.revision, accepted: true }).catch((error) => error.data);
+    expect(refusal).toEqual({ code: "CLOSED", message: "Pengumpulan karya sudah ditutup pada Selasa, 22 Desember 2026, 09.00 WIB." });
+    expect(await code(captain.mutation(api.leagueSubmissions.saveDraft, { links: [] }))).toBe("CLOSED");
+    expect(await code(captain.mutation(api.leagueUploads.remove, { field: "poster" }))).toBe("CLOSED");
+    expect(await code(captain.action(api.leagueUploads.request, { field: "poster", name: "poster.png", type: "image/png", size: 1000 }))).toBe("CLOSED");
+    // A later close keeps it open past the moment it would have closed.
+    vi.stubEnv("LEAGUE_SUBMISSIONS_CLOSES_AT", "2026-12-22T11:00:00+07:00");
+    expect((await captain.mutation(api.leagueSubmissions.submit, { revision: draft!.revision, accepted: true })).version).toBe(1);
+  });
+
   it("saves the category's links as https addresses, and names each one that is wrong", async () => {
     const t = setup();
     const { captain, mate } = await team(t);

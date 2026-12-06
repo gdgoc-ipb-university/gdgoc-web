@@ -8,7 +8,7 @@ import { useNow } from "@/components/dashboard/shared";
 import { Arrow } from "@/components/icons";
 import { communityLinks } from "@/lib/community";
 import { leagueHref } from "@/lib/league";
-import { fileRule, leagueWorks, submissionClosesAt, submissionOpensAt, submissionWindow } from "@/lib/league-submission";
+import { fileRule, leagueWorks, submissionOpensAt, submissionWindow } from "@/lib/league-submission";
 import { registrationState } from "@/lib/league-team";
 import { countdownLabel, deviceLabel, wibLabel, windowLabels } from "@/lib/league-time";
 import { dayLabel } from "@/lib/schedule";
@@ -53,8 +53,8 @@ export function PesertaDocuments() {
 }
 
 /**
- * Karya (#180, PRD 8.6): when handing in opens and closes (`techLeague.submission`, or earlier under staging's
- * `LEAGUE_SUBMISSIONS_OPEN`), what the team's category hands in, and, once the team is registered and the window is
+ * Karya (#180, PRD 8.6): when handing in opens and closes (`techLeague.submission`, or as staging's
+ * `LEAGUE_SUBMISSIONS_OPEN` and `LEAGUE_SUBMISSIONS_CLOSES_AT` move it), what the team's category hands in, and, once the team is registered and the window is
  * open, the captain's form. Once a version is handed in and the draft has not moved since, what was handed in leads and
  * the form waits behind "Ubah dan kumpulkan ulang"; a draft that moved on says its changes are not handed in yet. Every
  * member sees the draft's state and what was handed in, never the form; after the deadline the section is read-only.
@@ -64,9 +64,11 @@ export function PesertaWorks() {
   const team = mine.team;
   const now = useNow();
   const submission = useQuery(api.leagueSubmissions.current, team ? {} : "skip");
-  const state = submissionWindow(now, mine.submissionsOpenEarly);
-  const { closes } = windowLabels(techLeague.submission);
-  const at = state === "upcoming" ? submissionOpensAt : submissionClosesAt;
+  // The close is the deployment's: the works deadline, unless staging moved it to test (`LEAGUE_SUBMISSIONS_CLOSES_AT`).
+  const closesAt = mine.submissionsClosesAt;
+  const state = submissionWindow(now, mine.submissionsOpenEarly, closesAt);
+  const closes = wibLabel(closesAt);
+  const at = state === "upcoming" ? submissionOpensAt : closesAt;
   const [countdown, device] = [countdownLabel(at, now), deviceLabel(at)];
   const registered = team ? registrationState(team, now) === "paid" : false;
   const book = guidebook();

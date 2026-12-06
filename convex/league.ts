@@ -10,6 +10,8 @@ import {
 import { normalizeEmail } from "../src/lib/cohort";
 import { normalizeParticipant, participantPrefill, validateParticipant } from "../src/lib/league-participant";
 import { registrationBatch } from "../src/lib/league-import";
+import { submissionClosesAt } from "../src/lib/league-submission";
+import { closeOverride } from "../src/lib/league-time";
 import { payByFor, payByOf, paymentOpen, teamRegistrationClosed, teamRegistrationState, techLeague, waveAt } from "../src/lib/tech-league";
 import { ngonleninConfig } from "../src/lib/ngonlenin";
 
@@ -41,6 +43,14 @@ export const leaguePaymentTest = () => process.env.LEAGUE_PAYMENT_TEST === "true
  * is for the development deployment behind staging only; production never sets it.
  */
 export const leagueSubmissionsOpenEarly = () => process.env.LEAGUE_SUBMISSIONS_OPEN === "true";
+
+/**
+ * When handing in closes: `LEAGUE_SUBMISSIONS_CLOSES_AT`, an ISO date-time with its offset
+ * ("2026-12-08T15:00:00+07:00"), when it is set and valid, else the works deadline. It lets staging pull the deadline
+ * forward to check that nothing gets in after it. For the development deployment behind staging only; production
+ * never sets it, and a value that is not a date-time is ignored.
+ */
+export const leagueSubmissionsClosesAt = () => closeOverride(process.env.LEAGUE_SUBMISSIONS_CLOSES_AT) ?? submissionClosesAt;
 
 /** Forming and joining a team follow `techLeague.registration`; managing a team that exists does not. */
 function requireTeamRegistration() {
@@ -156,7 +166,8 @@ function staffLockOf(team: Doc<"leagueTeams">) {
  * `paymentConfigured` says whether the deployment has Ngonlenin's API key (#461), so pages show "Bayar pendaftaran" only
  * once payment really works (`paymentReady`), and `paid` is the team's paid payment, for every member. `paymentTest`
  * is staging's `LEAGUE_PAYMENT_TEST`: payment opens early, at the test amount while the wave has no price.
- * `submissionsOpenEarly` is staging's `LEAGUE_SUBMISSIONS_OPEN` (#180); the team's `trackLocked` says it has handed in
+ * `submissionsOpenEarly` is staging's `LEAGUE_SUBMISSIONS_OPEN` (#180) and `submissionsClosesAt` when handing in closes
+ * on this deployment, the works deadline unless staging moved it; the team's `trackLocked` says it has handed in
  * its work.
  */
 export const mine = query({
@@ -177,8 +188,8 @@ export const mine = query({
     const early = openEarly();
     const paymentConfigured = ngonleninConfig({ NGONLENIN_API_KEY: process.env.NGONLENIN_API_KEY }) !== null;
     const paymentTest = leaguePaymentTest();
-    const submissionsOpenEarly = leagueSubmissionsOpenEarly();
-    if (!row || !team) return { eligible: true as const, openEarly: early, paymentConfigured, paymentTest, submissionsOpenEarly, member, profile, team: null };
+    const [submissionsOpenEarly, submissionsClosesAt] = [leagueSubmissionsOpenEarly(), leagueSubmissionsClosesAt()];
+    if (!row || !team) return { eligible: true as const, openEarly: early, paymentConfigured, paymentTest, submissionsOpenEarly, submissionsClosesAt, member, profile, team: null };
     const rows = await membersOf(ctx, team._id);
     const captain = team.captainId === access.user._id;
     return {
@@ -187,6 +198,7 @@ export const mine = query({
       paymentConfigured,
       paymentTest,
       submissionsOpenEarly,
+      submissionsClosesAt,
       member,
       profile,
       team: {

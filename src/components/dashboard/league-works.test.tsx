@@ -13,15 +13,17 @@ const works = {
   links: [{ field: "repositori", url: "https://github.com/tim/proyek" }, { field: "aplikasi", url: "https://tim.example.com" }, { field: "video", url: "https://youtu.be/abc" }],
   files: [file("proposal", "proposal.pdf"), file("poster", "poster.png"), file("orisinalitas", "surat.pdf")],
 };
+const earlier = { version: 1, receipt: "KRAAAAAAAAAA", submittedAt: at("2027-01-02T10:00:00+07:00"), submittedBy: "Rania Putri", draftRevision: 0, links: works.links, files: [file("proposal", "proposal-lama.pdf"), ...works.files.slice(1)] };
 const handed = {
-  _id: "t1", name: "Tim Hujan", code: "ABC234", track: "software", trackName: "Software Development", versions: 2, draftChanged: true, at: at("2027-01-05T20:00:00+07:00"),
-  draft: { revision: 9, updatedAt: at("2027-01-05T20:00:00+07:00"), ...works },
-  final: { version: 2, receipt: "KR23456789AB", submittedAt: at("2027-01-04T21:30:00+07:00"), submittedBy: "Rania Putri", draftRevision: 8, ...works },
+  _id: "t1", name: "Tim Hujan", code: "ABC234", track: "software", trackName: "Software Development", versions: 2, draftChanged: false, at: at("2027-01-04T21:30:00+07:00"), draft: null,
+  final: { version: 2, receipt: "KR23456789AB", submittedAt: at("2027-01-04T21:30:00+07:00"), submittedBy: "Rania Putri", draftRevision: 0, ...works }, history: [earlier],
 };
-const drafting = {
-  _id: "t2", name: "Tim Pelangi", code: "XYZ789", track: "business", trackName: "Business Plan", versions: 0, draftChanged: false, at: at("2026-12-22T09:00:00+07:00"),
-  draft: { revision: 1, updatedAt: at("2026-12-22T09:00:00+07:00"), links: [], files: [file("proposal", "rencana.pdf")] }, final: null,
+const once = {
+  _id: "t2", name: "Tim Pelangi", code: "XYZ789", track: "software", trackName: "Software Development", versions: 1, draftChanged: false, at: at("2026-12-22T09:00:00+07:00"), draft: null,
+  final: { ...earlier, receipt: "KRCCCCCCCCCC", submittedAt: at("2026-12-22T09:00:00+07:00"), submittedBy: "Dimas Pratama" }, history: [],
 };
+// A team that saved a draft before saving became one step and never handed in: not listed.
+const legacy = { ...once, _id: "t3", name: "Tim Kabut", versions: 0, final: null, draft: { revision: 1, updatedAt: 1, links: [], files: [] } };
 let rows: unknown;
 const download = vi.fn<(args: { uploadId: string }) => Promise<string>>(async () => { throw new ConvexError({ code: "NOT_FOUND", message: "Berkas tidak ditemukan." }); });
 vi.mock("convex/react", () => ({
@@ -32,23 +34,30 @@ vi.mock("convex/react", () => ({
 afterEach(() => { cleanup(); download.mockClear(); });
 
 describe("Tech League works for staff", () => {
-  it("lists each team with a draft or a submitted version and when, with its links and files", async () => {
-    rows = [handed, drafting];
+  it("lists each team's current submission and when, and keeps the earlier saves behind Riwayat", async () => {
+    rows = [handed, once, legacy];
     const { container } = render(<LeagueWorks />);
-    expect(screen.getByText(/^1 tim sudah mengumpulkan, 1 masih draf\./)).toBeTruthy();
-    const [first, second] = within(screen.getByRole("list")).getAllByRole("group");
-    expect(first.querySelector("summary")!.textContent).toBe("Tim Hujan ABC234 Software DevelopmentTerkumpul, versi 22027-01-04 21:30 WIB");
-    expect(second.querySelector("summary")!.textContent).toBe("Tim Pelangi XYZ789 Business PlanDraf2026-12-22 09:00 WIB");
+    expect(screen.getByText(/^2 tim sudah mengumpulkan\./)).toBeTruthy();
+    const [first, second, ...rest] = [...container.querySelectorAll<HTMLElement>(".dash-league-works > li")];
+    expect(rest).toEqual([]);
+    expect(first.querySelector("summary")!.textContent).toBe("Tim Hujan ABC234 Software DevelopmentTerkumpul, diubah 1 kali2027-01-04 21:30 WIB");
+    expect(second.querySelector("summary")!.textContent).toBe("Tim Pelangi XYZ789 Software DevelopmentTerkumpul2026-12-22 09:00 WIB");
     await userEvent.click(first.querySelector("summary")!);
-    expect(first.textContent).toContain("Versi 2 dari 2, dikumpulkan 2027-01-04 21:30 WIB oleh Rania Putri. Nomor tanda terima KR23456789AB.");
-    expect(first.textContent).toContain("Draf tim berubah lagi pada 2027-01-05 20:00 WIB dan belum dikumpulkan.");
-    expect(within(first).getByRole("link", { name: "https://github.com/tim/proyek" }).getAttribute("href")).toBe("https://github.com/tim/proyek");
+    expect(first.textContent).toContain("Terakhir diubah 2027-01-04 21:30 WIB oleh Rania Putri. Nomor tanda terima KR23456789AB. Diubah 1 kali sejak pertama dikumpulkan.");
+    expect(within(first).getAllByRole("link", { name: "https://github.com/tim/proyek" })[0].getAttribute("href")).toBe("https://github.com/tim/proyek");
     expect(first.textContent).toContain(`proposal.pdf · 2 MB`);
     expect(first.textContent).toContain(`SHA-256 ${"ab".repeat(32)}`);
+    expect(first.textContent).not.toMatch(/[Vv]ersi|[Dd]raf/);
+    // The history is closed until staff open it.
+    const history = first.querySelector("details details") as HTMLDetailsElement;
+    expect(history.open).toBe(false);
+    expect(history.querySelector("summary")!.textContent).toBe("Riwayat (1 simpanan sebelumnya)");
+    await userEvent.click(history.querySelector("summary")!);
+    expect(history.textContent).toContain("2027-01-02 10:00 WIB oleh Rania Putri. Nomor tanda terima KRAAAAAAAAAA.");
+    expect(history.textContent).toContain("proposal-lama.pdf");
     await userEvent.click(second.querySelector("summary")!);
-    expect(second.textContent).toContain("Belum dikumpulkan. Draf terakhir disimpan 2026-12-22 09:00 WIB.");
-    expect(second.textContent).toContain("rencana.pdf");
-    expect(second.textContent).toContain("Belum diisi");
+    expect(second.textContent).toContain("Dikumpulkan 2026-12-22 09:00 WIB oleh Dimas Pratama. Nomor tanda terima KRCCCCCCCCCC. Belum pernah diubah.");
+    expect(second.querySelector("details details")).toBeNull();
     expect((await axe.run(container, { rules: { "color-contrast": { enabled: false } } })).violations).toEqual([]);
   });
 
@@ -56,7 +65,7 @@ describe("Tech League works for staff", () => {
     rows = [handed];
     render(<LeagueWorks />);
     await userEvent.click(screen.getByText("Tim Hujan"));
-    await userEvent.click(screen.getByRole("button", { name: "Unduh Poster karya" }));
+    await userEvent.click(screen.getAllByRole("button", { name: "Unduh Poster karya" })[0]);
     expect(download).toHaveBeenCalledWith({ uploadId: "u-poster" });
     expect((await screen.findByRole("alert")).textContent).toBe("Berkas tidak ditemukan.");
   });

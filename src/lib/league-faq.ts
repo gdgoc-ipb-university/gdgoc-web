@@ -8,7 +8,7 @@ import type { LeagueLinkUrls } from "./league-status";
 import { leagueTeamSize } from "./league-team";
 import { windowLabels } from "./league-time";
 import { dayLabel, rangeLabel } from "./schedule";
-import { techLeague, techLeagueFees } from "./tech-league";
+import { techLeague, techLeagueFees, techLeagueTwibbon } from "./tech-league";
 
 /** The topics the Tanya jawab page groups its questions under, in order, each with its anchor. */
 export const leagueFaqTopics = [
@@ -56,7 +56,7 @@ export function leagueFaq(urls: LeagueLinkUrls): LeagueFaqItem[] {
   const contacts = leagueCategories.flatMap((category, index): FaqPart[] => [index ? "; " : "", `${category.name}, `, { text: category.contact.name, href: whatsapp(category.contact.phone) }]);
   return [
     { topic: "pendaftaran", home: true, question: "Siapa yang bisa ikut?", answer: [`${leagueEntrants.charAt(0).toUpperCase()}${leagueEntrants.slice(1)}, dalam tim ${size}. Tidak harus member GDGoC IPB, dan ikut Tech League tidak menjadikanmu member. Setiap anggota tim masuk dengan akun Google-nya sendiri dan melengkapi profil peserta.`] },
-    { topic: "pendaftaran", home: true, question: "Bagaimana cara mendaftar?", answer: [`Pilih Daftar, masuk dengan akun Google, lalu lengkapi profil peserta. Mulai ${opens}, bentuk tim atau bergabung dengan kode atau tautan undangan dari kaptenmu. Setelah tim berisi ${size} dan profil semua anggota lengkap, kapten mendaftarkan tim, lalu membayar biaya pendaftaran di Dashboard Peserta.`] },
+    { topic: "pendaftaran", home: true, question: "Bagaimana cara mendaftar?", answer: [`Pilih Daftar, masuk dengan akun Google, lalu lengkapi profil peserta. Mulai ${opens}, bentuk tim atau bergabung dengan kode atau tautan undangan dari kaptenmu. Setelah tim berisi ${size} dan profil semua anggota lengkap, kapten mendaftarkan tim, lalu membayar biaya pendaftaran di Dashboard Peserta. Setiap anggota juga mengunggah twibbon Tech League ke Instagram, yang bisa dibuat di halaman `, { text: "Twibbon", href: leagueHref(techLeagueTwibbon.path) }, "."] },
     { topic: "pendaftaran", question: "Bagaimana cara bergabung ke tim teman?", answer: ["Minta kode undangan ke kapten timmu, lalu masukkan di kotak “Diajak teman?” di halaman Daftar, atau buka tautan undangannya. Sebelum bergabung, kamu melihat nama tim, kategori, dan kaptennya."] },
     { topic: "pendaftaran", home: true, question: "Berapa biaya pendaftarannya?", answer: feeAnswer() },
     { topic: "pendaftaran", question: "Apakah anggota tim boleh dari sekolah atau kampus berbeda?", answer: ["Boleh. Anggota tim boleh berasal dari sekolah, perguruan tinggi, jurusan, dan angkatan yang berbeda, termasuk tim gabungan siswa SMA/SMK dan mahasiswa. Susunan anggota dikunci saat registrasi ditutup."] },

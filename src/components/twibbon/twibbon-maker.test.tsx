@@ -2,8 +2,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import axe from "axe-core";
+import { techLeagueTwibbon } from "@/lib/tech-league";
 import { twibbon } from "@/lib/twibbon";
-import { TwibbonMaker } from "./twibbon-maker";
+import { TwibbonCaption, TwibbonMaker } from "./twibbon-maker";
 
 // The maker against a browser that decodes every photo to 4000 × 3000 and records what is drawn and saved.
 const input = (container: HTMLElement) => container.querySelector("input[type=file]") as HTMLInputElement;
@@ -86,6 +87,38 @@ describe("twibbon maker", () => {
     writeText.mockRejectedValueOnce(new Error("denied"));
     await user.click(screen.getByRole("button", { name: /Salin caption/ }));
     expect(screen.getByRole("status").textContent).toMatch(/Tidak bisa menyalin otomatis/);
+  });
+});
+
+describe("Tech League's twibbon on the same maker (#512)", () => {
+  it("draws and saves at the league frame's 1080 × 1350, with no second slide and its own caption", async () => {
+    const user = userEvent.setup();
+    const click = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => {});
+    const writeText = vi.fn(async () => {});
+    Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });
+    const { container } = render(<TwibbonMaker config={techLeagueTwibbon} caption={<TwibbonCaption caption={techLeagueTwibbon.caption} />} />);
+    const canvas = container.querySelector("canvas")!;
+    expect([canvas.width, canvas.height]).toEqual([1080, 1350]);
+    expect((canvas.parentElement as HTMLElement).style.aspectRatio).toBe("1080 / 1350");
+    expect(screen.queryByRole("link", { name: /Unduh slide 2/ })).toBeNull();
+    expect(screen.queryByRole("textbox")).toBeNull();
+
+    choose(container);
+    await waitFor(() => expect(lastPhotoDraw()).toBeTruthy());
+    expect(lastPhotoDraw()?.slice(1)).toEqual([-360, 0, 1800, 1350]);
+    expect(context.drawImage.mock.calls.filter(([source]) => source instanceof HTMLImageElement).every(([source]) => (source as HTMLImageElement).src.endsWith(techLeagueTwibbon.frame))).toBe(true);
+    await user.click(screen.getByRole("button", { name: /Unduh twibbon/ }));
+    expect((click.mock.contexts.at(-1) as HTMLAnchorElement).download).toBe("tech-league-2026-twibbon.jpg");
+    expect(screen.getByRole("img", { name: "Twibbon kamu" }).getAttribute("height")).toBe("1350");
+
+    await user.click(screen.getByRole("button", { name: /Salin caption/ }));
+    expect(writeText).toHaveBeenCalledWith(techLeagueTwibbon.caption);
+    expect(screen.getByRole("status").textContent).toBe("Caption disalin.");
+  });
+
+  it("names Tech League 2026 and tags @gdgoc.ipb in the caption, as Dokumen's twibbon proof asks", () => {
+    expect(techLeagueTwibbon.caption).toContain("Tech League 2026");
+    expect(techLeagueTwibbon.caption).toMatch(/^@gdgoc\.ipb$/m);
   });
 });
 

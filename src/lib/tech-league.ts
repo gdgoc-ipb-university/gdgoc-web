@@ -1,6 +1,7 @@
 import { leagueHome } from "./league";
 import { dayLabel, opensAtTime, startOfDay, windowState } from "./schedule";
 import { organizationId, siteUrl } from "./site";
+import type { TwibbonFrame } from "./twibbon";
 
 /**
  * Tech League 2026/27, shown at the league's own host (`leagueUrl`, #179), or at /program/tech-league where the league
@@ -75,6 +76,34 @@ export const techLeague = {
    */
   cariTimUrl: null as string | null,
 } as const;
+
+/**
+ * Tech League's twibbon (#512), made at /twibbon on the league host: the "I'm ready for Tech League" frame at Instagram's
+ * 4:5 portrait size, and the caption the page offers to copy. Dokumen asks every member for a screenshot of this post
+ * with @gdgoc.ipb tagged (`leagueDocuments`). The caption is a working text until Program & Development replace it;
+ * keep Tech League 2026 and the @gdgoc.ipb tag in it.
+ */
+export const techLeagueTwibbon = {
+  path: "/twibbon",
+  width: 1080,
+  height: 1350,
+  frame: "/league/twibbon/tech-league-2026.png",
+  fileName: "tech-league-2026-twibbon.jpg",
+  minZoom: 0.3,
+  maxZoom: 4,
+  background: "#ffffff",
+  caption: [
+    "Aku siap bertanding di Tech League 2026!",
+    "",
+    "Tech League 2026 dari GDGoC IPB University adalah kompetisi teknologi nasional untuk siswa SMA/SMK dan mahasiswa, bertema \u201cAgentic Era: Human-AI Collaboration in the Digital Economy\u201d. Ada tiga kategori: Software Development, UI/UX Design, dan Business Plan.",
+    "",
+    "Bentuk timmu dan daftar di league.gdgocipb.com paling lambat 4 Januari 2027.",
+    "",
+    "@gdgoc.ipb",
+    "",
+    "#TechLeague2026 #GDGoCIPB #GoogleDeveloperGroups",
+  ].join("\n"),
+} as const satisfies TwibbonFrame & { path: string; caption: string };
 
 /** The registration state right now; the page is revalidated hourly, so this is at most an hour stale. */
 export function currentRegistrationState() {

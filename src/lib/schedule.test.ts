@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { dayLabel, rangeLabel, startOfDay, windowState } from "./schedule";
+import { dayLabel, opensAtTime, rangeLabel, startOfDay, windowState } from "./schedule";
 
 describe("program schedules", () => {
   it("writes Indonesian dates without shifting the calendar day", () => {
@@ -21,5 +21,17 @@ describe("program schedules", () => {
     expect(windowState(at("2026-11-02T00:00:00+07:00"), window)).toBe("open");
     expect(windowState(at("2026-11-22T23:59:59.999+07:00"), window)).toBe("open");
     expect(windowState(at("2026-11-23T00:00:00+07:00"), window)).toBe("closed");
+  });
+
+  it("opens a window with an opening time at that hour, WIB, on its first day", () => {
+    const window = { opensAt: "2026-12-07", opensTime: "14:00", closesAt: "2027-01-04" };
+    const at = (iso: string) => Date.parse(iso);
+    expect(opensAtTime(window)).toBe(at("2026-12-07T07:00:00Z"));
+    expect(opensAtTime({ opensAt: "2026-12-07" })).toBe(startOfDay("2026-12-07"));
+    expect(windowState(at("2026-12-07T00:00:00+07:00"), window)).toBe("upcoming");
+    expect(windowState(at("2026-12-07T13:59:59.999+07:00"), window)).toBe("upcoming");
+    expect(windowState(at("2026-12-07T14:00:00+07:00"), window)).toBe("open");
+    expect(windowState(at("2027-01-04T23:59:59.999+07:00"), window)).toBe("open");
+    expect(windowState(at("2027-01-05T00:00:00+07:00"), window)).toBe("closed");
   });
 });

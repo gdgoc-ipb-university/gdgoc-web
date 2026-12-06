@@ -9,19 +9,24 @@ describe("Tech League schedule", () => {
   it.each([
     { time: "2026-11-11T12:00:00+07:00", state: "upcoming" },
     { time: "2026-12-06T23:59:59+07:00", state: "upcoming" },
-    { time: "2026-12-06T17:00:00Z", state: "open" },
+    // Midnight is no longer the opening (moved to 14.00 WIB on 6 December 2026, #600).
+    { time: "2026-12-06T17:00:00Z", state: "upcoming" },
+    { time: "2026-12-07T13:59:59.999+07:00", state: "upcoming" },
+    { time: "2026-12-07T07:00:00Z", state: "open" },
     { time: "2027-01-04T23:59:59+07:00", state: "open" },
     { time: "2027-01-04T17:00:00Z", state: "closed" },
     // The works deadline, 6 January, is not registration's: no team registers on 5 or 6 January.
     { time: "2027-01-06T12:00:00+07:00", state: "closed" },
-  ])("opens registration at midnight WIB on 7 December and closes it at the end of 4 January, WIB: $state at $time", ({ time, state }) => {
+  ])("opens registration at 14.00 WIB on 7 December and closes it at the end of 4 January, WIB: $state at $time", ({ time, state }) => {
     expect(registrationState(at(time))).toBe(state);
   });
 
   it.each([
     { time: "2026-11-29T12:00:00+07:00", early: false, state: "upcoming" },
     { time: "2026-12-06T23:59:59.999+07:00", early: false, state: "upcoming" },
-    { time: "2026-12-07T00:00:00+07:00", early: false, state: "open" },
+    { time: "2026-12-07T00:00:00+07:00", early: false, state: "upcoming" },
+    { time: "2026-12-07T13:59:59.999+07:00", early: false, state: "upcoming" },
+    { time: "2026-12-07T14:00:00+07:00", early: false, state: "open" },
     { time: "2027-01-04T23:59:59.999+07:00", early: false, state: "open" },
     { time: "2027-01-05T00:00:00+07:00", early: false, state: "closed" },
     // Early opening (staging's development deployment only) holds before, during and after the window.
@@ -87,7 +92,9 @@ describe("registration waves and the payment window (#459)", () => {
 
   it.each([
     { time: "2026-12-06T23:59:59.999+07:00", early: false, wave: null },
-    { time: "2026-12-07T00:00:00+07:00", early: false, wave: "early" },
+    // The early wave opens with registration, at 14.00 WIB.
+    { time: "2026-12-07T13:59:59.999+07:00", early: false, wave: null },
+    { time: "2026-12-07T14:00:00+07:00", early: false, wave: "early" },
     { time: "2026-12-09T23:59:59.999+07:00", early: false, wave: "early" },
     { time: "2026-12-09T17:00:00Z", early: false, wave: "regular" },
     { time: "2027-01-04T23:59:59.999+07:00", early: false, wave: "regular" },
@@ -96,12 +103,12 @@ describe("registration waves and the payment window (#459)", () => {
     // Staging's early opening reads the days before the first wave as it, and nothing after the last.
     { time: "2026-12-01T12:00:00+07:00", early: true, wave: "early" },
     { time: "2027-01-05T00:00:00+07:00", early: true, wave: null },
-  ])("change wave at 00:00 WIB on 10 December, and end with registration on 4 January: $wave at $time, early $early", ({ time, early, wave }) => {
+  ])("open the early wave at 14.00 WIB on 7 December, change wave at 00:00 WIB on 10 December, and end with registration on 4 January: $wave at $time, early $early", ({ time, early, wave }) => {
     expect(waveAt(at(time), early)?.key ?? null).toBe(wave);
   });
 
   it.each([
-    { lockedAt: "2026-12-07T00:00:00+07:00", payBy: "2026-12-12T23:59:59.999+07:00" },
+    { lockedAt: "2026-12-07T14:00:00+07:00", payBy: "2026-12-12T23:59:59.999+07:00" },
     { lockedAt: "2026-12-09T23:59:00+07:00", payBy: "2026-12-12T23:59:59.999+07:00" },
     { lockedAt: "2026-12-10T00:00:00+07:00", payBy: "2026-12-12T23:59:59.999+07:00" },
     // A WIB day that is still the day before in UTC.
@@ -113,7 +120,7 @@ describe("registration waves and the payment window (#459)", () => {
 
   it("keep a stored deadline, and count one that is not stored from the payment settings as they are now", () => {
     const planned = { ...techLeagueFees.payment };
-    const before = { lockedAt: at("2026-12-07T09:30:00+07:00") };
+    const before = { lockedAt: at("2026-12-07T14:30:00+07:00") };
     const after = { lockedAt: at("2026-12-11T10:00:00+07:00"), payBy: at("2026-12-13T23:59:59.999+07:00") };
     try {
       expect(paymentOpen(at("2026-12-09T23:59:59.999+07:00"))).toBe(false);

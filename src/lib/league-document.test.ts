@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { documentFileName, documentProgress, documentsWindow, leagueDocuments } from "./league-document";
+import { documentFileName, documentProgress, documentsClosed, documentsWindow, leagueDocuments } from "./league-document";
 import { fileProblem } from "./league-submission";
 import { techLeague } from "./tech-league";
 
@@ -16,7 +16,9 @@ describe("Tech League registration documents", () => {
   it("opens and closes with registration; staging's switches open it early or move its close", () => {
     expect(leagueDocuments.window).toBe(techLeague.registration);
     const at = (iso: string, early?: boolean, closesAt?: number) => documentsWindow(Date.parse(iso), early, closesAt);
-    expect([at("2026-12-06T23:59:59+07:00"), at("2026-12-07T00:00:00+07:00"), at("2027-01-04T23:59:59+07:00"), at("2027-01-05T00:00:00+07:00")]).toEqual(["upcoming", "open", "open", "closed"]);
+    // Registration, and so Dokumen, opens at 14.00 WIB on 7 December.
+    expect([at("2026-12-07T00:00:00+07:00"), at("2026-12-07T13:59:59.999+07:00"), at("2026-12-07T14:00:00+07:00"), at("2027-01-04T23:59:59+07:00"), at("2027-01-05T00:00:00+07:00")]).toEqual(["upcoming", "upcoming", "open", "open", "closed"]);
+    expect(documentsClosed("upcoming")).toBe("Unggahan dokumen dibuka Senin, 7 Desember 2026, 14.00 WIB.");
     expect([at("2026-12-01T00:00:00+07:00", true), at("2027-01-05T00:00:00+07:00", true)]).toEqual(["open", "closed"]);
     const moved = Date.parse("2026-12-08T15:00:00+07:00");
     expect([at("2026-12-08T15:00:00+07:00", false, moved), at("2026-12-08T15:00:01+07:00", true, moved)]).toEqual(["open", "closed"]);

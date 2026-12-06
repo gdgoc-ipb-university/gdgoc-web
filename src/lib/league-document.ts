@@ -1,7 +1,7 @@
 import type { FileField, FileFormat } from "./league-submission";
 import { fileFormats } from "./league-submission";
 import { endOfDay, wibLabel } from "./league-time";
-import { startOfDay } from "./schedule";
+import { opensAtTime } from "./schedule";
 import { techLeague } from "./tech-league";
 
 // The registration documents every Tech League team member hands in on Dashboard Peserta's Dokumen section (#520, PRD
@@ -33,11 +33,12 @@ export const reviewLabels: Record<DocumentReview | "missing", string> = { missin
 export const maxReasonLength = 300;
 
 export type DocumentsWindow = "upcoming" | "open" | "closed";
-export const documentsOpensAt = startOfDay(leagueDocuments.window.opensAt);
+export const documentsOpensAt = opensAtTime(leagueDocuments.window);
 export const documentsClosesAt = endOfDay(leagueDocuments.window.closesAt);
 
 /**
- * Whether documents can be uploaded at `now`: "open" from 00.00 WIB on the window's first day to 23.59 WIB on its last.
+ * Whether documents can be uploaded at `now`: "open" from the moment registration opens (14.00 WIB on its first day) to
+ * 23.59 WIB on its last.
  * `early` counts the days before as open (staging's `LEAGUE_TEAMS_OPEN`, which opens registration early there) and
  * `closesAt` is another close (staging's `LEAGUE_DOCUMENTS_CLOSES_AT`); production sets neither.
  */

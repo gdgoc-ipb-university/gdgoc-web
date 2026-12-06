@@ -9,6 +9,7 @@ describe("league deadlines", () => {
     expect(wibLabel(due)).toBe("Rabu, 9 Desember 2026, 23.59 WIB");
     expect(wibLabel(Date.parse("2027-01-06T20:00:00+07:00"))).toBe("Rabu, 6 Januari 2027, 20.00 WIB");
     expect(windowLabels({ opensAt: "2026-12-07", closesAt: "2027-01-06" })).toEqual({ opens: "Senin, 7 Desember 2026, 00.00 WIB", closes: "Rabu, 6 Januari 2027, 23.59 WIB" });
+    expect(windowLabels({ opensAt: "2026-12-07", opensTime: "14:00", closesAt: "2027-01-04" })).toEqual({ opens: "Senin, 7 Desember 2026, 14.00 WIB", closes: "Senin, 4 Januari 2027, 23.59 WIB" });
   });
 
   it("add the device's time when it is not on WIB, with the day when it differs", () => {

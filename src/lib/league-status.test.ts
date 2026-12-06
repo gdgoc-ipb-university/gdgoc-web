@@ -25,7 +25,8 @@ describe("the league's main button (PRD 8.1)", () => {
   it("says when teams form before 7 December, then asks to form a team until registration closes", () => {
     expect(step({}, before)).toMatchObject({ state: "teamsUpcoming", label: "Tim dibentuk mulai 7 Desember", href: peserta });
     expect(step({}, at("2026-12-06T23:59:59.999+07:00"))?.state).toBe("teamsUpcoming");
-    expect(step({}, at("2026-12-07T00:00:00+07:00"))).toMatchObject({ state: "formTeam", href: peserta });
+    expect(step({}, at("2026-12-07T13:59:59.999+07:00"))?.state).toBe("teamsUpcoming");
+    expect(step({}, at("2026-12-07T14:00:00+07:00"))).toMatchObject({ state: "formTeam", href: peserta });
     expect(step({}, at("2027-01-04T23:59:59.999+07:00"))?.state).toBe("formTeam");
     expect(step({}, after)).toBeNull();
     // Staging's development deployment forms teams early.
@@ -39,7 +40,7 @@ describe("the league's main button (PRD 8.1)", () => {
   });
 
   it("sends a team that cannot register yet, or any more, to its team home with the day, date, hour and WIB", () => {
-    expect(step({ team: true }, before)).toMatchObject({ state: "teamHome", href: peserta, note: "Pendaftaran tim dibuka Senin, 7 Desember 2026, 00.00 WIB." });
+    expect(step({ team: true }, before)).toMatchObject({ state: "teamHome", href: peserta, note: "Pendaftaran tim dibuka Senin, 7 Desember 2026, 14.00 WIB." });
     expect(step({ team: true }, after)).toMatchObject({ state: "teamHome", href: peserta, note: "Pendaftaran tim sudah ditutup Senin, 4 Januari 2027, 23.59 WIB." });
     expect(step({ team: true, openEarly: true }, before)?.state).toBe("register");
   });

@@ -17,7 +17,7 @@ import { paymentReady } from "@/lib/league-registration";
 import { submissionOpensAt, submissionWindow } from "@/lib/league-submission";
 import { leagueTeamSize, priceLabel, registrationLabels, registrationState } from "@/lib/league-team";
 import { countdownLabel, deviceLabel, endOfDay, wibLabel } from "@/lib/league-time";
-import { dayLabel, startOfDay } from "@/lib/schedule";
+import { dayLabel, opensAtTime, startOfDay } from "@/lib/schedule";
 import { teamRegistrationClosed, techLeague, techLeagueFees, waveAt, waveOf, type teamRegistrationState } from "@/lib/tech-league";
 import { PixelIcon } from "../pixel-icons";
 import { leagueArt, type LeagueArt } from "@/lib/league-art";
@@ -50,7 +50,7 @@ export function teamHome(mine: Mine, forming: Forming, now: number) {
   const canPay = paymentReady(mine.paymentConfigured, now, mine.paymentTest);
   let next: Next;
   if (!team) {
-    next = forming === "upcoming" ? { step: "tim", title: "Bentuk tim mulai 7 Desember", text: "Formulir tim dan kotak kode undangan dibuka di sini. Sambil menunggu, ajak calon anggota timmu melengkapi profil peserta.", at: startOfDay(techLeague.registration.opensAt), opens: true }
+    next = forming === "upcoming" ? { step: "tim", title: "Bentuk tim mulai 7 Desember", text: "Formulir tim dan kotak kode undangan dibuka di sini. Sambil menunggu, ajak calon anggota timmu melengkapi profil peserta.", at: opensAtTime(techLeague.registration), opens: true }
       : forming === "open" ? { step: "tim", title: "Bentuk tim atau gabung ke tim", text: "Buat tim sebagai kapten, atau masukkan kode undangan dari kaptenmu.", at: registrationCloses, action: "Bentuk tim" }
         : { step: "tim", title: "Pendaftaran tim sudah ditutup", text: teamRegistrationClosed.closed };
   } else if (!ready) {

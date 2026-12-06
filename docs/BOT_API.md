@@ -84,7 +84,7 @@ The dated items the public program pages show: Tech League's full timeline, and 
 | `phase` | string or null | Its group on the page (`Registrasi`, `Karya`, `Seleksi`, `Final`), or null |
 | `note` | string or null | The line under the label, or null |
 | `start`, `end` | string | First and last day; equal for a one-day item |
-| `startsAt` | number | 00:00 WIB on `start` |
+| `startsAt` | number | 00:00 WIB on `start`, or the item's opening time when it has one (14.00 WIB for "Registrasi gelombang awal") |
 | `endsAt` | number | 00:00 WIB on the day after `end` |
 | `url` | string | The program's page |
 | `updatedAt` | number or null | When the site first served the event as it is now: after a release that added it or changed its dates or text. Null for the events already there when the API first ran. |

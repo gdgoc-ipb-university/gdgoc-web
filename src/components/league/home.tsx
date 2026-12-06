@@ -120,7 +120,8 @@ export function LeagueTeamHome({ mine, forming, onInvite, section }: { mine: Min
     </Step>
   </ol>;
   return <>
-    <NextStep next={next} now={now} mood={home.mood} />
+    {/* A withdrawn team has nothing left to do (#589); the line below says where it stands. */}
+    {!team?.withdrawnAt && <NextStep next={next} now={now} mood={home.mood} />}
     {team && <p className="league-team-state">
       <span>Status tim</span> <strong className="app-status" data-status={team.withdrawnAt ? "revision" : team.accepted ? "published" : undefined}>{team.withdrawnAt ? withdrawnLabel : team.accepted ? "Diterima" : "Belum diterima"}</strong>{" "}
       <span>{team.withdrawnAt ? `Panitia mengonfirmasi pengunduran diri tim ${wibLabel(team.withdrawnAt)}.` : team.accepted ? "Pembayaran lunas dan semua dokumen anggota diterima panitia." : `Tim diterima setelah pembayarannya lunas dan ${team.documents.needed} dokumen anggota diterima panitia.`}</span>

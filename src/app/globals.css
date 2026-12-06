@@ -1553,19 +1553,7 @@ body:has(.osd) .footer-bottom {
   .league-member-actions { flex-basis: auto; margin-left: auto; }
   .league-share { justify-items: start; }
 }
-/*
- * Dashboard Peserta (#512): the participant's sections behind one small menu. On a phone the menu is a bar along the
- * bottom of the screen, in reach of a thumb, and the footer leaves room for it; from 760px it is a row of tabs
- * under the greeting. The section in view carries a blue edge.
- */
-.league-peserta .league-member .league-lead { margin-bottom: 24px; }
-.league-peserta-menu { position: fixed; inset: auto 0 0 0; z-index: 20; padding-bottom: env(safe-area-inset-bottom); border-top: 1px solid var(--ink); background: white; }
-.league-peserta-menu ul { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); max-width: 520px; margin: 0 auto; padding: 0; list-style: none; }
-.league-peserta-menu a { display: grid; justify-items: center; align-content: center; gap: 4px; min-height: 58px; margin-top: -1px; padding: 6px 2px 8px; border-top: 3px solid transparent; font-size: 11px; line-height: 1.2; text-align: center; color: var(--muted); }
-.league-peserta-menu a:hover { color: var(--ink); }
-.league-peserta-menu a[aria-current="page"] { border-top-color: var(--blue); font-weight: 500; color: var(--blue); }
-.league-peserta-menu a:focus-visible { outline: 3px solid #2563eb; outline-offset: -3px; }
-.league-peserta + .league-footer { padding-bottom: calc(96px + env(safe-area-inset-bottom)); }
+/* Dashboard Peserta (#512): its frame is in src/app/league/peserta/peserta.css; the sections' own parts follow. */
 /*
  * One calm illustration beside a section's heading or a state (docs/DESIGN.md): an object per section, Gogo for
  * something to do, waiting, done and a problem. One art pixel is one CSS pixel here, so the words keep the page.
@@ -1618,17 +1606,6 @@ body:has(.osd) .footer-bottom {
 .league-works-summary dd { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 14px; min-width: 0; margin: 2px 0 0; overflow-wrap: anywhere; }
 .league-works-summary dd a { color: var(--blue); text-decoration: underline; text-underline-offset: 3px; }
 .league-works-summary small { flex-basis: 100%; color: #4f584e; font-size: 12px; }
-@media (min-width: 760px) {
-  .league-peserta-menu { position: static; margin-bottom: 28px; padding: 0; border-top: 0; border-bottom: 1px solid var(--line); background: none; }
-  .league-peserta-menu ul { display: flex; flex-wrap: wrap; gap: 0 28px; max-width: none; margin: 0; }
-  .league-peserta-menu a { grid-auto-flow: column; gap: 8px; min-height: 44px; margin: 0 0 -1px; padding: 8px 0; border-top: 0; border-bottom: 3px solid transparent; font-size: 14px; }
-  .league-peserta-menu a[aria-current="page"] { border-bottom-color: var(--blue); }
-  .league-peserta + .league-footer { padding-bottom: 34px; }
-}
-@media (forced-colors: active) {
-  .league-peserta-menu a { border-color: Canvas; }
-  .league-peserta-menu a[aria-current="page"] { border-color: Highlight; }
-}
 .league-footer { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 16px 24px; padding-block: 25px 34px; border-top: 1px solid var(--line); font-size: 12px; color: var(--muted); }
 .league-footer > span { display: flex; align-items: center; gap: 16px; font-weight: 500; color: var(--ink); }
 .league-footer nav { display: flex; flex-wrap: wrap; gap: 8px 22px; }
@@ -2273,8 +2250,7 @@ body:has(.osd) .footer-bottom {
   /* On load the lettermark assembles from its own shapes: the faces close in one after another, then the loose blocks arrive from the left, and the covered copy shows once the letter is whole. */
   [data-motion="on"] .league-mark > * { animation: league-mark-in .36s steps(6) calc(var(--d) * 1ms) backwards; }
   [data-motion="on"] .league-mark > [data-part="under"] { animation: league-mark-under 1s steps(1) backwards; }
-  /* Dashboard Peserta: a section settles in when the menu opens it, and Gogo hops once beside the next step or while waiting. */
-  [data-motion="on"] .league-peserta-menu ~ :not(.league-actions) { animation: league-peserta-in .24s steps(4) backwards; }
+  /* Dashboard Peserta: Gogo hops once beside the next step, and while waiting. */
   [data-motion="on"] .league-next .league-peserta-art { animation: league-peserta-hop .5s steps(5) .3s; }
   [data-motion="on"] .league-peserta-waiting .league-peserta-art { animation: league-peserta-hop .9s steps(5) infinite; }
   /* The dino crosses the screen in about 2.4 s, legs flicking between its two running frames, then waits off screen. */
@@ -2312,7 +2288,6 @@ body:has(.osd) .footer-bottom {
 .league-signs li:nth-child(2) { --n: 1; } .league-signs li:nth-child(3) { --n: 2; } .league-signs li:nth-child(4) { --n: 3; } .league-signs li:nth-child(5) { --n: 4; }
 @keyframes league-mark-in { from { opacity: 0; translate: calc(var(--fx) * 1px) calc(var(--fy) * 1px); } 34% { opacity: 1; } }
 @keyframes league-mark-under { from { opacity: 0; } }
-@keyframes league-peserta-in { from { opacity: 0; transform: translateY(8px); } }
 @keyframes league-peserta-hop { 40% { transform: translateY(-6px); } }
 @keyframes league-dino-lap { from { transform: translateX(var(--from)); } 70%, to { transform: translateX(var(--to)); } }
 @keyframes league-dino-legs { from { background-position: calc(-44 * var(--g)) 0; } to { background-position: calc(-132 * var(--g)) 0; } }

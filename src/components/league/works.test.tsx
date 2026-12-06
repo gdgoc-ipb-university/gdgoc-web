@@ -23,7 +23,7 @@ vi.mock("convex/react", () => ({
   useMutation: (ref: FunctionReference<"mutation">) => call(ref),
   useAction: (ref: FunctionReference<"action">) => call(ref),
 }));
-vi.mock("@/lib/auth-client", () => ({ authClient: { signOut: vi.fn() } }));
+vi.mock("@/lib/auth-client", () => ({ authClient: { signOut: vi.fn(), useSession: () => ({ data: { user: { email: "rania@example.com", image: null } } }) } }));
 const puts: [string, string][] = [];
 vi.mock("@/lib/upload", () => ({ putFile: vi.fn(async (url: string, _file: Blob, type: string, onProgress: (fraction: number) => void) => { puts.push([url, type]); onProgress(1); }) }));
 

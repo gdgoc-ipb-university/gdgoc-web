@@ -17,7 +17,7 @@ vi.mock("convex/react", () => ({
   useQuery: (ref: FunctionReference<"query">, args: unknown) => args === "skip" ? undefined : queries[getFunctionName(ref)],
   useMutation: () => vi.fn(async () => null),
 }));
-vi.mock("@/lib/auth-client", () => ({ authClient: { signOut: vi.fn() } }));
+vi.mock("@/lib/auth-client", () => ({ authClient: { signOut: vi.fn(), useSession: () => ({ data: { user: { email: "rania@example.com", image: null } } }) } }));
 
 const profile = { fullName: "Rania Putri", institutionKind: "campus", campus: "IPB University", studyProgram: "Ilmu Komputer" } as const;
 const member = (id: string, name: string, extra: object = {}) => ({ _id: id, name, captain: false, you: false, joinedAt: 1, profile: true, ...extra });
@@ -86,10 +86,92 @@ describe("Dashboard Peserta", () => {
     expect(router.push.mock.calls[0][0]).toMatch(/^\/league\/daftar\?undangan=/);
   });
 
-  it("waits while the account is read", () => {
-    render(<PesertaShell><PesertaStatus /></PesertaShell>);
-    expect(screen.getByRole("status")).toBeTruthy();
+  it("shows the frame and its sections at once while the account is read, with one quiet status", async () => {
+    pathname = "/league/peserta/karya";
+    const { container } = render(<PesertaShell><PesertaStatus /></PesertaShell>);
+    expect(screen.getByRole("status").textContent).toContain("Menghubungkan akunmu");
+    expect(within(menu()).getByRole("link", { name: "Karya" }).getAttribute("aria-current")).toBe("page");
+    expect(screen.getByRole("complementary", { name: "Dashboard Peserta" })).toBeTruthy();
+    expect(screen.queryByRole("heading", { level: 1 })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Keluar" })).toBeNull();
     expect(router.replace).not.toHaveBeenCalled();
+    await accessible(container);
+  });
+
+  it("keeps the same pass from loading to the section, so it swings in only once", () => {
+    const { rerender } = render(<PesertaShell><PesertaStatus /></PesertaShell>);
+    const pass = screen.getByRole("complementary", { name: "Dashboard Peserta" });
+    queries["league:mine"] = mine();
+    rerender(<PesertaShell><PesertaStatus /></PesertaShell>);
+    expect(screen.getByRole("heading", { level: 1, name: "Halo, Rania." })).toBeTruthy();
+    expect(screen.getByRole("complementary", { name: "Dashboard Peserta" })).toBe(pass);
+  });
+
+  it("puts the account at the rail's foot: name, email, Kapten or Anggota, and signing out", () => {
+    queries["league:mine"] = mine();
+    render(<PesertaShell><PesertaStatus /></PesertaShell>);
+    const rail = screen.getByRole("complementary", { name: "Dashboard Peserta" });
+    expect(within(rail).getByText("Rania Putri")).toBeTruthy();
+    expect(within(rail).getByText("rania@example.com")).toBeTruthy();
+    expect(within(rail).getByText("Kapten")).toBeTruthy();
+    expect(within(rail).getByRole("button", { name: "Keluar" })).toBeTruthy();
+    expect(within(rail).getByRole("switch", { name: "Animasi" })).toBeTruthy();
+    expect(within(menu()).getByRole("link", { name: "Jadwal" }).getAttribute("href")).toBe("/league/jadwal");
+    expect(within(menu()).getByRole("link", { name: "Tanya jawab" }).getAttribute("href")).toBe("/league/faq");
+    cleanup();
+    queries["league:mine"] = mine({ team: { ...team, captain: false, inviteCode: null } });
+    render(<PesertaShell><PesertaStatus /></PesertaShell>);
+    expect(within(screen.getByRole("complementary", { name: "Dashboard Peserta" })).getByText("Anggota")).toBeTruthy();
+  });
+
+  it("shows the team card and the next action with its countdown in the rail, the same as Langkah berikutnya", () => {
+    queries["league:mine"] = mine();
+    render(<PesertaShell><PesertaStatus /></PesertaShell>);
+    const rail = screen.getByRole("complementary", { name: "Dashboard Peserta" });
+    expect(within(rail).getByText("Tim Hujan")).toBeTruthy();
+    expect(within(rail).getByText("Software Development")).toBeTruthy();
+    // Printed as everywhere else, in two groups of four; the code itself has no dash.
+    expect(within(rail).getByText("ABCD-2345")).toBeTruthy();
+    const title = screen.getByRole("heading", { level: 2, name: "Daftarkan timmu" }).textContent!;
+    const next = within(rail).getByRole("link", { name: new RegExp(`^${title}`) });
+    expect(next.getAttribute("href")).toBe("/league/peserta/pendaftaran");
+    expect(next.textContent).toMatch(/Sebelum .*WIB/);
+    expect(next.textContent).toContain("lagi");
+    cleanup();
+    queries["league:mine"] = mine({ team: { ...team, captain: false, inviteCode: null, members: [member("m1", "Rania Putri", { captain: true }), member("m2", "Bima Sakti", { you: true })] } });
+    render(<PesertaShell><PesertaStatus /></PesertaShell>);
+    const teammate = screen.getByRole("complementary", { name: "Dashboard Peserta" });
+    expect(within(teammate).queryByText(/ABCD/)).toBeNull();
+    expect(within(teammate).getByText("Kapten").textContent).toBe("Kapten Rania Putri");
+  });
+
+  it("opens the rail as a drawer from the Menu button, and closes it from Tutup, on Escape, on the page and on a link", async () => {
+    queries["league:mine"] = mine();
+    const { container } = render(<PesertaShell><PesertaStatus /></PesertaShell>);
+    const user = userEvent.setup();
+    const button = screen.getByRole("button", { name: "Menu" });
+    const rail = screen.getByRole("complementary", { name: "Dashboard Peserta" });
+    expect(button.getAttribute("aria-controls")).toBe(rail.id);
+    await user.click(button);
+    expect(button.getAttribute("aria-expanded")).toBe("true");
+    expect(rail.getAttribute("data-open")).toBe("true");
+    expect(document.activeElement).toBe(within(menu()).getByRole("link", { name: "Status Tim" }));
+    // One close control, the top bar's button where Menu was.
+    expect(screen.getAllByRole("button", { name: /Tutup/ })).toHaveLength(1);
+    await user.click(screen.getByRole("button", { name: "Tutup" }));
+    expect(rail.getAttribute("data-open")).toBe("false");
+    expect(document.activeElement).toBe(screen.getByRole("button", { name: "Menu" }));
+    await user.click(button);
+    await user.keyboard("{Escape}");
+    expect(rail.getAttribute("data-open")).toBe("false");
+    expect(document.activeElement).toBe(screen.getByRole("button", { name: "Menu" }));
+    await user.click(button);
+    await user.click(container.querySelector(".peserta-backdrop")!);
+    expect(rail.getAttribute("data-open")).toBe("false");
+    expect(document.activeElement).toBe(screen.getByRole("button", { name: "Menu" }));
+    await user.click(screen.getByRole("button", { name: "Menu" }));
+    await user.click(within(menu()).getByRole("link", { name: "Dokumen" }));
+    expect(rail.getAttribute("data-open")).toBe("false");
   });
 
   it("sends anyone signed out or without a participant profile to Daftar, with a link in case that fails", () => {

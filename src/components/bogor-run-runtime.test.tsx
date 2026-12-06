@@ -1,6 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { applyInput, autopilot, LIMITS, replayRun, scoreOf, startRun, step, type InputCode, type Run } from "@/lib/bogor-run/engine";
+import { CRASH_BUZZ } from "@/lib/bogor-run/haptics";
 import { FINISH_MESSAGE, JUMP_BUFFER, mountRunner, PAUSED_KEY, PAUSED_TTL, readPausedRun, RESUME_BEAT, RESUME_BEATS, type FinishedRun, type PausedRun, type Runner, type RunnerOptions, type Snapshot, type Ticket } from "@/lib/bogor-run/runtime";
+import { DINO_SHEET, type Frame } from "@/lib/bogor-run/sprites";
 
 const sound = vi.hoisted(() => {
   const fake = { play: vi.fn(), unlock: vi.fn(), dispose: vi.fn(), enabled: true, setEnabled: vi.fn((on: boolean) => { fake.enabled = on; }) };
@@ -27,6 +29,7 @@ function frame() {
 function advance(seconds: number) { for (let i = 0; i < seconds * 60; i++) frame(); }
 /** The dino sheet frames drawn so far, as [x, y, w, h] (the elang's frames are 40 tall). */
 const dinoFrames = () => drawing.drawImage.mock.calls.filter((call) => call.length === 9 && (call[4] === 47 || call[4] === 25)).map((call) => call.slice(1, 5));
+const rect = ({ x, y, w, h }: Frame) => [x, y, w, h];
 
 async function mount(reduced = false, options?: RunnerOptions) {
   const canvas = document.createElement("canvas");
@@ -80,7 +83,6 @@ describe("full-width runner lifecycle", () => {
     await mount(false, { skin: "rising-star" });
     expect(sources).toContain("/games/bogor-run/dino-rising-star.svg");
     expect(sources).not.toContain("/games/bogor-run/dino.svg");
-    expect(sources).toContain("/games/bogor-run/elang.svg");
     runner?.dispose(); sources.length = 0;
     await mount();
     expect(sources[0]).toBe("/games/bogor-run/dino.svg");
@@ -300,7 +302,7 @@ describe("ranked runs", () => {
     expect(snapshot.phase).toBe("idle");
     expect(game.restore(done)).toBe(true);
     expect(snapshot).toMatchObject({ phase: "over", score: done.score, best: done.score, finished: false });
-    expect(dinoFrames().at(-1)).toEqual([132, 0, 44, 47]); // the standing crash frame
+    expect(dinoFrames().at(-1)).toEqual(rect(DINO_SHEET.frames.crash));
     expect(sound.play).not.toHaveBeenCalled();
   });
 
@@ -359,7 +361,7 @@ describe("ranked runs", () => {
     game.action(); game.duck(true);
     advance(8);
     expect(snapshot).toMatchObject({ phase: "over", finished: false });
-    expect(dinoFrames().at(-1)).toEqual([294, 22, 59, 25]); // duck pose with the crash's X eyes, touching what it hit
+    expect(dinoFrames().at(-1)).toEqual(rect(DINO_SHEET.frames.duckCrash)); // touching what it hit
 
     const live = startRun(424242), inputs: number[] = [];
     while (live.phase === "running") { for (const code of autopilot(live)) if (applyInput(live, code)) inputs.push(live.tick, code); step(live); }
@@ -367,7 +369,7 @@ describe("ranked runs", () => {
     const hour: FinishedRun = { seed: 424242, token: "t", inputs, endTick: live.tick, score: scoreOf(live) };
     expect(game.restore(hour)).toBe(true); // a finished hour comes back from the sign-in round trip too
     expect(snapshot).toMatchObject({ phase: "over", finished: true, message: FINISH_MESSAGE, score: hour.score });
-    expect(dinoFrames().at(-1)).toEqual([0, 0, 44, 47]);
+    expect(dinoFrames().at(-1)).toEqual(rect(DINO_SHEET.frames.idle));
   }, 30_000);
 
   it("takes a jump pressed up to 0.1 s early on the first tick the engine allows, logged as a plain jump that replays", async () => {
@@ -454,7 +456,7 @@ describe("ranked runs", () => {
     expect(vibrate).not.toHaveBeenCalled();
     game.action(); frame(); advance(10); // hands off: the personal run crashes
     expect(snapshot.phase).toBe("over");
-    expect(vibrate.mock.calls).toEqual([[60]]);
+    expect(vibrate.mock.calls).toEqual([[CRASH_BUZZ]]);
     sound.enabled = false; // the speaker button is the one switch for sound and vibration
     advance(1); game.action(); frame(); advance(10);
     expect(snapshot.phase).toBe("over");

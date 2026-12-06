@@ -21,30 +21,36 @@ describe("leaderboard weeks", () => {
     expect(weekStart("2026-09-29")).toBeNaN();
   });
 
-  it("labels weeks in Indonesian", () => {
-    expect(weekLabel("2026-09-28")).toBe("28 Sep – 4 Okt");
-    expect(weekLabel("2026-10-05")).toBe("5–11 Okt");
-    expect(weekLabel("2026-12-28")).toBe("28 Des – 3 Jan");
-    expect(weekLabel("2026-08-03")).toBe("3–9 Agu");
-    expect(weekLabel("bukan-minggu")).toBe("bukan-minggu");
+  it.each([
+    ["2026-09-28", "28 Sep – 4 Okt"],
+    ["2026-10-05", "5–11 Okt"],
+    ["2026-12-28", "28 Des – 3 Jan"],
+    ["2026-08-03", "3–9 Agu"],
+    ["bukan-minggu", "bukan-minggu"],
+  ])("labels the week %s in Indonesian as %s", (key, label) => {
+    expect(weekLabel(key)).toBe(label);
   });
 });
 
 describe("public short names", () => {
-  it("shows a first name and last initial only", () => {
-    expect(shortName("Aldio Lisafron")).toBe("Aldio L.");
-    expect(shortName("  Rania\t Putri   ayu ")).toBe("Rania A.");
-    expect(shortName("Budi")).toBe("Budi");
-    expect(shortName("")).toBe("Pemain");
-    expect(shortName(" ​ ")).toBe("Pemain");
+  it.each([
+    ["Aldio Lisafron", "Aldio L."],
+    ["  Rania\t Putri   ayu ", "Rania A."],
+    ["Budi", "Budi"],
+    ["", "Pemain"],
+    [" ​ ", "Pemain"],
+  ])("shows a first name and last initial only: %j as %j", (name, short) => {
+    expect(shortName(name)).toBe(short);
   });
 
-  it("skips a leading initial and drops invisible characters", () => {
-    expect(shortName("M. Rizky Pratama")).toBe("Rizky P.");
-    expect(shortName("M Rizky")).toBe("Rizky");
-    expect(shortName("A. B.")).toBe("A. B.");
-    expect(shortName("Ald​io Lisa\u0000fron")).toBe("Aldio L.");
-    expect(shortName("Siti (Nurhaliza)")).toBe("Siti N.");
+  it.each([
+    ["M. Rizky Pratama", "Rizky P."],
+    ["M Rizky", "Rizky"],
+    ["A. B.", "A. B."],
+    ["Ald​io Lisa\u0000fron", "Aldio L."],
+    ["Siti (Nurhaliza)", "Siti N."],
+  ])("skips a leading initial and drops invisible characters: %j as %j", (name, short) => {
+    expect(shortName(name)).toBe(short);
   });
 
   it("caps names at 24 characters", () => {
@@ -72,23 +78,32 @@ describe("packed input logs", () => {
 describe("run times", () => {
   const seconds = (value: number) => value * TICK_RATE;
 
-  it("shows game time as mm:ss in whole seconds, up to the 1-hour finish", () => {
-    expect(formatRunTime(0)).toBe("00:00");
-    expect(formatRunTime(TICK_RATE - 1)).toBe("00:00");
-    expect(formatRunTime(TICK_RATE)).toBe("00:01");
-    expect(formatRunTime(seconds(65) + 119)).toBe("01:05");
-    expect(formatRunTime(seconds(10 * 60 - 1))).toBe("09:59");
-    expect(formatRunTime(seconds(59 * 60 + 59))).toBe("59:59");
-    expect(formatRunTime(LIMITS.maxTicks)).toBe("60:00");
-    for (const odd of [-5, Number.NaN, Number.POSITIVE_INFINITY]) expect(formatRunTime(odd)).toBe("00:00");
+  it.each([
+    [0, "00:00"],
+    [TICK_RATE - 1, "00:00"],
+    [TICK_RATE, "00:01"],
+    [seconds(65) + 119, "01:05"],
+    [seconds(10 * 60 - 1), "09:59"],
+    [seconds(59 * 60 + 59), "59:59"],
+    [LIMITS.maxTicks, "60:00"],
+    [-5, "00:00"],
+    [Number.NaN, "00:00"],
+    [Number.POSITIVE_INFINITY, "00:00"],
+  ])("shows %s ticks of game time as %s", (ticks, shown) => {
+    expect(formatRunTime(ticks)).toBe(shown);
   });
 
-  it("reads the time aloud in Indonesian and as an ISO duration", () => {
-    expect(spokenRunTime(0)).toBe("0 detik");
-    expect(spokenRunTime(seconds(45))).toBe("45 detik");
-    expect(spokenRunTime(seconds(60))).toBe("1 menit");
-    expect(spokenRunTime(seconds(65))).toBe("1 menit 5 detik");
-    expect(spokenRunTime(LIMITS.maxTicks)).toBe("60 menit");
+  it.each([
+    [0, "0 detik"],
+    [seconds(45), "45 detik"],
+    [seconds(60), "1 menit"],
+    [seconds(65), "1 menit 5 detik"],
+    [LIMITS.maxTicks, "60 menit"],
+  ])("reads %s ticks aloud in Indonesian as %s", (ticks, spoken) => {
+    expect(spokenRunTime(ticks)).toBe(spoken);
+  });
+
+  it("writes the time as an ISO duration", () => {
     expect(isoRunTime(seconds(65))).toBe("PT1M5S");
     expect(isoRunTime(LIMITS.maxTicks)).toBe("PT60M0S");
   });

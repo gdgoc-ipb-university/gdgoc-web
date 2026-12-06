@@ -79,7 +79,7 @@ describe("Tech League submission files", () => {
     expect(address.origin).toBe(host);
     expect(address.pathname).toMatch(/^\/league-submissions\/2026-27\/K7M2Q9XA\/proposal\/[0-9a-f-]{36}\.pdf$/);
     expect(Object.fromEntries(address.searchParams)).toMatchObject({ "X-Amz-Expires": "300", "X-Amz-SignedHeaders": "content-length;content-type;host", "X-Amz-Credential": "key-id/20261222/auto/s3/aws4_request" });
-    // Convex keeps the key and what was declared, pending until the server has read the object; the draft is untouched.
+    // Convex keeps the key and what was declared, pending until the server has read the object; nothing is handed in.
     expect(await t.run((ctx) => ctx.db.get(uploadId))).toMatchObject({ teamId, field: "proposal", format: "pdf", name: "SoftDev_Tim_Kapten_Proposal.pdf", type: "application/pdf", size: 2048, status: "pending", createdBy: captain.id });
     expect((await captain.query(api.leagueSubmissions.current, {}))).toMatchObject({ uploadsReady: true, draft: null });
   });
@@ -99,16 +99,15 @@ describe("Tech League submission files", () => {
     expect(await t.run((ctx) => ctx.db.query("leagueUploads").collect())).toEqual([]);
   });
 
-  it("says uploads are not ready while the bucket is unset, and leaves links working", async () => {
+  it("says uploads are not ready while the bucket is unset", async () => {
     vi.stubEnv("R2_SECRET_ACCESS_KEY", "");
     const t = setup();
     const { captain } = await team(t);
     await expect(captain.action(api.leagueUploads.request, proposal())).rejects.toMatchObject({ data: { code: "UPLOADS_OFF", message: expect.stringContaining("belum siap") } });
     expect(await captain.query(api.leagueSubmissions.current, {})).toMatchObject({ uploadsReady: false });
-    expect(await captain.mutation(api.leagueSubmissions.saveDraft, { links: [{ field: "aplikasi", url: "https://tim.example.com" }] })).toBe(1);
   });
 
-  it("puts a file in the draft only after reading it back: its size, its bytes and its hash", async () => {
+  it("stores a file only after reading it back, its size, its bytes and its hash, and hands it in only when a save names it", async () => {
     const t = setup();
     const store = fakeBucket();
     const { captain, mate } = await team(t);
@@ -117,21 +116,17 @@ describe("Tech League submission files", () => {
     expect(await code(mate.action(api.leagueUploads.confirm, { uploadId: first.uploadId }))).toBe("NOT_FOUND");
     const bytes = pdf();
     store.put(first.url, bytes);
-    expect(await captain.action(api.leagueUploads.confirm, { uploadId: first.uploadId })).toEqual({ file: expect.objectContaining({ field: "proposal", uploadId: first.uploadId, name: "SoftDev_Tim_Kapten_Proposal.pdf", size: 2048, sha256: expect.stringMatching(/^[0-9a-f]{64}$/) }) });
+    const stored = { file: { field: "proposal", uploadId: first.uploadId, name: "SoftDev_Tim_Kapten_Proposal.pdf", size: 2048, type: "application/pdf", sha256: await sha256Hex(bytes), uploadedAt: Date.now() } };
+    expect(await captain.action(api.leagueUploads.confirm, { uploadId: first.uploadId })).toEqual(stored);
     expect(store.reads.at(-1)!.searchParams.get("X-Amz-Expires")).toBe("60");
-    const draft = (await mate.query(api.leagueSubmissions.current, {}))!.draft!;
-    expect(draft).toMatchObject({ revision: 1, files: [{ field: "proposal", name: "SoftDev_Tim_Kapten_Proposal.pdf", size: 2048, type: "application/pdf", sha256: await sha256Hex(bytes) }] });
-    // Confirming again changes nothing.
-    expect(await captain.action(api.leagueUploads.confirm, { uploadId: first.uploadId })).toEqual({ file: expect.objectContaining({ field: "proposal", uploadId: first.uploadId, name: "SoftDev_Tim_Kapten_Proposal.pdf", size: 2048, sha256: expect.stringMatching(/^[0-9a-f]{64}$/) }) });
-    expect((await mate.query(api.leagueSubmissions.current, {}))!.draft!.revision).toBe(1);
-    // A second upload replaces the item; the captain can also take it out.
-    const second = await captain.action(api.leagueUploads.request, { ...proposal(3000), name: "v2.pdf" });
-    store.put(second.url, pdf(3000));
-    await captain.action(api.leagueUploads.confirm, { uploadId: second.uploadId });
-    expect((await mate.query(api.leagueSubmissions.current, {}))!.draft).toMatchObject({ revision: 2, files: [{ field: "proposal", name: "v2.pdf", size: 3000 }] });
-    expect(await code(mate.mutation(api.leagueUploads.remove, { field: "proposal" }))).toBe("FORBIDDEN");
-    expect(await captain.mutation(api.leagueUploads.remove, { field: "proposal" })).toBe(3);
-    expect((await mate.query(api.leagueSubmissions.current, {}))!.draft!.files).toEqual([]);
+    // Confirming again answers the same and reads nothing more.
+    const reads = store.reads.length;
+    expect(await captain.action(api.leagueUploads.confirm, { uploadId: first.uploadId })).toEqual(stored);
+    expect(store.reads).toHaveLength(reads);
+    // A stored upload is the form's until a save names it: nothing is handed in, and no draft is written.
+    expect(await mate.query(api.leagueSubmissions.current, {})).toMatchObject({ draft: null, final: null, changed: false });
+    expect(await t.run((ctx) => ctx.db.query("leagueSubmissions").collect())).toEqual([]);
+    expect(await t.run((ctx) => ctx.db.query("leagueSubmissionVersions").collect())).toEqual([]);
   });
 
   it("refuses a renamed file, a cut-off one, an oversized one and a poster of the wrong size, saying what to fix", async () => {
@@ -151,9 +146,8 @@ describe("Tech League submission files", () => {
     const poster = { field: "poster", name: "poster.png", type: "image/png", size: 4096 };
     expect(await upload(poster, png(800, 1000))).toEqual(rejected(/800 × 1000/));
     expect(await upload(poster, png(1350, 1350))).toEqual(rejected(/4:5/));
-    expect(await captain.query(api.leagueSubmissions.current, {})).toMatchObject({ draft: null });
+    expect(await t.run(async (ctx) => (await ctx.db.query("leagueUploads").collect()).filter((row) => row.status === "stored"))).toEqual([]);
     expect(await upload(poster, png(1080, 1350))).toEqual([undefined, "stored"]);
-    expect((await captain.query(api.leagueSubmissions.current, {}))!.draft!.files.map((file) => file.field)).toEqual(["poster"]);
   });
 
   it("limits how many upload addresses a team gets in an hour", async () => {

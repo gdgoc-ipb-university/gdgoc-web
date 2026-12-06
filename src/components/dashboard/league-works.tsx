@@ -14,9 +14,8 @@ import { WorksSummary } from "../league/works";
  * disputes about timing; participants never see that history. Judging is #181.
  */
 export function LeagueWorks() {
-  const all = useQuery(api.leagueSubmissions.staffSubmissions, {});
-  if (all === undefined) return <LoadingPanel label="Memuat karya…" />;
-  const rows = all.flatMap((row) => row.final ? [{ ...row, final: row.final }] : []);
+  const rows = useQuery(api.leagueSubmissions.staffSubmissions, {});
+  if (rows === undefined) return <LoadingPanel label="Memuat karya…" />;
   return <section aria-labelledby="league-works-title">
     <div className="app-section-heading"><div><p className="eyebrow">TAHAP PRELIMINARY</p><h2 id="league-works-title">Karya</h2></div></div>
     {!rows.length ? <div className="app-empty"><h2>Belum ada karya.</h2><p>Karya muncul di sini begitu kapten tim terdaftar mengumpulkannya di Dashboard Peserta.</p></div>

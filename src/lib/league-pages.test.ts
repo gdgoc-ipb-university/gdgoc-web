@@ -5,7 +5,7 @@ const categories = ["/kategori/software-development", "/kategori/ui-ux-design", 
 
 describe("the league's pages (#512)", () => {
   it("has one portal, from the end of the home to Daftar (#548)", () => {
-    expect(leaguePages.map((page) => page.path)).toEqual(["/", "/jadwal", "/faq", ...categories, "/daftar"]);
+    expect(leaguePages.map((page) => page.path)).toEqual(["/", "/jadwal", "/faq", ...categories, "/partner", "/daftar"]);
     expect(leaguePortal).toEqual({ href: "/league/daftar", heading: "Siap bertanding?", to: "daftar" });
   });
 
@@ -16,7 +16,7 @@ describe("the league's pages (#512)", () => {
   });
 
   it("lists the content pages for search engines, and never Daftar", () => {
-    expect(leagueIndexablePaths).toEqual(["/jadwal", "/faq", ...categories]);
+    expect(leagueIndexablePaths).toEqual(["/jadwal", "/faq", ...categories, "/partner"]);
     expect(leaguePageUrl("/jadwal")).toMatch(/\/jadwal$/);
   });
 

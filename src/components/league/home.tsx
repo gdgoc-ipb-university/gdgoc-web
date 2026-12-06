@@ -31,15 +31,16 @@ type Team = NonNullable<Mine["team"]>;
 type Forming = ReturnType<typeof teamRegistrationState>;
 type StepKey = "profil" | "tim" | "pendaftaran" | "dokumen" | "karya";
 /** The one next action (PRD 8.5): its step, what to do, and the moment it opens or is due. */
-type Next = { step: StepKey; title: string; text: string; at?: number; opens?: boolean; action?: string };
+export type Next = { step: StepKey; title: string; text: string; at?: number; opens?: boolean; action?: string };
 
 const paymentOpens = startOfDay(techLeagueFees.payment.opensAt);
 const registrationCloses = endOfDay(techLeague.registration.closesAt);
 /** The Pendaftaran section of Dashboard Peserta, where the step itself is. */
 const pendaftaranHref = leagueHref("/peserta/pendaftaran");
 
-/** Each step's standing and the next action, from the server's data read on this browser's clock. */
-function teamHome(mine: Mine, forming: Forming, now: number) {
+/** Each step's standing and the next action, from the server's data read on this browser's clock. Dashboard Peserta's
+ * rail shows the same next action, so the two never disagree. */
+export function teamHome(mine: Mine, forming: Forming, now: number) {
   const team = mine.team;
   const missing = team?.members.filter((member) => !member.profile).map((member) => member.name) ?? [];
   const ready = Boolean(team && team.members.length >= leagueTeamSize.min && !missing.length);

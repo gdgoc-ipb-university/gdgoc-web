@@ -13,6 +13,7 @@ import { teamRegistrationState } from "@/lib/tech-league";
 import { LeagueTeamHome } from "./home";
 import { PesertaSkyline, PesertaWaiting } from "./peserta-art";
 import { PesertaFrame } from "./peserta-frame";
+import { PesertaRailTeam, PesertaRailTeamWaiting } from "./peserta-rail";
 
 type Mine = Extract<FunctionReturnType<typeof api.league.mine>, { eligible: true }>;
 type Peserta = { mine: Mine; forming: ReturnType<typeof teamRegistrationState> };
@@ -47,7 +48,8 @@ export function PesertaShell({ footer, children }: { footer?: ReactNode; childre
   const account = participant ? { name: participant.profile.fullName, role: participant.team ? participant.team.captain ? "Kapten" as const : "Anggota" as const : null, member: participant.member } : null;
   // One tree for every state, so the frame stays mounted from loading to the section (the pass swings in only once).
   return <PesertaContext.Provider value={participant && { mine: participant, forming }}>
-    <PesertaFrame current={at} sections={waiting || Boolean(participant)} account={waiting ? "loading" : account} footer={footer}>
+    <PesertaFrame current={at} sections={waiting || Boolean(participant)} account={waiting ? "loading" : account}
+      team={waiting ? <PesertaRailTeamWaiting /> : participant && <PesertaRailTeam mine={participant} forming={forming} />} footer={footer}>
       {waiting ? <>
         <div className="peserta-greeting peserta-greeting-waiting" aria-hidden="true"><span className="peserta-skeleton" /><span className="peserta-skeleton peserta-skeleton-short" /></div>
         <PesertaWaiting label="Menghubungkan akunmu…" />

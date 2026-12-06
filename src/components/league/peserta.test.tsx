@@ -124,6 +124,26 @@ describe("Dashboard Peserta", () => {
     expect(within(screen.getByRole("complementary", { name: "Dashboard Peserta" })).getByText("Anggota")).toBeTruthy();
   });
 
+  it("shows the team card and the next action with its countdown in the rail, the same as Langkah berikutnya", () => {
+    queries["league:mine"] = mine();
+    render(<PesertaShell><PesertaStatus /></PesertaShell>);
+    const rail = screen.getByRole("complementary", { name: "Dashboard Peserta" });
+    expect(within(rail).getByText("Tim Hujan")).toBeTruthy();
+    expect(within(rail).getByText("Software Development")).toBeTruthy();
+    expect(within(rail).getByText("ABCD2345")).toBeTruthy();
+    const title = screen.getByRole("heading", { level: 2, name: "Daftarkan timmu" }).textContent!;
+    const next = within(rail).getByRole("link", { name: new RegExp(`^${title}`) });
+    expect(next.getAttribute("href")).toBe("/league/peserta/pendaftaran");
+    expect(next.textContent).toMatch(/Sebelum .*WIB/);
+    expect(next.textContent).toContain("lagi");
+    cleanup();
+    queries["league:mine"] = mine({ team: { ...team, captain: false, inviteCode: null, members: [member("m1", "Rania Putri", { captain: true }), member("m2", "Bima Sakti", { you: true })] } });
+    render(<PesertaShell><PesertaStatus /></PesertaShell>);
+    const teammate = screen.getByRole("complementary", { name: "Dashboard Peserta" });
+    expect(within(teammate).queryByText("ABCD2345")).toBeNull();
+    expect(within(teammate).getByText("Kapten").textContent).toBe("Kapten Rania Putri");
+  });
+
   it("opens the rail as a drawer from the Menu button, and closes it on Escape and on a link", async () => {
     queries["league:mine"] = mine();
     render(<PesertaShell><PesertaStatus /></PesertaShell>);

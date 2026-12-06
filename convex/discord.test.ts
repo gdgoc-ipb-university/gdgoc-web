@@ -104,6 +104,25 @@ describe("Discord link record", () => {
     const t = setup();
     const member = await account(t, "nonaktif@example.com", { deactivated: true });
     expect(await t.query(internal.discord.linkProblem, { userId: member.id })).toContain("dinonaktifkan");
+    expect(await t.mutation(internal.discord.startLink, { userId: member.id })).toContain("dinonaktifkan");
+    expect(await t.run((ctx) => ctx.db.query("discordLinkTries").collect())).toEqual([]);
+  });
+
+  it("lets each account start linking five times at once, then once every 12 seconds, apart from everyone else (#329)", async () => {
+    const t = setup();
+    const member = await account(t, "anggota@example.com");
+    const other = await account(t, "lain@example.com");
+    const start = (id: string) => t.mutation(internal.discord.startLink, { userId: id });
+    for (let i = 0; i < 5; i++) expect(await start(member.id)).toBeNull();
+    expect(await start(member.id)).toEqual({ retryAfterMs: 12_000 });
+    // A room of members linking together: each has their own row, so nobody waits for the first.
+    expect(await start(other.id)).toBeNull();
+    vi.advanceTimersByTime(6_000);
+    expect(await start(member.id)).toEqual({ retryAfterMs: 6_000 });
+    vi.advanceTimersByTime(6_000);
+    expect(await start(member.id)).toBeNull();
+    expect(await start(member.id)).toEqual({ retryAfterMs: 12_000 });
+    expect(await t.run((ctx) => ctx.db.query("discordLinkTries").collect())).toHaveLength(2);
   });
 
   it("unlinks the record and Better Auth's account together, leaving Google and stopping a pending join", async () => {

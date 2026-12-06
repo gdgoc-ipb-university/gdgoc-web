@@ -6,7 +6,7 @@ import { dashboardAccess, isActive, roleOf } from "./access";
 import { addGuildMember, currentUser, isRetryable, retryAfter, type DiscordFailure } from "./discordApi";
 import { linkOf, removeLink } from "./discordLinks";
 import { requestRoleSync } from "./discordRoles";
-import { discordServerUrl, discordSettings } from "../src/lib/discord";
+import { discordServerUrl, discordSettings, linkTriesAvailable, nextLinkTryIn } from "../src/lib/discord";
 
 const signInAgain = () => new ConvexError({ code: "UNAUTHENTICATED", message: "Masuk kembali dengan akun Google untuk melanjutkan." });
 const notSetUp = "Discord belum disiapkan pengurus.";
@@ -39,13 +39,32 @@ export const mine = query({
 });
 
 /** Asked by `/link-social` before a member links Discord (discordAuth.ts); the answer is shown to them. */
-export const linkProblem = internalQuery({
+export const linkProblem = internalQuery({ args: { userId: v.string() }, handler: (ctx, { userId }) => linkProblemOf(ctx, userId) });
+
+async function linkProblemOf(ctx: QueryCtx, userId: string): Promise<string | null> {
+  if (!discordSettings(process.env)) return notSetUp;
+  const state = await accountState(ctx, userId);
+  if (state !== "active") return state === "missing" ? "Masuk kembali dengan akun Google untuk melanjutkan." : deactivated;
+  if (await linkOf(ctx, userId)) return "Akunmu sudah terhubung ke Discord. Putuskan dulu sebelum menghubungkan akun lain.";
+  return null;
+}
+
+/**
+ * Asked by `/link-social` over HTTP (#329): linkProblem, then one try from the account's own bucket
+ * (`discordLinkLimit`). A refusal for a reason costs no try. The row is only ever this account's, so a room of members
+ * linking at once never writes the same row, as Better Auth's limit per IP address did.
+ */
+export const startLink = internalMutation({
   args: { userId: v.string() },
-  handler: async (ctx, { userId }): Promise<string | null> => {
-    if (!discordSettings(process.env)) return notSetUp;
-    const state = await accountState(ctx, userId);
-    if (state !== "active") return state === "missing" ? "Masuk kembali dengan akun Google untuk melanjutkan." : deactivated;
-    if (await linkOf(ctx, userId)) return "Akunmu sudah terhubung ke Discord. Putuskan dulu sebelum menghubungkan akun lain.";
+  handler: async (ctx, { userId }): Promise<string | { retryAfterMs: number } | null> => {
+    const problem = await linkProblemOf(ctx, userId);
+    if (problem) return problem;
+    const now = Date.now();
+    const bucket = await ctx.db.query("discordLinkTries").withIndex("by_owner", (q) => q.eq("ownerId", userId)).unique();
+    const available = linkTriesAvailable(bucket, now);
+    if (available < 1) return { retryAfterMs: nextLinkTryIn(available) };
+    if (bucket) await ctx.db.patch(bucket._id, { tokens: available - 1, tokensAt: now });
+    else await ctx.db.insert("discordLinkTries", { ownerId: userId, tokens: available - 1, tokensAt: now });
     return null;
   },
 });

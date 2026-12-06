@@ -60,6 +60,41 @@ describe("Discord on Profil", () => {
     expect(within(section).getByRole("button", { name: "Hubungkan Discord" })).toHaveProperty("disabled", false);
   });
 
+  it("says the site is busy and starts again by itself after a 429 or an overloaded server (#329)", async () => {
+    set({ configured: true, serverUrl, link: null });
+    const replies = [{ status: 429, retryAfter: 1, message: "Terlalu sering" }, { status: 503, message: "" }];
+    mocks.linkSocial = vi.fn(async () => {
+      const error = replies.shift();
+      return error ? { data: null, error } : { data: { url: "https://discord.com/oauth2/authorize", redirect: true }, error: null };
+    });
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+    const section = panel();
+    await user.click(within(section).getByRole("button", { name: "Hubungkan Discord" }));
+    expect(within(section).getByRole("button", { name: "Sedang ramai, mencoba lagi…" })).toHaveProperty("disabled", true);
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(mocks.linkSocial).toHaveBeenCalledTimes(2);
+    // The second refusal is the second try, so it waits the second step: 5 s.
+    await vi.advanceTimersByTimeAsync(5_000);
+    expect(mocks.linkSocial).toHaveBeenCalledTimes(3);
+    expect(within(section).queryByRole("alert")).toBeNull();
+    vi.useRealTimers();
+  });
+
+  it("shows the error after the retries run out", async () => {
+    set({ configured: true, serverUrl, link: null });
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    mocks.linkSocial = vi.fn(async () => ({ data: null, error: { status: 502, message: "" } }));
+    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+    const section = panel();
+    await user.click(within(section).getByRole("button", { name: "Hubungkan Discord" }));
+    await vi.advanceTimersByTimeAsync(20_000);
+    await waitFor(() => expect(within(section).getByRole("alert").textContent).toBe("Discord belum bisa dihubungkan. Coba lagi sebentar lagi."));
+    expect(mocks.linkSocial).toHaveBeenCalledTimes(4);
+    expect(within(section).getByRole("button", { name: "Hubungkan Discord" })).toHaveProperty("disabled", false);
+    vi.useRealTimers();
+  });
+
   it("explains a Discord account another member holds, then cleans the address", async () => {
     set({ configured: true, serverUrl, link: null });
     window.history.replaceState(null, "", "/dashboard/profil?discord=gagal&error=account_already_linked_to_different_user");

@@ -39,20 +39,36 @@ export async function solverName(ctx: QueryCtx | MutationCtx, ownerId: string) {
 /**
  * What a member sees of a flag task (#240): the points the next solver gets, how many solved it, first blood (the earliest
  * solver still shown), their own solve with its order by time, and when their next try opens if they ran out. Never the flag.
+ * The count and first blood come from the task's stored row (#626), which follows solves within BOARD_REFRESH_MS; the
+ * member's own solve and order are read directly, from the solves up to theirs, so later solves don't rerun this. Before
+ * the task's first rebuild it counts live.
  */
 export async function flagSummary(ctx: QueryCtx, assignment: Doc<"assignments">, ownerId: string) {
-  const solves = await solvesOf(ctx, assignment._id);
-  let firstBlood: { name: string; you: boolean } | null = null;
-  for (const solve of solves) {
-    const name = await solverName(ctx, solve.ownerId);
-    if (name) { firstBlood = { name, you: solve.ownerId === ownerId }; break; }
-  }
-  const index = solves.findIndex((solve) => solve.ownerId === ownerId);
-  const attempts = index < 0 ? await ctx.db.query("flagAttempts").withIndex("by_assignment_owner", (q) => q.eq("assignmentId", assignment._id).eq("ownerId", ownerId)).unique() : null;
+  const stats = await ctx.db.query("flagTaskStats").withIndex("by_assignment", (q) => q.eq("assignmentId", assignment._id)).unique();
   const points = flagPointsOf(assignment);
+  let solves: number, firstBlood: { name: string; you: boolean } | null = null, mine: { points: number; solvedAt: number; order: number } | null = null;
+  if (stats) {
+    const own = await solveOf(ctx, assignment._id, ownerId);
+    if (own) {
+      const upToMine = await ctx.db.query("flagSolves").withIndex("by_assignment", (q) => q.eq("assignmentId", assignment._id).lte("solvedAt", own.solvedAt)).collect();
+      mine = { points: own.points, solvedAt: own.solvedAt, order: upToMine.findIndex((solve) => solve._id === own._id) + 1 };
+    }
+    // The stored count can trail a solve by a few seconds, but never shows fewer solves than the member's own order.
+    solves = Math.max(stats.solves, mine?.order ?? 0);
+    firstBlood = stats.firstBlood && { name: stats.firstBlood.name, you: stats.firstBlood.ownerId === ownerId };
+  } else {
+    const all = await solvesOf(ctx, assignment._id);
+    for (const solve of all) {
+      const name = await solverName(ctx, solve.ownerId);
+      if (name) { firstBlood = { name, you: solve.ownerId === ownerId }; break; }
+    }
+    const index = all.findIndex((solve) => solve.ownerId === ownerId);
+    solves = all.length;
+    mine = index < 0 ? null : { points: all[index].points, solvedAt: all[index].solvedAt, order: index + 1 };
+  }
+  const attempts = mine ? null : await ctx.db.query("flagAttempts").withIndex("by_assignment_owner", (q) => q.eq("assignmentId", assignment._id).eq("ownerId", ownerId)).unique();
   return {
-    ...points, pointsNow: flagPointsFor(points, solves.length + 1), solves: solves.length, firstBlood,
-    mine: index < 0 ? null : { points: solves[index].points, solvedAt: solves[index].solvedAt, order: index + 1 },
+    ...points, pointsNow: flagPointsFor(points, solves + 1), solves, firstBlood, mine,
     // From the stored bucket alone, so the query stays the same as time passes; the page compares it with its clock.
     nextTryAt: attempts && attempts.tokens < 1 ? nextTryAt(attempts.tokens, attempts.tokensAt) : null,
   };
@@ -252,10 +268,55 @@ export const removeBoardRanks = internalMutation({
   },
 });
 
+/** Each task's solve count and first blood, the earliest solver with a name, from every solve (#626). */
+export function taskStats(solves: readonly BoardSolve[], names: ReadonlyMap<string, string | null>) {
+  const tasks = new Map<Id<"assignments">, { solves: number; firstBlood: { ownerId: string; name: string } | null }>();
+  for (const solve of [...solves].sort((a, b) => a.solvedAt - b.solvedAt)) {
+    const row = tasks.get(solve.assignmentId) ?? { solves: 0, firstBlood: null };
+    row.solves++;
+    const name = names.get(solve.ownerId);
+    if (!row.firstBlood && name) row.firstBlood = { ownerId: solve.ownerId, name };
+    tasks.set(solve.assignmentId, row);
+  }
+  return tasks;
+}
+
+const taskStatsRow = v.object({ assignmentId: v.id("assignments"), solves: v.number(), firstBlood: v.union(v.null(), v.object({ ownerId: v.string(), name: v.string() })) });
+
+/** Tasks' stored rows, each written only when it changed, so a task page reruns only when its numbers move. */
+export const saveTaskStats = internalMutation({
+  args: { rows: v.array(taskStatsRow) },
+  handler: async (ctx, { rows }) => {
+    for (const next of rows) {
+      const row = await ctx.db.query("flagTaskStats").withIndex("by_assignment", (q) => q.eq("assignmentId", next.assignmentId)).unique();
+      if (!row) await ctx.db.insert("flagTaskStats", next);
+      else if (row.solves !== next.solves || JSON.stringify(row.firstBlood) !== JSON.stringify(next.firstBlood)) await ctx.db.patch(row._id, next);
+    }
+  },
+});
+
+export const taskStatsPage = internalQuery({
+  args: { paginationOpts: paginationOptsValidator },
+  handler: async (ctx, { paginationOpts }) => {
+    const page = await ctx.db.query("flagTaskStats").paginate(paginationOpts);
+    return { ...page, page: page.page.map((row) => row.assignmentId) };
+  },
+});
+
+export const removeTaskStats = internalMutation({
+  args: { assignmentIds: v.array(v.id("assignments")) },
+  handler: async (ctx, { assignmentIds }) => {
+    for (const assignmentId of assignmentIds) {
+      const row = await ctx.db.query("flagTaskStats").withIndex("by_assignment", (q) => q.eq("assignmentId", assignmentId)).unique();
+      if (row) await ctx.db.delete(row._id);
+    }
+  },
+});
+
 /**
  * Rebuilds the stored Challenge board (#624): every solve and each solver's name, read in pages so no single function
  * nears its limits, ranked by `rankSolves`, then only the rows that changed are written, members no longer ranked are
- * removed, and the counts are saved. Runs BOARD_REFRESH_MS after a solve, an account deletion or a deactivation, and from a cron as a backstop that
+ * removed, and the counts are saved. The same pass stores each task's solve count and first blood (#626). Runs BOARD_REFRESH_MS after a solve, an account deletion or a deactivation, and from a cron as a backstop that
  * also picks up renamed members.
  */
 export const rebuildBoard = internalAction({
@@ -273,6 +334,17 @@ export const rebuildBoard = internalAction({
       for (const { ownerId, name } of await ctx.runQuery(internal.flags.solverNames, { ownerIds: owners.slice(i, i + BOARD_PAGE) })) names.set(ownerId, name);
     }
     const { ranked, solves: count } = rankSolves(solves, names);
+    const tasks = taskStats(solves, names);
+    const taskIds = [...tasks.keys()];
+    for (let i = 0; i < taskIds.length; i += BOARD_PAGE) {
+      await ctx.runMutation(internal.flags.saveTaskStats, { rows: taskIds.slice(i, i + BOARD_PAGE).map((assignmentId) => ({ assignmentId, ...tasks.get(assignmentId)! })) });
+    }
+    const goneTasks: Id<"assignments">[] = [];
+    for (let cursor: string | null = null, done = false; !done;) {
+      const page: { page: Id<"assignments">[]; isDone: boolean; continueCursor: string } = await ctx.runQuery(internal.flags.taskStatsPage, { paginationOpts: { cursor, numItems: BOARD_PAGE } });
+      goneTasks.push(...page.page.filter((id) => !tasks.has(id))); done = page.isDone; cursor = page.continueCursor;
+    }
+    if (goneTasks.length) await ctx.runMutation(internal.flags.removeTaskStats, { assignmentIds: goneTasks });
     for (let i = 0; i < ranked.length; i += BOARD_PAGE) await ctx.runMutation(internal.flags.saveBoardRanks, { ranks: ranked.slice(i, i + BOARD_PAGE) });
     const kept = new Set(ranked.map((row) => row.ownerId));
     const stale: string[] = [];

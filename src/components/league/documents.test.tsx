@@ -32,7 +32,7 @@ const kinds = ["pelajar", "instagram", "twibbon"];
 const profile = { fullName: "Rania Putri", institutionKind: "campus", campus: "IPB University", studyProgram: "Ilmu Komputer" } as const;
 const people = [{ _id: "m1", name: "Rania Putri", captain: true }, { _id: "m2", name: "Bima Sakti", captain: false }];
 /** `league.mine` and `leagueDocuments.current` for one team, from each member's three review states, seen by the captain or by Bima. */
-function data(states: States[], { captain = true, paid = true, reason = "Fotonya buram.", uploadsReady = true, team = true } = {}) {
+function data(states: States[], { captain = true, paid = true, reason = "Fotonya buram.", uploadsReady = true, team = true, works = { draft: false, version: null as number | null, submittedAt: null as number | null } } = {}) {
   const you = captain ? "m1" : "m2";
   const progress = documentProgress(states);
   const members = people.map((person, index) => ({
@@ -48,7 +48,7 @@ function data(states: States[], { captain = true, paid = true, reason = "Fotonya
       eligible: true as const, openEarly: false, paymentConfigured: true, paymentTest: false, submissionsOpenEarly: false, submissionsClosesAt: Date.parse("2027-01-06T23:59:59.999+07:00"), documentsClosesAt: Date.parse("2027-01-04T23:59:59.999+07:00"), member: false, profile,
       team: team ? {
         _id: "t1", name: "Tim Hujan", track: "software", trackName: "Software Development", captain, inviteCode: null, trackLocked: false, standing: "complete", size: { min: 2, max: 4 }, lock: null, registration: null,
-        paid: paid ? { amount: 69000, paidAt: 1, reference: "TL23456789ABCDEFGHJK", method: "qris" } : null, documents: progress, accepted,
+        paid: paid ? { amount: 69000, paidAt: 1, reference: "TL23456789ABCDEFGHJK", method: "qris" } : null, documents: progress, accepted, works,
         members: people.map((person) => ({ ...person, you: person._id === you, joinedAt: 1, profile: true })),
       } : null,
     },
@@ -162,12 +162,52 @@ describe("Status Tim with documents", () => {
     expect(next.textContent).toContain("4 dokumen belum diunggah dan 1 dokumen diminta ulang panitia. Unggah di menu Dokumen; karya baru bisa dikumpulkan setelah semua dokumen diunggah.");
     expect(next.textContent).toContain("Sebelum Senin, 4 Januari 2027, 23.59 WIB");
     expect(within(next).getByRole("link", { name: /^Buka Dokumen/ }).getAttribute("href")).toBe("/league/peserta/dokumen");
-    expect(document.getElementById("league-step-dokumen")?.textContent).toContain("1 dari 6 dokumen diterima · 4 belum diunggah · 1 diminta ulang");
+    const step = () => document.getElementById("league-step-dokumen")!;
+    expect(step().dataset.done).toBe("false");
+    expect(step().textContent).toContain("Belum lengkap");
+    expect(step().textContent).toContain("2 dari 6 dokumen diunggah · 1 diterima · 1 diminta ulang");
     cleanup();
-    // Everything uploaded: the next step is Karya again, and the team is not yet "Diterima".
-    status([["waiting", "waiting", "waiting"], ["waiting", "waiting", "waiting"]]);
+    // Everything uploaded: the step is done without waiting for the committee, the next step is Karya, and the team is not yet "Diterima".
+    status([["waiting", "waiting", "waiting"], ["accepted", "waiting", "waiting"]]);
     expect(screen.getByRole("region", { name: "Kumpulkan karya timmu" })).toBeTruthy();
+    expect(step().dataset.done).toBe("true");
+    expect(step().textContent).toContain("Menunggu pemeriksaan");
+    expect(step().textContent).toContain("6 dari 6 dokumen diunggah · 1 diterima · 5 menunggu pemeriksaan");
     expect(screen.getByText("Belum diterima")).toBeTruthy();
+    cleanup();
+    // Only a "Minta ulang" opens the step again, saying how many.
+    status([["accepted", "again", "again"], ["accepted", "waiting", "waiting"]]);
+    expect(step().dataset.done).toBe("false");
+    expect(step().textContent).toContain("Diminta ulang (2)");
+    expect(screen.getByRole("region", { name: "Unggah ulang dokumen yang diminta" })).toBeTruthy();
+  });
+
+  it("has a Karya step after Dokumen that says where the works stand", () => {
+    const all: States = ["waiting", "waiting", "waiting"];
+    const step = () => document.getElementById("league-step-karya")!;
+    at("2026-12-10T10:00:00+07:00");
+    status([all, all]);
+    expect(step().textContent).toContain("Dibuka 21 Desember");
+    expect(step().previousElementSibling?.id).toBe("league-step-dokumen");
+    expect(within(step()).getByRole("link", { name: /^Buka Karya/ }).getAttribute("href")).toBe("/league/peserta/karya");
+    cleanup();
+    at("2026-12-22T10:00:00+07:00");
+    status([all, all]);
+    expect(step().textContent).toContain("Belum dikumpulkan");
+    expect(step().textContent).toContain("Kumpulkan sebelum Rabu, 6 Januari 2027, 23.59 WIB");
+    cleanup();
+    status([all, all], { works: { draft: true, version: null, submittedAt: null } });
+    expect(step().textContent).toContain("Draf");
+    expect(step().dataset.done).toBe("false");
+    cleanup();
+    status([all, all], { works: { draft: true, version: 2, submittedAt: Date.parse("2026-12-22T09:30:00+07:00") } });
+    expect(step().dataset.done).toBe("true");
+    expect(step().textContent).toContain("Terkumpul, versi 2");
+    expect(step().textContent).toContain("Dikumpulkan Selasa, 22 Desember 2026, 09.30 WIB");
+    cleanup();
+    at("2027-01-07T10:00:00+07:00");
+    status([all, all]);
+    expect(step().textContent).toContain("Tidak terkumpul");
   });
 
   it("shows Diterima once the team is paid and every document is accepted", () => {

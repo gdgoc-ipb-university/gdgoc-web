@@ -92,8 +92,9 @@ export function teamHome(mine: Mine, forming: Forming, now: number) {
 /**
  * The team's steps in Dashboard Peserta (#459, #512, PRD 8.5), one section of its menu at a time. "status" is Status
  * Tim: "Langkah berikutnya" with the one action, its deadline in WIB and a countdown, then the Profil and Tim steps, a
- * line on where registration stands and one on the registration documents (#520), the team's status ("Diterima" once it
- * is paid and every document is accepted), and the guidebook, rubric and helpdesk links once set (#460). "pendaftaran" is the
+ * line on where registration stands, one on the registration documents (#520; done once every member's are uploaded, with
+ * the committee's review beside it) and one on the works (#180), the team's status ("Diterima" once it is paid and every
+ * document is accepted), and the guidebook, rubric and helpdesk links once set (#460). "pendaftaran" is the
  * Pendaftaran step on its own page, where the next action leads when it is that step's. The step of the next action is
  * open; finished steps are one line that opens on request. Everything comes from `league.mine`, read on this browser's
  * clock each minute.
@@ -104,6 +105,9 @@ export function LeagueTeamHome({ mine, forming, onInvite, section }: { mine: Min
   const home = teamHome(mine, forming, now);
   const { team, next, registration } = home;
   const toggle = (step: StepKey) => () => setShown((current) => current === step ? null : step);
+  // Uploading is enough for the Dokumen step (#520), as it is for "Kumpulkan"; only a "Minta ulang" opens it again.
+  const documentsDone = Boolean(team && team.documents.submitted && !team.documents.again);
+  const works = submissionWindow(now, mine.submissionsOpenEarly, mine.submissionsClosesAt);
   const lock = team?.lock;
   const registrationSummary = team?.paid ? `${lock ? `${waveOf(lock.wave).label} · ` : ""}${priceLabel(team.paid.amount)} · lunas ${wibLabel(team.paid.paidAt)}`
     : lock && registration !== "none" ? `${waveOf(lock.wave).label} · ${amountLabel(lock, mine.paymentTest)} · bayar sebelum ${wibLabel(lock.payBy)}`
@@ -133,9 +137,13 @@ export function LeagueTeamHome({ mine, forming, onInvite, section }: { mine: Min
       </Step>
       <Step id="pendaftaran" index={3} title="Pendaftaran" done={registration === "paid"} open={false} status={registrationLabels[registration]} summary={registrationSummary}
         link={{ href: pendaftaranHref, label: "Buka Pendaftaran" }}>{null}</Step>
-      {team && <Step id="dokumen" index={4} title="Dokumen" done={team.documents.complete} open={false} link={{ href: pesertaHref("dokumen"), label: "Buka Dokumen" }}
-        status={team.documents.complete ? "Diterima" : team.documents.again ? "Diminta ulang" : team.documents.submitted ? "Menunggu pemeriksaan" : "Belum lengkap"}
-        summary={`${team.documents.accepted} dari ${team.documents.needed} dokumen diterima${team.documents.missing ? ` · ${team.documents.missing} belum diunggah` : ""}${team.documents.again ? ` · ${team.documents.again} diminta ulang` : ""}`}>{null}</Step>}
+      {team && <Step id="dokumen" index={4} title="Dokumen" done={documentsDone} open={false} link={{ href: pesertaHref("dokumen"), label: "Buka Dokumen" }}
+        status={!team.documents.submitted ? "Belum lengkap" : team.documents.again ? `Diminta ulang (${team.documents.again})` : team.documents.complete ? "Diterima" : "Menunggu pemeriksaan"}
+        summary={[`${team.documents.needed - team.documents.missing} dari ${team.documents.needed} dokumen diunggah`, team.documents.accepted ? `${team.documents.accepted} diterima` : "",
+          team.documents.waiting ? `${team.documents.waiting} menunggu pemeriksaan` : "", team.documents.again ? `${team.documents.again} diminta ulang` : ""].filter(Boolean).join(" · ")}>{null}</Step>}
+      {team && <Step id="karya" index={5} title="Karya" done={team.works.version !== null} open={false} link={{ href: pesertaHref("karya"), label: "Buka Karya" }}
+        status={team.works.version !== null ? `Terkumpul, versi ${team.works.version}` : works === "upcoming" ? `Dibuka ${dayLabel(techLeague.submission.opensAt)}` : works === "closed" ? "Tidak terkumpul" : team.works.draft ? "Draf" : "Belum dikumpulkan"}
+        summary={team.works.submittedAt !== null ? `Dikumpulkan ${wibLabel(team.works.submittedAt)}` : works === "open" ? `Kumpulkan sebelum ${wibLabel(mine.submissionsClosesAt)}` : undefined}>{null}</Step>}
     </ol>
     <LeagueLinkRow />
   </>;

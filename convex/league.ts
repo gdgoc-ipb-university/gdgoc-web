@@ -190,7 +190,7 @@ function staffLockOf(team: Doc<"leagueTeams">) {
  * `submissionsOpenEarly` is staging's `LEAGUE_SUBMISSIONS_OPEN` (#180) and `submissionsClosesAt` when handing in closes
  * on this deployment, the works deadline unless staging moved it, with `documentsClosesAt` the same for Dokumen (#520).
  * The team's `documents` counts its members' registration documents and `accepted` is "Diterima"; the team's `trackLocked` says it has handed in
- * its work.
+ * its work, and `works` whether a draft is saved and which version was handed in last.
  */
 export const mine = query({
   args: {},
@@ -215,6 +215,11 @@ export const mine = query({
     const rows = await membersOf(ctx, team._id);
     const captain = team.captainId === access.user._id;
     const [documents, paid] = [await documentsOf(ctx, team._id, rows), await paidAttempt(ctx, team._id)];
+    // Where the team's works stand, for Status Tim's Karya step (#180): a saved draft, and the latest version handed in.
+    const [draft, version] = await Promise.all([
+      ctx.db.query("leagueSubmissions").withIndex("by_team", (q) => q.eq("teamId", team._id)).unique(),
+      ctx.db.query("leagueSubmissionVersions").withIndex("by_team", (q) => q.eq("teamId", team._id)).order("desc").first(),
+    ]);
     return {
       eligible: true as const,
       openEarly: early,
@@ -233,6 +238,7 @@ export const mine = query({
         lock: lockOf(team), registration: team.registration ? { paid: team.registration.paid } : null, paid: paidOf(paid),
         // Registration documents (#520): the counts over current members, and "Diterima": paid and every document accepted.
         documents, accepted: documents.complete && Boolean(team.registration?.paid || paid),
+        works: { draft: Boolean(draft), version: version?.version ?? null, submittedAt: version?.submittedAt ?? null },
         members: await Promise.all(rows.map(async (item) => ({
           _id: item._id, name: await profileName(ctx, item.ownerId), captain: item.ownerId === team.captainId, you: item._id === row._id, joinedAt: item.joinedAt,
           profile: Boolean(await participantOf(ctx, item.ownerId)),

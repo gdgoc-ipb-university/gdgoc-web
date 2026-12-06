@@ -82,6 +82,13 @@ describe("league team home", () => {
     expect(within(registration).queryByRole("button", { name: "Daftar" })).toBeNull();
   });
 
+  it("gives a withdrawn team no next step, only where it stands (#589)", () => {
+    show(mine({ team: { ...team, lock: early, withdrawnAt: Date.UTC(2026, 11, 20, 3) } }));
+    expect(document.getElementById("league-next-title")).toBeNull();
+    expect(document.querySelector(".league-team-state")?.textContent).toContain("Mengundurkan diri");
+    expect(document.querySelector(".league-team-state")?.textContent).toContain("Panitia mengonfirmasi pengunduran diri tim Minggu, 20 Desember 2026, 10.00 WIB.");
+  });
+
   it("lets the captain register again at the day's wave once the deadline passed unpaid", () => {
     vi.setSystemTime(Date.parse("2026-12-13T08:00:00+07:00"));
     show(mine({ team: { ...team, lock: early } }));

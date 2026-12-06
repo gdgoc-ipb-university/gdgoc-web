@@ -1,4 +1,4 @@
-import { startOfDay } from "./schedule";
+import { opensAtTime, startOfDay } from "./schedule";
 
 // Deadlines on the league's team home (#459), as PRD section 10 writes them: "Rabu, 6 Januari 2027, 20.00 WIB", with
 // "21.00 di perangkatmu" when the device is not on WIB. The server's clock decides every deadline; these only show them.
@@ -16,8 +16,8 @@ export function wibLabel(time: number) {
 }
 
 /** When a window of YYYY-MM-DD days opens and when it closes, WIB: "Rabu, 6 Januari 2027, 23.59 WIB" (#460). */
-export function windowLabels(window: { opensAt: string; closesAt: string }) {
-  return { opens: wibLabel(startOfDay(window.opensAt)), closes: wibLabel(endOfDay(window.closesAt)) };
+export function windowLabels(window: { opensAt: string; opensTime?: string; closesAt: string }) {
+  return { opens: wibLabel(opensAtTime(window)), closes: wibLabel(endOfDay(window.closesAt)) };
 }
 
 /** The same moment on a device that is not on WIB: "00.59 di perangkatmu", with the day when it differs. Null on WIB. */

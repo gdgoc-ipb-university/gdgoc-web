@@ -40,6 +40,7 @@ import type * as leaguePayments from "../leaguePayments.js";
 import type * as leagueSubmissions from "../leagueSubmissions.js";
 import type * as leagueUploads from "../leagueUploads.js";
 import type * as leagueWithdrawals from "../leagueWithdrawals.js";
+import type * as memberCounts from "../memberCounts.js";
 import type * as memberOprec from "../memberOprec.js";
 import type * as members from "../members.js";
 import type * as ngonlenin from "../ngonlenin.js";
@@ -85,6 +86,7 @@ declare const fullApi: ApiFromModules<{
   leagueSubmissions: typeof leagueSubmissions;
   leagueUploads: typeof leagueUploads;
   leagueWithdrawals: typeof leagueWithdrawals;
+  memberCounts: typeof memberCounts;
   memberOprec: typeof memberOprec;
   members: typeof members;
   ngonlenin: typeof ngonlenin;

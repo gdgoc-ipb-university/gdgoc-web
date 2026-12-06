@@ -88,6 +88,13 @@ Owners come from the `APPRECIATION_ADMIN_EMAILS` environment variable on the Con
 - **Cost:** changing owners needs someone with Convex dashboard or CLI access to edit the variable. The handover checklist should include it.
 - **How to change:** set `APPRECIATION_ADMIN_EMAILS` on the production deployment to the comma-separated Google emails (see `docs/APRESIASI.md`). The change applies on the next request; no deploy is needed. An owner who is removed becomes a member, or an admin if `memberProfiles.role` is still set.
 
+### Member counts
+
+`dashboard.stats` (the overview and every count in the members filter) reads one stored row, `memberStats`, instead of counting every onboarded profile (#471). The staff pages subscribe to it live, so counting on every read made each profile write re-read every profile for every open staff page; on the last night of member oprec (30 Nov 2026) that held all of production's query slots. Every write to `memberProfiles` goes through `insertProfile`, `patchProfile` or `deleteProfile` in `convex/memberCounts.ts`, which adjust the row only when a counted fact changes (completion, admin role, Apresiasi review, community tag, division, deactivation, tag confirmation, `joinedVia`). Owners come from the allowlist, so `stats` reads their one or two profiles and takes them out of the admin and deactivated counts.
+
+- **New writes:** write `memberProfiles` only through those helpers. A direct `ctx.db.patch` still works but leaves the counts behind until the next recount.
+- **Recount:** `memberCounts:rebuild` counts every onboarded profile in one transaction. Run it once after deploying the table (`pnpm exec convex run memberCounts:rebuild`); until then `stats` counts the profiles as before. A daily cron (04:13 WIB) repeats it and logs any count it corrected.
+
 ## Assignments
 
 An assignment has a title, a slug, rich-text instructions (see [Rich text](#rich-text-answers); up to 6,000 characters), an audience, a deadline unless staff turn it off, a maximum score (default 100), and a status:
@@ -422,6 +429,7 @@ The server accepts a run until its simulated time plus 12 hours after the ticket
 - `teams`: `cohortId`, `name`, who created it and when (`by_cohort`); members are the enrolments with its `teamId`.
 - `memberCards`: one per account: `ownerId`, `period` (the chapter year, e.g. `2026/27`), `number`, `token`, `issuedAt`, optional `reissuedAt`, and `revokedAt` with `revokedBy` while staff block it (`by_owner`, `by_token`, `by_number`).
 - `cardCounters`: how many member numbers each chapter year has given out (`by_period`).
+- `memberStats`: one row with the member counts behind `dashboard.stats` (see [Member counts](#member-counts)).
 - `gatherings`: `title`, `startsAt`, `endsAt`, `venue`, `audience` (community tags), `status` (`draft`/`open`/`closed`), `helpers` (account IDs), and who created it (`by_starts`, `by_status`).
 - `checkIns`: one per member and gathering: `gatheringId`, `ownerId`, `checkedInAt`, `checkedInBy`, `method` (`scan`/`manual`), and `outsideAudience` (`by_gathering_owner`, `by_owner`).
 - `techSupportRequests`: `ownerId`, `competition`, `competitionUrl`, `deadline` (YYYY-MM-DD in WIB), `participation` (`team`/`solo`), optional `teamName`, `helpKinds`, `progress` (and optional `progressDoc`, #288), `status` (`new`/`matched`/`inProgress`/`closed`), optional `mentorName` and `note`, `submittedAt`, `updatedAt`, and optional `matchedAt` (the first match, never cleared), `closedAt` and `handledBy` (`by_owner`, `by_submitted`).

@@ -124,6 +124,9 @@ export default defineSchema({
     .index("by_completed", ["completedAt"])
     .index("by_photo", ["photoStorageId"])
     .searchIndex("search_name", { searchField: "fullName" }),
+  // The staff overview's member counts (#471), kept by memberCounts.ts on every profile write so `dashboard.stats` reads
+  // one document instead of every profile. A single row; absent until `memberCounts:rebuild` first counts the profiles.
+  memberStats: defineTable({ counts: v.array(v.object({ key: v.string(), count: v.number() })), rebuiltAt: v.number() }),
   appreciations: defineTable({
     ownerId: v.string(), ownerName: v.string(), ownerEmail: v.string(), clientId: v.string(),
     values: appreciationValues, status: appreciationStatus, revision: v.number(),

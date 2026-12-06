@@ -250,7 +250,7 @@ export const mine = query({
         documents, accepted: !team.withdrawnAt && documents.complete && Boolean(team.registration?.paid || paid),
         // The committee confirmed the team's withdrawal (#589).
         withdrawnAt: team.withdrawnAt ?? null,
-        works: { draft: Boolean(draft), version: version?.version ?? null, submittedAt: version?.submittedAt ?? null },
+        works: { draft: Boolean(draft), version: version?.version ?? null, submittedAt: version?.submittedAt ?? null, changed: (version?.version ?? 0) > 1 },
         members: await Promise.all(rows.map(async (item) => ({
           _id: item._id, name: await profileName(ctx, item.ownerId), captain: item.ownerId === team.captainId, you: item._id === row._id, joinedAt: item.joinedAt,
           profile: Boolean(await participantOf(ctx, item.ownerId)),

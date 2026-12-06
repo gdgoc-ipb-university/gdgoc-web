@@ -64,6 +64,18 @@ async function attach(t: Test, teamId: Id<"leagueTeams">, captainId: string, fie
   });
 }
 
+/** Stored uploads of the team, one per item, as finished uploads leave them: not part of any submission until a save names them. */
+async function uploads(t: Test, teamId: Id<"leagueTeams">, captainId: string, fields: string[], sha256?: string) {
+  return t.run(async (ctx) => {
+    const files = [];
+    for (const field of fields) files.push({ field, uploadId: await ctx.db.insert("leagueUploads", {
+      teamId, season: leagueSeason, field, format: "pdf", key: `2026-27/K7M2Q9XA/${field}/${crypto.randomUUID()}.pdf`, name: `${field}.pdf`, type: "application/pdf", size: 1234,
+      status: "stored", sha256: sha256 ?? Buffer.from(`${field}${Math.random()}`).toString("hex").padEnd(64, "0").slice(0, 64), createdBy: captainId, createdAt: Date.now(), checkedAt: Date.now(),
+    }) });
+    return files;
+  });
+}
+
 const at = (iso: string) => vi.setSystemTime(Date.parse(iso));
 const softwareLinks = [{ field: "repositori", url: "github.com/tim/proyek" }, { field: "aplikasi", url: "https://tim.example.com" }, { field: "video", url: "https://youtu.be/abc" }];
 const softwareFiles = ["proposal", "poster", "orisinalitas"];
@@ -325,5 +337,121 @@ describe("Tech League submissions", () => {
     // The captain changes a link after handing in: staff see the draft has moved on.
     await captain.mutation(api.leagueSubmissions.saveDraft, { links: [{ field: "repositori", url: "gitlab.com/tim/proyek" }, ...softwareLinks.slice(1)] });
     expect((await owner.query(api.leagueSubmissions.staffSubmissions, {}))[0]).toMatchObject({ versions: 1, draftChanged: true, final: { links: [{ url: "https://github.com/tim/proyek" }, {}, {}] } });
+  });
+});
+
+describe("Tech League submissions, saved whole", () => {
+  const message = (promise: Promise<unknown>) => promise.then(() => "OK", (error) => error.data?.message as string);
+
+  it("hands in the whole form in one save, and only for the captain of a registered team inside the window", async () => {
+    const t = setup();
+    const { captain, mate, teamId } = await team(t);
+    const files = await uploads(t, teamId, captain.id, softwareFiles);
+    const form = { base: 0, links: softwareLinks, files, accepted: true };
+    expect(await code(mate.mutation(api.leagueSubmissions.save, form))).toBe("FORBIDDEN");
+    expect(await code(captain.mutation(api.leagueSubmissions.save, { ...form, accepted: false }))).toBe("VALIDATION");
+    const receipt = await captain.mutation(api.leagueSubmissions.save, form);
+    expect(receipt.receipt).toMatch(receiptPattern);
+    const view = await mate.query(api.leagueSubmissions.current, {});
+    expect(view?.final).toMatchObject({ receipt: receipt.receipt, links: [{ field: "repositori", url: "https://github.com/tim/proyek" }, { field: "aplikasi", url: "https://tim.example.com/" }, { field: "video", url: "https://youtu.be/abc" }] });
+    expect(view?.final?.files.map((file) => file.field)).toEqual(softwareFiles);
+    expect(view?.changed).toBe(false);
+    // An unpaid team is told to register first, and the window is the server's.
+    const other = setup();
+    const unpaid = await team(other, "software", false);
+    expect(await code(unpaid.captain.mutation(api.leagueSubmissions.save, { ...form, files: [] }))).toBe("NOT_REGISTERED");
+    at("2027-01-07T00:00:00+07:00");
+    expect(await code(captain.mutation(api.leagueSubmissions.save, { ...form, base: 1, links: [...softwareLinks.slice(0, 2), { field: "video", url: "https://youtu.be/lain" }] }))).toBe("CLOSED");
+  });
+
+  it("refuses a save that would leave the submission incomplete, naming the item, and keeps what was handed in", async () => {
+    const t = setup();
+    const { captain, teamId } = await team(t);
+    const files = await uploads(t, teamId, captain.id, softwareFiles);
+    await captain.mutation(api.leagueSubmissions.save, { base: 0, links: softwareLinks, files, accepted: true });
+    const before = await captain.query(api.leagueSubmissions.current, {});
+    expect(await message(captain.mutation(api.leagueSubmissions.save, { base: 1, links: softwareLinks, files: files.filter((file) => file.field !== "poster"), accepted: true }))).toBe("Belum lengkap: Poster karya.");
+    expect(await message(captain.mutation(api.leagueSubmissions.save, { base: 1, links: softwareLinks.slice(0, 2), files, accepted: true }))).toBe("Belum lengkap: Tautan video demonstrasi.");
+    const bad = captain.mutation(api.leagueSubmissions.save, { base: 1, links: [...softwareLinks.slice(0, 2), { field: "video", url: "bukan tautan" }], files, accepted: true });
+    await expect(bad).rejects.toMatchObject({ data: { code: "VALIDATION", fields: { video: expect.any(String) } } });
+    // The same file in two items, by its hash.
+    const twin = await uploads(t, teamId, captain.id, ["proposal", "orisinalitas"], "a".repeat(64));
+    expect(await code(captain.mutation(api.leagueSubmissions.save, { base: 1, links: softwareLinks, files: [...twin, files[1]], accepted: true }))).toBe("DUPLICATE");
+    expect(await captain.query(api.leagueSubmissions.current, {})).toEqual(before);
+  });
+
+  it("takes only the team's own stored upload for the item it was uploaded to", async () => {
+    const t = setup();
+    const { captain, teamId } = await team(t);
+    const files = await uploads(t, teamId, captain.id, softwareFiles);
+    const swapped = [{ field: "proposal", uploadId: files[1].uploadId }, files[1], files[2]];
+    expect(await message(captain.mutation(api.leagueSubmissions.save, { base: 0, links: softwareLinks, files: swapped, accepted: true }))).toBe("Berkas Proposal Teknis tidak ditemukan. Unggah ulang berkasnya.");
+    const pending = await t.run(async (ctx) => { await ctx.db.patch(files[0].uploadId, { status: "pending" }); return files; });
+    expect(await code(captain.mutation(api.leagueSubmissions.save, { base: 0, links: softwareLinks, files: pending, accepted: true }))).toBe("VALIDATION");
+    const elsewhere = await t.run(async (ctx) => {
+      const id = await ctx.db.insert("leagueTeams", { season: leagueSeason, name: "Tim Lain", track: "software", code: "P4R8T2WB", inviteToken: "INVITE24", captainId: "x", createdBy: "x", createdAt: 1, updatedAt: 1 });
+      await ctx.db.patch(files[0].uploadId, { status: "stored", teamId: id });
+      return files;
+    });
+    expect(await code(captain.mutation(api.leagueSubmissions.save, { base: 0, links: softwareLinks, files: elsewhere, accepted: true }))).toBe("VALIDATION");
+  });
+
+  it("replaces the submission on a later save, records each one for staff, and says only that it changed", async () => {
+    const t = setup();
+    const { captain, mate, teamId } = await team(t);
+    const files = await uploads(t, teamId, captain.id, softwareFiles);
+    const first = await captain.mutation(api.leagueSubmissions.save, { base: 0, links: softwareLinks, files, accepted: true });
+    at("2026-12-23T09:00:00+07:00");
+    const [poster] = await uploads(t, teamId, captain.id, ["poster"]);
+    const edited = { base: 1, links: softwareLinks, files: [files[0], poster, files[2]], accepted: true };
+    const second = await captain.mutation(api.leagueSubmissions.save, edited);
+    expect(second.receipt).not.toBe(first.receipt);
+    const view = await mate.query(api.leagueSubmissions.current, {});
+    expect(view).toMatchObject({ changed: true, final: { receipt: second.receipt, submittedAt: Date.parse("2026-12-23T09:00:00+07:00") } });
+    expect(view?.final?.files.find((file) => file.field === "poster")?.uploadId).toBe(poster.uploadId);
+    // A retry of the same save returns the receipt already given and writes nothing, also after the deadline.
+    expect(await captain.mutation(api.leagueSubmissions.save, edited)).toEqual(second);
+    at("2027-01-07T00:00:00+07:00");
+    expect(await captain.mutation(api.leagueSubmissions.save, edited)).toEqual(second);
+    expect(await t.run((ctx) => ctx.db.query("leagueSubmissionVersions").collect())).toHaveLength(2);
+    expect((await t.run((ctx) => ctx.db.get(teamId)))?.submittedAt).toBe(Date.parse("2026-12-23T09:00:00+07:00"));
+  });
+
+  it("refuses a save from a form opened on an older submission", async () => {
+    const t = setup();
+    const { captain, teamId } = await team(t);
+    const files = await uploads(t, teamId, captain.id, softwareFiles);
+    await captain.mutation(api.leagueSubmissions.save, { base: 0, links: softwareLinks, files, accepted: true });
+    const other = [...softwareLinks.slice(0, 2), { field: "video", url: "https://youtu.be/kedua" }];
+    await captain.mutation(api.leagueSubmissions.save, { base: 1, links: other, files, accepted: true });
+    const stale = captain.mutation(api.leagueSubmissions.save, { base: 1, links: [...softwareLinks.slice(0, 2), { field: "video", url: "https://youtu.be/ketiga" }], files, accepted: true });
+    await expect(stale).rejects.toMatchObject({ data: { code: "CONFLICT", message: "Karya timmu diubah dari perangkat lain; muat ulang halaman ini, lalu ubah lagi." } });
+    expect((await captain.query(api.leagueSubmissions.current, {}))?.final?.links[2].url).toBe("https://youtu.be/kedua");
+  });
+
+  it("waits for the registration documents, limits saves per hour, and stops a withdrawn team", async () => {
+    const t = setup();
+    const { captain, teamId } = await team(t, "software", true, false);
+    const files = await uploads(t, teamId, captain.id, softwareFiles);
+    const form = (base: number, n: number) => ({ base, links: [...softwareLinks.slice(0, 2), { field: "video", url: `https://youtu.be/v${n}` }], files, accepted: true });
+    expect(await code(captain.mutation(api.leagueSubmissions.save, form(0, 0)))).toBe("DOCUMENTS");
+    await documents(t, teamId);
+    for (let n = 0; n < submissionLimits.submitsPerHour; n += 1) await captain.mutation(api.leagueSubmissions.save, form(n, n));
+    expect(await code(captain.mutation(api.leagueSubmissions.save, form(submissionLimits.submitsPerHour, 99)))).toBe("RATE_LIMITED");
+    await t.run((ctx) => ctx.db.patch(teamId, { withdrawnAt: Date.now() }));
+    expect(await code(captain.mutation(api.leagueSubmissions.save, form(submissionLimits.submitsPerHour, 100)))).toBe("WITHDRAWN");
+  });
+
+  it("shows staff the current submission and the earlier saves behind it", async () => {
+    const t = setup();
+    const { captain, teamId } = await team(t);
+    const files = await uploads(t, teamId, captain.id, softwareFiles);
+    const first = await captain.mutation(api.leagueSubmissions.save, { base: 0, links: softwareLinks, files, accepted: true });
+    const second = await captain.mutation(api.leagueSubmissions.save, { base: 1, links: [...softwareLinks.slice(0, 2), { field: "video", url: "https://youtu.be/baru" }], files, accepted: true });
+    vi.stubEnv("APPRECIATION_ADMIN_EMAILS", "owner@example.com");
+    const staff = await account(t, "owner@example.com");
+    await t.run((ctx) => ctx.db.insert("memberProfiles", { ownerId: staff.id, fullName: "Nama owner", campus: "IPB University", studyProgram: "Ilmu Komputer", nextStep: 4, revision: 1, updatedAt: Date.now(), memberType: "member", completedAt: Date.now() }));
+    const rows = await staff.query(api.leagueSubmissions.staffSubmissions, {});
+    expect(rows[0]).toMatchObject({ versions: 2, final: { receipt: second.receipt }, history: [{ receipt: first.receipt, links: expect.arrayContaining([{ field: "video", url: "https://youtu.be/abc" }]) }] });
   });
 });

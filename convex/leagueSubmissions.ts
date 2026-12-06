@@ -99,6 +99,8 @@ export const current = query({
       // How many registration documents are still not uploaded; "Kumpulkan" waits for all of them (#520).
       documentsMissing: (await documentsOf(ctx, team._id, await ctx.db.query("leagueTeamMembers").withIndex("by_team", (q) => q.eq("teamId", team._id)).collect())).missing,
       draft: view, final, versions: versions.length,
+      // Handed in more than once: the team reads "terakhir diubah", never a version number.
+      changed: versions.length > 1,
       // The draft holds something the latest version does not, by content (`sameWorks`), not by revision number.
       unsent: Boolean(view && final && !sameWorks(view, final)),
     };
@@ -175,6 +177,69 @@ export const submit = mutation({
 });
 
 /**
+ * "Kumpulkan" and "Simpan perubahan" (PRD 8.6): replaces the team's whole submission with what the form holds, in one
+ * transaction, so what is handed in is never partly changed. `links` are the form's addresses and `files` one stored
+ * upload per file item; `base` is the submission the form was opened on (0 before the first), so a save from a second
+ * device is refused instead of overwriting. It checks the captain, the registration, the window on the server's clock,
+ * every member's registration documents (#520), each link, that each upload is the team's own stored file for that item,
+ * that every required item is there and that no two items hold the very same file; a refusal names the item. A retry
+ * that holds exactly what is handed in returns that receipt and writes nothing, also after the deadline. Each save is
+ * recorded with its own receipt number for staff; the team sees the latest.
+ */
+export const save = mutation({
+  args: { base: v.number(), links: v.array(v.object({ field: v.string(), url: v.string() })), files: v.array(v.object({ field: v.string(), uploadId: v.id("leagueUploads") })), accepted: v.boolean() },
+  handler: async (ctx, args) => {
+    const mine = await myTeam(ctx);
+    const track = mine.team.track;
+    const versions = await versionsOf(ctx, mine.team._id);
+    const latest = versions[0];
+    const receiptOf = (row: Pick<Doc<"leagueSubmissionVersions">, "version" | "receipt" | "submittedAt">) => ({ version: row.version, receipt: row.receipt, submittedAt: row.submittedAt });
+    // What the form holds, as far as it is valid: the problems are named below, once the caller is known to be the captain.
+    const errors: Record<string, string> = {};
+    const links = [];
+    const files = [];
+    let stray: string | null = null;
+    for (const field of leagueWorks[track]) {
+      if (field.kind === "link") {
+        const typed = args.links.find((item) => item.field === field.key)?.url ?? "";
+        const problem = linkProblem(field, typed);
+        if (problem) errors[field.key] = problem;
+        else if (typed.trim()) links.push({ field: field.key, url: normalizeLink(typed)! });
+        continue;
+      }
+      const item = args.files.find((entry) => entry.field === field.key);
+      const upload = item && await ctx.db.get(item.uploadId);
+      if (upload && upload.teamId === mine.team._id && upload.field === field.key && upload.status === "stored") files.push({ field: field.key, uploadId: upload._id });
+      else if (item) stray ??= field.label;
+    }
+    const works = await worksOf(ctx, track, { links, files });
+    const clean = !Object.keys(errors).length && !stray;
+    if (clean && latest && mine.team.captainId === mine.user._id && sameWorks(works, await worksOf(ctx, latest.track, latest))) return receiptOf(latest);
+    const { user, team } = await writer(ctx);
+    if (args.base !== (latest?.version ?? 0)) fail("CONFLICT", "Karya timmu diubah dari perangkat lain; muat ulang halaman ini, lalu ubah lagi.");
+    if (Object.keys(errors).length) fail("VALIDATION", "Periksa tautan yang ditandai, lalu simpan lagi.", errors);
+    if (stray) fail("VALIDATION", `Berkas ${stray} tidak ditemukan. Unggah ulang berkasnya.`);
+    if (!args.accepted) fail("VALIDATION", "Centang pernyataan di atas tombolnya.");
+    const members = await ctx.db.query("leagueTeamMembers").withIndex("by_team", (q) => q.eq("teamId", team._id)).collect();
+    const documents = await documentsOf(ctx, team._id, members);
+    if (!documents.submitted) fail("DOCUMENTS", documentsFirst(documents.missing));
+    const missing = missingWorks(track, works);
+    if (missing.length) fail("INCOMPLETE", `Belum lengkap: ${missing.join(", ")}.`);
+    const same = duplicateFiles(works.files)[0];
+    if (same) fail("DUPLICATE", duplicateProblem(track, same));
+    const now = Date.now();
+    if (versions.filter((row) => row.submittedAt > now - submissionLimits.windowMs).length >= submissionLimits.submitsPerHour) fail("RATE_LIMITED", "Timmu terlalu sering menyimpan karya. Coba lagi sebentar lagi.");
+    const version = {
+      teamId: team._id, season: leagueSeason, track, version: (latest?.version ?? 0) + 1, draftRevision: 0, receipt: newReceipt(),
+      links, files, submittedAt: now, submittedBy: user._id, guidebookAccepted: techLeague.guidebookUrl !== null,
+    };
+    await ctx.db.insert("leagueSubmissionVersions", version);
+    await ctx.db.patch(team._id, { submittedAt: now, updatedAt: now });
+    return receiptOf(version);
+  },
+});
+
+/**
  * "Kembalikan ke versi N": sets the draft back to the links and files of the latest submitted version, for a captain
  * who changed the draft and does not want to hand those changes in. The files taken out of the draft stay in the bucket.
  * Returns the draft's revision; a draft that already holds that version is left alone.
@@ -209,6 +274,8 @@ export const staffSubmissions = query({
       const view = draft ? { revision: draft.revision, updatedAt: draft.updatedAt, ...(await worksOf(ctx, team.track, draft)) } : null;
       rows.push({
         _id: team._id, name: team.name, code: team.code, track: team.track, trackName: trackName(team.track),
+        // Every earlier save, latest first, for disputes about timing: staff only, behind a disclosure.
+        history: await Promise.all(versions.slice(1).map((row) => versionView(ctx, row))),
         draft: view, final, versions: versions.length, draftChanged: Boolean(view && final && !sameWorks(view, final)),
         at: Math.max(draft?.updatedAt ?? 0, final?.submittedAt ?? 0),
       });

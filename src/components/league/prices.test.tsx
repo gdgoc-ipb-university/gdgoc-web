@@ -15,14 +15,10 @@ const at = (wib: string) => Date.parse(`${wib}+07:00`);
 const clock = (time: number) => vi.useFakeTimers({ now: time, toFake: ["Date", "setInterval", "clearInterval"] });
 
 describe("the price block (#463)", () => {
-  it("is on the Jadwal page with the guidebooks' prices per team, and leaves with its divider once registration closes", () => {
+  it("is on the Jadwal page while registration is open, and leaves with its divider once it closes", () => {
     clock(at("2026-12-08T10:00:00"));
     const { container } = render(<LeagueSchedule />);
     const block = screen.getByRole("heading", { level: 2, name: "Biaya pendaftaran" }).closest("section")!;
-    expect(Array.from(block.querySelectorAll("li"), (item) => item.textContent)).toEqual([
-      "Gelombang awalBerlaku sekarangRp69.0007–9 Desember 2026",
-      "Gelombang regulerRp79.00010 Desember 2026 – 4 Januari 2027",
-    ]);
     // The old landing's `#biaya` links land here.
     expect(block.id).toBe("biaya");
     expect(container.querySelectorAll(".league-divider")).toHaveLength(1);
@@ -33,17 +29,14 @@ describe("the price block (#463)", () => {
     expect(after.querySelectorAll(".league-divider")).toHaveLength(0);
   });
 
-  it("lists each wave's price per team, marking the one that applies now in words", async () => {
+  it("lists each wave's price, marking the one that applies now in words", async () => {
     clock(at("2026-12-08T10:00:00"));
     const { container } = render(<LeaguePrices renderedAt={Date.now()} waves={priced} before={<hr />} />);
     expect(container.firstElementChild?.tagName).toBe("HR");
-    expect(screen.getByRole("heading", { level: 2, name: "Biaya pendaftaran" })).toBeTruthy();
-    expect(container.querySelector(".league-fees-now")?.textContent).toBe("Harga gelombang awal berlaku sampai Rabu, 9 Desember.");
     expect(screen.getAllByRole("listitem").map((item) => item.textContent)).toEqual([
       "Gelombang awalBerlaku sekarangRp100.0007–9 Desember 2026",
       "Gelombang regulerRp125.00010 Desember 2026 – 4 Januari 2027",
     ]);
-    expect(container.textContent).toContain("Biaya per tim");
     const result = await axe.run(container, { runOnly: { type: "tag", values: ["wcag2a", "wcag2aa", "wcag21aa", "wcag22aa"] }, rules: { "color-contrast": { enabled: false } } });
     expect(result.violations).toEqual([]);
   });

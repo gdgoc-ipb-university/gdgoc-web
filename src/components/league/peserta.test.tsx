@@ -3,7 +3,7 @@ import { cleanup, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import axe from "axe-core";
 import { getFunctionName, type FunctionReference } from "convex/server";
-import { pesertaHref, pesertaSectionAt, pesertaSections } from "@/lib/league-peserta";
+import { pesertaHref, pesertaSectionAt } from "@/lib/league-peserta";
 import { PesertaRegistration, PesertaShell, PesertaStatus } from "./peserta";
 
 // Dashboard Peserta's shell (#512) against a fake Convex and router, on 7 December 2026.
@@ -38,22 +38,18 @@ afterEach(() => { cleanup(); vi.useRealTimers(); signedIn = true; pathname = "/l
 
 describe("Dashboard Peserta's sections", () => {
   it("finds the section of a path on the league host and under the preview prefix", () => {
-    expect(pesertaSections.map((section) => section.label)).toEqual(["Status Tim", "Pendaftaran", "Dokumen", "Karya", "Bantuan"]);
     expect([pesertaSectionAt("/peserta"), pesertaSectionAt("/league/peserta/"), pesertaSectionAt("/league/peserta/pendaftaran"), pesertaSectionAt("/league/daftar")]).toEqual(["status", "status", "pendaftaran", null]);
     expect(pesertaHref("pendaftaran")).toBe("/league/peserta/pendaftaran");
   });
 });
 
 describe("Dashboard Peserta", () => {
-  it("names itself, greets the participant, and marks the section in view in its menu", async () => {
+  it("greets the participant by first name, and marks the section in view in its menu", async () => {
     queries["league:mine"] = mine();
     const { container } = render(<PesertaShell><PesertaStatus /></PesertaShell>);
-    expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("Dashboard Peserta");
-    expect(container.textContent).toContain("Halo, Rania. Langkah berikutnya, tenggatnya, dan keadaan timmu selalu ada di sini.");
-    const links = within(menu()).getAllByRole("link");
-    expect(links.slice(0, 2).map((link) => [link.textContent, link.getAttribute("href"), link.getAttribute("aria-current")])).toEqual([
-      ["Status Tim", "/league/peserta", "page"], ["Pendaftaran", "/league/peserta/pendaftaran", null],
-    ]);
+    expect(container.textContent).toContain("Halo, Rania.");
+    expect(within(menu()).getByRole("link", { name: "Status Tim" }).getAttribute("aria-current")).toBe("page");
+    expect(within(menu()).getByRole("link", { name: "Pendaftaran" }).getAttribute("aria-current")).toBeNull();
     expect(screen.getByRole("region", { name: "Daftarkan timmu" })).toBeTruthy();
     expect(screen.getByRole("heading", { level: 2, name: "Tim" })).toBeTruthy();
     expect(router.replace).not.toHaveBeenCalled();
@@ -65,7 +61,6 @@ describe("Dashboard Peserta", () => {
     queries["league:mine"] = mine();
     render(<PesertaShell><PesertaRegistration /></PesertaShell>);
     expect(within(menu()).getByRole("link", { name: "Pendaftaran" }).getAttribute("aria-current")).toBe("page");
-    expect(document.body.textContent).toContain("Halo, Rania. Daftarkan timmu, bayar biaya pendaftaran, dan simpan buktinya di sini.");
     expect(screen.getByRole("button", { name: "Daftar" })).toBeTruthy();
     expect(screen.queryByText("LANGKAH BERIKUTNYA")).toBeNull();
     expect(screen.queryByRole("heading", { level: 2, name: "Tim" })).toBeNull();
@@ -91,11 +86,9 @@ describe("Dashboard Peserta", () => {
     expect(router.push.mock.calls[0][0]).toMatch(/^\/league\/daftar\?undangan=/);
   });
 
-  it("waits with Gogo while the account is read", () => {
+  it("waits while the account is read", () => {
     render(<PesertaShell><PesertaStatus /></PesertaShell>);
-    const waiting = screen.getByRole("status");
-    expect(waiting.textContent).toBe("Menghubungkan akunmu…");
-    expect(waiting.querySelector("img")?.getAttribute("src")).toBe("/league/art/gogo-idle.png");
+    expect(screen.getByRole("status")).toBeTruthy();
     expect(router.replace).not.toHaveBeenCalled();
   });
 

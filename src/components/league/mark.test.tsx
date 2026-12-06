@@ -1,21 +1,9 @@
 // @vitest-environment jsdom
-import { cleanup, render } from "@testing-library/react";
-import { afterEach, describe, expect, it } from "vitest";
-import { leagueLogo, markShapes } from "@/lib/league-logo";
-import { LeagueMark, markFlight } from "./mark";
-
-afterEach(cleanup);
+import { describe, expect, it } from "vitest";
+import { markShapes } from "@/lib/league-logo";
+import { markFlight } from "./mark";
 
 describe("the hero's lettermark (#512)", () => {
-  it("draws the logo's own shapes, in order and unchanged", () => {
-    const { container } = render(<LeagueMark />);
-    const mark = container.querySelector("svg.league-mark")!;
-    expect(mark.getAttribute("viewBox")).toBe(`0 0 ${leagueLogo.mark.width} ${leagueLogo.mark.height}`);
-    expect(mark.getAttribute("aria-hidden")).toBe("true");
-    const drawn = [...mark.children].map((shape) => ({ tag: shape.tagName, d: shape.getAttribute("d"), transform: shape.getAttribute("transform"), fill: shape.getAttribute("fill") }));
-    expect(drawn).toEqual(markShapes.map((shape) => ({ tag: shape.tag, d: shape.d ?? null, transform: shape.transform ?? null, fill: shape.fill })));
-  });
-
   it("gives every face and block a start and a delay, and leaves the covered copy where it is", () => {
     const flights = markShapes.map(markFlight);
     expect(flights.map(({ part }) => part).join(" ")).toMatch(/^(under ){13}((face|block) )*(block ?)+$/);

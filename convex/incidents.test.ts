@@ -54,12 +54,9 @@ describe("auth handler alerts", () => {
     expect(response.headers.get(ALERTED_HEADER)).toBe("1");
     expect(await response.json()).toEqual({ message: "Too many requests. Please try again later." });
     expect(claim).toHaveBeenCalledWith("/api/auth/convex/jwks 429", 0);
-    expect(post.mock.calls[0][0]).toBe([
-      "**Sign-in alert** from Convex · convex-site.example.org",
-      "`GET /api/auth/convex/jwks` → 429",
-      "Time: 14 Nov 2026, 12:00:00 WIB",
-      "Error: Too many requests. Please try again later.",
-    ].join("\n"));
+    // The message's layout is covered in incident-alert.test.ts.
+    expect(post.mock.calls[0][0]).toContain("`GET /api/auth/convex/jwks` → 429");
+    expect(post.mock.calls[0][0]).toContain("Too many requests. Please try again later.");
   });
 
   it("asks the table at most once a minute per key and hands over what it held back", async () => {
@@ -95,7 +92,7 @@ describe("auth handler alerts", () => {
     const response = await server.wrapped(new Request(`${site}/api/auth/callback/google?code=secret-code&state=s`));
     expect(response.status).toBe(302);
     expect(server.claim).toHaveBeenCalledWith("/api/auth/callback/google unable_to_get_user_info", 0);
-    expect(server.post.mock.calls[0][0]).toContain("Error: callback sent the member to the error page: unable_to_get_user_info");
+    expect(server.post.mock.calls[0][0]).toContain("unable_to_get_user_info");
     expect(server.post.mock.calls[0][0]).not.toContain("secret-code");
     const browser = harness(redirect("state_mismatch"));
     await browser.wrapped(new Request(`${site}/api/auth/callback/google?code=c&state=s`));

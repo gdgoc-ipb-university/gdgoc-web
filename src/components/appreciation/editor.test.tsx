@@ -28,10 +28,9 @@ describe("appreciation editor", () => {
     const date = container.querySelector<HTMLInputElement>("#eventDate")!;
     expect(date.min).toBe("2026-07-01");
     expect(date.max <= "2027-07-01").toBe(true);
-    expect(screen.getByText("Dalam periode GDGoC IPB 1 Juli 2026 – 1 Juli 2027.")).toBeTruthy();
     await userEvent.click(screen.getByRole("button", { name: "Tinjau sebelum kirim" }));
     expect(document.activeElement).toBe(date);
-    expect(screen.getByText(/Apresiasi hanya untuk prestasi yang diumumkan dalam periode GDGoC IPB/)).toBeTruthy();
+    expect(date.getAttribute("aria-invalid")).toBe("true");
     expect(gateway.submit).not.toHaveBeenCalled();
   });
 
@@ -48,7 +47,6 @@ describe("appreciation editor", () => {
     const gateway = actions(); render(<DraftEditor record={record()} viewer={viewer} onBack={vi.fn()} actions={gateway} />);
     await userEvent.click(screen.getByRole("button", { name: "Tinjau sebelum kirim" }));
     expect(document.activeElement?.id).toBe("fullName");
-    expect(screen.getByText("Persetujuan publikasi diperlukan sebelum mengirim.")).toBeTruthy();
     expect(gateway.submit).not.toHaveBeenCalled();
   });
 

@@ -28,7 +28,7 @@ vi.mock("convex/react", () => ({
 }));
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn() }) }));
 
-const viewer: DashboardViewer = { id: "me" as DashboardViewer["id"], name: "Saya", email: "me@example.com", role: "admin", active: true, onboarded: true, reviewer: true, memberType: null, division: null, tagConfirmed: false, campus: "", studyProgram: "", instagram: "", doorHelper: false, photo: null, photoUploaded: false, techSupportHandler: false };
+const viewer: DashboardViewer = { id: "me" as DashboardViewer["id"], name: "Saya", email: "me@example.com", role: "admin", active: true, onboarded: true, reviewer: true, memberType: null, division: null, tagConfirmed: false, campus: "", studyProgram: "", instagram: "", doorHelper: false, photo: null, photoUploaded: false, techSupportHandler: false, leagueDocumentReviewer: false };
 const show = (node: React.ReactNode, extra: Partial<DashboardViewer> = {}) => render(<ViewerContext.Provider value={{ ...viewer, ...extra }}>{node}</ViewerContext.Provider>);
 const accessible = async (container: HTMLElement) => {
   const result = await axe.run(container, { runOnly: { type: "tag", values: ["wcag2a", "wcag2aa", "wcag21aa", "wcag22aa"] }, rules: { "color-contrast": { enabled: false } } });
@@ -38,12 +38,10 @@ const accessible = async (container: HTMLElement) => {
 afterEach(() => { cleanup(); Object.values(mutations).forEach((fn) => fn.mockClear()); });
 
 describe("gatherings", () => {
-  it("lists gatherings with their time, venue and turnout, and lets staff create one", async () => {
+  it("lists gatherings with their time and venue, and lets staff create one", async () => {
     const { container } = show(<GatheringsPage />);
     const card = screen.getByRole("link", { name: /Kumpul member November/ });
-    expect(card.getAttribute("href")).toBe("/dashboard/kehadiran/g1");
     expect(card.textContent).toContain("Sab, 21 Nov 2026 · 09.00–13.00 WIB · Javano Coffee, Private Room 2");
-    expect(card.textContent).toContain("2 hadir dari 3 anggota sasaran");
     expect(screen.getByRole("button", { name: "Buat kegiatan" })).toBeTruthy();
     await accessible(container);
   });

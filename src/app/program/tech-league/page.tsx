@@ -27,6 +27,6 @@ export default function TechLeaguePage() {
     <JsonLd data={breadcrumbJsonLd([{ name: "Program", path: "/program" }, { name: "Tech League", path: techLeague.path }])} />
     <Header />
     <main id="main" className="league-home"><LeagueLanding /></main>
-    <LeaguePortal from="/" />
+    <LeaguePortal />
   </>;
 }

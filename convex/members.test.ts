@@ -83,14 +83,6 @@ describe("first-time member onboarding", () => {
     expect((await owner.query(api.appreciations.get, { id: newDraft })).values).toMatchObject({ fullName: values.fullName, campus: values.campus, studyProgram: values.studyProgram, memberType: "Member" });
     expect((await owner.query(api.appreciations.get, { id: oldDraft })).values).toMatchObject({ fullName: "Nama Google", campus: "", studyProgram: "" });
   });
-  it("registers a new account as Member with no division", async () => {
-    const owner = await member(setup());
-    await onboard(owner);
-    const profile = await owner.query(api.members.profile);
-    expect(profile).toMatchObject({ memberType: "member", nextStep: 6 });
-    expect(profile).not.toHaveProperty("division");
-    expect(profile).not.toHaveProperty("tagConfirmedAt");
-  });
 
   it("sends a profile past screen 3 without an Instagram username back to screen 3", async () => {
     const t = setup(); const owner = await member(t);

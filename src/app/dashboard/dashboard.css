@@ -906,6 +906,23 @@ th[aria-sort="ascending"] .dash-sort, th[aria-sort="descending"] .dash-sort { co
 .dash-league-check p { margin: 0; }
 .dash-league-id { font-size: 12px; letter-spacing: 0; overflow-wrap: anywhere; }
 .dash-league-twice { color: #9b3024; }
+.dash-league-doc-filter { display: flex; flex-wrap: wrap; gap: 8px; margin: 14px 0; }
+.dash-league-doc-filter [aria-pressed="true"] { background: var(--ink); color: white; border-color: var(--ink); }
+.dash-league-docs { list-style: none; padding: 0; margin: 0; display: grid; gap: 12px; }
+.dash-league-doc { min-width: 0; }
+.dash-league-doc-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 12px; }
+.dash-league-doc-head h2, .dash-league-doc-head h3 { margin: 0; font-size: 17px; overflow-wrap: anywhere; }
+.dash-league-doc-ask > p { margin: 0; font-size: 14px; }
+.dash-league-doc-file { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 14px; margin: 8px 0; font-size: 14px; overflow-wrap: anywhere; }
+.dash-league-doc-ask { display: grid; gap: 6px; margin-top: 10px; }
+.dash-league-doc-ask label { font-weight: 700; font-size: 14px; }
+.dash-league-doc-ask textarea { width: 100%; min-width: 0; padding: 10px; border: 1px solid var(--control-line); font: inherit; }
+.dash-league-works { list-style: none; padding: 0; margin: 14px 0 0; display: grid; gap: 10px; }
+.dash-league-works summary { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; min-height: 44px; cursor: pointer; font-size: 14px; overflow-wrap: anywhere; }
+.dash-league-history { margin-top: 14px; padding-top: 6px; border-top: 1px solid var(--control-line); }
+.dash-league-history ol { margin: 8px 0 0; padding-left: 22px; display: grid; gap: 14px; }
+.dash-league-works summary .app-small { margin-left: auto; }
+.dash-league-works details[open] summary { margin-bottom: 10px; }
 @media (max-width: 760px) { .dash-league-tracks { grid-template-columns: 1fr; } }
 
 /* Gogo (#405): route tabs styled as the board tabs, the sync line, and the memory table. */

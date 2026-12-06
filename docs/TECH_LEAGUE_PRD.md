@@ -26,8 +26,11 @@ Shipped on the league host (README, "Tech League"; [DASHBOARD.md](DASHBOARD.md#t
 - Since #456 (29 November), forming and joining a team open only inside `techLeague.registration`, from 7 December; before that Daftar says when. `LEAGUE_TEAMS_OPEN=true` opens them early, and is only for staging's development deployment.
 - Every league function checks `requireMember` (`convex/access.ts`): signed in, member onboarding finished, account active. Finishing member onboarding makes the account a Member of the chapter (`/privasi`), so today only members can enter. Member open recruitment closed on 30 November 2026.
 - Staff: every team at `/dashboard/tech-league` with a CSV, and the import of Program & Development's registration form results, matched by the captain's email.
+- Submissions (#180): Dashboard Peserta's Karya section takes each category's links and files from 21 December to 6 January 2027, 23.59 WIB, with "Kumpulkan karya" and "Ubah karya" by the captain, a receipt, and the staff view with downloads and the history of saves ([ARCHITECTURE.md](ARCHITECTURE.md#tech-league-submissions)). `LEAGUE_SUBMISSIONS_OPEN=true` opens it early, and is only for staging's development deployment. Of 8.6, the page-count warning, the receipt as a PDF and the deadline banners are not built yet.
+- Registration documents (#520): Dashboard Peserta's Dokumen section takes each member's three documents from the captain while registration is open, a reviewers' page in the member dashboard accepts each or asks for it again, and a team is "Diterima" once it is paid and every document is accepted (D23, [ARCHITECTURE.md](ARCHITECTURE.md#tech-league-registration-documents)). "Kumpulkan" waits until every document is uploaded (D24).
+- Withdrawals (#589): on a registered team a member leaves, or the captain withdraws the team, only with a signed statement that staff confirm (D25, [ARCHITECTURE.md](ARCHITECTURE.md#tech-league-withdrawals)). Status Tim's Dokumen step is done once every document is uploaded, and a Karya step follows it.
 
-Not built yet: the participant profile (8.2), payment (8.4), submissions (#180), the judging sheet (#181), finals, passes and certificates (#182), Discord team channels (#245), announcements, and any theme. The favourite vote is not the league's to build (D15). Issues #180 to #182 still carry the dates of 4 November and are updated to section 6 once this document is accepted.
+Not built yet: the participant profile (8.2), payment (8.4), the judging sheet (#181), finals, passes and certificates (#182), Discord team channels (#245), announcements, and any theme. The favourite vote is not the league's to build (D15). Issues #180 to #182 still carry the dates of 4 November and are updated to section 6 once this document is accepted.
 
 ## 3. Goals, non-goals and measures
 
@@ -69,7 +72,7 @@ Not built yet: the participant profile (8.2), payment (8.4), submissions (#180),
 | --- | --- | --- |
 | Visitor | Learn what Tech League is, the tracks, prices, prizes, dates and rules; decide to join | No |
 | Captain | Form the team, invite teammates, upload each member's documents, register and pay, submit the works and the pitch deck, confirm as finalist; the committee's one contact (D10) | Yes, with a participant profile (D19) |
-| Teammate | Join with an invite, see the team's status, its draft and its receipts | Yes, with a participant profile (D19) |
+| Teammate | Join with an invite, see the team's status and what it handed in, with the receipt | Yes, with a participant profile (D19) |
 | Voter | See the finalists and their posters; the favourite vote itself is on Instagram (D15) | No |
 | Judge | Open each team's work from the sheet, score it there | No |
 | Committee staff | Verify each member's documents, check payments and mark backup transfers paid, screen submissions, run the sheet, confirm finalists, run the final, issue certificates | Yes, staff |
@@ -83,7 +86,7 @@ These come from how the better competition platforms work (section 14) and from 
 1. **One status, one next step.** The team page always shows where the team is in the season and the one thing to do next, with its deadline. The landing's main button changes with the visitor's state, the way Devpost's "Join hackathon" becomes "Enter a submission".
 2. **Self-serve before support.** Every question a team would message the committee about ("are we registered?", "did our file arrive?", "are we finalists?") is answered by a status on the page, with when it was last updated.
 3. **Check early, not at screening.** Format, size, page count and missing items are checked when the team uploads, so screening rarely rejects anyone for things a machine could have caught.
-4. **Evidence for every submission.** A receipt with the time, who submitted, and each file's SHA-256, kept for every version.
+4. **Evidence for every submission.** A receipt with the time and who submitted, and each file's SHA-256 for staff, kept for every save.
 5. **Deadlines in one time zone, said plainly.** Every deadline carries a day, a date, an hour and "WIB", and the page adds the visitor's local time when it differs (participants come from WITA and WIT too).
 6. **The theme lives at the edges.** The hero, dividers, empty states, the gallery, certificates and passes carry the season theme; forms and the submission flow stay plain and legible.
 7. **Built for phones.** Every participant flow works at 360 px wide, including uploads.
@@ -168,7 +171,7 @@ Tech League is open to active SMA/SMK (or equivalent) students and active D3, D4
 
 Exists: create, join by invite code or link with confirmation, hand over, remove, leave, rename, change track until the first submission, 2 to 4 members (`leagueTeamSize`), and forming and joining only while registration is open (#456).
 
-- **P0** Teams form and join only from Monday 7 December, 00.00 WIB, to the close of registration (D6). Before that the team home says when, and participants can finish their profiles, so day one is about forming and registering, not signing up.
+- **P0** Teams form and join only from Monday 7 December, 14.00 WIB (moved from 00.00 by the maintainer on 6 December 2026, #600), to the close of registration (D6). Before that the team home says when, and participants can finish their profiles, so day one is about forming and registering, not signing up.
 - **P0** Joining a team needs a complete participant profile. Members already in a team keep their place and see the Profil step with their prefilled profile to confirm; the team cannot register until they do.
 - **P0** The roster locks when registration closes, Monday 4 January 2027, 23.59 WIB: no joining, leaving, removal or replacement after it. A member who withdraws later is not replaced, and the team goes on with those who remain. Changed 5 Dec 2026: per P&D's guidebook draft; the roster was to lock at the submission deadline. Renaming still closes at the submission deadline.
 - **P0** Each person is in one team, in one track, per season (guidebooks). The league already refuses a second team.
@@ -188,7 +191,7 @@ Registering:
 - **P0** "Daftar" is the captain's. It needs 2 to 4 members, every member's participant profile complete, and the captain's acceptance of the terms ("Kami sudah membaca Syarat Penggunaan"), stored with the time. The guidebook joins the line, linked ("Kami sudah membaca guidebook dan Syarat Penggunaan"), once `guidebookUrl` is set, so no one confirms reading a guidebook they cannot open; the lock keeps whether it was part of what the captain accepted. Teammates see what is missing and "Kapten timmu yang mendaftarkan tim."
 - **P0** One mutation locks the registration on the server's clock: the wave of that moment, its price from `src/lib/tech-league.ts`, and the deadline to pay from the payment window, which is Web Tech's working value until Program & Development set one (section 13). The prices are Rp69.000 (early) and Rp79.000 (regular) per team, from the guidebooks; a team that locked its wave before they were set pays that wave's price. Pressing again changes nothing. Teams that register before payment opens get their window from the moment it opens.
 - **P0** The step shows the wave, the amount and the deadline ("Gelombang awal · Rp69.000 · bayar sebelum Sabtu, 12 Desember, 23.59 WIB").
-- **P0** Each member's documents (8.2), uploaded by the captain on the team home and verified by staff. The guidebooks make a team an official participant, "diterima" under Status Tim, once it is verified. This draft lets "Daftar" and payment go first, so collecting documents never costs a team its wave. Whether the documents must be in before registration closes is Program & Development's (section 13).
+- **P0** Each member's documents (8.2), uploaded by the captain on the team home and verified by staff. The guidebooks make a team an official participant, "diterima" under Status Tim, once it is verified. This draft lets "Daftar" and payment go first, so collecting documents never costs a team its wave. Changed 6 Dec 2026: built with the maintainer's working answers (D23, D24) until Program & Development confirm them (section 13).
 
 Paying:
 
@@ -217,7 +220,7 @@ The signed-in `/daftar` becomes the team's home for the whole season.
 - **P0** A step list: Profil, Tim, Pendaftaran, Karya, Seleksi, Final, Sertifikat. Each step shows its state and deadline; the first unfinished one is open, with its action. Finished steps collapse to one line. M1a ships Profil, Tim and Pendaftaran; each later step comes with its milestone.
 - **P0** Profil shows each member's own profile; Tim also shows which teammates still have to finish theirs.
 - **P0** A "Langkah berikutnya" card at the top: the one action, its deadline and the countdown.
-- **P0** Every member sees everything. The captain submits the team's works and the pitch deck, as the guidebooks say (D10); teammates see the draft, its checks and the receipts.
+- **P0** Every member sees everything. The captain submits the team's works and the pitch deck, as the guidebooks say (D10); teammates see what was handed in and its receipt.
 - **P0** Every state reads from the server; nothing is cached in the browser past a reload.
 
 ### 8.6 Submission
@@ -243,10 +246,10 @@ At the final, each track submits only a pitch deck, by Saturday 16 January, 23.5
 
   A failed check says what to fix ("Poster berukuran 800 × 1000 piksel. Minimal 1080 × 1350.").
 - **P1** The platform names each stored file as the guidebook asks, so no team loses the 5 points a wrong file name costs.
-- **P0** The draft saves as the team works. Files upload straight from the browser to storage with progress, and can be replaced.
+- **P0** The form holds the team's edits until the captain saves them; nothing is stored as a draft, and leaving the page with pending edits asks first. Files upload straight from the browser to storage with progress, and can be replaced. Changed 6 Dec 2026: QA found the draft, the version numbers and "Kumpulkan ulang" confusing, so saving is one step.
 - **P0** "Pratinjau seperti juri" shows exactly what a judge receives: the files and the links.
-- **P0** "Kumpulkan karya" is the captain's (D10). It opens a summary with one checkbox, "Kami sudah membaca dan mengikuti guidebook", stored with the time, then submits. The server checks the deadline on its own clock, the team's version and that every required item is there, in one transaction; a retry never submits twice.
-- **P0** A team can submit again to replace its work until the deadline. The latest final submission counts, every version is kept, and each has its own receipt (D12). A Figma file is a live link, so UI/UX Design's guidebook asks for proof of the latest work history and takes points off for changes after the deadline.
+- **P0** "Kumpulkan karya" is the captain's (D10). It opens a summary with one checkbox, "Kami sudah membaca dan mengikuti guidebook", stored with the time, then submits. The server checks the deadline on its own clock, that the form was opened on the current submission and that every required item is there, in one transaction; a retry never submits twice.
+- **P0** A team can change its work until the deadline with "Ubah karya" and "Simpan perubahan", which replaces the whole submission at once or not at all; "Batal" drops the edits. What is saved when handing in closes is what counts (D12). The team sees what it handed in and, once changed, when it last changed, never a version number. Every save is kept with its own receipt for staff only, behind "Riwayat" on the staff page. Changed 6 Dec 2026, as above. A Figma file is a live link, so UI/UX Design's guidebook asks for proof of the latest work history and takes points off for changes after the deadline.
 - **P0** The receipt: time in WIB, who submitted, each file's name, size and SHA-256, the links, and a receipt number, shown to every member and saved as a PDF.
 - **P0** The deadline is Wednesday 6 January 2027, 23.59 WIB, with no grace (D9). The server's clock is the official time, one minute late is refused, and the page is read-only after it. Only a platform fault that the committee acknowledges reopens uploads, and the committee announces it.
 - **P0** Banners on the team home at 7 days, 3 days, 1 day and 3 hours before the deadline for teams that have not submitted.
@@ -410,9 +413,9 @@ Each is a working choice so the build can start. Confirming or changing one is a
 | D7 | Registration and payment happen on the league, through Ngonlenin (8.4). Changed 1 Dec 2026: was Program & Development's form with the import, and payment in the platform was a non-goal | A team sees its own state and pays at its locked price without waiting for an import; staff stop matching rows by email | Settled by Aldio, 1 Dec; the vendor is D20 |
 | D8 | Teammate search happens in a Discord forum channel, not by the committee | Zero committee load; the server already exists | Director P&D, C&E |
 | D9 | Deadlines at 23.59 WIB (the works on 6 January, the pitch deck on 16 January), with no grace: the server's clock is the official time, and one minute late is refused. Registration closes earlier, at the end of 4 January. Changed 5 Dec 2026: per P&D's guidebook draft; it was 20.00 with a 15-minute grace for uploads already started, and registration closing with the works | Program & Development's rule | P&D's guidebook draft, 5 Dec |
-| D10 | The captain submits the team's works and pitch deck; every member sees the draft and the receipts. Changed 5 Dec 2026: per P&D's guidebook draft; it was any member, with the receipt naming who submitted | The captain represents the team and sends its works | P&D's guidebook draft, 5 Dec |
+| D10 | The captain submits the team's works and pitch deck; every member sees what was handed in and its receipt. Changed 5 Dec 2026: per P&D's guidebook draft; it was any member, with the receipt naming who submitted | The captain represents the team and sends its works | P&D's guidebook draft, 5 Dec |
 | D11 | What each track submits comes from its guidebook, summarised in 8.6; each track has its own preliminary and final rubric, and the final takes only a pitch deck. Changed 5 Dec 2026: per P&D's guidebook draft; it was one deck, PDF only, for every track plus a few per-track links | The tracks' works differ: code, a design, a business plan | P&D's guidebook draft, 5 Dec |
-| D12 | Teams can replace their final submission until the deadline; the latest counts | Teams submit early and refine instead of all at the last minute; "no changes after the deadline" still holds | Director P&D |
+| D12 | Teams can replace their final submission until the deadline; the latest counts. Changed 6 Dec 2026: participants see no versions or draft, only what is handed in and when it last changed; each save stays recorded for staff | Teams submit early and refine instead of all at the last minute; "no changes after the deadline" still holds | Director P&D |
 | D13 | Finalists confirm attendance by 11 January, 23.59 WIB, the day they are announced; a finalist that withdraws is replaced by the next reserve. Changed 5 Dec 2026: per P&D's guidebook draft; it was 14 January, 12.00, with reserves until 18.00 | The Technical Meeting is on 12 January and must know who comes | P&D's guidebook draft, 5 Dec; how long a reserve has: open |
 | D14 | The captain's WhatsApp is asked only at finalist confirmation | Least personal data; it is only needed on final day | Aldio |
 | D15 | The favourite vote runs on Instagram (`@gdgoc.ipb`), on the finalists' posters, from 11 to 19 January, 23.59 WIB; the league links to it and holds no vote. Changed 5 Dec 2026: per P&D's guidebook draft; it was a vote on the league, one per Google account per track, closing on 20 January, 12.00 | Program & Development's choice; the posts also promote the chapter's account | P&D's guidebook draft, 5 Dec |
@@ -423,6 +426,9 @@ Each is a working choice so the build can start. Confirming or changing one is a
 | D20 | Ngonlenin (merchant `gdgocipb` in production, `gdgocipbstaging` on staging) is the payment vendor, with QRIS by default and VA as the alternative ([ADR 0020](decisions/0020-league-payments-through-ngonlenin.md)) | A licensed gateway underneath (AsteriPay, formerly iPay88 Indonesia); an API to create and read payments with a signed webhook; the merchant already exists. Fees and risks in 8.4 | Confirmed by the Lead, 5 Dec 2026 |
 | D21 | The league stays on the one Convex deployment, with no separate backend or database | One login across `www` and `league` needs one Better Auth on one backend (ADR 0008); teams, the import, the staff page and the access log are already there; files go straight to R2, never through Convex; a second backend doubles deploys, backups (one export at a time), env and monitoring. Separation comes from D19 and per-table retention | Settled by Aldio, 1 Dec |
 | D22 | "Daftar" locks the wave and its price on the server; the team pays within a window Program & Development sets, at that price | A team keeps the wave it registered in even when it pays later, and payment can ship after registration opens (M1b) | Settled by Aldio, 1 Dec; the window: Director P&D |
+| D23 | Registration documents, as working answers of 6 Dec 2026: uploaded while registration is open (7 December to 4 January, 23.59 WIB); JPG, PNG or PDF up to 2 MB (5 MB until QA's round of 6 December; files already stored stay), a screenshot being enough for the two Instagram proofs; verified by owners, admins and members an owner grants the role; a team is "Diterima" once it is paid and every current member's three documents are accepted. Each is one value in `src/lib/league-document.ts` | The guidebooks name the documents but not when, in what form, or what "diterima" needs; registration opens on 7 December | Settled by Aldio, 6 Dec; Program & Development to confirm |
+| D24 | A team hands in its works only after every member's registration documents are uploaded; uploaded is enough, accepted or not | The documents show who is taking part before their work is judged; counting an asked-again document as uploaded keeps a late review from locking a team out | Settled by Aldio, 6 Dec |
+| D25 | Once a team is registered ("Daftar" pressed and not lapsed, or paid), a member leaves and a team withdraws only by a signed statement (PDF, 2 MB, from Program & Development's templates) that staff confirm or refuse with a reason. A confirmed member leaves the team with their documents; a confirmed team is marked "Mengundurkan diri" and can no longer hand in works. The fee is not returned | A registered team should not lose a member, or drop out, without a statement and the committee knowing | Settled by Aldio, 6 Dec |
 
 ## 13. Open questions for Program & Development and the Lead
 
@@ -452,9 +458,10 @@ New questions from the drafts:
 19. Late at the final: a finalist is withdrawn after 15 minutes in Software Development and Business Plan, and after 10 minutes in UI/UX Design.
 20. UI/UX Design's pitch deck is a "PPT" with no format or size; the other two ask for a PDF of at most 20 MB and 15 slides.
 21. Whether the preliminary counts toward the winner in Software Development and Business Plan, as it does in UI/UX Design (60/40).
-22. The registration documents: whether they must be in, and verified, before registration closes, and whether a team pays before it is verified.
-23. How long a reserve finalist has to confirm once a finalist withdraws.
-24. The drafts still hold placeholders: the templates, the twibbon, the official channel and the guidebook's own link.
+22. **Working answer (D23, D24).** The registration documents: uploaded before registration closes, payment and documents do not wait for each other, and "Diterima" needs both. Still open: what happens to a paid team whose document is never accepted, since there are no refunds; and how a team that misses the documents' close on 4 January hands in its works by 6 January, since "Kumpulkan" waits for the documents.
+23. **Working answer (D25).** Withdrawals. Still open: whether the captain may still remove a member of a registered team (the site stops it), whether a team that falls below two members after a withdrawal may compete, and whether a withdrawn team may be reinstated.
+24. How long a reserve finalist has to confirm once a finalist withdraws.
+25. The drafts still hold placeholders: the templates, the twibbon, the official channel and the guidebook's own link.
 
 ## 14. Platforms studied
 

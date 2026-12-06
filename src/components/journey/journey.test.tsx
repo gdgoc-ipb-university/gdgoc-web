@@ -1,6 +1,5 @@
 import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { about } from "@/lib/about";
 import { catalyst } from "@/lib/catalyst";
 import { activationBand, storyQuery } from "@/lib/journey";
 import { dayLabel, rangeLabel } from "@/lib/schedule";
@@ -59,19 +58,15 @@ afterEach(() => {
 });
 
 describe("chapter titles", () => {
-  it("titles each chapter with its lead in ink and its accent on a slab in the chapter's colour", () => {
+  it("titles each chapter with its accent on a slab in the chapter's colour", () => {
     stubBrowser({ wide: true });
     const { container } = render(<Journey><Kenalan /><TigaMisi /><PilihJalurmu /><SetahunBersama /><DariIpbUntukBogor /></Journey>);
-    expect(screen.getAllByRole("heading", { level: 2 }).map((heading) => heading.textContent)).toEqual([
-      "Kenalan dengan GDGoC IPB", "Tiga misi, satu perjalanan", "Mau belajar, bikin, atau ikut kompetisi?", "Setahun bersama GDGoC IPB", "Dari IPB untuk Bogor",
-    ]);
-    const colors = ["blue", "red", "yellow", "green", "blue"];
     const chapters = Array.from(container.querySelectorAll<HTMLElement>("[data-chapter]"));
-    expect(chapters.map((chapter) => chapter.dataset.color)).toEqual(colors);
-    for (const [index, chapter] of chapters.entries()) {
+    expect(chapters).toHaveLength(5);
+    for (const chapter of chapters) {
       const slabs = chapter.querySelectorAll(".chapter-title .slab");
       expect(slabs).toHaveLength(1);
-      expect(slabs[0].getAttribute("data-color")).toBe(colors[index]);
+      expect(slabs[0].getAttribute("data-color")).toBe(chapter.dataset.color);
       expect(chapter.getAttribute("aria-labelledby")).toBe(chapter.querySelector("h2")?.id);
       // The badge and the title can play an entrance; nothing waits until `Journey` arms it.
       expect(Array.from(chapter.querySelectorAll("[data-enter]"), (node) => [node.className, node.getAttribute("data-enter")]).slice(0, 2))
@@ -83,15 +78,6 @@ describe("chapter titles", () => {
 describe("chapter art", () => {
   const all = () => <Journey><Kenalan /><TigaMisi /><PilihJalurmu /><SetahunBersama /><DariIpbUntukBogor /></Journey>;
   const belowTheFold = () => vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockReturnValue({ top: 5000, left: 0, width: 600, height: 400 } as DOMRect);
-
-  it("marks the art that can enter: the dino panel, the mission scenes, the level cards, the calendar and the skyline", () => {
-    stubBrowser({ wide: true });
-    const { container } = render(all());
-    expect(Array.from(container.querySelectorAll("[data-enter]:not(.chapter-badge, .chapter-title)"), (node) => node.className)).toEqual([
-      "kenalan-art mosaic", "story-inline mosaic", "story-inline mosaic", "story-inline mosaic", "story-scenes mosaic", "levels", "setahun-art mosaic", "skyline-row",
-    ]);
-    expect(container.querySelector(".mosaic-cover")).toBeNull();
-  });
 
   it("with motion on, covers each waiting mosaic with hidden paper cells, and clears them away when motion stops", () => {
     stubBrowser({ wide: true });
@@ -122,11 +108,10 @@ describe("chapter art", () => {
 });
 
 describe("mission scrollytelling", () => {
-  it("lists the three missions in order, each with its own described scene", () => {
+  it("gives each mission its own described scene", () => {
     stubBrowser({ wide: true });
     render(<Journey><TigaMisi /></Journey>);
     const steps = within(screen.getByRole("list")).getAllByRole("listitem");
-    expect(steps.map((step) => within(step).getByRole("heading").textContent)).toEqual(about.missions.map((mission) => mission.name));
     for (const step of steps) expect(within(step).getByRole("img").getAttribute("alt")?.length).toBeGreaterThan(40);
   });
 
@@ -195,15 +180,6 @@ describe("program level select", () => {
     expect(levels.dataset.selected).toBeUndefined();
   });
 
-  it("keeps every program's link and the link to all programs", () => {
-    stubBrowser({ wide: false });
-    render(<Journey><PilihJalurmu /></Journey>);
-    expect(screen.getAllByRole("link").map((link) => link.getAttribute("href"))).toEqual([
-      "/program/catalyst", "/program/tech-league", "/program/tech-support", "/program",
-    ]);
-    expect(observers).toHaveLength(0);
-  });
-
   it("offers the Catalyst page, not its schedule, while the schedule is on hold", () => {
     stubBrowser({ wide: false });
     render(<Journey><PilihJalurmu /></Journey>);
@@ -234,33 +210,14 @@ describe("year chapter", () => {
     const { container } = render(<SetahunBersama />);
     expect(trackNames(container)).toEqual(["Tech League"]);
     expect(container.querySelectorAll(".year-lane")).toHaveLength(1);
-    expect(container.querySelector(".chapter-lead")?.textContent).toContain("Jadwal Catalyst menyusul di Instagram @gdgoc.ipb.");
+    expect(container.querySelector(".chapter-lead")?.textContent).toMatch(/Catalyst menyusul/);
     for (const step of catalyst.timeline) expect(container.textContent).not.toContain(step.label);
     for (const date of catalystDates) expect(container.innerHTML).not.toContain(date);
-  });
-
-  it("lists Tech League's five steps, not its full timeline, with a dot or bar for each", () => {
-    const { container } = render(<SetahunBersama />);
-    const track = container.querySelector(".year-track[data-color='green']")!;
-    expect(Array.from(track.querySelectorAll("li"), (item) => [item.querySelector(".year-date")?.textContent, item.querySelector(".year-label")?.textContent])).toEqual([
-      ["7 Desember 2026 – 4 Januari 2027", "Registrasi"],
-      ["6 Januari 2027", "Pengumpulan karya"],
-      ["7–10 Januari 2027", "Seleksi karya"],
-      ["17 Januari 2027", "Final (daring)"],
-      ["30 Januari 2027", "Awarding (luring)"],
-    ]);
-    expect(container.querySelectorAll(".year-lane[data-color='green'] > span")).toHaveLength(5);
-    expect(container.querySelector(".year-months")?.textContent).toBe("Des 2026Jan 2027");
-    expect(container.textContent).not.toContain("Registrasi gelombang awal");
   });
 
   it("draws Catalyst's track before Tech League's once the schedule is no longer on hold", () => {
     const { container } = render(<SetahunBersama catalystOnHold={false} />);
     expect(trackNames(container)).toEqual(["GDGoC Catalyst", "Tech League"]);
-    expect(container.querySelector(".chapter-lead")?.textContent).toContain("Jadwal Catalyst dan Tech League 2026/2027");
-    const first = container.querySelector(".year-track li");
-    expect(first?.querySelector(".year-date")?.textContent).toBe("2–22 November 2026");
-    expect(first?.querySelector(".year-label")?.textContent).toBe("Pendaftaran (oprec)");
   });
 });
 

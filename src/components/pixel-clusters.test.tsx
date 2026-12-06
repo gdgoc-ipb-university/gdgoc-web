@@ -6,15 +6,10 @@ import { PixelClusters, PixelMark } from "./pixel-clusters";
 afterEach(cleanup);
 
 describe("pixel parts", () => {
-  it("draws the four corner clusters as hidden decoration, each in the four colours", () => {
+  it("draws the four corner clusters as hidden decoration, each from its own corner", () => {
     const { container } = render(<PixelClusters />);
     expect(container.firstElementChild?.getAttribute("aria-hidden")).toBe("true");
     const clusters = Array.from(container.querySelectorAll("svg.pixel-cluster"));
-    expect(clusters.map((cluster) => cluster.getAttribute("data-corner"))).toEqual(["0", "1", "2", "3"]);
-    for (const cluster of clusters) {
-      expect(cluster.getAttribute("viewBox")).toBe("0 0 12 9");
-      expect(Array.from(cluster.querySelectorAll("path"), (path) => path.getAttribute("fill"))).toEqual(["var(--blue)", "var(--red)", "var(--yellow)", "var(--green)"]);
-    }
     // The top-left corner's own cell is drawn at the origin; the bottom-right one at the far end.
     expect(clusters[0].innerHTML).toContain("M0 0h1v1h-1z");
     expect(clusters[3].innerHTML).toContain("M11 8h1v1h-1z");

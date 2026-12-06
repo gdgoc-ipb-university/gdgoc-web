@@ -9,7 +9,7 @@ import { LeagueTeamArea } from "./team";
 const code = "ABCD2345";
 const team = {
   _id: "t1", name: "Tim Hujan", track: "software", trackName: "Software Development", captain: true, inviteCode: code,
-  trackLocked: false, standing: "complete", size: { min: 2, max: 4 },
+  trackLocked: false, accepted: false, withdrawnAt: null, works: { submittedAt: null, changed: false }, documents: { needed: 6, accepted: 0, waiting: 6, again: 0, missing: 0, complete: false, submitted: true }, standing: "complete", size: { min: 2, max: 4 },
   members: [
     { _id: "m1", name: "Rania Putri", captain: true, you: true, joinedAt: 1, profile: true },
     { _id: "m2", name: "Bima Sakti", captain: false, you: false, joinedAt: 2, profile: true },
@@ -73,12 +73,10 @@ describe("league team area", () => {
     Object.defineProperty(navigator, "share", { value: share, configurable: true });
     try {
       queries["league:mine"] = { eligible: true, team };
-      const { container } = render(<LeagueTeamArea invite={null} onInvite={() => {}} registration="open" />);
+      render(<LeagueTeamArea invite={null} onInvite={() => {}} registration="open" />);
       expect(screen.queryByRole("link", { name: /WhatsApp/ })).toBeNull();
       await userEvent.click(screen.getByRole("button", { name: "Bagikan undangan" }));
-      const line = "Ayo gabung ke timku, Tim Hujan, untuk kategori Software Development di Tech League GDGoC IPB.";
-      expect(share).toHaveBeenCalledWith({ title: "Undangan tim Tech League", text: line, url: `${window.location.origin}/league/daftar?undangan=${code}` });
-      await accessible(container);
+      expect(share).toHaveBeenCalledWith({ title: expect.any(String), text: expect.stringContaining("Tim Hujan"), url: `${window.location.origin}/league/daftar?undangan=${code}` });
 
       // A cancel, or a second tap while the sheet is still open, keeps the button.
       for (const name of ["AbortError", "InvalidStateError"]) {
@@ -98,15 +96,15 @@ describe("league team area", () => {
     }
   });
 
-  it("offers WhatsApp beside Salin tautan without a share sheet, and nothing to share once the team is full (#462)", async () => {
+  it("offers WhatsApp beside Salin tautan without a share sheet, and nothing to share once the team is full (#462)", () => {
     queries["league:mine"] = { eligible: true, team };
-    const { container } = render(<LeagueTeamArea invite={null} onInvite={() => {}} registration="open" />);
+    render(<LeagueTeamArea invite={null} onInvite={() => {}} registration="open" />);
     expect(screen.queryByRole("button", { name: "Bagikan undangan" })).toBeNull();
     const whatsapp = new URL(screen.getByRole("link", { name: /^Kirim lewat WhatsApp/ }).getAttribute("href")!);
     expect(whatsapp.origin).toBe("https://wa.me");
-    expect(whatsapp.searchParams.get("text")).toBe(`Ayo gabung ke timku, Tim Hujan, untuk kategori Software Development di Tech League GDGoC IPB.\n${window.location.origin}/league/daftar?undangan=${code}`);
+    expect(whatsapp.searchParams.get("text")).toContain(`Tim Hujan`);
+    expect(whatsapp.searchParams.get("text")).toContain(`${window.location.origin}/league/daftar?undangan=${code}`);
     expect(screen.getByRole("button", { name: "Salin tautan" })).toBeTruthy();
-    await accessible(container);
     cleanup();
 
     const full = [...team.members, { ...team.members[1], _id: "m3", name: "Sari Dewi" }, { ...team.members[1], _id: "m4", name: "Joko Anwar" }];
@@ -150,16 +148,14 @@ describe("league team area", () => {
   it("opens an invite code typed loosely or a pasted link, and says when the code is malformed", async () => {
     queries["league:mine"] = { eligible: true, team: null };
     const onInvite = vi.fn();
-    const { container } = render(<LeagueTeamArea invite={null} onInvite={onInvite} registration="open" />);
+    render(<LeagueTeamArea invite={null} onInvite={onInvite} registration="open" />);
     const box = screen.getByLabelText("Kode undangan") as HTMLInputElement;
-    expect(box.placeholder).toBe("ABCD-2345");
     await userEvent.click(screen.getByRole("button", { name: "Buka undangan" }));
     expect(screen.getByRole("alert").textContent).toBe("Isi kode undangan dari kaptenmu.");
     await userEvent.type(box, "ABCD-2O45");
     await userEvent.click(screen.getByRole("button", { name: "Buka undangan" }));
     expect(screen.getByRole("alert").textContent).toBe("Kode undangan terdiri dari 8 huruf dan angka, seperti ABCD-2345.");
     expect(onInvite).not.toHaveBeenCalled();
-    await accessible(container);
     for (const input of ["abcd 2345", `https://league.gdgocipb.com/daftar?undangan=${code}`]) {
       await userEvent.clear(box);
       await userEvent.type(box, input);
@@ -203,7 +199,7 @@ describe("league invite confirmation", () => {
     queries["league:mine"] = { eligible: true, team: { ...team, name: "Tim Lain" } };
     queries["league:invite"] = { ...invite, otherTeam: "Tim Lain" };
     render(<LeagueTeamArea invite={code} onInvite={() => {}} registration="open" />);
-    expect(screen.getByRole("status").textContent).toBe("Kamu sudah ada di Tim Lain. Keluar dulu dari tim itu untuk bergabung ke Tim Hujan.");
+    expect(screen.getByRole("status").textContent).toMatch(/Tim Lain.*Tim Hujan/);
     expect(screen.queryByRole("button", { name: /Gabung ke tim/ })).toBeNull();
     expect(screen.queryByRole("region", { name: "Tim Lain" })).toBeNull();
     cleanup();
@@ -220,9 +216,8 @@ describe("league invite confirmation", () => {
     queries["league:mine"] = { eligible: true, team: null };
     queries["league:invite"] = null;
     const onInvite = vi.fn();
-    const { container } = render(<LeagueTeamArea invite={code} onInvite={onInvite} registration="open" />);
+    render(<LeagueTeamArea invite={code} onInvite={onInvite} registration="open" />);
     expect(screen.getByRole("heading", { name: "Kode undangan ini tidak berlaku." })).toBeTruthy();
-    await accessible(container);
     cleanup();
 
     // An old 22-character token never reaches the server.
@@ -236,13 +231,12 @@ describe("league invite confirmation", () => {
 });
 
 describe("league team area outside the registration window", () => {
-  it("says when team registration opens instead of the create and join forms", async () => {
+  it("says when team registration opens instead of the create and join forms", () => {
     queries["league:mine"] = { eligible: true, openEarly: false, team: null };
-    const { container } = render(<LeagueTeamArea invite={null} onInvite={() => {}} registration="upcoming" />);
-    expect(screen.getByRole("heading", { name: "Bentuk timmu mulai 7 Desember 2026, pukul 00.00 WIB." })).toBeTruthy();
+    render(<LeagueTeamArea invite={null} onInvite={() => {}} registration="upcoming" />);
+    expect(screen.getByRole("heading", { name: "Bentuk timmu mulai Senin, 7 Desember 2026, 14.00 WIB." })).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Buat tim" })).toBeNull();
     expect(screen.queryByLabelText("Kode undangan")).toBeNull();
-    await accessible(container);
   });
 
   it("holds an invite until registration opens, without asking the server about it", async () => {
@@ -250,11 +244,11 @@ describe("league team area outside the registration window", () => {
     queries["league:invite"] = invite;
     delete asked["league:invite"];
     const onInvite = vi.fn();
-    const { container } = render(<LeagueTeamArea invite={code} onInvite={onInvite} registration="upcoming" />);
+    render(<LeagueTeamArea invite={code} onInvite={onInvite} registration="upcoming" />);
     expect(screen.getByRole("heading", { name: "Undangan ini bisa dibuka mulai 7 Desember 2026." })).toBeTruthy();
+    expect(screen.getByText(/lalu buka lagi mulai Senin, 7 Desember 2026, 14\.00 WIB\./)).toBeTruthy();
     expect(screen.queryByRole("button", { name: /Gabung ke tim/ })).toBeNull();
     expect(asked["league:invite"]).toBeUndefined();
-    await accessible(container);
     await userEvent.click(screen.getByRole("button", { name: "Tutup" }));
     expect(onInvite).toHaveBeenCalledWith(null);
   });

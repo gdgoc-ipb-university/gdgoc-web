@@ -1,7 +1,7 @@
 import { slugify } from "./assignment";
 import { catalyst } from "./catalyst";
 import { programs } from "./programs";
-import { startOfDay } from "./schedule";
+import { opensAtTime, startOfDay } from "./schedule";
 import { siteUrl } from "./site";
 import { techLeague } from "./tech-league";
 
@@ -85,14 +85,15 @@ export function programViews(links: SiteLinks) {
 }
 
 /** A dated step on a public program page, as `catalyst.timeline` and `techLeague.timeline` list them (WIB days). */
-type Step = { readonly label: string; readonly start: string; readonly end?: string; readonly phase?: string; readonly note?: string };
+type Step = { readonly label: string; readonly start: string; readonly opensTime?: string; readonly end?: string; readonly phase?: string; readonly note?: string };
 
 const day = 86_400_000;
 
 /**
  * The dated items the public pages show: Tech League's full timeline, and Catalyst's only while its schedule is not on
  * hold, as on its page. An event's id is its program and its label as a slug, so it survives a date change; renaming
- * an item gives it a new id. `startsAt` is 00:00 WIB on the first day and `endsAt` 00:00 WIB after the last.
+ * an item gives it a new id. `startsAt` is 00:00 WIB on the first day (or its `opensTime`, WIB) and `endsAt` 00:00 WIB
+ * after the last.
  */
 export function programEvents(catalystOnHold = catalyst.scheduleOnHold) {
   const sources: { program: string; steps: readonly Step[] }[] = [
@@ -108,7 +109,7 @@ export function programEvents(catalystOnHold = catalyst.scheduleOnHold) {
     const end = step.end ?? step.start;
     return {
       id, program, title: step.label, phase: step.phase ?? null, note: step.note ?? null,
-      start: step.start, end, startsAt: startOfDay(step.start), endsAt: startOfDay(end) + day,
+      start: step.start, end, startsAt: opensAtTime({ opensAt: step.start, opensTime: step.opensTime }), endsAt: startOfDay(end) + day,
     };
   }));
 }

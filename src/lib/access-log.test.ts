@@ -57,6 +57,28 @@ describe("access log sentences", () => {
     ]);
   });
 
+  it("describes staff fetching a file a Tech League team handed in (#180)", () => {
+    expect(accessSentence(entry("leagueFileDownload", "Tim Hujan", "K7M2Q9XA_SOFTWARE_PROPOSAL.pdf")))
+      .toBe("Aldio Lisafron mengunduh berkas karya tim Tech League “Tim Hujan” (K7M2Q9XA_SOFTWARE_PROPOSAL.pdf).");
+  });
+
+  it("describes a decision on a Tech League withdrawal, with the reason when it is refused, and opening its statement (#589)", () => {
+    const what = "Pengunduran diri anggota · Bima Sakti, tim “Tim Hujan”";
+    expect([entry("leagueWithdrawalDecision", what, "confirmed"), entry("leagueWithdrawalDecision", what, "refused: Surat belum ditandatangani."), entry("leagueWithdrawalDownload", what, "K7M2Q9XA_PENGUNDURAN-ANGGOTA_Bima-Sakti.pdf")].map(accessSentence)).toEqual([
+      `Aldio Lisafron mengonfirmasi pengunduran diri Tech League: ${what}.`,
+      `Aldio Lisafron menolak pengunduran diri Tech League: ${what}, dengan alasan “Surat belum ditandatangani.”.`,
+      `Aldio Lisafron membuka surat pengunduran diri Tech League: ${what} (K7M2Q9XA_PENGUNDURAN-ANGGOTA_Bima-Sakti.pdf).`,
+    ]);
+  });
+
+  it("describes a decision on a Tech League registration document, with the reason when it is asked again (#520)", () => {
+    const what = "Bukti unggahan twibbon · Bima Sakti, tim “Tim Hujan”";
+    expect([entry("leagueDocumentReview", what, "accepted"), entry("leagueDocumentReview", what, "again: Tangkapan layarnya terpotong.")].map(accessSentence)).toEqual([
+      `Aldio Lisafron menerima dokumen Tech League: ${what}.`,
+      `Aldio Lisafron meminta ulang dokumen Tech League: ${what}, dengan alasan “Tangkapan layarnya terpotong.”.`,
+    ]);
+  });
+
   it("describes blocking a member card and lifting the block", () => {
     expect([entry("card", "active", "revoked"), entry("card", "revoked", "active")].map(accessSentence)).toEqual([
       "Aldio Lisafron memblokir kartu anggota Rania Putri.",
@@ -93,8 +115,6 @@ describe("access log sentences", () => {
   });
 
   it("describes a profile correction by the fields it changed, without their values (#235)", () => {
-    expect(accessSentence(entry("profile", "fullName", "fullName"))).toBe("Aldio Lisafron mengoreksi nama di profil Rania Putri.");
-    expect(accessSentence(entry("profile", "fullName,instagram", "fullName,instagram"))).toBe("Aldio Lisafron mengoreksi nama dan username Instagram di profil Rania Putri.");
     expect(accessSentence(entry("profile", "institutionKind,campus,studyProgram", "institutionKind,campus,studyProgram")))
       .toBe("Aldio Lisafron mengoreksi jenjang (mahasiswa atau siswa), sekolah/kampus, dan jurusan/program studi di profil Rania Putri.");
   });

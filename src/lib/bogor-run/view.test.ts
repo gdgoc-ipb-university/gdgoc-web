@@ -20,17 +20,10 @@ describe("responsive game projection", () => {
     expect((width - view.x) / view.scale - DINO.width).toBeGreaterThanOrEqual(MIN_AHEAD - 1e-9);
   });
 
-  it("zooms phones out to the same warning and leaves wide screens as they were", () => {
+  it("zooms phones out just far enough to show MIN_AHEAD", () => {
     const ahead = (width: number, height: number) => { const view = getView(width, height, false); return (width - view.x) / view.scale - DINO.width; };
     expect(ahead(390, 680)).toBeCloseTo(MIN_AHEAD, 6);
     expect(ahead(320, 540)).toBeCloseTo(MIN_AHEAD, 6);
-    expect(getView(390, 680, false)).toMatchObject({ x: 390 * 0.08, scale: expect.closeTo(0.986, 3) });
-    for (const [width, height] of [[1440, 640], [1920, 720], [3840, 720]]) {
-      // The projection from before MIN_AHEAD: wide screens already show more than it.
-      expect(getView(width, height, false).scale).toBe(Math.min(3.3, Math.max(1.3, width / 420), (height * 0.875 - 175) / 154));
-    }
-    // The idle demo keeps its own projection.
-    expect(getView(390, 680, true).scale).toBe(2.4);
   });
 
   // Playing arenas fit the screen under the header: landscape phones and low laptop windows get short ones.

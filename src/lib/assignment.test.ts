@@ -32,16 +32,23 @@ describe("assignment rules", () => {
     expect(tasks.sort(byDeadline).map((task) => task.id)).toEqual(["d", "b", "a", "c"]);
   });
 
-  it("accepts known file types only when the reported type matches the extension", () => {
-    expect(fileProblem("laporan.pdf", "application/pdf", 1000)).toBeNull();
-    expect(fileProblem("Tugas.DOCX", "application/octet-stream", 1000)).toBeNull();
-    expect(fileProblem("kode.zip", "application/x-zip-compressed", 1000)).toBeNull();
-    expect(fileProblem("foto.png", "application/pdf", 1000)).toContain("tidak sesuai");
-    expect(fileProblem("foto.png", "application/octet-stream", 1000)).toContain("tidak sesuai");
-    expect(fileProblem("skrip.html", "text/html", 1000)).toContain("Gunakan PDF");
-    expect(fileProblem("tanpa-ekstensi", undefined, 1000)).toContain("Gunakan PDF");
-    expect(fileProblem("kosong.txt", "text/plain", 0)).toContain("kosong");
-    expect(fileProblem("besar.pdf", "application/pdf", maxFileBytes + 1)).toContain("10 MB");
+  it.each([
+    ["laporan.pdf", "application/pdf"],
+    ["Tugas.DOCX", "application/octet-stream"],
+    ["kode.zip", "application/x-zip-compressed"],
+  ])("accepts %s reported as %s", (name, type) => {
+    expect(fileProblem(name, type, 1000)).toBeNull();
+  });
+
+  it.each([
+    ["foto.png", "application/pdf", 1000, "tidak sesuai"],
+    ["foto.png", "application/octet-stream", 1000, "tidak sesuai"],
+    ["skrip.html", "text/html", 1000, "Gunakan PDF"],
+    ["tanpa-ekstensi", undefined, 1000, "Gunakan PDF"],
+    ["kosong.txt", "text/plain", 0, "kosong"],
+    ["besar.pdf", "application/pdf", maxFileBytes + 1, "10 MB"],
+  ])("refuses %s reported as %s at %i bytes", (name, type, size, problem) => {
+    expect(fileProblem(name, type, size)).toContain(problem);
   });
 
   it("strips path characters and keeps the extension when shortening names", () => {

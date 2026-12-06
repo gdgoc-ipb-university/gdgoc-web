@@ -5,13 +5,17 @@ import { useMutation, useQuery } from "convex/react";
 import type { FunctionReturnType } from "convex/server";
 import { api } from "../../../convex/_generated/api";
 import { LoadingPanel } from "@/components/appreciation/shared";
+import { useNow } from "@/components/dashboard/shared";
 import { Arrow } from "@/components/icons";
 import { readableError } from "@/lib/draft-session";
 import { leagueHref } from "@/lib/league";
 import { formatInviteCode, inviteCodeFrom, inviteMessage, invitePath, leagueTeamSize, leagueTracks, whatsappShareUrl, type LeagueTrack } from "@/lib/league-team";
+import { teamLocked } from "@/lib/league-withdrawal";
 import { dayLabel } from "@/lib/schedule";
+import { windowLabels } from "@/lib/league-time";
 import { techLeague, type teamRegistrationState } from "@/lib/tech-league";
 import { gogoMoods, PesertaArt } from "./peserta-art";
+import { LeagueWithdrawal } from "./withdrawal";
 
 type Mine = FunctionReturnType<typeof api.league.mine>;
 type Team = NonNullable<Extract<Mine, { eligible: true }>["team"]>;
@@ -52,9 +56,11 @@ export function LeagueTeamArea({ invite, onInvite, registration }: { invite: str
 /** In place of the forms, or of an invite, while members cannot form or join a team. */
 function RegistrationClosed({ state, invite = false, onClose }: { state: Exclude<Registration, "open">; invite?: boolean; onClose?: () => void }) {
   const [opens, closes] = [dayLabel(techLeague.registration.opensAt), dayLabel(techLeague.registration.closesAt)];
+  // The moment it opens, with the hour: "Senin, 7 Desember 2026, 14.00 WIB".
+  const opensAt = windowLabels(techLeague.registration).opens;
   const text = state === "upcoming"
-    ? invite ? { title: `Undangan ini bisa dibuka mulai ${opens}.`, body: `Pendaftaran tim belum dibuka. Simpan tautan undangannya, lalu buka lagi mulai ${opens} pukul 14.00 WIB.` }
-      : { title: `Bentuk timmu mulai ${opens}, pukul 14.00 WIB.`, body: "Formulir tim dan kotak kode undangan muncul di sini saat itu. Sambil menunggu, ajak calon anggota timmu masuk dan melengkapi profil peserta, supaya mereka bisa langsung bergabung." }
+    ? invite ? { title: `Undangan ini bisa dibuka mulai ${opens}.`, body: `Pendaftaran tim belum dibuka. Simpan tautan undangannya, lalu buka lagi mulai ${opensAt}.` }
+      : { title: `Bentuk timmu mulai ${opensAt}.`, body: "Formulir tim dan kotak kode undangan muncul di sini saat itu. Sambil menunggu, ajak calon anggota timmu masuk dan melengkapi profil peserta, supaya mereka bisa langsung bergabung." }
     : invite ? { title: "Undangan ini tidak bisa dipakai lagi.", body: `Pendaftaran tim ditutup pada ${closes}, jadi tim tidak menerima anggota baru.` }
       : { title: "Kamu belum punya tim musim ini.", body: "Tim tidak bisa dibentuk atau menerima anggota baru lagi. Kabar Tech League berikutnya diumumkan di Instagram GDGoC IPB." };
   return <section className="app-panel league-closed" aria-labelledby="league-closed-title">
@@ -175,6 +181,8 @@ const standingLabels = { forming: `Belum lengkap: minimal ${leagueTeamSize.min} 
 function TeamPanel({ team }: { team: Team }) {
   const [leave, handOver, remove] = [useMutation(api.league.leave), useMutation(api.league.handOver), useMutation(api.league.removeMember)];
   const action = useAction();
+  // Locked once "Daftar" is pressed (and not lapsed) or paid, or withdrawn: the server refuses leaving and removal then.
+  const locked = teamLocked(team, useNow()) || Boolean(team.withdrawnAt);
   return <section className="app-panel league-team" aria-labelledby="league-team-title">
     <p className="eyebrow">TIMMU</p>
     <h2 id="league-team-title">{team.name}</h2>
@@ -191,7 +199,7 @@ function TeamPanel({ team }: { team: Team }) {
       {!member.profile && <span className="app-status" data-status="revision">Profil peserta belum lengkap</span>}
       {team.captain && !member.you && <span className="league-member-actions">
         <Confirm label="Jadikan kapten" question={`${member.name} jadi kapten?`} confirm="Ya, serahkan" busy={action.busy} onConfirm={() => void action.run(() => handOver({ memberId: member._id }))} />
-        <Confirm label="Keluarkan" question={`Keluarkan ${member.name}?`} confirm="Ya, keluarkan" danger busy={action.busy} onConfirm={() => void action.run(() => remove({ memberId: member._id }))} />
+        {!locked && <Confirm label="Keluarkan" question={`Keluarkan ${member.name}?`} confirm="Ya, keluarkan" danger busy={action.busy} onConfirm={() => void action.run(() => remove({ memberId: member._id }))} />}
       </span>}
     </li>)}</ol>
     {action.errorLine}
@@ -199,10 +207,11 @@ function TeamPanel({ team }: { team: Team }) {
     {team.captain && <InvitePanel code={team.inviteCode} full={team.members.length >= team.size.max} message={inviteMessage(team)} />}
     {team.captain && <TeamSettings team={team} />}
 
-    <div className="league-leave">
+    {/* A registered team's members leave by a withdrawal the committee confirms (#589); before that, by leaving. */}
+    {locked ? <LeagueWithdrawal team={team} /> : <div className="league-leave">
       <Confirm label="Keluar dari tim" danger busy={action.busy} confirm="Ya, keluar" onConfirm={() => void action.run(() => leave({}))}
         question={team.members.length === 1 ? "Tim ini akan dihapus." : team.captain ? "Kapten pindah ke anggota yang bergabung paling awal." : "Keluar dari tim?"} />
-    </div>
+    </div>}
   </section>;
 }
 

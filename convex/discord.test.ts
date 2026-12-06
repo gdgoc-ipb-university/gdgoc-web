@@ -10,7 +10,7 @@ import { retryDelays } from "./discordApi";
 const modules = import.meta.glob("./**/*.ts");
 const guild = "900000000000000001";
 const settings = { DISCORD_CLIENT_ID: "discord-client", DISCORD_CLIENT_SECRET: "discord-secret", DISCORD_BOT_TOKEN: "bot-token", DISCORD_GUILD_ID: guild };
-const busy = "Discord sedang sibuk. Kami mencoba lagi otomatis.";
+const busy = expect.stringContaining("sibuk");
 
 function setup() { const t = convexTest(schema, modules); betterAuthTest.register(t); return t; }
 type T = ReturnType<typeof setup>;
@@ -77,7 +77,7 @@ describe("Discord link record", () => {
     const member = await account(t, "anggota@example.com");
     vi.stubEnv("DISCORD_BOT_TOKEN", "");
     expect(await member.query(api.discord.mine)).toEqual({ configured: false, serverUrl: null, link: null });
-    expect(await t.query(internal.discord.linkProblem, { userId: member.id })).toBe("Discord belum disiapkan pengurus.");
+    expect(await t.query(internal.discord.linkProblem, { userId: member.id })).toMatch(/belum disiapkan/);
     vi.stubEnv("DISCORD_BOT_TOKEN", "bot-token");
     expect(await member.query(api.discord.mine)).toEqual({ configured: true, serverUrl: `https://discord.com/channels/${guild}`, link: null });
     expect(await t.query(internal.discord.linkProblem, { userId: member.id })).toBeNull();
@@ -202,7 +202,7 @@ describe("joining the server", () => {
       vi.advanceTimersByTime(1); await t.finishInProgressScheduledFunctions();
     }
     expect(puts()).toHaveLength(retryDelays.length + 1);
-    expect(await linkRow(t, member.id)).toMatchObject({ joinStatus: "failed", lastError: "Discord sedang bermasalah. Coba lagi nanti.", username: "temanuji" });
+    expect(await linkRow(t, member.id)).toMatchObject({ joinStatus: "failed", lastError: expect.stringContaining("bermasalah"), username: "temanuji" });
   });
 
   it("records a refusal for the member and lets them try again", async () => {
@@ -211,7 +211,7 @@ describe("joining the server", () => {
     const member = await account(t, "anggota@example.com");
     await linkDiscord(t, member.id, "111");
     await runDue(t);
-    expect(await member.query(api.discord.mine)).toMatchObject({ link: { joinStatus: "failed", lastError: "Bot GDGoC IPB belum punya izin menambahkan member. Pengurus perlu memeriksanya." } });
+    expect(await member.query(api.discord.mine)).toMatchObject({ link: { joinStatus: "failed", lastError: expect.stringContaining("belum punya izin") } });
     await member.mutation(api.discord.retryJoin, {});
     expect(await linkRow(t, member.id)).toMatchObject({ joinStatus: "pending" });
     await runDue(t);

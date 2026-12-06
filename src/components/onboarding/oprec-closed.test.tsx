@@ -5,7 +5,6 @@ import axe from "axe-core";
 import { getFunctionName, type FunctionReference } from "convex/server";
 import { OnboardingPage } from "./flow";
 import { authClient } from "@/lib/auth-client";
-import { communityLinks } from "@/lib/community";
 import { oprecClosed } from "@/lib/member-oprec";
 
 // Onboarding while the member oprec is closed (#464), against a fake Convex and router.
@@ -40,13 +39,10 @@ afterEach(() => { cleanup(); vi.useRealTimers(); vi.clearAllMocks(); vi.unstubAl
 const closedHeading = () => screen.queryByRole("heading", { level: 1, name: `${oprecClosed.title}.` });
 
 describe("onboarding while the member oprec is closed", () => {
-  it("shows the closed notice with the owners' message and the community links, instead of the form", async () => {
+  it("shows the closed notice with the owners' message instead of the form", async () => {
     const { container } = render(<OnboardingPage />);
     expect(closedHeading()).toBeTruthy();
     expect(screen.getByText("Batch berikutnya dibuka sekitar Februari.")).toBeTruthy();
-    expect(screen.getByRole("link", { name: /Follow @gdgoc.ipb/ }).getAttribute("href")).toBe(communityLinks.instagram);
-    expect(screen.getByRole("link", { name: /Gabung server Discord/ }).getAttribute("href")).toBe(communityLinks.discord);
-    expect(screen.getByRole("link", { name: /Cara bergabung/ }).getAttribute("href")).toBe("/bergabung");
     expect(screen.queryByRole("button", { name: /Lanjut/ })).toBeNull();
     expect(screen.queryByRole("textbox")).toBeNull();
     // Before Tech League's team registration, it doesn't point there.

@@ -12,10 +12,14 @@ import { leagueHref, mainHref } from "@/lib/league";
 import { leagueLogo } from "@/lib/league-logo";
 import { teamRegistrationState } from "@/lib/tech-league";
 
-/** The menu's links: the league's two content pages, and the way back to the chapter's site. */
+/** The partner and sponsor page (#550), a link of its own in the header from 760 px and in the menu on phones. */
+const PARTNER = { path: "/partner", label: "Partner & Sponsor", href: leagueHref("/partner") } as const;
+
+/** The menu's links: the league's content pages, and the way back to the chapter's site. */
 const LINKS = [
   { path: "/jadwal", label: "Jadwal", href: leagueHref("/jadwal") },
   { path: "/faq", label: "Tanya jawab", href: leagueHref("/faq") },
+  { ...PARTNER, narrow: true },
   { path: null, label: "Situs GDGoC IPB", href: mainHref("/") },
 ] as const;
 
@@ -39,7 +43,8 @@ const closedNow = () => teamRegistrationState(Date.now()) === "closed";
  * the motion switch. The wordmark is the "Tech League" lettering of the league's logo on its 113 × 14 pixel grid
  * (`public/brand/tech-league-wordmark.svg`); the hero carries the lettermark. Phones narrower than 640 px keep the
  * wordmark alone, since the logo, the wordmark and the button do not fit together there; the menu's "Situs GDGoC IPB"
- * still leads to the chapter. The menu is a `<details>`, so it opens
+ * still leads to the chapter. The lockup never shrinks under the button: below 400 px the button drops its arrow, and
+ * below 350 px a signed-in visitor sees the lettermark alone beside "Dashboard". The menu is a `<details>`, so it opens
  * without JavaScript and from the keyboard on every league page; script only closes it on Escape, on a click outside
  * and after a link is followed.
  */
@@ -62,7 +67,7 @@ export function LeagueHeader() {
     return () => { window.removeEventListener("keydown", key); window.removeEventListener("pointerdown", outside); };
   }, []);
 
-  return <header className="league-header">
+  return <header className="league-header" data-signed-in={viewer ? "" : undefined}>
     <Link href={leagueHref("/")} className="league-header-brand" aria-label="Tech League GDGoC IPB, beranda">
       <span className="league-header-chapter"><BrandLogo /></span>
       <span className="league-header-league">
@@ -72,6 +77,7 @@ export function LeagueHeader() {
         <img className="league-header-wordmark" src="/brand/tech-league-wordmark.svg" width={113} height={14} alt="" fetchPriority="high" />
       </span>
     </Link>
+    <Link href={PARTNER.href} className="league-header-link" aria-current={pathname.replace(/\/$/, "").endsWith(PARTNER.path) ? "page" : undefined}>{PARTNER.label}</Link>
     {/* A narrow phone has room for the first word only; the link's name stays whole. */}
     <Link href={action.href} className="button button-blue league-header-action" aria-label={viewer ? `Buka Dashboard Peserta, masuk sebagai ${viewer.firstName}` : undefined} aria-current={viewer && /\/peserta(\/|$)/.test(pathname) ? "page" : undefined}>
       {viewer ? <span>Dashboard<span className="league-header-wide"> Peserta</span></span> : action.label} <Arrow />
@@ -79,7 +85,7 @@ export function LeagueHeader() {
     <details ref={menu} className="league-menu">
       <summary aria-label="Menu"><PixelIcon name="menu" size={20} /><PixelIcon name="close" size={20} /></summary>
       <nav aria-label="Navigasi Tech League">
-        {LINKS.map(({ path, label, href }) => <Link key={label} href={href} aria-current={path && pathname.replace(/\/$/, "").endsWith(path) ? "page" : undefined} onClick={close}>{label}</Link>)}
+        {LINKS.map((link) => <Link key={link.label} href={link.href} className={"narrow" in link ? "league-menu-narrow" : undefined} aria-current={link.path && pathname.replace(/\/$/, "").endsWith(link.path) ? "page" : undefined} onClick={close}>{link.label}</Link>)}
         <MotionSwitch />
       </nav>
     </details>

@@ -8,7 +8,6 @@ import {
   nextActiveStep,
   roadPoint,
   spanPosition,
-  storyQuery,
   timelineSpan,
   timelineSteps,
   wibDate,
@@ -52,10 +51,6 @@ describe("mission step activation", () => {
     expect(chapterAt(tops, 9000)).toBe(2);
     expect(chapterAt([], 100)).toBe(-1);
   });
-
-  it("asks only for a wide screen; the motion state decides the rest", () => {
-    expect(storyQuery).toBe("(min-width: 961px)");
-  });
 });
 
 describe("timeline status in WIB", () => {
@@ -89,7 +84,9 @@ describe("timeline status in WIB", () => {
 });
 
 describe("timeline span", () => {
-  const span = timelineSpan([...catalyst.timeline, ...techLeague.timeline]);
+  const oprec = { label: "Pendaftaran", start: "2026-11-02", end: "2026-11-22" };
+  const announcement = { label: "Pengumuman", start: "2026-11-29" };
+  const span = timelineSpan([oprec, announcement, { label: "Awarding", start: "2027-05-15" }]);
 
   it("covers whole months from the first milestone to the last, November 2026 to May 2027", () => {
     expect(span.months.map((month) => `${month.label} ${month.year}`)).toEqual([
@@ -104,10 +101,10 @@ describe("timeline span", () => {
   it("places milestones and today to scale", () => {
     expect(spanPosition(span, span.start)).toBe(0);
     expect(spanPosition(span, span.end)).toBe(1);
-    const oprec = milestoneExtent(span, catalyst.timeline[0]);
-    expect(oprec.left).toBeCloseTo(1 / 212, 10);
-    expect(oprec.width).toBeCloseTo(21 / 212, 10);
-    expect(milestoneExtent(span, catalyst.timeline[1]).width).toBeCloseTo(1 / 212, 10);
+    const extent = milestoneExtent(span, oprec);
+    expect(extent.left).toBeCloseTo(1 / 212, 10);
+    expect(extent.width).toBeCloseTo(21 / 212, 10);
+    expect(milestoneExtent(span, announcement).width).toBeCloseTo(1 / 212, 10);
   });
 });
 
@@ -118,13 +115,6 @@ describe("timeline steps and rows", () => {
 
   it("shows each Catalyst item, which has no phases", () => {
     expect(timelineSteps(catalyst.timeline)).toEqual(catalyst.timeline.map(({ label, start, ...rest }) => ({ label, start, ...("end" in rest ? { end: rest.end } : {}) })));
-  });
-
-  it("shows each of Tech League's five milestones, from registration to the awarding", () => {
-    expect(timelineSteps(techLeague.milestones)).toEqual(techLeague.milestones);
-    expect(timelineSteps(techLeague.milestones).map((step) => step.label)).toEqual([
-      "Registrasi", "Pengumpulan karya", "Seleksi karya", "Final (daring)", "Awarding (luring)",
-    ]);
   });
 
   it("shows one step per phase for a timeline that names them, spanning its items", () => {

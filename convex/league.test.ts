@@ -426,17 +426,20 @@ describe("league registration, Daftar (#459)", () => {
     expect((await owner.query(api.league.staffTeams, {}))[0].lock).toMatchObject(lock);
   });
 
-  it("asks the captain to accept the guidebook too once its link is set, and keeps whether it was part of it", async () => {
+  it("asks the captain to accept their category's guidebook too once its link is set, and keeps whether it was part of it", async () => {
     const { t, captain, teamId } = await team("2026-12-07T15:00:00+07:00");
-    const url = techLeague.guidebookUrl;
+    const books = { ...techLeague.guidebooks };
     try {
-      Object.assign(techLeague, { guidebookUrl: null });
+      Object.assign(techLeague.guidebooks, { general: null, software: null, uiux: null, business: null });
       await expect(captain.mutation(api.league.register, { accepted: false })).rejects.toMatchObject({ data: { code: "VALIDATION", message: expect.not.stringMatching(/guidebook/) } });
-      Object.assign(techLeague, { guidebookUrl: "https://example.com/guidebook" });
+      // Another category's guidebook is not this Software Development team's (#512).
+      Object.assign(techLeague.guidebooks, { uiux: "https://example.com/uiux.pdf" });
+      await expect(captain.mutation(api.league.register, { accepted: false })).rejects.toMatchObject({ data: { code: "VALIDATION", message: expect.not.stringMatching(/guidebook/) } });
+      Object.assign(techLeague.guidebooks, { software: "https://example.com/software.pdf" });
       await expect(captain.mutation(api.league.register, { accepted: false })).rejects.toMatchObject({ data: { code: "VALIDATION", message: expect.stringMatching(/guidebook/) } });
       await captain.mutation(api.league.register, { accepted: true });
     } finally {
-      Object.assign(techLeague, { guidebookUrl: url });
+      Object.assign(techLeague.guidebooks, books);
     }
     expect(await t.run((ctx) => ctx.db.get(teamId))).toMatchObject({ registrationLock: { guidebookAccepted: true } });
     const owner = await account(t, "owner@example.com");

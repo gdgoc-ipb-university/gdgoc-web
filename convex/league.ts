@@ -11,10 +11,11 @@ import {
 import { normalizeEmail } from "../src/lib/cohort";
 import { normalizeParticipant, participantPrefill, validateParticipant } from "../src/lib/league-participant";
 import { documentProgress, documentsClosesAt, leagueDocuments } from "../src/lib/league-document";
+import { guidebookFor } from "../src/lib/league-guidebook";
 import { registrationBatch } from "../src/lib/league-import";
 import { submissionClosesAt } from "../src/lib/league-submission";
 import { closeOverride } from "../src/lib/league-time";
-import { payByFor, payByOf, paymentOpen, teamRegistrationClosed, teamRegistrationState, techLeague, waveAt } from "../src/lib/tech-league";
+import { payByFor, payByOf, paymentOpen, teamRegistrationClosed, teamRegistrationState, waveAt } from "../src/lib/tech-league";
 import { chargeOf } from "../src/lib/league-payment";
 import { ngonleninConfig } from "../src/lib/ngonlenin";
 import { teamLocked } from "../src/lib/league-withdrawal";
@@ -438,7 +439,7 @@ export const rename = mutation({
 /**
  * "Daftar" (#459, PRD 8.4, D22): the captain registers the team, inside team registration (#455), with 2 to 4 members
  * who each have a participant profile, and the captain's acceptance of the terms, and of the guidebook once
- * `techLeague.guidebookUrl` is set, so no one confirms reading a guidebook they cannot open. One write locks the wave of
+ * the guidebook of the team's category is set (`guidebookFor`), so no one confirms reading a guidebook they cannot open. One write locks the wave of
  * this moment on the server's clock, its price from `techLeagueFees` (null until set), the time of acceptance and
  * whether the guidebook was part of it.
  * Once payment is open it also stores the deadline to pay (`payByFor`); before that, the deadline is counted from the day
@@ -462,7 +463,7 @@ export const register = mutation({
     const missing: string[] = [];
     for (const row of rows) if (!(await participantOf(ctx, row.ownerId))) missing.push(await profileName(ctx, row.ownerId));
     if (missing.length) fail("INCOMPLETE", `Belum semua anggota melengkapi profil peserta: ${missing.join(", ")}.`);
-    const guidebookAccepted = techLeague.guidebookUrl !== null;
+    const guidebookAccepted = guidebookFor(team.track) !== null;
     if (!accepted) fail("VALIDATION", `Centang persetujuan ${guidebookAccepted ? "guidebook dan " : ""}Syarat Penggunaan untuk mendaftar.`);
     const registrationLock = { wave: wave.key, price: wave.price, ...(paymentOpen(now) && { payBy: payByFor(now) }), lockedAt: now, lockedBy: user._id, termsAcceptedAt: now, guidebookAccepted };
     await ctx.db.patch(team._id, { registrationLock, updatedAt: now });

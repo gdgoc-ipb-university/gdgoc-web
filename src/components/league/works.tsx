@@ -52,24 +52,26 @@ export function WorksSummary({ track, works, hashes = false }: { track: LeagueTr
 }
 
 /** The latest submitted version, for every member: when, by whom, its receipt number and what was handed in. */
-export function WorksReceipt({ track, submission, open }: { track: LeagueTrack; submission: Submission; open: boolean }) {
+export function WorksReceipt({ track, submission, open, unsent = false }: { track: LeagueTrack; submission: Submission; open: boolean; unsent?: boolean }) {
   const final = submission.final;
   if (!final) return null;
   return <section className="league-works-receipt" aria-labelledby="league-works-receipt-title">
-    <h3 id="league-works-receipt-title">Karya terkumpul</h3>
+    <h3 id="league-works-receipt-title" tabIndex={-1}>Karya terkumpul</h3>
     <p>Versi {final.version}, dikumpulkan {wibLabel(final.submittedAt)} oleh {final.submittedBy}. Nomor tanda terima <code>{final.receipt}</code>.</p>
     <WorksSummary track={track} works={final} hashes />
-    <p className="field-hint">{open ? "Timmu boleh mengumpulkan ulang sampai batas waktu. Versi terakhir yang dinilai; versi sebelumnya tetap tersimpan." : "Ini versi yang dinilai."}</p>
+    <p className="field-hint">{open ? "Timmu boleh mengumpulkan ulang sampai batas waktu. Versi terakhir yang dinilai; versi sebelumnya tetap tersimpan."
+      : unsent ? "Ini versi yang dinilai. Perubahan draf setelah versi ini tidak ikut terkumpul." : "Ini versi yang dinilai."}</p>
   </section>;
 }
 
 /**
  * The captain's form while handing in is open (#180, PRD 8.6): the category's items from `leagueWorks`, each link in a
  * field and each file uploaded straight to the bucket as it is chosen, "Simpan draf" for the links, and "Kumpulkan",
- * which hands in the draft as the page shows it. Without a bucket (`uploadsReady` false) the file items say so and the
+ * which hands in the draft as the page shows it. With a version already handed in it says whether the draft has changes
+ * that are not handed in yet. Without a bucket (`uploadsReady` false) the file items say so and the
  * links still save.
  */
-export function WorksForm({ track, submission }: { track: LeagueTrack; submission: Submission }) {
+export function WorksForm({ track, submission, onSubmitted, onCancel }: { track: LeagueTrack; submission: Submission; onSubmitted?: () => void; onCancel?: () => void }) {
   const save = useMutation(api.leagueSubmissions.saveDraft);
   const submit = useMutation(api.leagueSubmissions.submit);
   const fields = leagueWorks[track];
@@ -123,7 +125,7 @@ export function WorksForm({ track, submission }: { track: LeagueTrack; submissio
     setBusy("submit");
     try {
       const revision = await saveLinks();
-      if (revision !== null) { const receipt = await submit({ revision, accepted }); setAccepted(false); setNotice(`Karya terkumpul sebagai versi ${receipt.version}.`); }
+      if (revision !== null) { const receipt = await submit({ revision, accepted }); setAccepted(false); setNotice(`Karya terkumpul sebagai versi ${receipt.version}.`); onSubmitted?.(); }
     } catch (cause) { setError(readableError(cause)); } finally { setBusy(null); }
   }
 
@@ -145,8 +147,12 @@ export function WorksForm({ track, submission }: { track: LeagueTrack; submissio
     </div>}
     <fieldset className="league-works-submit" disabled={busy !== null}>
       <legend>Kumpulkan</legend>
-      {handedIn ? <p>Isi di atas sudah terkumpul sebagai versi {submission.final!.version}. Ubah tautan atau berkas kalau timmu ingin mengumpulkan ulang.</p> : <>
-        <p>{submission.final ? "Isi di atas berbeda dari versi yang sudah terkumpul. Kumpulkan ulang supaya versi ini yang dinilai." : "Kumpulkan setelah semua butir bertanda * terisi. Timmu boleh mengumpulkan ulang sampai batas waktu; versi terakhir yang dinilai."}</p>
+      {handedIn ? <>
+        <p>Belum ada yang berubah sejak versi {submission.final!.version}. Ganti tautan atau berkas di atas, lalu kumpulkan ulang.</p>
+        {onCancel && <button type="button" className="button button-quiet" onClick={onCancel}>Batal</button>}
+      </> : <>
+        {submission.final ? <p className="app-notice league-works-unsent" role="status"><strong>Ada perubahan yang belum dikumpulkan.</strong> Versi {submission.final.version} yang masih berlaku sampai kamu menekan Kumpulkan ulang.</p>
+          : <p>Kumpulkan setelah semua butir bertanda * terisi. Timmu boleh mengumpulkan ulang sampai batas waktu; versi terakhir yang dinilai.</p>}
         <label className="league-consent">
           <input type="checkbox" checked={accepted} onChange={(event) => { setAccepted(event.target.checked); setError(""); }} aria-describedby={error ? "league-works-error" : undefined} />
           <span>Karya ini hasil kerja tim kami dan mengikuti ketentuan lomba{techLeague.guidebookUrl && <> di <a href={techLeague.guidebookUrl} target="_blank" rel="noreferrer">guidebook</a></>}.</span>

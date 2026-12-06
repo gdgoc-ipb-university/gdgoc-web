@@ -1596,6 +1596,8 @@ body:has(.osd) .footer-bottom {
 .league-works-submit .button { margin-top: 18px; }
 .league-works-form > .field-error, .league-works-form > .app-notice { margin: 16px 0 0; }
 .league-works-receipt { margin: 24px 0; padding: 22px; border: 1px solid #d5dcd0; background: white; }
+.league-works-again { margin: 0 0 8px; }
+.league-works-submit .league-works-unsent { margin: 0 0 12px; }
 .league-works-receipt code { font-family: var(--font-mono), monospace; overflow-wrap: anywhere; }
 .league-works-summary { display: grid; gap: 14px; margin: 16px 0; }
 .league-works-summary dt { font-size: 13px; font-weight: 700; }

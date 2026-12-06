@@ -1,22 +1,22 @@
 import { ConvexError, v } from "convex/values";
-import { action, internalAction, internalMutation, internalQuery, query, type MutationCtx } from "./_generated/server";
+import { action, internalAction, internalMutation, internalQuery, mutation, query, type MutationCtx } from "./_generated/server";
 import { internal } from "./_generated/api";
 import type { Doc, Id } from "./_generated/dataModel";
-import { dashboardAccess, handlesLeagueDocuments, participantAccess } from "./access";
+import { dashboardAccess, handlesLeagueDocuments, participantAccess, requireLeagueDocumentReviewer } from "./access";
 import { logAccess } from "./accessLog";
 import { documentsOf, leagueDocumentsClosesAt, leagueTeamsOpenEarly, myTeam, profileName, storedDocuments } from "./league";
 import { bucket, isRegistered } from "./leagueSubmissions";
 import { readBack } from "./leagueUploads";
-import { documentFileName, documentKind, documentLimits, documentsClosed, documentsWindow, leagueDocuments } from "../src/lib/league-document";
+import { documentFileName, documentKind, documentLimits, documentsClosed, documentsWindow, leagueDocuments, maxReasonLength } from "../src/lib/league-document";
 import { fileFormats, fileProblem, formatOf, signedUrlSeconds, type FileFormat } from "../src/lib/league-submission";
-import { leagueSeason } from "../src/lib/league-team";
+import { leagueSeason, trackName } from "../src/lib/league-team";
 import { attachment, presign } from "../src/lib/s3-sign";
 
 // Each team member's registration documents (#520, PRD 8.2): proof of active study, of following @gdgoc.ipb, and of the
 // twibbon post. They are personal data, kept in the same private bucket as the works and through the same steps
 // (leagueUploads.ts): a signed `PUT` for one object, then the server reads it back and checks its size, first bytes
 // and SHA-256. The captain uploads for every member, inside the window on the server's clock. Every member sees every
-// member's status; a file opens only for the member it is about, the captain, and reviewers. The review is below.
+// member's status; a file opens only for the member it is about, the captain, and reviewers, who decide on each document in the queue at the end of this file.
 
 function fail(code: string, message: string): never { throw new ConvexError({ code, message }); }
 const notReady = "Unggahan berkas belum siap. Coba lagi nanti.";
@@ -222,5 +222,60 @@ export const download = action({
     const config = bucket();
     if (!config) fail("UPLOADS_OFF", "Penyimpanan berkas belum siap.");
     return presign(config, { method: "GET", key, expiresIn: signedUrlSeconds, now: Date.now(), query: { "response-content-disposition": attachment(name) } });
+  },
+});
+
+// ——— Review (#520) ———
+
+/**
+ * Every stored document of the season for reviewers (`handlesLeagueDocuments`), the longest-waiting first: what it is,
+ * whose, their team and whether it has paid, where it stands, and who decided. The page filters by state. A member who
+ * left their team has no documents left, so everything here belongs to a current member.
+ */
+export const queue = query({
+  args: {},
+  handler: async (ctx) => {
+    await requireLeagueDocumentReviewer(ctx);
+    const teams = new Map<Id<"leagueTeams">, { name: string; code: string; trackName: string; paid: boolean } | null>();
+    const rows = [];
+    for (const review of ["waiting", "again", "accepted"] as const) {
+      for (const document of await ctx.db.query("leagueDocuments").withIndex("by_review", (q) => q.eq("season", leagueSeason).eq("review", review)).collect()) {
+        if (document.status !== "stored") continue;
+        if (!teams.has(document.teamId)) {
+          const team = await ctx.db.get(document.teamId);
+          teams.set(document.teamId, team && { name: team.name, code: team.code, trackName: trackName(team.track), paid: await isRegistered(ctx, team) });
+        }
+        const team = teams.get(document.teamId);
+        if (!team) continue;
+        rows.push({
+          _id: document._id, kind: document.kind, review, reason: document.reason ?? null, uploadedAt: document.checkedAt ?? document.createdAt, name: document.name, size: document.size, type: document.type,
+          member: await profileName(ctx, document.ownerId), team, reviewedAt: document.reviewedAt ?? null, reviewedBy: document.reviewedBy ? await profileName(ctx, document.reviewedBy) : null,
+        });
+      }
+    }
+    return rows.sort((a, b) => a.uploadedAt - b.uploadedAt);
+  },
+});
+
+/**
+ * A reviewer's decision on one stored document: "Terima", or "Minta ulang" with a reason the team reads in Dokumen. An
+ * accepted document is locked for the captain; asking again, also of an accepted one, lets them replace it. Deciding
+ * the same again changes nothing. A reviewer never decides on their own team's documents. Every decision is logged.
+ */
+export const decide = mutation({
+  args: { documentId: v.id("leagueDocuments"), decision: v.union(v.literal("accepted"), v.literal("again")), reason: v.optional(v.string()) },
+  handler: async (ctx, { documentId, decision, reason }) => {
+    const { user } = await requireLeagueDocumentReviewer(ctx);
+    const document = await ctx.db.get(documentId);
+    const team = document && await ctx.db.get(document.teamId);
+    if (!document || !team || document.status !== "stored") fail("NOT_FOUND", "Dokumen ini sudah diganti atau dihapus. Muat ulang antrean.");
+    const own = await ctx.db.query("leagueTeamMembers").withIndex("by_owner", (q) => q.eq("ownerId", user._id).eq("season", team.season)).first();
+    if (own?.teamId === team._id) fail("FORBIDDEN", "Dokumen timmu sendiri diperiksa pemeriksa lain.");
+    const why = decision === "again" ? (reason ?? "").trim().replace(/\s+/g, " ") : undefined;
+    if (decision === "again" && !why) fail("VALIDATION", "Tulis alasan supaya tim tahu apa yang perlu diperbaiki.");
+    if (why && why.length > maxReasonLength) fail("VALIDATION", `Alasan maksimal ${maxReasonLength} karakter.`);
+    if (document.review === decision && document.reason === why) return;
+    await ctx.db.patch(documentId, { review: decision, reason: why, reviewedBy: user._id, reviewedAt: Date.now() });
+    await logAccess(ctx, { actorId: user._id, targetId: document.ownerId, change: "leagueDocumentReview", from: await documentLabel(ctx, document, team), to: why ? `again: ${why}` : "accepted" });
   },
 });

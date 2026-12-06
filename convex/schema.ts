@@ -38,6 +38,9 @@ export const accessChange = v.union(
   // Staff marked a Tech League team paid by a backup bank transfer (#461): the team's name in `from`, the reason in `to`,
   // and its captain as the target. Or downloaded the payments CSV: the row count in `to`, about no one.
   v.literal("leaguePaid"), v.literal("leaguePaymentsExport"),
+  // Staff fetched a file a Tech League team handed in (#180): the team's name in `from`, the stored file name in `to`,
+  // and its captain as the target.
+  v.literal("leagueFileDownload"),
 );
 export const gatheringStatus = v.union(v.literal("draft"), v.literal("open"), v.literal("closed"));
 export const rubricBreakdown = v.array(v.object({ name: v.string(), max: v.number(), points: v.number() }));
@@ -52,6 +55,10 @@ export const leagueWave = v.union(v.literal("early"), v.literal("regular"), v.li
 export const leaguePaymentStatus = v.union(v.literal("claimed"), v.literal("pending"), v.literal("paid"), v.literal("expired"), v.literal("failed"));
 export const leaguePaymentMethod = v.union(v.literal("qris"), v.literal("va"), v.literal("transfer"));
 export const leaguePaymentVia = v.union(v.literal("webhook"), v.literal("poll"), v.literal("staff"));
+// A file a Tech League team uploads for its submission (#180): asked for, then checked and kept, or refused.
+export const leagueUploadStatus = v.union(v.literal("pending"), v.literal("stored"), v.literal("rejected"));
+const leagueWorkLinks = v.array(v.object({ field: v.string(), url: v.string() }));
+const leagueWorkFiles = v.array(v.object({ field: v.string(), uploadId: v.id("leagueUploads") }));
 export const leaguePaymentOutcome = v.union(
   v.literal("received"), v.literal("paid"), v.literal("unconfirmed"), v.literal("mismatch"), v.literal("unmatched"), v.literal("ignored"),
 );
@@ -356,6 +363,31 @@ export default defineSchema({
   })
     .index("by_transaction", ["paymentTransactionId"])
     .index("by_outcome", ["outcome", "receivedAt"]),
+  // What a Tech League team hands in (#180, PRD 8.6), in three tables. `leagueSubmissions` is the team's one draft: the
+  // links and files per item of its category (`leagueWorks`), saved by the captain as the team works. `revision` grows
+  // with every change, and "Kumpulkan" names the revision the captain saw, so it never submits something else.
+  leagueSubmissions: defineTable({
+    teamId: v.id("leagueTeams"), season: v.string(), revision: v.number(), links: leagueWorkLinks, files: leagueWorkFiles,
+    updatedAt: v.number(), updatedBy: v.string(),
+  }).index("by_team", ["teamId"]),
+  // One "Kumpulkan": the draft as it was at `draftRevision`, for the team's category then. Every version is kept and the
+  // latest counts (D12). `receipt` is the number the team sees; `guidebookAccepted` whether the guidebook was linked in
+  // what the captain confirmed.
+  leagueSubmissionVersions: defineTable({
+    teamId: v.id("leagueTeams"), season: v.string(), track: leagueTrack, version: v.number(), draftRevision: v.number(), receipt: v.string(),
+    links: leagueWorkLinks, files: leagueWorkFiles, submittedAt: v.number(), submittedBy: v.string(), guidebookAccepted: v.boolean(),
+  })
+    .index("by_team", ["teamId", "version"])
+    .index("by_season", ["season", "submittedAt"]),
+  // One file in the private R2 bucket (#180): Convex keeps only its key, name, size, type and SHA-256, never the bytes.
+  // A row starts `pending` when the captain is given a signed upload address. Once the browser has uploaded, the server
+  // reads the object back and it becomes `stored`, with the size and hash the server saw, or `rejected` with `error`.
+  // `key` is under the team's internal code, which participants never see (#192); `name` is the team's own file name.
+  leagueUploads: defineTable({
+    teamId: v.id("leagueTeams"), season: v.string(), field: v.string(), format: v.string(), key: v.string(), name: v.string(), type: v.string(), size: v.number(),
+    status: leagueUploadStatus, sha256: v.optional(v.string()), error: v.optional(v.string()),
+    createdBy: v.string(), createdAt: v.number(), checkedAt: v.optional(v.number()),
+  }).index("by_team", ["teamId", "createdAt"]),
   // A member's linked Discord account (#242): one per member and one per Discord account. Written in the same transaction
   // as Better Auth's account row (discordLinks.ts); the dashboard, staff and the role sync (#243) read this, never Better
   // Auth's table. `username` comes from Discord on the first sync. `joinStatus` is the server join; `lastError` the last

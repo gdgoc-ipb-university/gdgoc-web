@@ -8,7 +8,7 @@ afterEach(cleanup);
 
 const section = (name: string) => screen.getByRole("heading", { level: 2, name }).closest("section")!.textContent!;
 
-/** The Tech League's data on /privasi (#458, #459, #461, #180): what is kept, who sees it, who processes it, and for how long. */
+/** The Tech League's data on /privasi (#458, #459, #461, #180, #520): what is kept, who sees it, who processes it, and for how long. */
 describe("/privasi: Tech League", () => {
   it.each([
     { says: "what the participant profile holds, and that it is not a membership", patterns: [
@@ -25,6 +25,11 @@ describe("/privasi: Tech League", () => {
     { says: "where the team's works are kept, who can open them, and that they outlive a member's account (#180)", patterns: [
       /penyimpanan privat di Cloudflare R2/, /tautan unduhan sementara yang kami buat untuk anggota tim itu atau panitia/,
       /setiap unduhan mereka tercatat di riwayat akses/, /tetap tersimpan saat akun salah satu anggotanya dihapus/,
+    ] },
+    { says: "what the registration documents are, who can open them, and when they are deleted (#520)", patterns: [
+      /bukti pelajar atau mahasiswa aktif/, /bukti unggahan twibbon/, /hanya bisa dibuka lewat tautan unduhan sementara oleh anggota yang bersangkutan, kapten timnya, dan pemeriksa dokumen/,
+      /Rekan setim lain hanya melihat statusnya/, /setiap unduhan dan keputusan pemeriksa tercatat di riwayat akses/,
+      /Dokumenmu dihapus saat kamu keluar dari tim atau akunmu dihapus, dan sisanya dihapus pada 30 Juni 2027/,
     ] },
   ])("says $says", ({ patterns }) => {
     render(<PrivacyPage />);

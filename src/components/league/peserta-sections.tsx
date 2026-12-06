@@ -19,7 +19,7 @@ import { DocumentsBoard } from "./documents";
 import { LeagueLinks } from "./links";
 import { usePeserta } from "./peserta";
 import { gogoMoods, PesertaArt } from "./peserta-art";
-import { WorksForm, WorksReceipt, WorksRestore, WorksSummary } from "./works";
+import { WorksForm, WorksReceipt } from "./works";
 
 /**
  * Dashboard Peserta's sections beside Status Tim and Pendaftaran (#512). Dokumen takes each member's registration
@@ -91,10 +91,9 @@ export function PesertaDocuments() {
 /**
  * Karya (#180, PRD 8.6): when handing in opens and closes (`techLeague.submission`, or as staging's
  * `LEAGUE_SUBMISSIONS_OPEN` and `LEAGUE_SUBMISSIONS_CLOSES_AT` move it), what the team's category hands in, and, once the team is registered and the window is
- * open, the captain's form. Once a version is handed in and the draft has not moved since, what was handed in leads and
- * the form waits behind "Ubah dan kumpulkan ulang", which "Batal" closes again; a draft that differs from that version says its
- * changes are not handed in yet and can be set back to it. Every
- * member sees the draft's state and what was handed in, never the form; after the deadline the section is read-only.
+ * open, the captain's form. Once the work is handed in, what was handed in leads, with "Ubah karya" for the captain
+ * inside the window; the form it opens changes nothing until "Simpan perubahan", and "Batal" drops its edits. Every
+ * member sees what was handed in, never the form; after the deadline the section is read-only.
  */
 export function PesertaWorks() {
   const { mine } = usePeserta();
@@ -111,25 +110,22 @@ export function PesertaWorks() {
   const book = guidebook();
   const fields = team ? leagueWorks[team.track] : [];
   const final = submission?.final ?? null;
-  // The draft holds something the last "Kumpulkan" did not (the server compares links and file hashes): not handed in until the captain presses it again.
-  const unsent = Boolean(submission?.unsent);
   const [editing, setEditing] = useState(false);
   const heading = useRef<HTMLHeadingElement>(null);
-  const again = useRef<HTMLButtonElement>(null);
-  // Opening the form moves focus to its heading; "Batal" gives it back to the button that opened it.
+  // Opening the form moves focus to its heading; "Batal" and a save close it and move focus to what is handed in, so
+  // it is never lost with the button that was pressed. The first hand-in closes the form the same way.
   const wasEditing = useRef(false);
+  const receipt = final?.receipt ?? null;
+  const seen = useRef<string | null | undefined>(undefined);
   useEffect(() => {
-    if (editing) heading.current?.focus(); else if (wasEditing.current) again.current?.focus();
+    const handedIn = seen.current !== undefined && receipt !== null && receipt !== seen.current && Boolean(team?.captain);
+    if (editing) heading.current?.focus();
+    else if (wasEditing.current || handedIn) document.getElementById("league-works-receipt-title")?.focus();
     wasEditing.current = editing;
-  }, [editing]);
-  // A new version closes the captain's form, so focus goes to what was handed in instead of being lost with the button.
-  const seen = useRef<number | null>(null);
-  const [version, captain] = [final?.version ?? 0, Boolean(team?.captain)];
-  useEffect(() => {
-    if (captain && seen.current !== null && version > seen.current) document.getElementById("league-works-receipt-title")?.focus();
-    if (submission) seen.current = version;
-  }, [version, captain, submission]);
-  const status = final ? (unsent && state === "open" ? "Ada perubahan" : "Terkumpul") : state === "upcoming" ? `Dibuka ${dayLabel(techLeague.submission.opensAt)}` : state === "closed" ? "Tidak terkumpul" : submission?.draft ? "Draf tersimpan" : "Dibuka";
+    if (submission) seen.current = receipt;
+  }, [editing, receipt, submission, team?.captain]);
+  const status = final ? "Terkumpul" : state === "upcoming" ? `Dibuka ${dayLabel(techLeague.submission.opensAt)}` : state === "closed" ? "Tidak terkumpul" : "Dibuka";
+  const canWrite = Boolean(team && !team.withdrawnAt && registered && state === "open" && submission);
   return <Section id="peserta-karya-title" title="Pengumpulan karya" art={final ? gogoMoods.done : state === "open" ? leagueArt.objectHourglass : leagueArt.objectRocket} status={status}>
     <p>{state === "upcoming" ? `Timmu mengumpulkan karya dan posternya di sini. Pengumpulan ditutup ${closes}.`
       : state === "open" ? `Kumpulkan karya dan poster timmu di sini sebelum ${closes}. Jam server yang berlaku; terlambat satu menit pun ditolak.`
@@ -142,25 +138,18 @@ export function PesertaWorks() {
       : !registered ? <p>Karya bisa dikumpulkan setelah {team.name} terdaftar. Selesaikan pendaftarannya di <Link href={leagueHref("/peserta/pendaftaran")}>menu Pendaftaran</Link> sebelum {windowLabels(techLeague.registration).closes}.</p>
         : state === "upcoming" ? <p>{team.name} sudah terdaftar. Sambil menunggu, kerjakan karya {team.trackName} timmu.</p> : null}
     {team && submission === undefined && <p role="status">Memuat karya timmu…</p>}
-    {team && submission && <WorksReceipt track={team.track} submission={submission} open={state === "open"} unsent={unsent} />}
-    {team?.withdrawnAt && <p className="app-notice" role="status"><strong>{team.name} sudah mengundurkan diri.</strong> Karya tidak bisa lagi disimpan atau dikumpulkan.</p>}
-    {team && !team.withdrawnAt && registered && state === "open" && submission && (!team.captain ? <>
-      <h3>Draf tim</h3>
-      <p>Kapten timmu yang menyimpan dan mengumpulkan karya.{unsent ? " Ada perubahan yang belum dikumpulkan; ini draf terakhirnya." : final ? " Draf tim sama dengan versi yang terkumpul." : submission.draft ? ` Draf terakhir disimpan ${wibLabel(submission.draft.updatedAt)}.` : " Belum ada yang disimpan."}</p>
-      {submission.draft && (unsent || !final) && <WorksSummary track={team.track} works={submission.draft} />}
-    </> : final && !editing ? <>
-      {unsent && <p className="app-notice league-works-unsent" role="status"><strong>Ada perubahan yang belum dikumpulkan.</strong> Versi {final.version} yang masih berlaku sampai kamu mengumpulkan ulang.</p>}
-      <div className="league-actions league-works-again">
-        <button type="button" className="button button-quiet" ref={again} onClick={() => setEditing(true)}>{unsent ? "Lanjut mengubah dan kumpulkan ulang" : "Ubah dan kumpulkan ulang"}</button>
-        {unsent && <WorksRestore version={final.version} />}
-      </div>
-    </> : <>
-      {final && <>
-        <h3 ref={heading} tabIndex={-1}>Ubah dan kumpulkan ulang</h3>
-        <p>Versi terakhir yang dikumpulkan yang dinilai; versi {final.version} tetap tersimpan.</p>
-      </>}
-      <WorksForm track={team.track} submission={submission} onSubmitted={() => setEditing(false)} onCancel={final ? () => setEditing(false) : undefined} />
-    </>)}
+    {team && submission && <WorksReceipt track={team.track} submission={submission} open={state === "open" && !team.withdrawnAt} captain={team.captain} />}
+    {team?.withdrawnAt && <p className="app-notice" role="status"><strong>{team.name} sudah mengundurkan diri.</strong> Karya tidak bisa lagi dikumpulkan atau diubah.</p>}
+    {team && submission && canWrite && (!team.captain ? !final && <p>Kapten timmu yang mengumpulkan karya. Belum ada yang dikumpulkan.</p>
+      : final && !editing ? <div className="league-actions league-works-again">
+        <button type="button" className="button button-quiet" onClick={() => setEditing(true)}>Ubah karya</button>
+      </div> : <>
+        {final && <>
+          <h3 ref={heading} tabIndex={-1}>Ubah karya</h3>
+          <p>Ganti berkas atau tautan di bawah ini, lalu tekan Simpan perubahan. Batal mengembalikan semuanya seperti yang sudah terkumpul.</p>
+        </>}
+        <WorksForm key={final?.receipt ?? "baru"} track={team.track} submission={submission} onSaved={() => setEditing(false)} onCancel={final ? () => setEditing(false) : undefined} />
+      </>)}
     {team && state === "closed" && submission && !final && <p className="app-notice" role="status"><strong>Tidak ada karya yang terkumpul.</strong> {team.name} tidak mengumpulkan karya sampai batas waktu.</p>}
     {team && !(registered && state === "open") && !submission?.final && <>
       <h3>Yang dikumpulkan {team.trackName}</h3>

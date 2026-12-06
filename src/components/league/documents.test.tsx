@@ -32,7 +32,7 @@ const kinds = ["pelajar", "instagram", "twibbon"];
 const profile = { fullName: "Rania Putri", institutionKind: "campus", campus: "IPB University", studyProgram: "Ilmu Komputer" } as const;
 const people = [{ _id: "m1", name: "Rania Putri", captain: true }, { _id: "m2", name: "Bima Sakti", captain: false }];
 /** `league.mine` and `leagueDocuments.current` for one team, from each member's three review states, seen by the captain or by Bima. */
-function data(states: States[], { captain = true, paid = true, reason = "Fotonya buram.", uploadsReady = true, team = true, works = { draft: false, version: null as number | null, submittedAt: null as number | null } } = {}) {
+function data(states: States[], { captain = true, paid = true, reason = "Fotonya buram.", uploadsReady = true, team = true, works = { draft: false, version: null as number | null, submittedAt: null as number | null, changed: false } } = {}) {
   const you = captain ? "m1" : "m2";
   const progress = documentProgress(states);
   const members = people.map((person, index) => ({
@@ -196,14 +196,14 @@ describe("Status Tim with documents", () => {
     expect(step().textContent).toContain("Belum dikumpulkan");
     expect(step().textContent).toContain("Kumpulkan sebelum Rabu, 6 Januari 2027, 23.59 WIB");
     cleanup();
-    status([all, all], { works: { draft: true, version: null, submittedAt: null } });
-    expect(step().textContent).toContain("Draf");
-    expect(step().dataset.done).toBe("false");
-    cleanup();
-    status([all, all], { works: { draft: true, version: 2, submittedAt: Date.parse("2026-12-22T09:30:00+07:00") } });
+    status([all, all], { works: { draft: false, version: 1, submittedAt: Date.parse("2026-12-22T09:30:00+07:00"), changed: false } });
     expect(step().dataset.done).toBe("true");
-    expect(step().textContent).toContain("Terkumpul, versi 2");
-    expect(step().textContent).toContain("Dikumpulkan Selasa, 22 Desember 2026, 09.30 WIB");
+    expect(step().textContent).toContain("Terkumpul Selasa, 22 Desember 2026, 09.30 WIB");
+    expect(step().textContent).not.toMatch(/versi|Draf/);
+    cleanup();
+    status([all, all], { works: { draft: false, version: 3, submittedAt: Date.parse("2026-12-24T20:15:00+07:00"), changed: true } });
+    expect(step().textContent).toContain("Terkumpul · terakhir diubah Kamis, 24 Desember 2026, 20.15 WIB");
+    expect(step().textContent).not.toMatch(/versi/);
     cleanup();
     at("2027-01-07T10:00:00+07:00");
     status([all, all]);

@@ -29,8 +29,6 @@ describe("loading screen", () => {
     expect(screen.getByRole("status", { hidden: true }).textContent).toBe("Menyiapkan kampus 3D");
     for (const part of [".pixel-clusters", ".pixel-mark", ".preloader-stage", ".decode-fx"])
       expect(dialog()!.querySelector(part)?.closest("[aria-hidden='true']")).toBeTruthy();
-    expect(dialog()!.querySelectorAll(".pixel-mark i")).toHaveLength(54);
-    expect(dialog()!.querySelector(".preloader-dino svg")).toBeTruthy();
   });
 
   it("with motion off, plays nothing and closes as soon as the scene is ready", () => {

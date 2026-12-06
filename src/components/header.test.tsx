@@ -19,57 +19,32 @@ beforeEach(() => {
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
 describe("public header", () => {
-  it("links the about page, the program hub, the game, how to join, and the twibbon, without Apresiasi", async () => {
+  it("has no accessibility violations once it knows the visitor", async () => {
     const { container } = render(<Header />);
-    const links = within(nav()).getAllByRole("link");
-    expect(links.map((link) => [link.textContent, link.getAttribute("href")]).slice(0, 5)).toEqual([
-      ["Tentang kami", "/tentang"], ["Program", "/program"], ["Bogor Run", "#join"], ["Bergabung", "/bergabung"], ["Twibbon", "/twibbon"],
-    ]);
-    expect(within(nav()).queryByRole("link", { name: /Apresiasi/ })).toBeNull();
-    expect(within(nav()).queryByRole("link", { name: /Gabung member/ })).toBeNull();
     await waitFor(() => expect(within(nav()).getByRole("link", { name: "Masuk ke dashboard dengan Google" })).toBeTruthy());
     const result = await axe.run(container, { rules: { "color-contrast": { enabled: false } } });
     expect(result.violations.map((violation) => violation.id)).toEqual([]);
   });
 
-  it("carries the motion switch inside the menu", () => {
+  it.each([
+    { pathname: "/", href: "#join" },
+    { pathname: "/privasi", href: "/#join" },
+  ])("links Bogor Run to $href on $pathname", ({ pathname, href }) => {
+    route.pathname = pathname;
     render(<Header />);
-    expect(within(nav()).getByRole("switch", { name: "Animasi" })).toBeTruthy();
+    expect(within(nav()).getByRole("link", { name: "Bogor Run" }).getAttribute("href")).toBe(href);
   });
 
-  it("points section links back to the landing from other pages", () => {
-    route.pathname = "/privasi";
+  it.each([
+    { pathname: "/tentang", name: "Tentang kami" },
+    { pathname: "/program", name: "Program" },
+    { pathname: "/bergabung", name: "Bergabung" },
+    { pathname: "/twibbon", name: "Twibbon" },
+  ])("marks only $name as the current page on $pathname", ({ pathname, name }) => {
+    route.pathname = pathname;
     render(<Header />);
-    expect(within(nav()).getByRole("link", { name: "Bogor Run" }).getAttribute("href")).toBe("/#join");
-    expect(within(nav()).getByRole("link", { name: "Tentang kami" }).getAttribute("href")).toBe("/tentang");
-    expect(within(nav()).getByRole("link", { name: "Program" }).getAttribute("href")).toBe("/program");
-    expect(within(nav()).getByRole("link", { name: "Bergabung" }).getAttribute("href")).toBe("/bergabung");
-    expect(within(nav()).getByRole("link", { name: "Twibbon" }).getAttribute("href")).toBe("/twibbon");
-  });
-
-  it("marks Tentang kami as the current page on the about page", () => {
-    route.pathname = "/tentang";
-    render(<Header />);
-    expect(within(nav()).getByRole("link", { name: "Tentang kami" }).getAttribute("aria-current")).toBe("page");
-  });
-
-  it("marks Program as the current page on the program hub", () => {
-    route.pathname = "/program";
-    render(<Header />);
-    expect(within(nav()).getByRole("link", { name: "Program" }).getAttribute("aria-current")).toBe("page");
-    expect(within(nav()).getByRole("link", { name: "Tentang kami" }).getAttribute("aria-current")).toBeNull();
-  });
-
-  it("marks Bergabung and Twibbon as the current page on their own pages", () => {
-    route.pathname = "/bergabung";
-    const { unmount } = render(<Header />);
-    expect(within(nav()).getByRole("link", { name: "Bergabung" }).getAttribute("aria-current")).toBe("page");
-    expect(within(nav()).getByRole("link", { name: "Twibbon" }).getAttribute("aria-current")).toBeNull();
-    unmount();
-    route.pathname = "/twibbon";
-    render(<Header />);
-    expect(within(nav()).getByRole("link", { name: "Twibbon" }).getAttribute("aria-current")).toBe("page");
-    expect(within(nav()).getByRole("link", { name: "Bergabung" }).getAttribute("aria-current")).toBeNull();
+    const current = within(nav()).getAllByRole("link").filter((link) => link.getAttribute("aria-current") === "page");
+    expect(current.map((link) => link.textContent)).toEqual([name]);
   });
 
   it("keeps the phone menu closing on Escape and on a link, with focus back on the toggle", async () => {

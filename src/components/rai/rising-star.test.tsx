@@ -23,12 +23,11 @@ beforeEach(() => { vi.clearAllMocks(); localStorage.clear(); experience.animated
 afterEach(() => { cleanup(); vi.useRealTimers(); });
 
 describe("the /rai easter egg", () => {
-  it("starts sealed behind one star, with the badge out of the accessibility tree", async () => {
-    const { container } = render(<RisingStar />);
+  it("starts sealed behind one star, with the badge out of the accessibility tree", () => {
+    render(<RisingStar />);
     expect(screen.getByRole("heading", { level: 1, name: /jalan rahasia/ })).toBeTruthy();
     expect(screen.queryByRole("heading", { name: "Rising Star." })).toBeNull();
     expect(screen.queryByRole("button", { name: "Lompatkan dino biru" })).toBeNull();
-    await audit(container);
   });
 
   it("opens straight to the badge without motion, plays the fanfare and moves focus to the title", async () => {

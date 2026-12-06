@@ -92,12 +92,14 @@ describe("the portal's blocks (#512)", () => {
 });
 
 describe("the portal's progress (#512)", () => {
-  it("runs from 0 as the portal's top enters the screen to 1 at its end", () => {
-    expect(portalProgress(900, 1500, 800)).toBe(0);
-    expect(portalProgress(800, 1500, 800)).toBe(0);
-    expect(portalProgress(50, 1500, 800)).toBe(0.5);
-    expect(portalProgress(-700, 1500, 800)).toBe(1);
-    expect(portalProgress(-900, 1500, 800)).toBe(1);
-    expect(portalProgress(0, 0, 800)).toBe(0);
+  it.each([
+    { top: 900, height: 1500, progress: 0 },
+    { top: 800, height: 1500, progress: 0 },
+    { top: 50, height: 1500, progress: 0.5 },
+    { top: -700, height: 1500, progress: 1 },
+    { top: -900, height: 1500, progress: 1 },
+    { top: 0, height: 0, progress: 0 },
+  ])("runs from 0 as the portal's top enters the screen to 1 at its end: $progress at top $top, height $height", ({ top, height, progress }) => {
+    expect(portalProgress(top, height, 800)).toBe(progress);
   });
 });

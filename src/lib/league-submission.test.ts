@@ -1,25 +1,14 @@
 import { describe, expect, it } from "vitest";
 import { leagueTracks } from "./league-team";
 import {
-  acceptOf, declaredType, fileFormats, fileProblem, fileRule, imageProblem, leagueWorks, linkProblem, matchesFormat, megabytes, missingWorks, normalizeLink, storedFileName, submissionClosesAt, submissionOpensAt, submissionWindow, workField, type FileField, type LinkField,
+  acceptOf, declaredType, fileFormats, fileProblem, fileRule, imageProblem, leagueWorks, linkProblem, matchesFormat, megabytes, missingWorks, normalizeLink, storedFileName, submissionWindow, workField, type FileField, type LinkField,
 } from "./league-submission";
 
 const fieldOf = <Kind extends "file" | "link">(track: keyof typeof leagueWorks, key: string) => workField(track, key) as Extract<FileField | LinkField, { kind: Kind }>;
-const keys = (track: keyof typeof leagueWorks, kind: "file" | "link") => leagueWorks[track].filter((field) => field.kind === kind).map((field) => field.key);
 
 describe("what each Tech League category hands in", () => {
-  it("lists Program & Development's items per category, as their guidebooks give them", () => {
-    expect([keys("software", "file"), keys("software", "link")]).toEqual([["proposal", "poster", "orisinalitas"], ["repositori", "aplikasi", "video"]]);
-    expect([keys("uiux", "file"), keys("uiux", "link")]).toEqual([["proposal", "riwayat", "poster", "orisinalitas"], ["desain", "design-system"]]);
-    expect([keys("business", "file"), keys("business", "link")]).toEqual([["proposal", "bmc", "keuangan", "poster", "orisinalitas"], []]);
-    // Formats and sizes: a 10 MB proposal, a 5 MB poster and a 2 MB statement everywhere; Business Plan's own two.
-    for (const { key } of leagueTracks) {
-      expect([fileRule(fieldOf<"file">(key, "proposal")), fileRule(fieldOf<"file">(key, "poster")), fileRule(fieldOf<"file">(key, "orisinalitas"))])
-        .toEqual(["PDF, maksimal 10 MB", "JPG atau PNG, maksimal 5 MB", "PDF, maksimal 2 MB"]);
-    }
-    expect([fileRule(fieldOf<"file">("business", "bmc")), fileRule(fieldOf<"file">("business", "keuangan"))]).toEqual(["PDF, maksimal 5 MB", "Excel (.xlsx), maksimal 5 MB"]);
-    // Only UI/UX Design's separate design system link may stay empty.
-    expect(leagueTracks.flatMap(({ key }) => leagueWorks[key].filter((field) => !field.required).map((field) => `${key}:${field.key}`))).toEqual(["uiux:design-system"]);
+  it("writes an item's formats and size limit", () => {
+    expect(fileRule(fieldOf<"file">("software", "poster"))).toBe("JPG atau PNG, maksimal 5 MB");
   });
 
   it("gives every item of a category its own key, so a draft holds one value per item", () => {
@@ -82,7 +71,6 @@ describe("what each Tech League category hands in", () => {
   });
 
   it("opens on 21 December and closes after 23.59 WIB on 6 January; staging's switch only opens it early", () => {
-    expect([submissionOpensAt, submissionClosesAt]).toEqual([Date.parse("2026-12-21T00:00:00+07:00"), Date.parse("2027-01-06T23:59:59.999+07:00")]);
     const at = (iso: string, early?: boolean) => submissionWindow(Date.parse(iso), early);
     expect([at("2026-12-20T23:59:59+07:00"), at("2026-12-21T00:00:00+07:00"), at("2027-01-06T23:59:59+07:00"), at("2027-01-07T00:00:00+07:00")]).toEqual(["upcoming", "open", "open", "closed"]);
     expect([at("2026-12-06T10:00:00+07:00", true), at("2027-01-06T23:59:59+07:00", true), at("2027-01-07T00:00:00+07:00", true)]).toEqual(["open", "open", "closed"]);

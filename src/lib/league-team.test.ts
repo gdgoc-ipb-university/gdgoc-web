@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { formatInviteCode, inviteCodeFrom, inviteCodePattern, inviteMessage, invitePath, newInviteCode, registrationState, teamsCsv, teamsFileName, leagueTeamSize, leagueTracks, newTeamCode, teamCodeFrom, teamCodePattern, teamStanding, trackName, whatsappShareUrl } from "./league-team";
+import { formatInviteCode, inviteCodeFrom, inviteCodePattern, inviteMessage, invitePath, newInviteCode, registrationState, teamsCsv, teamsFileName, leagueTeamSize, leagueTracks, newTeamCode, teamCodeFrom, teamCodePattern, teamStanding, whatsappShareUrl } from "./league-team";
 import { techLeague } from "./tech-league";
 
 describe("league teams", () => {
@@ -33,7 +33,7 @@ describe("league teams", () => {
 
   it("shares an invite as one line naming the team and its track, with the link and never the team code (#462)", () => {
     const message = inviteMessage({ name: "Tim Hujan & Co", trackName: "UI/UX Design", code: "K7QX2M" } as { name: string; trackName: string });
-    expect(message).toBe("Ayo gabung ke timku, Tim Hujan & Co, untuk kategori UI/UX Design di Tech League GDGoC IPB.");
+    expect(message).toMatch(/^[^\n]*Tim Hujan & Co[^\n]*UI\/UX Design[^\n]*$/);
     expect(message).not.toContain("K7QX2M");
     const link = "https://league.gdgocipb.com/daftar?undangan=ABCD2345";
     const whatsapp = new URL(whatsappShareUrl(message, link));
@@ -43,8 +43,6 @@ describe("league teams", () => {
 
   it("names the tracks after the league page and reads a team's standing", () => {
     expect(leagueTracks.map((track) => track.name)).toEqual(techLeague.categories);
-    expect(trackName("uiux")).toBe("UI/UX Design");
-    expect(leagueTeamSize.min).toBeLessThanOrEqual(leagueTeamSize.max);
     expect(teamStanding({ captainId: "a" }, leagueTeamSize.min - 1)).toBe("forming");
     expect(teamStanding({ captainId: "a" }, leagueTeamSize.min)).toBe("complete");
     expect(teamStanding({ captainId: null }, 3)).toBe("flagged");

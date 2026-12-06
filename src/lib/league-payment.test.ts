@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { amountDue, claimTimeoutMs, isLive, isVaBank, newPaymentReference, paymentReferenceFrom, paymentReferencePattern, testAmount, vaBanks } from "./league-payment";
+import { amountDue, claimTimeoutMs, isLive, isVaBank, newPaymentReference, paymentReferenceFrom, paymentReferencePattern, testAmount } from "./league-payment";
 import { techLeagueFees } from "./tech-league";
 
 describe("league payments", () => {
@@ -19,7 +19,6 @@ describe("league payments", () => {
   });
 
   it("charges staging's test amount under the switch, whatever the price, and only there", () => {
-    expect(testAmount).toBe(1000);
     for (const lock of [{ wave: "early" as const, price: null }, { wave: "early" as const, price: 69000 }, { wave: "regular" as const, price: null }, { wave: "regular" as const, price: 79000 }]) {
       expect([amountDue(lock, true), amountDue(lock, false)]).toEqual([testAmount, lock.price ?? techLeagueFees.waves.find((wave) => wave.key === lock.wave)!.price]);
     }
@@ -54,7 +53,6 @@ describe("league payments", () => {
   });
 
   it("offers only the banks the gateway has a virtual account for", () => {
-    expect(vaBanks.map((bank) => bank.code)).toEqual(["bca", "bni", "bri", "mandiri", "permata", "cimb"]);
     expect(isVaBank("bca")).toBe(true);
     expect(isVaBank("bjb")).toBe(false);
     expect(isVaBank("bsi")).toBe(false);

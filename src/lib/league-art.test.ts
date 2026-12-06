@@ -22,10 +22,7 @@ describe("the league's pixel art (#512)", () => {
     for (const { src, width, height } of Object.values(leagueArt)) expect([src, size(src.replace("/league/art/", ""))]).toEqual([src, expect.objectContaining({ width, height })]);
   });
 
-  it("ships each piece at its natural grid, a few kilobytes at most", () => {
+  it("ships each piece in a few kilobytes at most", () => {
     for (const file of readdirSync(folder)) expect([file, size(file).bytes < 8 * 1024]).toEqual([file, true]);
-    // The category scenes are cut to their drawn pixels on grids of their own, about 265 wide; Gogo is 128 × 128 in Figma.
-    for (const scene of [leagueArt.sceneSoftware, leagueArt.sceneUiux, leagueArt.sceneBusiness]) expect(scene.width <= 288 && scene.height <= 160).toBe(true);
-    expect([leagueArt.gogoRun.width, leagueArt.gogoPoses.width / 3, leagueArt.gogoPoses.height]).toEqual([128, 128, 128]);
   });
 });

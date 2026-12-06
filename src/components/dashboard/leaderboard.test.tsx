@@ -295,7 +295,7 @@ describe("Challenge board", () => {
       { rank: 2, name: "Rania P.", points: 190, tasks: 2, firstBloods: 1, reachedAt: solvedAt + 60000, you: true },
       { rank: 3, name: "Cici L.", points: 80, tasks: 1, firstBloods: 0, reachedAt: solvedAt + 120000, you: false },
     ],
-    you: { rank: 2, points: 190, tasks: 2 }, stats: { players: 3, solves: 5 },
+    you: { rank: 2, points: 190, tasks: 2, page: 1 }, page: 1, pageSize: 25, pages: 1, stats: { players: 3, solves: 5 },
   };
   const page = (data: ChallengeBoardData | "loading" = challenge) => render(<Leaderboard week={week} role="member" boards={{ week: weekBoard, all: allBoard }} challenge={data === "loading" ? undefined : data} onSetHidden={vi.fn()} />);
   afterEach(() => window.history.replaceState(null, "", "/dashboard/papan-skor"));
@@ -316,13 +316,25 @@ describe("Challenge board", () => {
     expect(screen.getByRole("tab", { name: /Minggu ini/ })).toBeTruthy();
   });
 
+  it("pages the board and jumps to your page when your row is on another one (#624)", async () => {
+    window.history.replaceState(null, "", "/dashboard/papan-skor#challenge");
+    const onChallengePage = vi.fn();
+    const far: ChallengeBoardData = { ...challenge, entries: challenge.entries.map((entry) => ({ ...entry, you: false })), you: { rank: 60, points: 20, tasks: 1, page: 3 }, page: 1, pageSize: 25, pages: 3, stats: { players: 60, solves: 70 } };
+    render(<Leaderboard week={week} role="member" boards={{ week: weekBoard, all: allBoard }} challenge={far} onChallengePage={onChallengePage} onSetHidden={vi.fn()} />);
+    expect(screen.getByText(/Menampilkan/).textContent).toBe("Menampilkan 1–25 dari 60 member");
+    await userEvent.click(screen.getByRole("button", { name: "Halaman berikutnya" }));
+    expect(onChallengePage).toHaveBeenLastCalledWith(2, 25);
+    await userEvent.click(screen.getByRole("button", { name: "Lihat barismu di halaman 3" }));
+    expect(onChallengePage).toHaveBeenLastCalledWith(3, 25);
+  });
+
   it("opens from a #challenge link, with loading and empty states", () => {
     window.history.replaceState(null, "", "/dashboard/papan-skor#challenge");
     const { unmount } = page("loading");
     expect(screen.getByRole("tab", { name: "Challenge" }).getAttribute("aria-selected")).toBe("true");
     expect(screen.getAllByRole("status").some((status) => status.textContent?.includes("Memuat papan Challenge…"))).toBe(true);
     unmount();
-    page({ entries: [], you: null, stats: { players: 0, solves: 0 } });
+    page({ entries: [], you: null, page: 1, pageSize: 25, pages: 1, stats: { players: 0, solves: 0 } });
     expect(screen.getByRole("heading", { name: "Belum ada yang memecahkan tugas flag." })).toBeTruthy();
     expect(screen.getByText("Peringkatmu").parentElement!.textContent).toMatch(/^Peringkatmu—/);
   });

@@ -8,4 +8,5 @@ crons.daily("purge Gogo tombstones after 30 days and audit rows after a year", {
 crons.daily("embed Gogo facts still without a vector, and drop stray vectors", { hourUTC: 21, minuteUTC: 1 }, internal.gogoMemory.daily); // 04:01 WIB
 crons.daily("sync every linked member's Discord roles", { hourUTC: 21, minuteUTC: 7 }, internal.discordRoles.reconcile, {}); // 04:07 WIB
 crons.interval("read pending Tech League payments at Ngonlenin", { minutes: 1 }, internal.ngonlenin.poll); // #461, until each expires and once after
+crons.interval("rebuild the Challenge board", { minutes: 5 }, internal.flags.rebuildBoard, {}); // #624: renames, and a lost rebuild
 export default crons;

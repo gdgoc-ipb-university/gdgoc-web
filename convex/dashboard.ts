@@ -10,7 +10,7 @@ import { memberType } from "./schema";
 import { syncBoardVisibility } from "./bogorRun";
 import { clearPhoto, photoUrl } from "./photos";
 import { removeRow } from "./league";
-import { deleteFlagRows } from "./flags";
+import { deleteFlagRows, requestBoardRebuild } from "./flags";
 import { linkOf, removeLink } from "./discordLinks";
 import { roleSetup, syncRolesOf } from "./discordRoles";
 import { editProfile, profileValues } from "./members";
@@ -448,6 +448,8 @@ export const setActive = mutation({
     await logAccess(ctx, { actorId: actor.user._id, targetId: args.ownerId, change: "active", from: args.active ? "deactivated" : "active", to: args.active ? "active" : "deactivated" });
     // Deactivation also takes the member off the Bogor Run boards; reactivation brings them back unless staff hid them.
     await syncBoardVisibility(ctx, args.ownerId, !args.active);
+    // And off the Challenge board, or back on it, at its next rebuild (#624).
+    await requestBoardRebuild(ctx);
     // And takes every Discord role the site manages away, or gives them back (#243).
     await syncRolesOf(ctx, args.ownerId);
   },

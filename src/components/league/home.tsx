@@ -81,8 +81,8 @@ export function teamHome(mine: Mine, forming: Forming, now: number) {
     const works = submissionWindow(now, mine.submissionsOpenEarly, submissionClosesAt);
     const handIn = team.captain ? "Kumpulkan karya" : "Lihat karya tim";
     next = works === "upcoming" ? { step: "karya", title: "Timmu terdaftar", text: "Pengumpulan karya dibuka di menu Karya. Sambil menunggu, kerjakan karya timmu.", at: submissionOpensAt, opens: true }
-      : team.trackLocked ? { step: "karya", title: "Karya timmu sudah terkumpul", text: works === "open" ? "Timmu boleh mengumpulkan ulang di menu Karya sampai batas waktu; versi terakhir yang dinilai." : "Tanda terimanya ada di menu Karya.", ...(works === "open" ? { at: submissionClosesAt } : {}), action: "Lihat karya tim" }
-        : works === "open" ? { step: "karya", title: "Kumpulkan karya timmu", text: team.captain ? "Isi tautan dan unggah berkas karya timmu di menu Karya, lalu tekan Kumpulkan." : "Kapten timmu yang mengumpulkan karya di menu Karya. Kamu bisa melihat drafnya di sana.", at: submissionClosesAt, action: handIn }
+      : team.trackLocked ? { step: "karya", title: "Karya timmu sudah terkumpul", text: works === "open" ? (team.captain ? "Kamu" : "Kapten timmu") + " masih bisa mengubahnya di menu Karya sampai batas waktu." : "Tanda terimanya ada di menu Karya.", ...(works === "open" ? { at: submissionClosesAt } : {}), action: "Lihat karya tim" }
+        : works === "open" ? { step: "karya", title: "Kumpulkan karya timmu", text: team.captain ? "Isi tautan dan unggah berkas karya timmu di menu Karya, lalu tekan Kumpulkan." : "Kapten timmu yang mengumpulkan karya di menu Karya. Setelah terkumpul, kamu bisa melihatnya di sana.", at: submissionClosesAt, action: handIn }
           : { step: "karya", title: "Pengumpulan karya sudah ditutup", text: "Timmu tidak mengumpulkan karya sampai batas waktu." };
   }
   // Gogo beside the next step: something to do, done once paid, a closed door, or waiting on a day or a teammate.
@@ -143,9 +143,9 @@ export function LeagueTeamHome({ mine, forming, onInvite, section }: { mine: Min
         status={!team.documents.submitted ? "Belum lengkap" : team.documents.again ? `Diminta ulang (${team.documents.again})` : team.documents.complete ? "Diterima" : "Menunggu pemeriksaan"}
         summary={[`${team.documents.needed - team.documents.missing} dari ${team.documents.needed} dokumen diunggah`, team.documents.accepted ? `${team.documents.accepted} diterima` : "",
           team.documents.waiting ? `${team.documents.waiting} menunggu pemeriksaan` : "", team.documents.again ? `${team.documents.again} diminta ulang` : ""].filter(Boolean).join(" · ")}>{null}</Step>}
-      {team && <Step id="karya" index={5} title="Karya" done={team.works.version !== null} open={false} link={{ href: pesertaHref("karya"), label: "Buka Karya" }}
-        status={team.works.version !== null ? `Terkumpul, versi ${team.works.version}` : works === "upcoming" ? `Dibuka ${dayLabel(techLeague.submission.opensAt)}` : works === "closed" ? "Tidak terkumpul" : team.works.draft ? "Draf" : "Belum dikumpulkan"}
-        summary={team.works.submittedAt !== null ? `Dikumpulkan ${wibLabel(team.works.submittedAt)}` : works === "open" ? `Kumpulkan sebelum ${wibLabel(mine.submissionsClosesAt)}` : undefined}>{null}</Step>}
+      {team && <Step id="karya" index={5} title="Karya" done={team.works.submittedAt !== null} open={false} link={{ href: pesertaHref("karya"), label: "Buka Karya" }}
+        status={team.works.submittedAt !== null ? "Terkumpul" : works === "upcoming" ? `Dibuka ${dayLabel(techLeague.submission.opensAt)}` : works === "closed" ? "Tidak terkumpul" : "Belum dikumpulkan"}
+        summary={team.works.submittedAt !== null ? `Terkumpul${team.works.changed ? " · terakhir diubah" : ""} ${wibLabel(team.works.submittedAt)}` : works === "open" ? `Kumpulkan sebelum ${wibLabel(mine.submissionsClosesAt)}` : undefined}>{null}</Step>}
     </ol>
     <LeagueLinkRow />
   </>;

@@ -355,11 +355,13 @@ export default defineSchema({
   // no answer after `claimTimeoutMs` is unknown, and the next attempt marks it failed. A `pending` row becomes `paid` when
   // Ngonlenin's read says paid for `amount` (`confirmedVia` webhook or poll), or `expired` once a read after `expiresAt`
   // still says pending. Staff's "Tandai lunas" for a backup transfer is a `transfer` row, paid by staff, with `reason`.
-  // `reference` is ours, sent as `externalId`; `wave` and `amount` come from the lock; `startedBy` is the captain or the
-  // staff member; `checkedAt` is the last read. Kept with the season's records.
+  // `reference` is ours, sent as `externalId`; `wave` comes from the lock; `startedBy` is the captain or the staff member;
+  // `checkedAt` is the last read. `amount` is the total: what Ngonlenin is asked for and what its paid read must say.
+  // `price` is the registration fee, from the lock, and `fee` the payment service fee the team pays on top (#611); both
+  // are left out on attempts from before the fee, whose `amount` is the registration fee. Kept with the season's records.
   leaguePayments: defineTable({
     teamId: v.id("leagueTeams"), season: v.string(), reference: v.string(), status: leaguePaymentStatus, method: leaguePaymentMethod,
-    bank: v.optional(v.string()), amount: v.number(), wave: leagueWave, paymentTransactionId: v.optional(v.string()),
+    bank: v.optional(v.string()), amount: v.number(), price: v.optional(v.number()), fee: v.optional(v.number()), wave: leagueWave, paymentTransactionId: v.optional(v.string()),
     qrCode: v.optional(v.string()), vaNumber: v.optional(v.string()), paymentUrl: v.optional(v.string()), expiresAt: v.optional(v.number()),
     startedBy: v.string(), createdAt: v.number(), updatedAt: v.number(), checkedAt: v.optional(v.number()), error: v.optional(v.string()),
     paidAt: v.optional(v.number()), confirmedVia: v.optional(leaguePaymentVia), confirmedBy: v.optional(v.string()), reason: v.optional(v.string()),

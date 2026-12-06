@@ -6,7 +6,7 @@ import { currentFeeStage } from "@/lib/league-prices";
 import { rangeLabel } from "@/lib/schedule";
 import { techLeague, techLeagueFees } from "@/lib/tech-league";
 import { LeagueAsk } from "./ask";
-import { LeagueLinks } from "./links";
+import { LeagueGuidebooks, LeagueLinks } from "./links";
 import { PixelArt } from "./pixel-art";
 import { LeaguePrices } from "./prices";
 import { ThemeDivider } from "./theme";
@@ -56,6 +56,13 @@ export function LeagueQuestions() {
       <h2 id={`league-ask-${group.id}`}>{group.name}</h2>
       <LeagueAsk items={group.items} name="league-faq" first={group.first} open={group.first === 0 ? 0 : undefined} />
     </section>)}
+    <section className="league-ask-group league-ask-guidebooks" aria-labelledby="league-ask-guidebook">
+      <h2 id="league-ask-guidebook">Guidebook</h2>
+      <div>
+        <p>Aturan lengkap tiap kategori ada di guidebook-nya.</p>
+        <LeagueGuidebooks />
+      </div>
+    </section>
     <aside className="league-ask-end" aria-label="Pertanyaan lain">
       <p>Belum terjawab? Tanyakan langsung ke panitia.</p>
       <div className="league-actions">

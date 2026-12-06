@@ -68,6 +68,11 @@ describe("the league's questions (#548)", () => {
     expect(faqText(answer(none, "Apakah lombanya daring?"))).toBe("Ya. Dari pendaftaran sampai final pada 17 Januari 2027, semuanya daring. Hanya awarding dan talk show pada 30 Januari 2027 yang luring; tempatnya diumumkan kemudian.");
     expect(faqText(answer(none, "Apa yang dikumpulkan?"))).toBe("Tergantung kategorinya. Software Development: prototipe fungsional, dokumentasi teknis, dan hasil pengujian. UI/UX Design: riset pengguna, desain antarmuka, prototipe interaktif, dan hasil pengujian. Business Plan: proposal bisnis, analisis pasar, model bisnis, dan proyeksi keuangan. Karya dan poster diunggah di Dashboard Peserta paling lambat 6 Januari 2027, pukul 23.59 WIB.");
     expect(faqText(answer(none, "Masalah apa yang bisa diangkat?"))).toContain("di bidang pendidikan, kesehatan, pertanian, lingkungan, atau ekonomi,");
+    // Each category in the answer leads to its page (#549).
+    expect(answer(none, "Apa saja kategorinya?").filter((part) => typeof part !== "string")).toEqual([
+      { text: "Software Development", href: "/league/kategori/software-development" }, { text: "UI/UX Design", href: "/league/kategori/ui-ux-design" }, { text: "Business Plan", href: "/league/kategori/business-plan" },
+    ]);
+    expect(faqText(answer(none, "Apa saja kategorinya?"))).toMatch(/^Ada tiga: Software Development, UI\/UX Design, dan Business Plan\. /);
   });
 
   it("puts every question under a topic, and marks the five the home answers", () => {

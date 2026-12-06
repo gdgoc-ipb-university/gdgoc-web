@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { leagueHref, leagueUrl } from "./league";
+import { leagueCategories } from "./league-categories";
 import { openGraph, siteUrl } from "./site";
 
 /** The league's pages (#512). A new page is one entry here; `leagueIndexablePaths` says whether search engines see it. */
@@ -7,6 +8,7 @@ export const leaguePages = [
   { path: "/", name: "Beranda" },
   { path: "/jadwal", name: "Jadwal" },
   { path: "/faq", name: "Tanya jawab" },
+  ...leagueCategories.map((category) => ({ path: `/kategori/${category.slug}` as const, name: category.name })),
   { path: "/daftar", name: "Daftar" },
 ] as const;
 
@@ -25,7 +27,7 @@ export const movedAnchors: Record<string, string> = { "#jadwal": "/jadwal", "#bi
 export const leaguePageUrl = (path: LeaguePath) => (leagueUrl ? `${leagueUrl}${path}` : `${siteUrl}/league${path}`);
 
 /** The league's pages search engines may index beside its home; the sitemap lists exactly these. Daftar is not one. */
-export const leagueIndexablePaths = ["/jadwal", "/faq"] as const satisfies readonly LeaguePath[];
+export const leagueIndexablePaths = ["/jadwal", "/faq", ...leagueCategories.map((category) => `/kategori/${category.slug}` as const)] as const satisfies readonly LeaguePath[];
 
 /** A league page's title, description and canonical; kept out of search where the league has no host, like its home. */
 export function leaguePageMetadata(path: LeaguePath, title: string, description: string): Metadata {

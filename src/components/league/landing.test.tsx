@@ -33,6 +33,8 @@ describe("the league's home (#512)", () => {
     const list = screen.getByRole("heading", { name: "Tiga kategori" }).closest("section")!.querySelector("ul")!;
     const items = within(list).getAllByRole("listitem");
     expect(items.map((item) => item.querySelector("span")?.textContent)).toEqual([...techLeague.categories]);
+    // Each scene leads to its category's page (#549).
+    expect(items.map((item) => item.querySelector("a")?.getAttribute("href"))).toEqual(["/league/kategori/software-development", "/league/kategori/ui-ux-design", "/league/kategori/business-plan"]);
     const scenes = items.map((item) => item.querySelector("img")!);
     expect(scenes.map((scene) => scene.getAttribute("src"))).toEqual([leagueArt.sceneSoftware.src, leagueArt.sceneUiux.src, leagueArt.sceneBusiness.src]);
     for (const scene of scenes) {

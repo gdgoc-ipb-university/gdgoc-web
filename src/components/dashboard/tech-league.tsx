@@ -17,6 +17,8 @@ import { StaffOnly } from "./assignments";
 import { useNow } from "./shared";
 import { DashboardDialog, DialogContent, DialogFooter } from "./data-table";
 import { LeaguePayments, MarkPaid, downloadCsv } from "./league-payments";
+import { withdrawnLabel } from "@/lib/league-withdrawal";
+import { LeagueWithdrawals } from "./league-withdrawals";
 import { LeagueWorks } from "./league-works";
 import { isStaff, useDashboardViewer } from "./viewer";
 
@@ -87,6 +89,8 @@ export function TechLeagueTeams() {
 
     <LeagueWorks />
 
+    <LeagueWithdrawals />
+
     <DashboardDialog open={Boolean(marking)} onClose={() => setMarking(null)} title={`Tandai ${marking?.name ?? "tim"} lunas`}>
       {marking && <MarkPaid team={marking} onDone={() => setMarking(null)} />}
     </DashboardDialog>
@@ -109,6 +113,8 @@ function TeamRow({ team, now, onMarkPaid }: { team: Team; now: number; onMarkPai
       <span className="app-status dash-status" data-status={registrationTone[state]}>{registrationLabels[state]}</span>
       {/* Registration documents (#520): "Diterima" once paid and all accepted, else how many are. */}
       <span className="app-status dash-status" data-status={team.accepted ? "done" : "missing"}>{team.accepted ? "Diterima" : `Dokumen ${team.documents.accepted}/${team.documents.needed}`}</span>
+      {/* The committee confirmed the team's withdrawal (#589). */}
+      {team.withdrawnAt && <span className="app-status dash-status" data-status="missing" title={`Dikonfirmasi ${jakartaStamp(team.withdrawnAt)}`}>{withdrawnLabel}</span>}
     </span>
     {/* "Daftar"'s lock (#459): the wave and price it locked, when (and whether before the guidebook), and the deadline to pay. */}
     {team.lock && <small className="dash-league-lock">{waveOf(team.lock.wave).label} · {priceLabel(team.lock.price)} · didaftarkan {jakartaStamp(team.lock.lockedAt)}{team.lock.guidebookAccepted === false && ", sebelum guidebook terbit"} · bayar sebelum {jakartaStamp(team.lock.payBy)}</small>}

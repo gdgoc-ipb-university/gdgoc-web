@@ -1,3 +1,7 @@
+import Link from "next/link";
+import { Arrow } from "@/components/icons";
+import { leagueHref } from "@/lib/league";
+import { techLeagueFaq } from "@/lib/league-faq";
 import { currentFeeStage } from "@/lib/league-prices";
 import { currentGuestAction } from "@/lib/league-status";
 import { leagueTeamSize } from "@/lib/league-team";
@@ -5,6 +9,7 @@ import { endOfDay, windowLabels } from "@/lib/league-time";
 import { startOfDay } from "@/lib/schedule";
 import { leagueArt } from "@/lib/league-art";
 import { currentRegistrationState, techLeague, techLeagueFees } from "@/lib/tech-league";
+import { LeagueAsk } from "./ask";
 import { LeagueCountdown } from "./countdown";
 import { FeeHeadline } from "./fee-headline";
 import { LeagueActions } from "./main-action";
@@ -38,10 +43,14 @@ function TrackEyebrow() {
   return <p className="league-hero-eyebrow">{techLeague.categories.map((category) => <span key={category} data-color={trackLooks[category].color}>{category}</span>)}</p>;
 }
 
+/** The questions the home answers; the rest are on the Tanya jawab page. */
+const homeQuestions = techLeagueFaq.filter((item) => item.home);
+
 /**
  * The league's home (#512), one idea per screen: the hero with the main button, the three categories as three large
- * scenes, then the price per team now and the season's five dates as signposts on a road Gogo runs along. The full
- * timeline, the prices per wave and the questions live on their own pages, which the portal footer leads to.
+ * scenes, the price per team now and the season's five dates as signposts on a road Gogo runs along, then the most
+ * asked questions beside Gogo the detective (#548). It reads as one page; the portal after it leads to Daftar. The full
+ * timeline and prices per wave, and every question, are on Jadwal and Tanya jawab.
  */
 export function LeagueLanding() {
   return <>
@@ -69,6 +78,16 @@ export function LeagueLanding() {
           <span>{step.label}</span>
         </li>)}</ol>
       </div>
+      <Link className="league-more" href={leagueHref("/jadwal")}>Jadwal lengkap <Arrow /></Link>
+    </section>
+
+    <section id="faq" className="league-story league-ask-story" aria-labelledby="league-faq">
+      <h2 id="league-faq">Tanya jawab</h2>
+      <div className="league-ask-board">
+        <PixelArt art={leagueArt.gogoDetective} className="league-ask-gogo" />
+        <LeagueAsk items={homeQuestions} name="league-home-faq" open={0} />
+      </div>
+      <Link className="league-more" href={leagueHref("/faq")}>Semua {techLeagueFaq.length} pertanyaan <Arrow /></Link>
     </section>
   </>;
 }

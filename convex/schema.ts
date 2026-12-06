@@ -63,6 +63,8 @@ export const leaguePaymentVia = v.union(v.literal("webhook"), v.literal("poll"),
 export const leagueUploadStatus = v.union(v.literal("pending"), v.literal("stored"), v.literal("rejected"));
 // A member's registration document (#520): the upload's state, as for `leagueUploads`, plus `replaced` once a newer file
 // took its place; and where the committee stands on a stored one.
+export const leagueWithdrawalKind = v.union(v.literal("member"), v.literal("team"));
+export const leagueWithdrawalState = v.union(v.literal("pending"), v.literal("rejected"), v.literal("waiting"), v.literal("confirmed"), v.literal("refused"), v.literal("cancelled"));
 export const leagueDocumentStatus = v.union(v.literal("pending"), v.literal("stored"), v.literal("rejected"), v.literal("replaced"));
 export const leagueDocumentReview = v.union(v.literal("waiting"), v.literal("accepted"), v.literal("again"));
 const leagueWorkLinks = v.array(v.object({ field: v.string(), url: v.string() }));
@@ -319,6 +321,8 @@ export default defineSchema({
   leagueTeams: defineTable({
     season: v.string(), name: v.string(), track: leagueTrack, code: v.string(), inviteToken: v.string(), captainId: v.optional(v.string()),
     submittedAt: v.optional(v.number()), createdBy: v.string(), createdAt: v.number(), updatedAt: v.number(),
+    // The committee confirmed the team's withdrawal (#589): it keeps its record and can no longer hand in works.
+    withdrawnAt: v.optional(v.number()),
     registration: v.optional(v.object({ paid: v.boolean(), importedAt: v.number(), importedBy: v.string() })),
     registrationLock: v.optional(v.object({
       wave: leagueWave, price: v.union(v.number(), v.null()), payBy: v.optional(v.number()), lockedAt: v.number(), lockedBy: v.string(), termsAcceptedAt: v.number(), guidebookAccepted: v.optional(v.boolean()),
@@ -412,6 +416,18 @@ export default defineSchema({
   })
     .index("by_team", ["teamId", "createdAt"])
     .index("by_review", ["season", "review", "checkedAt"]),
+  // A withdrawal from a registered Tech League team (#589, leagueWithdrawals.ts): a member leaving ("member") or the
+  // captain withdrawing the whole team ("team"), each with a signed statement, a PDF in the submissions bucket under the
+  // team's code. `ownerId` asked. "pending" until the server has read the upload back ("rejected" when it refused it),
+  // then "waiting" for staff, who make it "confirmed" or "refused" with a `reason`; the one who asked may make a waiting
+  // request "cancelled", which deletes the statement.
+  leagueWithdrawals: defineTable({
+    teamId: v.id("leagueTeams"), season: v.string(), ownerId: v.string(), kind: leagueWithdrawalKind, key: v.string(), name: v.string(), size: v.number(),
+    state: leagueWithdrawalState, sha256: v.optional(v.string()), error: v.optional(v.string()),
+    reason: v.optional(v.string()), decidedBy: v.optional(v.string()), decidedAt: v.optional(v.number()), createdAt: v.number(), checkedAt: v.optional(v.number()),
+  })
+    .index("by_team", ["teamId", "createdAt"])
+    .index("by_state", ["season", "state", "createdAt"]),
   // A member's linked Discord account (#242): one per member and one per Discord account. Written in the same transaction
   // as Better Auth's account row (discordLinks.ts); the dashboard, staff and the role sync (#243) read this, never Better
   // Auth's table. `username` comes from Discord on the first sync. `joinStatus` is the server join; `lastError` the last

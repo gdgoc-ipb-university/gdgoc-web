@@ -520,6 +520,14 @@ describe("league registration, Daftar (#459)", () => {
     vi.stubEnv("LEAGUE_TEAMS_OPEN", "true");
     const { t, captain, member, teamId } = await team("2026-12-02T10:00:00+07:00");
     expect(await captain.mutation(api.league.register, { accepted: true })).toMatchObject({ wave: "early", payBy: payByOn("2026-12-12") });
+    const kept0 = (await t.run((ctx) => ctx.db.get(teamId)))!;
+    // A locked team's members leave only by a confirmed withdrawal (#589): neither leaving nor the captain's removal works.
+    const rows = await t.run((ctx) => ctx.db.query("leagueTeamMembers").withIndex("by_team", (q) => q.eq("teamId", teamId)).collect());
+    const refused = (promise: Promise<unknown>) => promise.then(() => "OK", (error) => error.data?.code as string);
+    expect(await refused(member.mutation(api.league.leave, {}))).toBe("LOCKED");
+    expect(await refused(captain.mutation(api.league.removeMember, { memberId: rows.find((row) => row.ownerId !== kept0.captainId)!._id }))).toBe("LOCKED");
+    // Once the deadline to pay passes unpaid the lock has lapsed, and leaving works again; the emptied team is kept for staff.
+    await t.run((ctx) => ctx.db.patch(teamId, { registrationLock: { ...kept0.registrationLock!, payBy: Date.now() - 1 } }));
     await member.mutation(api.league.leave, {});
     await captain.mutation(api.league.leave, {});
     const kept = await t.run((ctx) => ctx.db.get(teamId));

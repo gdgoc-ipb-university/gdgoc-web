@@ -16,6 +16,7 @@ import { submissionClosesAt } from "../src/lib/league-submission";
 import { closeOverride } from "../src/lib/league-time";
 import { payByFor, payByOf, paymentOpen, teamRegistrationClosed, teamRegistrationState, techLeague, waveAt } from "../src/lib/tech-league";
 import { ngonleninConfig } from "../src/lib/ngonlenin";
+import { teamLocked } from "../src/lib/league-withdrawal";
 
 // Tech League teams (#183). Every function checks that the caller has a participant profile this season
 // (requireParticipant, #458), so every teammate has one, not only the captain; members and non-members alike, and none
@@ -171,6 +172,15 @@ function lockOf(team: Doc<"leagueTeams">) {
   const lock = team.registrationLock;
   return lock ? { wave: lock.wave, price: lock.price, payBy: payByOf(lock), lockedAt: lock.lockedAt } : null;
 }
+
+/**
+ * Whether the team is locked (#589): "Daftar" pressed and its deadline to pay not passed, or paid. A locked team's
+ * members leave only through a withdrawal the committee confirms (leagueWithdrawals.ts).
+ */
+export async function isLocked(ctx: QueryCtx | MutationCtx, team: Doc<"leagueTeams">, now = Date.now()) {
+  return teamLocked({ registration: team.registration ? { paid: team.registration.paid } : null, lock: lockOf(team), paid: await paidAttempt(ctx, team._id) }, now);
+}
+const lockedLeave = "Timmu sudah terdaftar, jadi anggota keluar lewat pengunduran diri yang dikonfirmasi panitia. Buka Status Tim, bagian Tim.";
 
 /** The lock for staff, with whether the guidebook was part of what the captain accepted: null on locks from before it was kept. */
 function staffLockOf(team: Doc<"leagueTeams">) {
@@ -329,13 +339,15 @@ export const join = mutation({
 });
 
 /**
- * Leaves the caller's team. A leaving captain passes captaincy to the member who joined earliest. When the last member
- * leaves, the team is deleted, or kept without a captain for staff if it is already registered.
+ * Leaves the caller's team, while it is not locked (`isLocked`, #589): a registered team's member withdraws with a
+ * statement instead. A leaving captain passes captaincy to the member who joined earliest. When the last member
+ * leaves, the team is deleted.
  */
 export const leave = mutation({
   args: {},
   handler: async (ctx) => {
     const { row, team } = await myTeam(ctx);
+    if (await isLocked(ctx, team)) fail("LOCKED", lockedLeave);
     await removeRow(ctx, team, row);
   },
 });
@@ -371,10 +383,12 @@ export const handOver = mutation({
   },
 });
 
+/** The captain takes a member out of the team, while it is not locked (#589). */
 export const removeMember = mutation({
   args: { memberId: v.id("leagueTeamMembers") },
   handler: async (ctx, { memberId }) => {
     const { row, team } = await captainTeam(ctx);
+    if (await isLocked(ctx, team)) fail("LOCKED", lockedLeave);
     await removeRow(ctx, team, await teammate(ctx, team, row, memberId));
   },
 });

@@ -15,7 +15,7 @@ import { countdownLabel, deviceLabel, wibLabel, windowLabels } from "@/lib/leagu
 import { dayLabel } from "@/lib/schedule";
 import { leagueArt, type LeagueArt } from "@/lib/league-art";
 import { techLeague } from "@/lib/tech-league";
-import { DocumentsBoard } from "./documents";
+import { DocumentsBoard, KindHint } from "./documents";
 import { LeagueLinks } from "./links";
 import { usePeserta } from "./peserta";
 import { gogoMoods, PesertaArt } from "./peserta-art";
@@ -70,11 +70,11 @@ export function PesertaDocuments() {
         : progress?.again ? <p className="app-notice" role="status"><strong>{progress.again} dokumen diminta ulang.</strong> Baca alasan panitia di bawah{state === "open" && team?.captain ? ", lalu unggah berkas penggantinya." : "."}</p> : null}
     {!team ? <>
       <h3>Siapkan untuk setiap anggota</h3>
-      <ol className="league-peserta-list">{leagueDocuments.kinds.map((kind) => <li key={kind.key}>{kind.label}. {kind.hint}</li>)}</ol>
+      <ol className="league-peserta-list">{leagueDocuments.kinds.map((kind) => <li key={kind.key}>{kind.label}. <KindHint kind={kind} /></li>)}</ol>
       <p>Dokumen dikumpulkan per tim. {statusTim} dulu.</p>
     </> : state === "upcoming" ? <>
       <h3>Siapkan untuk setiap anggota</h3>
-      <ol className="league-peserta-list">{leagueDocuments.kinds.map((kind) => <li key={kind.key}>{kind.label}. {kind.hint}</li>)}</ol>
+      <ol className="league-peserta-list">{leagueDocuments.kinds.map((kind) => <li key={kind.key}>{kind.label}. <KindHint kind={kind} /></li>)}</ol>
       <p>{team.name} berisi {team.members.length} anggota. Kapten mengunggah dokumen semua anggota di sini begitu unggahan dibuka.</p>
     </> : documents === undefined ? <p role="status">Memuat dokumen timmu…</p> : documents && <>
       {state === "open" && !documents.uploadsReady && team.captain && <p className="app-notice" role="status">Unggahan berkas belum siap. Coba lagi nanti; daftar dokumennya sudah bisa dibaca di bawah.</p>}

@@ -33,6 +33,12 @@ describe("league landing (#460)", () => {
   });
 });
 
+describe("the twibbon in the questions (#512)", () => {
+  it("leads from how to register to the twibbon maker", () => {
+    expect(answerLinks(none, "Bagaimana cara mendaftar?")).toEqual(["/league/twibbon"]);
+  });
+});
+
 describe("the league's questions (#548)", () => {
   it("shows the home's questions as cards that open one at a time, the first open, with every answer in the page", () => {
     const { container } = render(<LeagueLanding />);

@@ -15,6 +15,7 @@ import { registrationBatch } from "../src/lib/league-import";
 import { submissionClosesAt } from "../src/lib/league-submission";
 import { closeOverride } from "../src/lib/league-time";
 import { payByFor, payByOf, paymentOpen, teamRegistrationClosed, teamRegistrationState, techLeague, waveAt } from "../src/lib/tech-league";
+import { chargeOf } from "../src/lib/league-payment";
 import { ngonleninConfig } from "../src/lib/ngonlenin";
 import { teamLocked } from "../src/lib/league-withdrawal";
 
@@ -34,8 +35,9 @@ export const leagueTeamsOpenEarly = () => process.env.LEAGUE_TEAMS_OPEN === "tru
 const openEarly = leagueTeamsOpenEarly;
 
 /**
- * `LEAGUE_PAYMENT_TEST=true` opens payment before `techLeagueFees.payment.opensAt` and charges every team `testAmount`,
- * whatever its wave's price (#461), so payment can be tried on staging, for real, through its own Ngonlenin merchant.
+ * `LEAGUE_PAYMENT_TEST=true` opens payment before `techLeagueFees.payment.opensAt` and makes every team's registration
+ * fee `testAmount`, whatever its wave's price (#461), with the payment service fee on top as in production (#611), so
+ * payment can be tried on staging, for real, through its own Ngonlenin merchant.
  * Like `LEAGUE_TEAMS_OPEN`, it is for the development deployment behind staging only; production never sets it.
  */
 export const leaguePaymentTest = () => process.env.LEAGUE_PAYMENT_TEST === "true";
@@ -162,9 +164,12 @@ export async function paidAttempt(ctx: QueryCtx | MutationCtx, teamId: Id<"leagu
   return rows.filter((row) => row.status === "paid").sort((a, b) => (a.paidAt ?? a.updatedAt) - (b.paidAt ?? b.updatedAt))[0] ?? null;
 }
 
-/** The paid attempt as every member and staff see it: the amount, when it was paid, and our reference. */
+/**
+ * The paid attempt as every member and staff see it: the total paid (`amount`), the registration fee and the service
+ * fee in it, when it was paid, and our reference.
+ */
 function paidOf(row: Doc<"leaguePayments"> | null) {
-  return row ? { amount: row.amount, paidAt: row.paidAt ?? row.updatedAt, reference: row.reference, method: row.method } : null;
+  return row ? { amount: row.amount, price: chargeOf(row).price, fee: chargeOf(row).fee, paidAt: row.paidAt ?? row.updatedAt, reference: row.reference, method: row.method } : null;
 }
 
 /** "Daftar"'s lock as pages read it (#459), with its deadline to pay, without who pressed it or when the terms were accepted. */

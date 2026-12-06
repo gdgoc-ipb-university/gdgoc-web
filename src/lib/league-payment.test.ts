@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { amountDue, claimTimeoutMs, isLive, isVaBank, newPaymentReference, paymentReferenceFrom, paymentReferencePattern, testAmount } from "./league-payment";
+import { amountDue, chargeFor, chargeOf, claimTimeoutMs, isLive, isVaBank, netOf, newPaymentReference, paymentReferenceFrom, paymentReferencePattern, testAmount } from "./league-payment";
 import { techLeagueFees } from "./tech-league";
 
 describe("league payments", () => {
@@ -28,6 +28,49 @@ describe("league payments", () => {
       wave.price = null;
       expect([amountDue({ wave: "early", price: null }, true), amountDue({ wave: "early", price: null })]).toEqual([testAmount, null]);
     } finally { wave.price = was; }
+  });
+
+  it("asks for the total that nets each wave's price after Ngonlenin's fees, for QRIS and a virtual account", () => {
+    // At the working rates: 2.5% platform fee, QRIS 0.7%, a virtual account Rp3.500.
+    expect(techLeagueFees.waves.map((wave) => [wave.price, chargeFor(wave.price!, "qris").total, chargeFor(wave.price!, "va").total])).toEqual([
+      [69000, 71281, 74359],
+      [79000, 81611, 84615],
+    ]);
+    for (const wave of techLeagueFees.waves) {
+      for (const method of ["qris", "va"] as const) {
+        const charge = chargeFor(wave.price!, method);
+        expect(charge.price + charge.fee).toBe(charge.total);
+        // Ngonlenin's own rounding leaves exactly the price, and a rupiah less would leave less.
+        expect(netOf(charge.total, method)).toBe(wave.price);
+        expect(netOf(charge.total - 1, method)).toBeLessThan(wave.price!);
+      }
+    }
+    // Ngonlenin's fees on Rp81.611 by QRIS: Rp2.040 platform fee and Rp571 gateway fee.
+    expect(netOf(81611, "qris")).toBe(81611 - 2040 - 571);
+    // The closed formula's ceiling, Rp81.612 and Rp84.616, would leave Rp79.001.
+    expect([netOf(81612, "qris"), netOf(84616, "va")]).toEqual([79001, 79001]);
+  });
+
+  it("nets exactly the price for any price, whatever the rounding", () => {
+    for (let price = 1; price <= 150000; price += 7) {
+      for (const method of ["qris", "va"] as const) {
+        const { total } = chargeFor(price, method);
+        expect(netOf(total, method)).toBe(price);
+        expect(netOf(total - 1, method)).toBeLessThan(price);
+      }
+    }
+  });
+
+  it("puts the service fee on top of staging's test amount too", () => {
+    expect([chargeFor(testAmount, "qris"), chargeFor(testAmount, "va")]).toEqual([
+      { price: 1000, fee: 33, total: 1033 },
+      { price: 1000, fee: 3615, total: 4615 },
+    ]);
+  });
+
+  it("reads a stored attempt's amounts, with no fee on a transfer or an attempt from before the fee", () => {
+    expect(chargeOf({ amount: 71281, price: 69000, fee: 2281 })).toEqual({ price: 69000, fee: 2281, total: 71281 });
+    expect(chargeOf({ amount: 69000 })).toEqual({ price: 69000, fee: 0, total: 69000 });
   });
 
   it("holds a claim until it times out and a payment until it expires", () => {

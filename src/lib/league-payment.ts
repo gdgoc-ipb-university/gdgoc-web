@@ -1,5 +1,5 @@
 import { teamCodeFrom } from "./league-team";
-import { waveOf, type LeagueWave } from "./tech-league";
+import { techLeagueFees, waveOf, type LeagueWave } from "./tech-league";
 
 // Registration payment for Tech League teams (#461, PRD 8.4): one row per attempt in `leaguePayments`, and the team's
 // paid state read from those rows. Ngonlenin's API is `ngonlenin.ts`; the claim and the calls are `convex/leaguePayments.ts`.
@@ -45,19 +45,57 @@ export const defaultExpiryMs = 60 * 60_000;
 export const finalCheckAfterMs = 2 * 60_000;
 
 /**
- * What every team pays on staging, with `LEAGUE_PAYMENT_TEST` set on the development deployment, so payments can be
- * tried there. Ngonlenin has no sandbox: staging has its own live merchant, so these are real payments, kept to the
- * minimum whatever the wave's price.
+ * Every team's registration fee on staging, with `LEAGUE_PAYMENT_TEST` set on the development deployment, so payments
+ * can be tried there. Ngonlenin has no sandbox: staging has its own live merchant, so these are real payments, kept to
+ * the minimum whatever the wave's price. The payment service fee comes on top, as in production, so staging runs the
+ * same breakdown and the same paid check.
  */
 export const testAmount = 1_000;
 
 /**
- * What the team pays (D22): the price "Daftar" locked, or, when it locked a null price, that wave's price once set.
- * Under `test` (`LEAGUE_PAYMENT_TEST`), every team pays `testAmount` instead, whatever its price, and pages mark it as
- * the test price.
+ * The team's registration fee (D22): the price "Daftar" locked, or, when it locked a null price, that wave's price once
+ * set. Under `test` (`LEAGUE_PAYMENT_TEST`), every team's is `testAmount` instead, whatever its price, and pages mark it
+ * as the test price. The payment service fee is on top of it (`chargeFor`).
  */
 export function amountDue(lock: { wave: LeagueWave; price: number | null }, test = false) {
   return test ? testAmount : lock.price ?? waveOf(lock.wave).price;
+}
+
+/** A payment's three amounts: the registration fee, the payment service fee on top of it, and the total paid. */
+export type Charge = { price: number; fee: number; total: number };
+
+/**
+ * What reaches the chapter from a payment of `total` by `method`: the total less Ngonlenin's platform fee and the
+ * gateway's fee, each worked out as Ngonlenin works it out when the payment is paid (`techLeagueFees.service`).
+ */
+export function netOf(total: number, method: PaymentMethod) {
+  const { platformPercent, gateway } = techLeagueFees.service;
+  const fee = gateway[method];
+  const gatewayFee = fee.type === "fixed" ? fee.amount : Math.round(total * fee.amount);
+  return total - Math.round((total * platformPercent) / 100) - gatewayFee;
+}
+
+/**
+ * What a team pays for a registration fee of `price` by `method` (#611): the smallest total that nets the price, the
+ * difference being the payment service fee. Rounding moves each fee by at most half a rupiah, so no total below the
+ * rates' own estimate less a rupiah can net the price; the search starts there and goes up a rupiah at a time. The net
+ * grows by at most a rupiah per rupiah of total, so the first total to reach the price nets the price exactly.
+ */
+export function chargeFor(price: number, method: PaymentMethod): Charge {
+  const { platformPercent, gateway } = techLeagueFees.service;
+  const fee = gateway[method];
+  const [rate, fixed] = fee.type === "fixed" ? [0, fee.amount] : [fee.amount, 0];
+  let total = Math.floor((price + fixed - 1) / (1 - platformPercent / 100 - rate));
+  while (netOf(total, method) < price) total += 1;
+  return { price, fee: total - price, total };
+}
+
+/**
+ * A stored attempt's amounts. `amount` is the total, what Ngonlenin was asked for; staff's "Tandai lunas" and an
+ * attempt from before the service fee have no fee, so their whole amount is the registration fee.
+ */
+export function chargeOf(row: { amount: number; price?: number; fee?: number }): Charge {
+  return { price: row.price ?? row.amount, fee: row.fee ?? 0, total: row.amount };
 }
 
 /**

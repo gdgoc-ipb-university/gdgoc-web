@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { api, components, internal } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
 import schema from "./schema";
-import { claimTimeoutMs, paymentReferencePattern, testAmount } from "../src/lib/league-payment";
+import { chargeFor, claimTimeoutMs, paymentReferencePattern, testAmount } from "../src/lib/league-payment";
 import { leagueSeason } from "../src/lib/league-team";
 import { signWebhook } from "../src/lib/ngonlenin";
 import { techLeagueFees } from "../src/lib/tech-league";
@@ -69,6 +69,8 @@ const at = (iso: string) => vi.setSystemTime(Date.parse(iso));
 const wave = techLeagueFees.waves[1];
 /** The regular wave's real price; most tests here use a made-up Rp150.000 instead. */
 const regularPrice = wave.price;
+/** What a team asks Ngonlenin for at Rp150.000: the price and the payment service fee on top (#611). */
+const qris = chargeFor(150000, "qris");
 
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
@@ -99,18 +101,19 @@ describe("paying a team's registration", () => {
   it("claims an attempt, then asks Ngonlenin for a QRIS payment with only what it needs, and shows the captain the QR", async () => {
     const { t, ngonlenin, captain, member, attempts } = await world();
     const id = await captain.mutation(api.leaguePayments.pay, { method: "qris" });
-    expect(await attempts()).toMatchObject([{ _id: id, status: "claimed", method: "qris", amount: 150000, wave: "regular", startedBy: captain.id }]);
+    expect(await attempts()).toMatchObject([{ _id: id, status: "claimed", method: "qris", amount: qris.total, price: 150000, fee: qris.fee, wave: "regular", startedBy: captain.id }]);
     expect(await captain.query(api.leaguePayments.current, {})).toMatchObject({ status: "claimed", qrCode: null });
     await runDue(t);
 
     const [row] = await attempts();
     expect(row.reference).toMatch(paymentReferencePattern);
+    // Ngonlenin is asked for the total, the registration fee and the service fee, and keeps its gateway fee default.
     expect(ngonlenin.creates).toEqual([{
-      amount: 150000, method: "qris", customerName: "Nama kapten", customerEmail: "kapten@example.com", externalId: row.reference,
+      amount: qris.total, method: "qris", customerName: "Nama kapten", customerEmail: "kapten@example.com", externalId: row.reference,
       returnUrl: "https://league.example.com/daftar", gatewayFeePaidByMerchant: true,
     }]);
     expect(row).toMatchObject({ status: "pending", paymentTransactionId: "0193a1b2-0000-7000-8000-000000000001", expiresAt: Date.now() + 60 * minute });
-    expect(await captain.query(api.leaguePayments.current, {})).toMatchObject({ status: "pending", method: "qris", amount: 150000, reference: row.reference, qrCode: row.qrCode });
+    expect(await captain.query(api.leaguePayments.current, {})).toMatchObject({ status: "pending", method: "qris", amount: qris.total, price: 150000, fee: qris.fee, reference: row.reference, qrCode: row.qrCode });
     // Teammates see that the captain pays, never the QR.
     expect(await member.query(api.leaguePayments.current, {})).toBeNull();
     await expect(member.mutation(api.leaguePayments.pay, { method: "qris" })).rejects.toMatchObject(refused("FORBIDDEN"));
@@ -123,8 +126,9 @@ describe("paying a team's registration", () => {
     await expect(captain.mutation(api.leaguePayments.pay, { method: "qris", bank: "bca" })).rejects.toMatchObject(refused("VALIDATION"));
     await captain.mutation(api.leaguePayments.pay, { method: "va", bank: "bca" });
     await runDue(t);
-    expect(ngonlenin.creates[0]).toMatchObject({ method: "va", bank: "bca" });
-    expect(await attempts()).toMatchObject([{ status: "pending", method: "va", bank: "bca", vaNumber: "8808100000000000" }]);
+    const va = chargeFor(150000, "va");
+    expect(ngonlenin.creates[0]).toMatchObject({ method: "va", bank: "bca", amount: va.total });
+    expect(await attempts()).toMatchObject([{ status: "pending", method: "va", bank: "bca", vaNumber: "8808100000000000", amount: va.total, price: 150000, fee: va.fee }]);
   });
 
   it("makes one payment for a double tap", async () => {
@@ -234,8 +238,8 @@ describe("paying a team's registration", () => {
     expect(await captain.query(api.league.mine, {})).toMatchObject({ team: { lock: { wave: "regular", price: null } } });
     await captain.mutation(api.leaguePayments.pay, { method: "qris" });
     await runDue(t);
-    expect(ngonlenin.creates[0]).toMatchObject({ amount: regularPrice });
-    expect(await t.run((ctx) => ctx.db.query("leaguePayments").collect())).toMatchObject([{ amount: regularPrice, wave: "regular" }]);
+    expect(ngonlenin.creates[0]).toMatchObject({ amount: chargeFor(regularPrice!, "qris").total });
+    expect(await t.run((ctx) => ctx.db.query("leaguePayments").collect())).toMatchObject([{ amount: chargeFor(regularPrice!, "qris").total, price: regularPrice, wave: "regular" }]);
   });
 
   it("opens early at the test amount only where LEAGUE_PAYMENT_TEST is true, as on staging", async () => {
@@ -252,19 +256,19 @@ describe("paying a team's registration", () => {
     expect(await member.query(api.league.mine, {})).toMatchObject({ paymentTest: true });
     await captain.mutation(api.leaguePayments.pay, { method: "qris" });
     await runDue(t);
-    expect(ngonlenin.creates).toMatchObject([{ amount: testAmount }]);
+    expect(ngonlenin.creates).toMatchObject([{ amount: chargeFor(testAmount, "qris").total }]);
   });
 
-  it("charges the test amount, never the wave's real price, while LEAGUE_PAYMENT_TEST is on", async () => {
+  it("charges the test amount and the service fee on top, never the wave's real price, while LEAGUE_PAYMENT_TEST is on", async () => {
     vi.stubEnv("LEAGUE_PAYMENT_TEST", "true");
     wave.price = regularPrice;
     const { t, ngonlenin, captain, teamId, attempts } = await world();
     expect((await t.run((ctx) => ctx.db.get(teamId)))!.registrationLock).toMatchObject({ wave: "regular", price: regularPrice });
     await captain.mutation(api.leaguePayments.pay, { method: "qris" });
     await runDue(t);
-    expect(ngonlenin.creates).toMatchObject([{ amount: testAmount }]);
-    // The attempt holds the test amount, so it is what Ngonlenin's paid read is checked against.
-    expect(await attempts()).toMatchObject([{ amount: testAmount, status: "pending" }]);
+    expect(ngonlenin.creates).toMatchObject([{ amount: 1033 }]);
+    // The attempt holds the test total, so it is what Ngonlenin's paid read is checked against.
+    expect(await attempts()).toMatchObject([{ amount: 1033, price: testAmount, fee: 33, status: "pending" }]);
   });
 
   it("refuses a team that is already paid", async () => {
@@ -287,7 +291,7 @@ async function webhook(t: Test, body: Record<string, unknown>, { key = secret, a
     headers: { "content-type": "application/json", "x-ngonlenin-signature": await signWebhook(key, stamp, raw), "x-ngonlenin-timestamp": String(stamp), "x-ngonlenin-event": event },
   });
 }
-const paidEvent = (id: string, amount = 150000) => ({ event: "payment.paid", paymentTransactionId: id, status: "paid", amount, merchantId: "m-gdgoc", orderId: null, paidAt: new Date().toISOString() });
+const paidEvent = (id: string, amount = qris.total) => ({ event: "payment.paid", paymentTransactionId: id, status: "paid", amount, merchantId: "m-gdgoc", orderId: null, paidAt: new Date().toISOString() });
 const events = (t: Test) => t.run((ctx) => ctx.db.query("leaguePaymentEvents").collect());
 
 /** A team whose captain has a pending QRIS payment. */
@@ -302,7 +306,7 @@ async function pending() {
 describe("the payment webhook", () => {
   beforeEach(() => { vi.stubEnv("NGONLENIN_WEBHOOK_SECRET", secret); });
 
-  it("marks the attempt paid once Ngonlenin's own read says paid for the amount", async () => {
+  it("marks the attempt paid once Ngonlenin's own read says paid for the total", async () => {
     const { t, ngonlenin, id, attempts } = await pending();
     vi.advanceTimersByTime(5 * minute);
     ngonlenin.pay(id);
@@ -310,7 +314,7 @@ describe("the payment webhook", () => {
     expect(response.status).toBe(200);
     expect(ngonlenin.reads).toEqual([id]);
     expect(await attempts()).toMatchObject([{ status: "paid", confirmedVia: "webhook", paidAt: Date.now() }]);
-    expect(await events(t)).toMatchObject([{ paymentTransactionId: id, outcome: "paid", readStatus: "paid", readAmount: 150000, amount: 150000 }]);
+    expect(await events(t)).toMatchObject([{ paymentTransactionId: id, outcome: "paid", readStatus: "paid", readAmount: qris.total, amount: qris.total }]);
   });
 
   it("refuses a bad signature, an old timestamp and a body that is not JSON, and answers 503 without a secret", async () => {
@@ -342,11 +346,12 @@ describe("the payment webhook", () => {
 
   it("does not mark a team paid for another amount, and leaves it for staff", async () => {
     const { t, ngonlenin, id, attempts, captain } = await pending();
-    ngonlenin.pay(id, 1500);
+    // Paid for the registration fee alone, without the service fee: not the total asked for.
+    ngonlenin.pay(id, 150000);
     // The webhook's own amount is not trusted either: only the read counts.
-    await webhook(t, paidEvent(id, 150000));
-    expect(await attempts()).toMatchObject([{ status: "failed", error: "Ngonlenin mencatat lunas Rp1.500, bukan Rp150.000." }]);
-    expect(await events(t)).toMatchObject([{ outcome: "mismatch", readAmount: 1500 }]);
+    await webhook(t, paidEvent(id, qris.total));
+    expect(await attempts()).toMatchObject([{ status: "failed", error: "Ngonlenin mencatat lunas Rp150.000, bukan Rp154.959." }]);
+    expect(await events(t)).toMatchObject([{ outcome: "mismatch", readAmount: 150000 }]);
     expect(await captain.query(api.leaguePayments.current, {})).toMatchObject({ status: "failed" });
   });
 
@@ -390,7 +395,7 @@ describe("the paid state on the team home", () => {
     ngonlenin.pay(row.paymentTransactionId!);
     await t.action(internal.ngonlenin.poll, {});
     for (const caller of [captain, member]) {
-      expect(await caller.query(api.league.mine, {})).toMatchObject({ team: { paid: { amount: 150000, paidAt: Date.now(), reference: row.reference, method: "qris" } } });
+      expect(await caller.query(api.league.mine, {})).toMatchObject({ team: { paid: { amount: qris.total, price: 150000, fee: qris.fee, paidAt: Date.now(), reference: row.reference, method: "qris" } } });
     }
     // Paid after the deadline: the lock lapsed, but Daftar keeps the paid team's lock.
     vi.advanceTimersByTime(4 * 86400000);
@@ -488,7 +493,7 @@ describe("payments for staff", () => {
     await webhook(t, paidEvent("tx-lost"));
     const owner = await staff(t);
     const { attempts, unmatched } = await owner.query(api.leaguePayments.staffPayments, {});
-    expect(attempts).toMatchObject([{ team: { name: "Tim Hujan" }, wave: "regular", amount: 150000, method: "qris", status: "paid", paymentTransactionId: id, confirmedVia: "webhook", paidAt: Date.now() }]);
+    expect(attempts).toMatchObject([{ team: { name: "Tim Hujan" }, wave: "regular", amount: qris.total, price: 150000, fee: qris.fee, method: "qris", status: "paid", paymentTransactionId: id, confirmedVia: "webhook", paidAt: Date.now() }]);
     expect(unmatched).toMatchObject([{ paymentTransactionId: "tx-lost", outcome: "unmatched", amount: 150000, status: "paid", team: null, expected: null }]);
   });
 
@@ -498,7 +503,7 @@ describe("payments for staff", () => {
     await webhook(t, paidEvent(id));
     const { attempts, unmatched } = await (await staff(t)).query(api.leaguePayments.staffPayments, {});
     expect(attempts).toMatchObject([{ status: "failed", error: expect.any(String) }]);
-    expect(unmatched).toMatchObject([{ outcome: "mismatch", amount: 1500, expected: 150000, team: { name: "Tim Hujan" } }]);
+    expect(unmatched).toMatchObject([{ outcome: "mismatch", amount: 1500, expected: qris.total, team: { name: "Tim Hujan" } }]);
   });
 
   it("marks a team paid by bank transfer with a reason, logs it, and turns the team Terdaftar", async () => {
@@ -510,9 +515,10 @@ describe("payments for staff", () => {
     await expect(markPaid({ amount: 1500.5 })).rejects.toMatchObject(refused("VALIDATION"));
     await markPaid();
     const [row] = await t.run((ctx) => ctx.db.query("leaguePayments").collect());
-    expect(row).toMatchObject({ status: "paid", method: "transfer", amount: 150000, wave: "regular", confirmedVia: "staff", confirmedBy: owner.id, reason: "Transfer BCA 10 Des, bukti di grup panitia", paidAt: Date.now() });
+    // A transfer has no gateway, so no service fee.
+    expect(row).toMatchObject({ status: "paid", method: "transfer", amount: 150000, price: 150000, fee: 0, wave: "regular", confirmedVia: "staff", confirmedBy: owner.id, reason: "Transfer BCA 10 Des, bukti di grup panitia", paidAt: Date.now() });
     expect(await accessLog(t)).toMatchObject([{ actorId: owner.id, targetId: captain.id, change: "leaguePaid", from: "Tim Hujan", to: "Transfer BCA 10 Des, bukti di grup panitia" }]);
-    expect(await member.query(api.league.mine, {})).toMatchObject({ team: { paid: { amount: 150000, method: "transfer", reference: row.reference } } });
+    expect(await member.query(api.league.mine, {})).toMatchObject({ team: { paid: { amount: 150000, price: 150000, fee: 0, method: "transfer", reference: row.reference } } });
     expect((await owner.query(api.league.staffTeams, {}))[0]).toMatchObject({ paid: { amount: 150000 } });
     expect((await owner.query(api.leaguePayments.staffPayments, {})).attempts).toMatchObject([{ confirmedVia: "staff", confirmedBy: "Nama owner", reason: "Transfer BCA 10 Des, bukti di grup panitia" }]);
     // Once is enough: a second mark, or the captain paying again, is refused.

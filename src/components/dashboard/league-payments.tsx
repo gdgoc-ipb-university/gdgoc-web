@@ -27,8 +27,9 @@ export function downloadCsv(text: string, name: string) {
 
 /**
  * Staff (#461): every payment attempt of the season, newest first, and the paid payments Ngonlenin reported that match
- * no attempt or not its amount, or that paid a team twice (an expired QR paid after "Tandai lunas", say), to refund by
- * hand. Downloading the CSV is logged for owners.
+ * no attempt or not its total, or that paid a team twice (an expired QR paid after "Tandai lunas", say), to refund by
+ * hand. Amounts are registration fees, what reaches the chapter, with the payment service fee the team paid on top
+ * (#611). Downloading the CSV is logged for owners.
  */
 export function LeaguePayments() {
   const data = useQuery(api.leaguePayments.staffPayments, {});
@@ -46,7 +47,7 @@ export function LeaguePayments() {
   }
   return <section aria-labelledby="league-payments-title">
     <div className="app-section-heading"><div><p className="eyebrow">LEWAT NGONLENIN</p><h2 id="league-payments-title">Pembayaran</h2></div>
-      <div className="dash-submissions-summary"><span className="app-small">{paid.length} lunas · {priceLabel(paid.reduce((sum, row) => sum + row.amount, 0))} · {attempts.length} percobaan</span>
+      <div className="dash-submissions-summary"><span className="app-small">{paid.length} lunas · {priceLabel(paid.reduce((sum, row) => sum + row.price, 0))} · {attempts.length} percobaan</span>
         <button type="button" className="button button-quiet" disabled={busy || !attempts.length} onClick={() => void download()}><PixelIcon name="download" size={18} />Unduh CSV pembayaran</button></div>
     </div>
     {error && <p className="field-error" role="alert">{error}</p>}
@@ -66,7 +67,7 @@ export function LeaguePayments() {
           <thead><tr><th scope="col">Tim</th><th scope="col">Jumlah</th><th scope="col">Cara bayar</th><th scope="col">Status</th><th scope="col">Waktu</th><th scope="col">ID Ngonlenin</th></tr></thead>
           <tbody>{attempts.map((row) => <tr key={row._id}>
             <th scope="row"><span className="dash-table-stack">{row.team?.name ?? "Tim yang sudah dihapus"}{row.team && <small className="dash-league-code">{row.team.code}</small>}</span></th>
-            <td><span className="dash-table-stack">{priceLabel(row.amount)}<small>{waveOf(row.wave).label}</small></span></td>
+            <td><span className="dash-table-stack">{priceLabel(row.price)}<small>{row.fee ? `+ biaya layanan ${priceLabel(row.fee)} · ` : ""}{waveOf(row.wave).label}</small></span></td>
             <td><span className="dash-table-stack">{paymentMethodText(row)}<small className="dash-league-code dash-league-id">{row.reference}</small></span></td>
             <td><span className="app-status dash-status" data-status={statusTone[row.status]}>{statusLabels[row.status]}</span>
               {(row.confirmedVia || row.error) && <small className="dash-league-lock">{row.confirmedVia ? `Dikonfirmasi: ${confirmedText(row)}${row.reason ? `. ${row.reason}` : ""}` : row.error}</small>}

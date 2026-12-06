@@ -104,6 +104,8 @@ export const teamRegistrationClosed = {
 
 export type LeagueWave = "early" | "regular" | "extension";
 export type LeagueWaveFee = { key: LeagueWave; label: string; start: string; opensTime?: string; end: string; price: number | null };
+/** A gateway fee as Ngonlenin's `PAYMENT_GATEWAY_FEE` writes it: rupiah when `fixed`, a fraction of the total when `percentage`. */
+export type GatewayFee = { type: "fixed" | "percentage"; amount: number };
 
 /** When a wave starts: 00:00 WIB on its first day, or at its `opensTime` (the first wave opens with registration). */
 export const waveOpensAt = (wave: LeagueWaveFee) => opensAtTime({ opensAt: wave.start, opensTime: wave.opensTime });
@@ -131,6 +133,20 @@ export const techLeagueFees = {
     { key: "regular", label: "Gelombang reguler", start: "2026-12-10", end: "2027-01-04", price: 79_000 },
   ] as LeagueWaveFee[],
   payment: { opensAt: "2026-12-10", windowDays: 3 },
+  /**
+   * The payment service fee, which the team pays on top of the registration fee (#611). Ngonlenin takes two fees out of
+   * every payment before it reaches the chapter: its platform fee, `platformPercent` of the total, and the gateway's,
+   * from its `PAYMENT_GATEWAY_FEE` map. `chargeFor` (league-payment.ts) asks for the total that leaves exactly the price.
+   *
+   * WORKING VALUES until Program & Development or Ngonlenin confirm them. `platformPercent` is the rate set on the
+   * chapter's Ngonlenin merchant, which nobody has confirmed yet. The gateway fees are Ngonlenin's map: QRIS 0.7%, and a
+   * virtual account Rp3.500 at every bank, BCA's fee, the highest. If either changes, the totals change with it, and a
+   * payment already made keeps what it was asked for.
+   */
+  service: {
+    platformPercent: 2.5,
+    gateway: { qris: { type: "percentage", amount: 0.007 }, va: { type: "fixed", amount: 3_500 } } as Record<"qris" | "va", GatewayFee>,
+  },
 };
 
 export function waveOf(key: LeagueWave) {

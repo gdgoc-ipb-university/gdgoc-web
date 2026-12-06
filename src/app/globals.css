@@ -594,6 +594,7 @@ body:has(.osd) .footer-bottom {
 .league-note { margin-top: 12px; font-size: 13px; color: var(--muted); }
 /* The guidebooks (#512): "Lihat guidebook" and "Unduh" side by side, one row per category, and the line while unset. */
 .league-guidebook-links { display: inline-flex; flex-wrap: wrap; gap: 4px 16px; }
+.league-guidebook-links a { font-weight: 600; text-decoration: underline; text-underline-offset: 3px; }
 .league-guidebooks { display: grid; gap: 10px; margin: 12px 0 0; padding: 0; list-style: none; }
 .league-guidebooks li { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 16px; }
 .league-guidebook-pending { color: var(--muted); }

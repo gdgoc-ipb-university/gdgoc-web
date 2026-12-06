@@ -58,8 +58,10 @@ export function LeagueQuestions() {
     </section>)}
     <section className="league-ask-group league-ask-guidebooks" aria-labelledby="league-ask-guidebook">
       <h2 id="league-ask-guidebook">Guidebook</h2>
-      <p>Aturan lengkap tiap kategori ada di guidebook-nya.</p>
-      <LeagueGuidebooks />
+      <div>
+        <p>Aturan lengkap tiap kategori ada di guidebook-nya.</p>
+        <LeagueGuidebooks />
+      </div>
     </section>
     <aside className="league-ask-end" aria-label="Pertanyaan lain">
       <p>Belum terjawab? Tanyakan langsung ke panitia.</p>

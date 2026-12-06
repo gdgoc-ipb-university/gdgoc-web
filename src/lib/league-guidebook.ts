@@ -23,13 +23,19 @@ export const anyGuidebook = (books: Guidebooks = techLeague.guidebooks) => Objec
 /** A Google Drive file's id, from its sharing link (`/file/d/<id>/…`) or an `open?id=` or `uc?id=` link. */
 const driveFile = /^https:\/\/drive\.google\.com\/(?:file\/d\/([\w-]+)|(?:open|uc)\?(?:[^#]*&)?id=([\w-]+))/;
 
+/** A Google Docs document's id, from its link with or without `/edit`, `/view` or `/preview` after it. */
+const googleDoc = /^https:\/\/docs\.google\.com\/document\/d\/([\w-]+)(?:[/?#]|$)/;
+
 /**
- * Where "Unduh" goes for a guidebook link, or null where a plain download isn't possible (a Drive folder, a Google Doc,
- * a page): a Drive file downloads through Drive's direct-download address for its id, and a link to a PDF is the file.
+ * Where "Unduh" goes for a guidebook link, or null where a plain download isn't possible (a Drive folder, a page): a
+ * Drive file downloads through Drive's direct-download address for its id, a Google Docs document as its PDF export
+ * (Program & Development's guidebook drafts are Docs), and a link to a PDF is the file.
  */
 export function guidebookDownload(url: string): string | null {
   const drive = url.match(driveFile);
   if (drive) return `https://drive.google.com/uc?export=download&id=${drive[1] ?? drive[2]}`;
+  const doc = url.match(googleDoc);
+  if (doc) return `https://docs.google.com/document/d/${doc[1]}/export?format=pdf`;
   try {
     const { protocol, pathname } = new URL(url);
     return protocol === "https:" && /\.pdf$/i.test(pathname) ? url : null;

@@ -26,11 +26,22 @@ describe("the guidebooks (#512)", () => {
     expect(guidebookDownload("https://drive.google.com/uc?export=view&id=1AbC-d_9xYz")).toBe(direct);
   });
 
+  it("downloads a Google Docs document as its PDF export", () => {
+    const pdf = "https://docs.google.com/document/d/1DoC-x_42/export?format=pdf";
+    for (const url of [
+      "https://docs.google.com/document/d/1DoC-x_42/edit?usp=sharing",
+      "https://docs.google.com/document/d/1DoC-x_42/edit#heading=h.abc",
+      "https://docs.google.com/document/d/1DoC-x_42/view",
+      "https://docs.google.com/document/d/1DoC-x_42/preview",
+      "https://docs.google.com/document/d/1DoC-x_42",
+      "https://docs.google.com/document/d/1DoC-x_42/",
+    ]) expect(guidebookDownload(url)).toBe(pdf);
+  });
+
   it("downloads a link to a PDF as it is, and offers no download where a plain one isn't possible", () => {
     expect(guidebookDownload("https://example.com/guidebook/software.pdf")).toBe("https://example.com/guidebook/software.pdf");
     expect(guidebookDownload("https://example.com/Guidebook.PDF?v=2")).toBe("https://example.com/Guidebook.PDF?v=2");
     expect(guidebookDownload("https://drive.google.com/drive/folders/1AbC-d_9xYz")).toBeNull();
-    expect(guidebookDownload("https://docs.google.com/document/d/1AbC-d_9xYz/edit")).toBeNull();
     expect(guidebookDownload("https://www.canva.com/design/abc/view")).toBeNull();
     expect(guidebookDownload("http://example.com/guidebook.pdf")).toBeNull();
     expect(guidebookDownload("bukan tautan")).toBeNull();

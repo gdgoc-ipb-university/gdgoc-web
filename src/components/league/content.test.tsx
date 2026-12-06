@@ -53,7 +53,7 @@ describe("the guidebooks (#512)", () => {
   });
 
   it("hides Unduh where a plain download isn't possible, and lets a general guidebook stand for categories without their own", () => {
-    render(<LeagueGuidebooks books={{ ...books, general: "https://docs.google.com/document/d/1AbC/edit", business: "https://example.com/bp.pdf" }} />);
+    render(<LeagueGuidebooks books={{ ...books, general: "https://drive.google.com/drive/folders/1AbC", business: "https://example.com/bp.pdf" }} />);
     expect(screen.getAllByRole("listitem").map((item) => item.querySelector("strong")!.textContent)).toEqual(["Semua kategori", "Business Plan"]);
     expect(screen.getByRole("link", { name: "Lihat guidebook Semua kategori" })).toBeTruthy();
     expect(screen.queryByRole("link", { name: "Unduh guidebook Semua kategori" })).toBeNull();

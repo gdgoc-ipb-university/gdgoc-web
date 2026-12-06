@@ -8,7 +8,7 @@ import { LeagueTeamArea } from "./team";
 const paid = { amount: 79000, paidAt: Date.parse("2026-12-08T09:00:00+07:00"), reference: "TL23456789ABCDEFGHJK", method: "qris" };
 const team = (extra: object = {}) => ({
   _id: "t1", name: "Tim Hujan", track: "software", trackName: "Software Development", captain: false, inviteCode: null, trackLocked: false, accepted: false, withdrawnAt: null,
-  works: { draft: false, version: null, submittedAt: null, changed: false }, documents: { needed: 6, accepted: 0, waiting: 6, again: 0, missing: 0, complete: false, submitted: true }, standing: "complete", size: { min: 2, max: 4 },
+  works: { submittedAt: null, changed: false }, documents: { needed: 6, accepted: 0, waiting: 6, again: 0, missing: 0, complete: false, submitted: true }, standing: "complete", size: { min: 2, max: 4 },
   lock: null, registration: null, paid,
   members: [
     { _id: "m1", name: "Rania Putri", captain: true, you: false, joinedAt: 1, profile: true },

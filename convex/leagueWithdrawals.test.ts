@@ -210,7 +210,7 @@ describe("Tech League withdrawals", () => {
     expect(mine.eligible && mine.team).toMatchObject({ withdrawnAt: kept.withdrawnAt, accepted: false });
     expect((await owner.query(api.league.staffTeams, {})).find((row) => row._id === teamId)).toMatchObject({ withdrawnAt: kept.withdrawnAt });
     vi.setSystemTime(Date.parse("2026-12-22T10:00:00+07:00"));
-    expect(await code(captain.mutation(api.leagueSubmissions.saveDraft, { links: [] }))).toBe("WITHDRAWN");
+    expect(await code(captain.mutation(api.leagueSubmissions.save, { base: 0, links: [], files: [], accepted: true }))).toBe("WITHDRAWN");
     expect(await code(captain.action(api.leagueWithdrawals.request, statement("team")))).toBe("WITHDRAWN");
   });
 

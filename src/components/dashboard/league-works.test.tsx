@@ -15,15 +15,13 @@ const works = {
 };
 const earlier = { version: 1, receipt: "KRAAAAAAAAAA", submittedAt: at("2027-01-02T10:00:00+07:00"), submittedBy: "Rania Putri", draftRevision: 0, links: works.links, files: [file("proposal", "proposal-lama.pdf"), ...works.files.slice(1)] };
 const handed = {
-  _id: "t1", name: "Tim Hujan", code: "ABC234", track: "software", trackName: "Software Development", versions: 2, draftChanged: false, at: at("2027-01-04T21:30:00+07:00"), draft: null,
+  _id: "t1", name: "Tim Hujan", code: "ABC234", track: "software", trackName: "Software Development", at: at("2027-01-04T21:30:00+07:00"),
   final: { version: 2, receipt: "KR23456789AB", submittedAt: at("2027-01-04T21:30:00+07:00"), submittedBy: "Rania Putri", draftRevision: 0, ...works }, history: [earlier],
 };
 const once = {
-  _id: "t2", name: "Tim Pelangi", code: "XYZ789", track: "software", trackName: "Software Development", versions: 1, draftChanged: false, at: at("2026-12-22T09:00:00+07:00"), draft: null,
+  _id: "t2", name: "Tim Pelangi", code: "XYZ789", track: "software", trackName: "Software Development", at: at("2026-12-22T09:00:00+07:00"),
   final: { ...earlier, receipt: "KRCCCCCCCCCC", submittedAt: at("2026-12-22T09:00:00+07:00"), submittedBy: "Dimas Pratama" }, history: [],
 };
-// A team that saved a draft before saving became one step and never handed in: not listed.
-const legacy = { ...once, _id: "t3", name: "Tim Kabut", versions: 0, final: null, draft: { revision: 1, updatedAt: 1, links: [], files: [] } };
 let rows: unknown;
 const download = vi.fn<(args: { uploadId: string }) => Promise<string>>(async () => { throw new ConvexError({ code: "NOT_FOUND", message: "Berkas tidak ditemukan." }); });
 vi.mock("convex/react", () => ({
@@ -35,7 +33,7 @@ afterEach(() => { cleanup(); download.mockClear(); });
 
 describe("Tech League works for staff", () => {
   it("lists each team's current submission and when, and keeps the earlier saves behind Riwayat", async () => {
-    rows = [handed, once, legacy];
+    rows = [handed, once];
     const { container } = render(<LeagueWorks />);
     expect(screen.getByText(/^2 tim sudah mengumpulkan\./)).toBeTruthy();
     const [first, second, ...rest] = [...container.querySelectorAll<HTMLElement>(".dash-league-works > li")];

@@ -1,11 +1,11 @@
 import { ConvexError, v } from "convex/values";
-import { action, internalMutation, internalQuery, mutation } from "./_generated/server";
+import { action, internalMutation, internalQuery } from "./_generated/server";
 import { internal } from "./_generated/api";
 import type { Doc, Id } from "./_generated/dataModel";
 import { dashboardAccess } from "./access";
 import { logAccess } from "./accessLog";
 import { myTeam } from "./league";
-import { bucket, draftOf, writeDraft, writer } from "./leagueSubmissions";
+import { bucket, writer } from "./leagueSubmissions";
 import {
   fileFormats, fileProblem, formatOf, imageProblem, matchesFormat, signedUrlSeconds, storedFileName, submissionLimits, workField, type FileField, type FileFormat,
 } from "../src/lib/league-submission";
@@ -16,8 +16,10 @@ import { attachment, presign, sha256Hex, type BucketConfig } from "../src/lib/s3
 // A Tech League team's submission files (#180, PRD 8.6), kept in a private Cloudflare R2 bucket. The bytes never pass
 // through Convex on the way up: an action signs a short-lived `PUT` address for one object, one content type and one
 // size, and the browser uploads straight to the bucket. Then an action reads the object back once, checks its size and
-// its type by its own bytes, computes the SHA-256 and only then puts the file in the team's draft. Convex keeps the key,
-// name, size, type and hash (`leagueUploads`). Objects live under the team's internal code (#192).
+// its type by its own bytes, computes the SHA-256 and only then hands the file to the captain's form. A stored upload is
+// part of the submission only once a save names it (leagueSubmissions.ts); one that is never saved stays in the bucket
+// and is never shown as handed in. Convex keeps the key, name, size, type and hash (`leagueUploads`). Objects live under
+// the team's internal code (#192).
 
 function fail(code: string, message: string): never { throw new ConvexError({ code, message }); }
 const notReady = "Unggahan berkas belum siap. Tautan tetap bisa disimpan; coba unggah lagi nanti.";
@@ -116,7 +118,7 @@ export const confirm = action({
   },
 });
 
-/** Records what `confirm` found. A stored file replaces its item in the draft, inside the window, by the captain. */
+/** Records what `confirm` found. A file is stored only for the captain, inside the window; the save decides whether it is handed in. */
 export const settle = internalMutation({
   args: { uploadId: v.id("leagueUploads"), size: v.optional(v.number()), sha256: v.optional(v.string()), error: v.optional(v.string()) },
   handler: async (ctx, { uploadId, size, sha256, error }): Promise<Settled> => {
@@ -127,23 +129,10 @@ export const settle = internalMutation({
       await ctx.db.patch(uploadId, { status: "rejected", error: error ?? "Tidak terbaca.", checkedAt: now });
       return { error: error ?? "Berkas ini tidak terbaca. Unggah ulang." };
     }
-    const { user, team } = await writer(ctx);
+    const { team } = await writer(ctx);
     if (upload.teamId !== team._id) fail("NOT_FOUND", "Unggahan ini tidak ditemukan.");
     await ctx.db.patch(uploadId, { status: "stored", size, sha256, checkedAt: now });
-    const draft = await draftOf(ctx, team._id);
-    await writeDraft(ctx, team, user._id, { links: draft?.links ?? [], files: [...(draft?.files ?? []).filter((item) => item.field !== upload.field), { field: upload.field, uploadId }] });
     return { file: storedFile({ ...upload, status: "stored", size, sha256, checkedAt: now }) };
-  },
-});
-
-/** The captain takes a file out of the draft. The object stays in the bucket, since an earlier version may hold it. */
-export const remove = mutation({
-  args: { field: v.string() },
-  handler: async (ctx, { field }) => {
-    const { user, team } = await writer(ctx);
-    const draft = await draftOf(ctx, team._id);
-    if (!draft?.files.some((item) => item.field === field)) return draft?.revision ?? 0;
-    return writeDraft(ctx, team, user._id, { links: draft.links, files: draft.files.filter((item) => item.field !== field) });
   },
 });
 

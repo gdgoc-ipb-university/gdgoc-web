@@ -381,16 +381,17 @@ export default defineSchema({
   })
     .index("by_transaction", ["paymentTransactionId"])
     .index("by_outcome", ["outcome", "receivedAt"]),
-  // What a Tech League team hands in (#180, PRD 8.6), in three tables. `leagueSubmissions` is the team's one draft: the
-  // links and files per item of its category (`leagueWorks`), saved by the captain as the team works. `revision` grows
-  // with every change, and "Kumpulkan" names the revision the captain saw, so it never submits something else.
+  // What a Tech League team hands in (#180, PRD 8.6). `leagueSubmissions` was the team's draft while items were saved
+  // one by one. Nothing writes it any more: a row left from then fills the team's first form once, and the table stays
+  // so that data keeps validating.
   leagueSubmissions: defineTable({
     teamId: v.id("leagueTeams"), season: v.string(), revision: v.number(), links: leagueWorkLinks, files: leagueWorkFiles,
     updatedAt: v.number(), updatedBy: v.string(),
   }).index("by_team", ["teamId"]),
-  // One "Kumpulkan": the draft as it was at `draftRevision`, for the team's category then. Every version is kept and the
-  // latest counts (D12). `receipt` is the number the team sees; `guidebookAccepted` whether the guidebook was linked in
-  // what the captain confirmed.
+  // One save of a team's whole submission ("Kumpulkan karya" or "Simpan perubahan"), for the team's category then. Every
+  // save is kept for staff and the latest is what the team handed in (D12). `version` counts the saves and names the one
+  // a form was opened on; `receipt` is the number the team sees; `guidebookAccepted` whether the guidebook was linked in
+  // what the captain confirmed. `draftRevision` is from the draft table's time and is 0 on later rows.
   leagueSubmissionVersions: defineTable({
     teamId: v.id("leagueTeams"), season: v.string(), track: leagueTrack, version: v.number(), draftRevision: v.number(), receipt: v.string(),
     links: leagueWorkLinks, files: leagueWorkFiles, submittedAt: v.number(), submittedBy: v.string(), guidebookAccepted: v.boolean(),

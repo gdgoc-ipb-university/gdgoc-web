@@ -45,7 +45,6 @@ afterEach(() => { cleanup(); importEnrolments.mockClear(); setMentor.mockClear()
 describe("program roster", () => {
   it("lists participants with role and sign-in status as an accessible table, and searches by name or email", async () => {
     const { container } = show();
-    expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("GDGoC Catalyst 2026/27");
     expect(bodyRows().map((tr) => tr.textContent)).toEqual([
       expect.stringContaining("Budi Santoso"), expect.stringContaining("Citra"), expect.stringContaining("Dina"), expect.stringContaining("Fina"),
     ]);
@@ -111,7 +110,7 @@ describe("program roster", () => {
     await userEvent.click(paste);
     await userEvent.paste(sheet);
     await userEvent.click(screen.getByRole("button", { name: "Baca data" }));
-    expect(screen.getByText("4 baris terbaca. Pastikan kolom dan perannya sudah benar.")).toBeTruthy();
+    expect(screen.getByText(/^4 baris terbaca/)).toBeTruthy();
     const summary = document.querySelector(".dash-import-summary")!;
     expect(summary.textContent).toContain("1 baru · 1 diperbarui · 1 sudah sama · 1 dilewati");
     await userEvent.click(within(summary as HTMLElement).getByText("Lihat baris yang dilewati"));

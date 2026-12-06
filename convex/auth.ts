@@ -107,16 +107,23 @@ export const SESSION_READS = ["/get-session", "/convex/token", "/convex/jwks", "
 export const SIGN_IN_PATHS = ["/sign-in/social", "/callback/google"] as const;
 
 /**
+ * Paths a room of members calls together (#329), out of the limit per IP for the same reasons as sign-in: starting a
+ * Discord link, Discord's return, and signing out. Linking is limited per account instead (`discord.startLink`); the
+ * callback needs a state that start issued; signing out only ends the caller's own session.
+ */
+export const ACCOUNT_PATHS = ["/link-social", "/callback/discord", "/sign-out"] as const;
+
+/**
  * Better Auth's health check, which Uptime Kuma calls every minute straight on the Convex site URL (#472). It takes no
  * input and reads nothing, so it skips the rate limit too. Counted, it cost three more Convex calls per check, and on
  * 30 Nov 2026 it answered 429 and posted a sign-in alert while sign-in worked.
  */
 export const HEALTH_CHECKS = ["/ok"] as const;
 
-/** Every other path keeps the database rate limit per client IP: linking and unlinking Discord, its callback, sign-out. */
+/** Every other path keeps the database rate limit per client IP, such as Better Auth's own unlink, which the site doesn't use. */
 export const rateLimit = {
   enabled: true, storage: "database", window: 60, max: 60,
-  customRules: Object.fromEntries([...SESSION_READS, ...SIGN_IN_PATHS, ...HEALTH_CHECKS].map((path) => [path, false])),
+  customRules: Object.fromEntries([...SESSION_READS, ...SIGN_IN_PATHS, ...ACCOUNT_PATHS, ...HEALTH_CHECKS].map((path) => [path, false])),
 } satisfies BetterAuthOptions["rateLimit"];
 
 /**
@@ -138,7 +145,10 @@ export const TOKEN_SECONDS = 60 * 60;
  * account (discordAuth.ts), and its callback stays on SITE_URL like Google's.
  */
 export const createAuth = (ctx: GenericCtx<DataModel>) => {
-  const discord = discordAuthOptions(discordSettings(process.env), (userId) => ctx.runQuery(internal.discord.linkProblem, { userId }));
+  // `/link-social` runs in an HTTP action, which can write the account's try; any other context only checks (#329).
+  const discord = discordAuthOptions(discordSettings(process.env), (userId) => "runMutation" in ctx
+    ? ctx.runMutation(internal.discord.startLink, { userId })
+    : ctx.runQuery(internal.discord.linkProblem, { userId }));
   return betterAuth({
     appName: "GDGoC IPB",
     baseURL: process.env.SITE_URL,

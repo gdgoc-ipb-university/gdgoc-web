@@ -1,6 +1,6 @@
 import {
   ALERTED_HEADER, alertKey, alertMessage, createThrottle, hostOf, isFailureStatus, pathOf, postAlert, responseError,
-  thrownError, type Failure,
+  thrownError, visitorIp, type Failure,
 } from "./incident-alert";
 
 /** Per server instance. Convex may be what's down, so the site's throttle can't live there (#303). */
@@ -11,17 +11,18 @@ type Deps = { webhookUrl?: string; now?: () => number; post?: (url: string, cont
 /**
  * Runs the auth route's call to Convex and posts to the incident channel when it can't reach Convex, or gets a 5xx or 429
  * that Convex didn't already alert on (no ALERTED_HEADER): a tunnel, proxy or runtime failure. The response, or the
- * error, is passed on unchanged. Only the request's method and URL are read (#297).
+ * error, is passed on unchanged. Only the request's method, URL and IP headers are read (#297, #621).
  */
 export async function withAuthAlert(request: Request, call: () => Promise<Response>, deps: Deps = {}) {
   const webhookUrl = (deps.webhookUrl ?? process.env.INCIDENT_WEBHOOK_URL)?.trim();
   if (!webhookUrl) return call();
   const path = pathOf(request.url);
+  const ip = visitorIp(request.headers);
   const report = async (failure: Failure) => {
     const at = (deps.now ?? Date.now)();
-    const { post: due, suppressed } = (deps.throttle ?? instanceThrottle).take(alertKey(path, failure.status), at);
+    const { post: due, suppressed, heldIps } = (deps.throttle ?? instanceThrottle).take(alertKey(path, failure.status), at, ip);
     if (!due) return;
-    const content = alertMessage({ source: "the site", host: hostOf(request.url), failure, at, suppressed });
+    const content = alertMessage({ source: "the site", host: hostOf(request.url), failure, at, suppressed, ip, heldIps });
     const status = await (deps.post ?? postAlert)(webhookUrl, content);
     console.log(`Incident alert for ${path} ${failure.status}: webhook answered ${status}`);
   };

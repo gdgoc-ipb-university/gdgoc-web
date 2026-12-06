@@ -128,3 +128,4 @@ Never force-push this branch, and never open a pull request from it.
 | `issue-541/header-textmark` | #541 Tech League text mark beside the logo in the league header at 1440, 1100, 390 and 360, and the main site unchanged at 1440 | #542 |
 | `issue-543/hero-mockup` | #543 Tech League hero from the Lead's mockup: the mockup, then the hero at 1440, 1920 and 390 | #544 |
 | `issue-545/header-mark` | #545 the league header with the lettermark before the wordmark at 1440, 390 and 360 | #546 |
+| `issue-180/karya` | #180 Tech League submissions: Dashboard Peserta's Karya at 360 and 1440 for each category in each state (not registered, registered before the window, open without a bucket, open and empty, draft saved, handed in), a teammate's view, a refused poster, and the staff view at 360 and 1440 (`next dev`, local backend and a local S3 stand-in) | #555, #556 |

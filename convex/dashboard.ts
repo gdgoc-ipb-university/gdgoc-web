@@ -5,7 +5,7 @@ import { components } from "./_generated/api";
 import type { Doc } from "./_generated/dataModel";
 import { authComponent, isOwner, isReviewer, reviewsByTag } from "./auth";
 import { logAccess, tagValue } from "./accessLog";
-import { dashboardAccess, handlesTechSupport, handlesTechSupportByTag, isActive, requireMember, requireStaff, roleOf } from "./access";
+import { dashboardAccess, handlesLeagueDocuments, handlesTechSupport, handlesTechSupportByTag, isActive, requireMember, requireStaff, roleOf } from "./access";
 import { memberType } from "./schema";
 import { syncBoardVisibility } from "./bogorRun";
 import { clearPhoto, photoUrl } from "./photos";
@@ -29,6 +29,8 @@ export const viewer = query({
       role: access.role, active: access.active, onboarded: Boolean(access.profile?.completedAt),
       reviewer: isReviewer(access.user.email, access.user.emailVerified, access.profile),
       techSupportHandler: handlesTechSupport(access.role, access.profile),
+      // Reviews Tech League registration documents (#520): owners, admins, and members an owner granted it.
+      leagueDocumentReviewer: handlesLeagueDocuments(access.role, access.profile),
       memberType: access.profile?.memberType ?? null, division: access.profile?.division ?? null,
       tagConfirmed: Boolean(access.profile?.tagConfirmedAt),
       campus: access.profile?.campus ?? "", studyProgram: access.profile?.studyProgram ?? "", instagram: access.profile?.instagram ?? "",
@@ -58,6 +60,8 @@ async function memberRow(ctx: QueryCtx | MutationCtx, profile: Doc<"memberProfil
     reviewer: Boolean(profile.appreciationReviewer),
     // The granted Tech Support queue only; owners and admins handle it by role, and Technical tags below.
     techSupportHandler: Boolean(profile.techSupportHandler),
+    // The granted review of Tech League registration documents only (#520); owners and admins review by role.
+    leagueDocumentReviewer: Boolean(profile.leagueDocumentReviewer),
     // "league" for a member who finished the kenalan through Tech League's path (#464), which the closed member oprec lets in.
     joinedVia: profile.joinedVia ?? null,
     // Staff set or confirmed the community tag; a confirmed Media & Creative Core Team or BoD tag reviews Apresiasi too.
@@ -409,6 +413,24 @@ export const setTechSupportHandler = mutation({
     if (args.handler && !row.active) throw new ConvexError("Aktifkan kembali akun ini sebelum menjadikannya pengelola Tech Support.");
     await ctx.db.patch(profile._id, { techSupportHandler: args.handler ? true : undefined, accessUpdatedBy: actor.user._id });
     await logAccess(ctx, { actorId: actor.user._id, targetId: args.ownerId, change: "techSupportHandler", from: args.handler ? "off" : "on", to: args.handler ? "on" : "off" });
+  },
+});
+
+/**
+ * Owners grant or revoke the review of Tech League registration documents (#520) for an active member, like Apresiasi
+ * review. Owners and admins review by role. The documents are personal data, so the grant and its end are logged.
+ */
+export const setLeagueDocumentReviewer = mutation({
+  args: { ownerId: v.string(), reviewer: v.boolean() },
+  handler: async (ctx, args) => {
+    const actor = await requireMember(ctx);
+    if (actor.role !== "owner") throw new ConvexError({ code: "FORBIDDEN", message: "Hanya pemilik yang bisa mengatur pemeriksa dokumen Tech League." });
+    const { profile, row } = await target(ctx, args.ownerId);
+    if (args.reviewer && row.role !== "member") throw new ConvexError("Admin dan pemilik sudah bisa memeriksa dokumen Tech League.");
+    if (row.leagueDocumentReviewer === args.reviewer) return;
+    if (args.reviewer && !row.active) throw new ConvexError("Aktifkan kembali akun ini sebelum menjadikannya pemeriksa dokumen.");
+    await ctx.db.patch(profile._id, { leagueDocumentReviewer: args.reviewer ? true : undefined, accessUpdatedBy: actor.user._id });
+    await logAccess(ctx, { actorId: actor.user._id, targetId: args.ownerId, change: "leagueDocumentReviewer", from: args.reviewer ? "off" : "on", to: args.reviewer ? "on" : "off" });
   },
 });
 

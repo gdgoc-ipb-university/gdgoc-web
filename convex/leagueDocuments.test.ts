@@ -183,4 +183,46 @@ describe("Tech League registration documents", () => {
     expect((await captain.query(api.leagueDocuments.current, {}))!.progress).toMatchObject({ needed: 6, waiting: 1, missing: 5 });
     expect(await t.run((ctx) => ctx.db.get(mine.documentId))).not.toBeNull();
   });
+
+  it("lets reviewers accept a document or ask for it again with a reason, oldest first, and logs each decision", async () => {
+    const t = setup();
+    const store = fakeBucket();
+    const { captain, bima, rows } = await team(t);
+    vi.stubEnv("APPRECIATION_ADMIN_EMAILS", "owner@example.com");
+    const member = async (email: string) => {
+      const who = await account(t, email);
+      await t.run((ctx) => ctx.db.insert("memberProfiles", { ownerId: who.id, fullName: `Nama ${email.split("@")[0]}`, campus: "IPB University", studyProgram: "Ilmu Komputer", nextStep: 4, revision: 1, updatedAt: Date.now(), memberType: "member", completedAt: Date.now() }));
+      return who;
+    };
+    const [owner, granted] = [await member("owner@example.com"), await member("pemeriksa@example.com")];
+    const first = await upload(store, captain, card(rows[1]));
+    vi.setSystemTime(Date.now() + 60_000);
+    const second = await upload(store, captain, card(rows[1], { kind: "twibbon", name: "twibbon.jpg" }));
+    // Not a reviewer until an owner grants it; the grant and its end are logged.
+    expect(await code(granted.query(api.leagueDocuments.queue, {}))).toBe("FORBIDDEN");
+    expect(await code(granted.mutation(api.leagueDocuments.decide, { documentId: first.documentId, decision: "accepted" }))).toBe("FORBIDDEN");
+    await owner.mutation(api.dashboard.setLeagueDocumentReviewer, { ownerId: granted.id, reviewer: true });
+    expect(await granted.query(api.dashboard.viewer, {})).toMatchObject({ role: "member", leagueDocumentReviewer: true });
+    const queue = await granted.query(api.leagueDocuments.queue, {});
+    expect(queue.map((row) => [row._id, row.kind, row.review, row.member, row.team.name, row.team.paid])).toEqual([
+      [first.documentId, "pelajar", "waiting", "Nama bima-a", "Tim a", false], [second.documentId, "twibbon", "waiting", "Nama bima-a", "Tim a", false],
+    ]);
+    await granted.mutation(api.leagueDocuments.decide, { documentId: first.documentId, decision: "accepted" });
+    expect(await code(granted.mutation(api.leagueDocuments.decide, { documentId: second.documentId, decision: "again", reason: "  " }))).toBe("VALIDATION");
+    await granted.mutation(api.leagueDocuments.decide, { documentId: second.documentId, decision: "again", reason: " Tangkapan layarnya   terpotong. " });
+    await granted.mutation(api.leagueDocuments.decide, { documentId: second.documentId, decision: "again", reason: "Tangkapan layarnya terpotong." });
+    expect((await bima.query(api.leagueDocuments.current, {}))!.members[1].documents.map((item) => [item.review, item.reason])).toEqual([["accepted", null], [null, null], ["again", "Tangkapan layarnya terpotong."]]);
+    expect(await code(captain.action(api.leagueDocuments.request, card(rows[1])))).toBe("LOCKED");
+    const what = (kind: string) => `${kind} · Nama bima-a, tim “Tim a”`;
+    expect((await t.run((ctx) => ctx.db.query("accessLog").collect())).map((row) => [row.change, row.actorId, row.targetId, row.from, row.to])).toEqual([
+      ["leagueDocumentReviewer", owner.id, granted.id, "off", "on"],
+      ["leagueDocumentReview", granted.id, bima.id, what("Bukti pelajar atau mahasiswa aktif"), "accepted"],
+      ["leagueDocumentReview", granted.id, bima.id, what("Bukti unggahan twibbon"), "again: Tangkapan layarnya terpotong."],
+    ]);
+    await owner.mutation(api.dashboard.setLeagueDocumentReviewer, { ownerId: granted.id, reviewer: false });
+    expect(await code(granted.query(api.leagueDocuments.queue, {}))).toBe("FORBIDDEN");
+    // A reviewer who is in the team does not decide on its documents.
+    await t.run(async (ctx) => { await ctx.db.insert("leagueTeamMembers", { teamId: (await ctx.db.get(rows[0]))!.teamId, season: leagueSeason, ownerId: owner.id, joinedAt: Date.now() }); });
+    expect(await code(owner.mutation(api.leagueDocuments.decide, { documentId: second.documentId, decision: "accepted" }))).toBe("FORBIDDEN");
+  });
 });

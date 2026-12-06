@@ -2,9 +2,9 @@ import { ConvexError, v } from "convex/values";
 import { mutation, query, type MutationCtx, type QueryCtx } from "./_generated/server";
 import type { Doc, Id } from "./_generated/dataModel";
 import { participantAccess, requireStaff } from "./access";
-import { leagueSubmissionsClosesAt, leagueSubmissionsOpenEarly, myTeam, paidAttempt, profileName } from "./league";
+import { documentsOf, leagueSubmissionsClosesAt, leagueSubmissionsOpenEarly, myTeam, paidAttempt, profileName } from "./league";
 import {
-  duplicateFiles, duplicateProblem, leagueWorks, linkProblem, missingWorks, newReceipt, normalizeLink, submissionClosed, submissionLimits, submissionWindow, workField,
+  documentsFirst, duplicateFiles, duplicateProblem, leagueWorks, linkProblem, missingWorks, newReceipt, normalizeLink, submissionClosed, submissionLimits, submissionWindow, workField,
 } from "../src/lib/league-submission";
 import { leagueSeason, trackName, type LeagueTrack } from "../src/lib/league-team";
 import { bucketConfig } from "../src/lib/s3-sign";
@@ -93,6 +93,8 @@ export const current = query({
     return {
       early: leagueSubmissionsOpenEarly(), uploadsReady: bucket() !== null, registered: await isRegistered(ctx, team), captain: team.captainId === access.user._id,
       track: team.track, guidebook: techLeague.guidebookUrl !== null,
+      // How many registration documents are still not uploaded; "Kumpulkan" waits for all of them (#520).
+      documentsMissing: (await documentsOf(ctx, team._id, await ctx.db.query("leagueTeamMembers").withIndex("by_team", (q) => q.eq("teamId", team._id)).collect())).missing,
       draft: draft ? { revision: draft.revision, updatedAt: draft.updatedAt, ...(await worksOf(ctx, team.track, draft)) } : null,
       final: versions[0] ? await versionView(ctx, versions[0]) : null, versions: versions.length,
     };
@@ -127,6 +129,7 @@ export const saveDraft = mutation({
 /**
  * "Kumpulkan" (PRD 8.6): hands in the draft at `revision` as the team's next version. One transaction checks the
  * captain, the registration, the window on the server's clock, that the draft is still the revision the captain saw,
+ * that every member's registration documents are uploaded in Dokumen (#520; uploaded is enough, accepted or not),
  * that every required item of the category is there, and that no two items hold the very same file. A retry with a revision already handed in returns that
  * version and writes nothing, also after the deadline. The team may hand in again until the deadline; each time is a
  * new version with its own receipt number, and the latest counts.
@@ -143,6 +146,10 @@ export const submit = mutation({
     if (!draft) fail("INCOMPLETE", "Belum ada karya yang disimpan.");
     if (draft.revision !== revision) fail("CONFLICT", "Draf timmu berubah sejak halaman ini dibuka. Periksa lagi isinya, lalu kumpulkan.");
     if (!accepted) fail("VALIDATION", "Centang pernyataan di atas tombol Kumpulkan.");
+    // The registration documents come first (#520): every current member's, uploaded, whatever the committee has said.
+    const members = await ctx.db.query("leagueTeamMembers").withIndex("by_team", (q) => q.eq("teamId", team._id)).collect();
+    const documents = await documentsOf(ctx, team._id, members);
+    if (!documents.submitted) fail("DOCUMENTS", documentsFirst(documents.missing));
     const works = await worksOf(ctx, team.track, draft);
     const missing = missingWorks(team.track, works);
     if (missing.length) fail("INCOMPLETE", `Belum lengkap: ${missing.join(", ")}.`);

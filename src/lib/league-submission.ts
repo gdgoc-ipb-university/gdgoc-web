@@ -164,6 +164,9 @@ export const workLabels = (track: LeagueTrack, keys: readonly string[]) => liste
 /** Why "Kumpulkan" refuses a draft whose items hold one file, naming them. */
 export const duplicateProblem = (track: LeagueTrack, group: readonly string[]) => `${workLabels(track, group)} berisi berkas yang sama persis. Unggah berkas yang benar untuk tiap butir, lalu kumpulkan.`;
 
+/** Why "Kumpulkan" waits while registration documents are missing (#520): the documents come before the works. */
+export const documentsFirst = (missing: number) => `Dokumen pendaftaran timmu belum lengkap: ${missing} dokumen belum diunggah. Unggah dulu di menu Dokumen, lalu kumpulkan karya.`;
+
 export type SubmissionWindow = "upcoming" | "open" | "closed";
 export const submissionOpensAt = startOfDay(techLeague.submission.opensAt);
 /** The works deadline: the last millisecond of 6 January 2027, WIB, with no grace (D9). */

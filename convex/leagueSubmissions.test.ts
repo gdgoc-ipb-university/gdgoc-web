@@ -23,8 +23,17 @@ async function account(t: Test, email: string) {
   return Object.assign(t.withIdentity({ subject: user._id, sessionId: session._id, email }), { id: user._id as string });
 }
 
-/** A team of a captain and one teammate, paid unless `paid` is false. */
-async function team(t: Test, track: LeagueTrack = "software", paid = true) {
+/** Every member's registration documents, uploaded and in `review`, as Dokumen leaves them (#520). */
+async function documents(t: Test, teamId: Id<"leagueTeams">, review: "waiting" | "accepted" | "again" = "waiting", kinds = ["pelajar", "instagram", "twibbon"]) {
+  await t.run(async (ctx) => {
+    for (const member of await ctx.db.query("leagueTeamMembers").withIndex("by_team", (q) => q.eq("teamId", teamId)).collect()) for (const kind of kinds) {
+      await ctx.db.insert("leagueDocuments", { teamId, season: leagueSeason, ownerId: member.ownerId, kind, format: "jpg", key: `d/${member._id}/${kind}.jpg`, name: `${kind}.jpg`, type: "image/jpeg", size: 2048, status: "stored", review, createdBy: member.ownerId, createdAt: Date.now(), checkedAt: Date.now() });
+    }
+  });
+}
+
+/** A team of a captain and one teammate, paid unless `paid` is false, with its registration documents uploaded unless `withDocuments` is false. */
+async function team(t: Test, track: LeagueTrack = "software", paid = true, withDocuments = true) {
   const [captain, mate] = [await account(t, `kapten-${track}@example.com`), await account(t, `anggota-${track}@example.com`)];
   const now = Date.now();
   const teamId = await t.run(async (ctx) => {
@@ -33,6 +42,7 @@ async function team(t: Test, track: LeagueTrack = "software", paid = true) {
     if (paid) await ctx.db.insert("leaguePayments", { teamId: id, season: leagueSeason, reference: "TL23456789ABCDEFGHJK", status: "paid", method: "qris", amount: 79000, wave: "regular", startedBy: captain.id, createdAt: now, updatedAt: now, paidAt: now });
     return id;
   });
+  if (withDocuments) await documents(t, teamId);
   return { captain, mate, teamId };
 }
 
@@ -199,6 +209,37 @@ describe("Tech League submissions", () => {
     await attach(t, teamId, captain.id, ["orisinalitas"]);
     const fixed = (await captain.query(api.leagueSubmissions.current, {}))!.draft!;
     expect((await captain.mutation(api.leagueSubmissions.submit, { revision: fixed.revision, accepted: true })).version).toBe(1);
+  });
+
+  it("waits for every member's registration documents before handing in, uploaded being enough", async () => {
+    const t = setup();
+    const { captain, mate, teamId } = await team(t, "software", true, false);
+    await captain.mutation(api.leagueSubmissions.saveDraft, { links: softwareLinks });
+    await attach(t, teamId, captain.id, softwareFiles);
+    const submit = async () => captain.mutation(api.leagueSubmissions.submit, { revision: (await captain.query(api.leagueSubmissions.current, {}))!.draft!.revision, accepted: true });
+    expect(await mate.query(api.leagueSubmissions.current, {})).toMatchObject({ documentsMissing: 6 });
+    await expect(submit()).rejects.toMatchObject({ data: { code: "DOCUMENTS", message: "Dokumen pendaftaran timmu belum lengkap: 6 dokumen belum diunggah. Unggah dulu di menu Dokumen, lalu kumpulkan karya." } });
+    await documents(t, teamId, "waiting", ["pelajar", "instagram"]);
+    expect(await code(submit())).toBe("DOCUMENTS");
+    // One asked again still counts as uploaded, so a late "Minta ulang" never locks a team out of Karya.
+    await documents(t, teamId, "again", ["twibbon"]);
+    expect(await captain.query(api.leagueSubmissions.current, {})).toMatchObject({ documentsMissing: 0 });
+    expect((await submit()).version).toBe(1);
+  });
+
+  it("calls a team Diterima once it is paid and every member's documents are accepted", async () => {
+    const t = setup();
+    const { captain, teamId } = await team(t, "software", true, false);
+    const unpaid = await team(t, "uiux", false, false);
+    await documents(t, teamId, "accepted", ["pelajar", "instagram"]);
+    await documents(t, teamId, "waiting", ["twibbon"]);
+    await documents(t, unpaid.teamId, "accepted");
+    const standing = async (who: typeof captain) => { const { team } = (await who.query(api.league.mine, {})) as { team: { accepted: boolean; documents: { accepted: number; needed: number } } }; return [team.accepted, team.documents.accepted, team.documents.needed]; };
+    expect(await standing(captain)).toEqual([false, 4, 6]);
+    expect(await standing(unpaid.captain)).toEqual([false, 6, 6]);
+    await t.run(async (ctx) => { for (const row of await ctx.db.query("leagueDocuments").withIndex("by_team", (q) => q.eq("teamId", teamId)).collect()) await ctx.db.patch(row._id, { review: "accepted" }); });
+    expect(await standing(captain)).toEqual([true, 6, 6]);
+    expect(await captain.query(api.league.mine, {})).toMatchObject({ documentsClosesAt: Date.parse("2027-01-04T23:59:59.999+07:00") });
   });
 
   it("lets UI/UX Design leave only its separate design system link empty", async () => {

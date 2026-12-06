@@ -1,6 +1,7 @@
 "use client";
 
 import { useRef, useState, type FormEvent } from "react";
+import Link from "next/link";
 import { useAction, useMutation } from "convex/react";
 import type { FunctionReturnType } from "convex/server";
 import { api } from "../../../convex/_generated/api";
@@ -8,8 +9,9 @@ import type { Id } from "../../../convex/_generated/dataModel";
 import { Arrow } from "@/components/icons";
 import { readableError } from "@/lib/draft-session";
 import {
-  acceptOf, declaredType, duplicateFiles, duplicateProblem, fileProblem, fileRule, leagueWorks, linkProblem, megabytes, missingWorks, workLabels, type FileField, type LinkField, type WorkField,
+  acceptOf, declaredType, documentsFirst, duplicateFiles, duplicateProblem, fileProblem, fileRule, leagueWorks, linkProblem, megabytes, missingWorks, workLabels, type FileField, type LinkField, type WorkField,
 } from "@/lib/league-submission";
+import { pesertaHref } from "@/lib/league-peserta";
 import type { LeagueTrack } from "@/lib/league-team";
 import { wibLabel } from "@/lib/league-time";
 import { techLeague } from "@/lib/tech-league";
@@ -124,6 +126,7 @@ export function WorksForm({ track, submission, onSubmitted, onCancel }: { track:
     const missing = missingWorks(track, filled);
     if (missing.length) { setError(`Belum lengkap: ${missing.join(", ")}.`); return; }
     if (same[0]) { setError(duplicateProblem(track, same[0])); return; }
+    if (submission.documentsMissing) { setError(documentsFirst(submission.documentsMissing)); return; }
     if (!accepted) { setError("Centang pernyataan di atas tombol Kumpulkan."); return; }
     setBusy("submit");
     try {
@@ -157,6 +160,9 @@ export function WorksForm({ track, submission, onSubmitted, onCancel }: { track:
       </> : <>
         {submission.final ? <p className="app-notice league-works-unsent" role="status"><strong>Ada perubahan yang belum dikumpulkan.</strong> Versi {submission.final.version} yang masih berlaku sampai kamu menekan Kumpulkan ulang.</p>
           : <p>Kumpulkan setelah semua butir bertanda * terisi. Timmu boleh mengumpulkan ulang sampai batas waktu; versi terakhir yang dinilai.</p>}
+        {submission.documentsMissing > 0 && <p className="app-notice league-works-unsent" role="status">
+          <strong>Dokumen pendaftaran dulu.</strong> {submission.documentsMissing} dokumen anggota timmu belum diunggah. Karya bisa disimpan sebagai draf, tetapi baru bisa dikumpulkan setelah semuanya diunggah di <Link href={pesertaHref("dokumen")}>menu Dokumen</Link>.
+        </p>}
         <label className="league-consent">
           <input type="checkbox" checked={accepted} onChange={(event) => { setAccepted(event.target.checked); setError(""); }} aria-describedby={error ? "league-works-error" : undefined} />
           <span>Karya ini hasil kerja tim kami dan mengikuti ketentuan lomba{techLeague.guidebookUrl && <> di <a href={techLeague.guidebookUrl} target="_blank" rel="noreferrer">guidebook</a></>}.</span>

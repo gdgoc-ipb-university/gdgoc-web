@@ -188,7 +188,8 @@ function staffLockOf(team: Doc<"leagueTeams">) {
  * once payment really works (`paymentReady`), and `paid` is the team's paid payment, for every member. `paymentTest`
  * is staging's `LEAGUE_PAYMENT_TEST`: payment opens early, at the test amount while the wave has no price.
  * `submissionsOpenEarly` is staging's `LEAGUE_SUBMISSIONS_OPEN` (#180) and `submissionsClosesAt` when handing in closes
- * on this deployment, the works deadline unless staging moved it; the team's `trackLocked` says it has handed in
+ * on this deployment, the works deadline unless staging moved it, with `documentsClosesAt` the same for Dokumen (#520).
+ * The team's `documents` counts its members' registration documents and `accepted` is "Diterima"; the team's `trackLocked` says it has handed in
  * its work.
  */
 export const mine = query({
@@ -209,10 +210,11 @@ export const mine = query({
     const early = openEarly();
     const paymentConfigured = ngonleninConfig({ NGONLENIN_API_KEY: process.env.NGONLENIN_API_KEY }) !== null;
     const paymentTest = leaguePaymentTest();
-    const [submissionsOpenEarly, submissionsClosesAt] = [leagueSubmissionsOpenEarly(), leagueSubmissionsClosesAt()];
-    if (!row || !team) return { eligible: true as const, openEarly: early, paymentConfigured, paymentTest, submissionsOpenEarly, submissionsClosesAt, member, profile, team: null };
+    const [submissionsOpenEarly, submissionsClosesAt, documentsClosesAt] = [leagueSubmissionsOpenEarly(), leagueSubmissionsClosesAt(), leagueDocumentsClosesAt()];
+    if (!row || !team) return { eligible: true as const, openEarly: early, paymentConfigured, paymentTest, submissionsOpenEarly, submissionsClosesAt, documentsClosesAt, member, profile, team: null };
     const rows = await membersOf(ctx, team._id);
     const captain = team.captainId === access.user._id;
+    const [documents, paid] = [await documentsOf(ctx, team._id, rows), await paidAttempt(ctx, team._id)];
     return {
       eligible: true as const,
       openEarly: early,
@@ -220,6 +222,7 @@ export const mine = query({
       paymentTest,
       submissionsOpenEarly,
       submissionsClosesAt,
+      documentsClosesAt,
       member,
       profile,
       team: {
@@ -227,7 +230,9 @@ export const mine = query({
         captain, inviteCode: captain && inviteCodePattern.test(team.inviteToken) ? team.inviteToken : null, trackLocked: Boolean(team.submittedAt),
         standing: teamStanding(team, rows.length), size: leagueTeamSize,
         // Registration (#459): the lock from "Daftar" and the import's record; pages read the state on their own clock.
-        lock: lockOf(team), registration: team.registration ? { paid: team.registration.paid } : null, paid: paidOf(await paidAttempt(ctx, team._id)),
+        lock: lockOf(team), registration: team.registration ? { paid: team.registration.paid } : null, paid: paidOf(paid),
+        // Registration documents (#520): the counts over current members, and "Diterima": paid and every document accepted.
+        documents, accepted: documents.complete && Boolean(team.registration?.paid || paid),
         members: await Promise.all(rows.map(async (item) => ({
           _id: item._id, name: await profileName(ctx, item.ownerId), captain: item.ownerId === team.captainId, you: item._id === row._id, joinedAt: item.joinedAt,
           profile: Boolean(await participantOf(ctx, item.ownerId)),
@@ -455,6 +460,7 @@ export const changeTrack = mutation({
 
 /**
  * Every team of the season for owners and admins: track, standing, registration and payment, "Daftar"'s lock (#459),
+ * its registration documents in numbers and whether it is "Diterima" (#520),
  * members by name, and the captain's email as the team's one contact. Teammates' emails are not shown.
  */
 export const staffTeams = query({
@@ -465,11 +471,12 @@ export const staffTeams = query({
     return Promise.all(teams.map(async (team) => {
       const rows = await membersOf(ctx, team._id);
       const captain = team.captainId ? await authComponent.getAnyUserById(ctx, team.captainId) : null;
+      const [documents, paid] = [await documentsOf(ctx, team._id, rows), await paidAttempt(ctx, team._id)];
       return {
         _id: team._id, name: team.name, code: team.code, track: team.track, trackName: trackName(team.track),
         standing: teamStanding(team, rows.length), createdAt: team.createdAt, submittedAt: team.submittedAt ?? null,
         registration: team.registration ? { paid: team.registration.paid, importedAt: team.registration.importedAt } : null,
-        lock: staffLockOf(team), paid: paidOf(await paidAttempt(ctx, team._id)),
+        lock: staffLockOf(team), paid: paidOf(paid), documents, accepted: documents.complete && Boolean(team.registration?.paid || paid),
         captain: team.captainId ? { name: await profileName(ctx, team.captainId), email: captain?.email ?? null } : null,
         // `member` says whether the participant is a member, so staff link only members to their member page (#458).
         members: await Promise.all(rows.map(async (row) => ({

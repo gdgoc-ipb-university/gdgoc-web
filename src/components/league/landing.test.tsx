@@ -14,9 +14,9 @@ describe("the league's home (#512)", () => {
   it("gives each screen one heading, at most one line under it, and at most one button", () => {
     clock("2026-12-08T10:00:00");
     const { container } = render(<LeagueLanding />);
-    expect(screen.getAllByRole("heading").map((heading) => [heading.tagName, heading.textContent])).toEqual([["H1", "Tech League"], ["H2", "Tiga kategori"], ["H2", "Rp69.000 per tim"]]);
+    expect(screen.getAllByRole("heading").map((heading) => [heading.tagName, heading.textContent])).toEqual([["H1", "Tech League"], ["H2", "Tiga kategori"], ["H2", "Rp69.000 per tim"], ["H2", "Tanya jawab"]]);
     const screens = [...container.querySelectorAll<HTMLElement>(".league-hero, .league-story")];
-    expect(screens).toHaveLength(3);
+    expect(screens).toHaveLength(4);
     for (const part of screens) {
       expect(part.querySelectorAll("h1, h2")).toHaveLength(1);
       expect(part.querySelectorAll("p.league-tagline, p.league-story-line").length).toBeLessThanOrEqual(1);

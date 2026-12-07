@@ -311,11 +311,13 @@ a.dash-file:hover { text-decoration: underline; text-underline-offset: 3px; }
   .dash-topbar { position: sticky; top: 0; z-index: 30; display: flex; align-items: center; justify-content: space-between; gap: 16px; height: 68px; padding: 0 20px; background: var(--paper); border-bottom: 1px solid var(--line); }
   .dash-topbar-brand img { width: 172px; }
   .dash-menu-button { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; padding: 8px 12px; font: 500 12px var(--font-body), sans-serif; color: var(--ink); background: #fffefa; border: 1px solid var(--ink); box-shadow: 2px 2px 0 var(--ink); cursor: pointer; }
-  .dash-sidebar { position: fixed; z-index: 40; inset: 0 auto 0 0; width: min(300px, 86vw); height: 100dvh; transform: translateX(-100%); visibility: hidden; transition: transform .22s ease, visibility 0s linear .22s; box-shadow: 6px 0 0 #172d4314; }
+  /* The drawer and its backdrop open below the top bar, so its Tutup stays in view; the page behind stays put. */
+  .dash-sidebar { position: fixed; z-index: 40; inset: 68px auto 0 0; width: min(300px, 86vw); height: auto; transform: translateX(-100%); visibility: hidden; transition: transform .22s ease, visibility 0s linear .22s; box-shadow: 6px 0 0 #172d4314; }
   /* Visible immediately when opening, so focus can move into the drawer. */
   .dash-sidebar[data-open="true"] { transform: none; visibility: visible; transition: transform .22s ease, visibility 0s; }
   .dash-sidebar .dash-brand { display: none; }
-  .dash-backdrop { display: block; position: fixed; inset: 0; z-index: 35; background: #172d4366; }
+  .dash-backdrop { display: block; position: fixed; inset: 68px 0 0; z-index: 35; background: #172d4366; }
+  :root:has(.dash-app[data-menu-open="true"]) { overflow: hidden; }
   .dash-profile-grid { grid-template-columns: 1fr; }
 }
 @media (max-width: 560px) {

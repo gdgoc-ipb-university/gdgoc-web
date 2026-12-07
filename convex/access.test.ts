@@ -343,6 +343,7 @@ const OPEN: Record<string, string> = {
   "photos.uploadUrl": "own photo, active members", "photos.set": "own photo, active members (photos.test.ts)", "photos.remove": "own photo, active members",
   "league.mine": "own team, or why the caller can't take part yet",
   "league.opensEarly": "public: whether this deployment opens the league before registration does (staging's LEAGUE_TEAMS_OPEN)",
+  "league.maintenance": "public: the maintenance switch (LEAGUE_MAINTENANCE, LEAGUE_MAINTENANCE_UNTIL) for the league pages' popup",
   "league.join": "own membership by invite, participants (league.test.ts)", "league.leave": "own membership, participants",
   "league.handOver": "own team, its captain (league.test.ts)", "league.removeMember": "own team, its captain",
   "league.rotateInvite": "own team, its captain", "league.rename": "own team, its captain", "league.changeTrack": "own team, its captain",

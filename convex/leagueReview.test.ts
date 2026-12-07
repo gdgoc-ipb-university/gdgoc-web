@@ -121,6 +121,8 @@ describe("documents reviewed per team", () => {
     await stored(t, first.teamId, captain.id, "twibbon", "waiting", start);
     await stored(t, next.teamId, next.people[0].id, "pelajar", "waiting", start + minute);
     await t.run((ctx) => ctx.db.insert("leagueWithdrawals", { teamId: first.teamId, season: leagueSeason, ownerId: bima.id, kind: "member", key: "w", name: "surat.pdf", size: 100, state: "waiting", createdAt: start, checkedAt: start }));
+    // The captain asking to remove a member (#672) names that member.
+    await t.run((ctx) => ctx.db.insert("leagueWithdrawals", { teamId: first.teamId, season: leagueSeason, ownerId: captain.id, kind: "removal", targetId: first.people[2].id, captainReason: "Tidak aktif.", key: "r", name: "keluar.pdf", size: 100, state: "waiting", createdAt: start, checkedAt: start }));
 
     const seen = (await owner.query(api.leagueDocuments.reviewTeam, { code: "csatux" }))!;
     expect(seen).toMatchObject({ name: "Tim satu", code: "CSATUX", trackName: "Software Development", own: false, paid: false, accepted: false, state: "waiting", next: "CDUAXX" });
@@ -131,7 +133,10 @@ describe("documents reviewed per team", () => {
       { kind: "instagram", label: "Bukti mengikuti Instagram @gdgoc.ipb", file: null },
       { kind: "twibbon", label: "Bukti unggahan twibbon", file: null },
     ]);
-    expect(seen.papers).toEqual([{ _id: expect.any(String), kind: "member", state: "waiting", member: "Nama satu-1", askedAt: start, decidedAt: null, reason: null }]);
+    expect(seen.papers).toEqual([
+      { _id: expect.any(String), kind: "member", state: "waiting", member: "Nama satu-1", target: null, askedAt: start, decidedAt: null, reason: null },
+      { _id: expect.any(String), kind: "removal", state: "waiting", member: "Nama satu-0", target: "Nama satu-2", askedAt: start, decidedAt: null, reason: null },
+    ]);
     expect(await owner.query(api.leagueDocuments.reviewTeam, { code: "NOPE00" })).toBeNull();
     // The last team waiting has no next one.
     expect((await owner.query(api.leagueDocuments.reviewTeam, { code: "CDUAXX" }))!.next).toBe("CSATUX");

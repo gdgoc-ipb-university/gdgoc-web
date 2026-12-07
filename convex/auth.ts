@@ -3,7 +3,7 @@ import { convex } from "@convex-dev/better-auth/plugins";
 import { betterAuth, type BetterAuthOptions } from "better-auth/minimal";
 import { components, internal } from "./_generated/api";
 import type { DataModel } from "./_generated/dataModel";
-import { internalAction, query } from "./_generated/server";
+import { internalAction, query, type QueryCtx } from "./_generated/server";
 import authConfig from "./auth.config";
 import { isActive, permissionsOf, roleOf } from "./access";
 import { discordAuthOptions } from "./discordAuth";
@@ -33,6 +33,19 @@ export function isOwner(email: string, verified: boolean) {
   const allowed = (process.env.APPRECIATION_ADMIN_EMAILS ?? "")
     .split(",").map((value) => value.trim().toLowerCase()).filter(Boolean);
   return verified && allowed.includes(email.toLowerCase());
+}
+
+/**
+ * The emails of these accounts by id, in one call to the auth component rather than one per account, which costs
+ * about 20 ms each (#684).
+ */
+export async function emailsOf(ctx: QueryCtx, ids: string[]) {
+  const wanted = [...new Set(ids)];
+  if (!wanted.length) return new Map<string, string>();
+  const { page }: { page: { _id: string; email: string }[] } = await ctx.runQuery(components.betterAuth.adapter.findMany, {
+    model: "user", where: [{ field: "_id", operator: "in", value: wanted }], select: ["_id", "email"], paginationOpts: { numItems: wanted.length, cursor: null },
+  });
+  return new Map(page.map((user) => [user._id, user.email]));
 }
 
 type HostEnv = { SITE_URL?: string; LEAGUE_URL?: string; AUTH_COOKIE_DOMAIN?: string };

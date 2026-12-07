@@ -28,7 +28,7 @@ They are checked in this order, so nothing about a path is revealed without the 
 | 503 | `{"error":"unavailable"}` | `BOT_READ_KEY` is not set on the deployment. Every bot route answers this. |
 | 401 | `{"error":"unauthorized"}` | The key is missing, wrong, or not a `Bearer` token. The answer is the same for each. |
 | 429 | `{"error":"rate_limited"}` | The key's bucket is empty. `Retry-After` gives the seconds to wait. |
-| 404 | `{"error":"not_found"}` | No such endpoint. |
+| 404 | `{"error":"not_found"}` | No such endpoint, or a [Tech League category](#get-botv1leaguecategoriesslug) that doesn't exist. |
 | 400 | `{"error":"bad_request","message":"since must be epoch milliseconds"}` | `/changes` without a whole, non-negative `since`. |
 | 400 | `{"error":"bad_request","message":"discordId must be a Discord user ID"}` | A [look-up by Discord ID](#look-ups-by-discord-id) whose ID isn't 17 to 20 digits. |
 | 400 | `{"error":"bad_request","message":"…"}` | `/memory/search` with a body that isn't JSON or lacks a usable `query` or `limit`; the message says which. |
@@ -37,7 +37,7 @@ They are checked in this order, so nothing about a path is revealed without the 
 ## Limits and caching
 
 - **Rate limit.** One token bucket for the key, the memory search included: a burst of 60 requests, refilling one a second. A wrong key takes nothing from it.
-- **Caching.** Lists are sent with `Cache-Control: private, max-age=60`; `/changes`, the look-ups by Discord ID, the memory search and errors with `no-store`. Programs and events change only with a release of the site, so the bot can cache them for longer.
+- **Caching.** Lists are sent with `Cache-Control: private, max-age=60`, Tech League's guide and categories with `private, max-age=300`; `/changes`, the look-ups by Discord ID, the memory search and errors with `no-store`. Programs, events and the Tech League guide change only with a release of the site, so the bot can cache them for longer; five minutes on the guide keeps a release within minutes of Gogo.
 
 ## Endpoints
 
@@ -153,6 +153,65 @@ Whether new members can sign up on the site right now (#464). Member intake runs
 ```
 
 Who changed it is never sent. Changes are not in `/changes`; the response is cached for a minute like the lists, so poll it at most that often.
+
+### `GET /bot/v1/league`
+
+Tech League as its pages show it (#674, gdgoc-bot#207), for Gogo to answer participants from rather than from text copied into its knowledge. It is built in `src/lib/bot-league.ts` from the files the league pages render, with no database: `techLeague` and `techLeagueFees` (`src/lib/tech-league.ts`), `leagueCategories` (`src/lib/league-categories.ts`), the guidebooks (`src/lib/league-guidebook.ts`), `leagueWithdrawals` (`src/lib/league-withdrawal.ts`) and `leagueFaq` (`src/lib/league-faq.ts`). A release that changes any of them changes this. The timeline is [`/events`](#get-botv1events). Links are absolute, on the league host where `LEAGUE_URL` names one, otherwise under `/league` on the site; a guidebook PDF in `public/` is served at the same path on both hosts.
+
+| Field | Type | Meaning |
+| --- | --- | --- |
+| `url` | string | The league's home |
+| `theme` | string | The theme every category answers |
+| `entrants` | string | Who may enter, the guidebooks' words: "siswa aktif SMA/SMK sederajat dan mahasiswa aktif D3, D4, atau S1 di Indonesia" |
+| `teamSize` | `{ min, max }` | People in a team |
+| `registration` | window | When teams form, join and register: from its opening time on `start` (14.00 WIB) to the end of `end`, WIB. A window is `{ start, end, startsAt, endsAt }`, days and times as in `/events`, so the bot works out whether it is open itself |
+| `submission` | window | When Karya takes uploads, until 23.59 WIB on `end` |
+| `fees.per` | string | `team` |
+| `fees.waves` | array | Each wave's `key` (`early`, `regular`), `label`, window and `price` in rupiah, or null until Program & Development set it. A team pays the wave it registered in |
+| `fees.payWithinDays` | number | WIB days a team has to pay, counted from the day it registers |
+| `categories` | array | Each category's `slug`, `track` (`software`, `uiux`, `business`), `name`, `summary`, `url` (its page), `guidebook` (`{ url, download }`, `download` null where no plain download exists; null while the guidebook isn't shared) and `templates` (`{ label, url }`, the guidebook's "Tautan Penting") |
+| `prizes` | array | `{ place, prize }` in every category |
+| `withdrawal` | object | Leaving a registered team: `rule`, the two `kinds` (`member` and `team`, each with the button's `label`, the `template`'s title and its `url`), the `statement`'s format, and the `refund` rule |
+| `faq` | array | The league's questions as the Tanya jawab page asks them, `{ topic, question, text }`, each answer as plain text with every link written after its words in parentheses. The answer that lists the narahubung's WhatsApp numbers is left out |
+| `links` | object | Pages to send people to: `register`, `schedule`, `faq`, `twibbon`, `help` (Bantuan on Dashboard Peserta), `files` (Program & Development's berkas folder), and `rubric` and `helpdesk`, null until set |
+
+```json
+{
+  "league": {
+    "url": "https://league.gdgocipb.com/",
+    "registration": { "start": "2026-12-07", "end": "2027-01-04", "startsAt": 1796626800000, "endsAt": 1799082000000 },
+    "fees": {
+      "per": "team",
+      "waves": [{ "key": "early", "label": "Gelombang awal", "start": "2026-12-07", "end": "2026-12-09", "startsAt": 1796626800000, "endsAt": 1796835600000, "price": 69000 }],
+      "payWithinDays": 3
+    },
+    "categories": [{
+      "slug": "ui-ux-design", "track": "uiux", "name": "UI/UX Design", "summary": "Antarmuka dan pengalaman pengguna berbasis riset.",
+      "url": "https://league.gdgocipb.com/kategori/ui-ux-design",
+      "guidebook": { "url": "https://league.gdgocipb.com/league/guidebook/ui-ux-design.pdf", "download": "https://league.gdgocipb.com/league/guidebook/ui-ux-design.pdf" },
+      "templates": [{ "label": "Template Proposal UIUX", "url": "https://ipb.link/proposal-uiux-tech-league" }]
+    }],
+    "faq": [{ "topic": "lomba", "question": "Bolehkah memakai AI saat mengerjakan karya?", "text": "Boleh, sebagai alat bantu, dan wajib dideklarasikan di Surat Pernyataan Orisinalitas (https://ipb.link/orisinalitas-tech-league). Isi karya tetap menjadi tanggung jawab tim." }]
+  },
+  "serverTime": 1796630400000
+}
+```
+
+The example leaves fields out; every response has them all.
+
+### `GET /bot/v1/league/categories/<slug>`
+
+One category's guidebook text, word for word as its page shows it, for a `slug` from `/league`'s `categories` (`software-development`, `ui-ux-design`, `business-plan`). Any other slug is a 404.
+
+| Field | Type | Meaning |
+| --- | --- | --- |
+| `slug`, `track`, `name`, `url`, `summary` | string | As in `/league` |
+| `description`, `background`, `goals` | string, string, array | The guidebook's "Deskripsi Kegiatan", "Latar Belakang" and "Tujuan" |
+| `theme`, `agentHeading`, `agentRules` | string, string or null, array | "Tentang Tema": the theme, the heading of the AI agent criteria where the guidebook gives one, and each criterion's `{ title, text }` |
+| `works` | array | What a team hands in for the preliminary, as Karya takes it (`leagueWorks`): `label`, `required`, `kind` (`file` or `link`), `rule` (a file's format and largest size, such as `PDF, maksimal 10 MB`; null for a link), `hosts` (the sites a link must be on, or null for any) and `hint` |
+| `final` | string | "Ketentuan Karya Tahap Final" |
+| `criteria` | object | "Kriteria Penilaian": `preliminary` and `final`, each `{ parts, note }`, a part `{ name, items }` (`name` null where the stage has one part) and an item `{ aspect, weight, detail }` (`weight` in percent, `detail` null where the guidebook gives none); `note`, how the stages combine, or null |
+| `guidebook`, `templates` | object or null, array | As in `/league` |
 
 ### `GET /bot/v1/tasks`
 
@@ -329,4 +388,4 @@ No score, feedback, answer, file or email is sent.
 
 ## Never returned
 
-Responses are built field by field from an allowlist, never by spreading a stored row, and the tests assert the exact keys of every endpoint. No endpoint returns emails, phone numbers, account IDs or Discord IDs, submissions' contents, scores, feedback, flag values, task descriptions, reviewers, Tech League team names and codes, or the access log, including who opened or closed the member oprec. Members' names, enrolments and their own progress come only from the [look-ups by Discord ID](#look-ups-by-discord-id), each about the one linked account asked for, and never in a list. The tests also check that a flag value, a submission, a score and the people in the test data never appear in any response they shouldn't.
+Responses are built field by field from an allowlist, never by spreading a stored row, and the tests assert the exact keys of every endpoint. No endpoint returns emails, phone numbers (the Tech League narahubung's included), account IDs or Discord IDs, submissions' contents, scores, feedback, flag values, task descriptions, reviewers, Tech League team names and codes, or the access log, including who opened or closed the member oprec. Members' names, enrolments and their own progress come only from the [look-ups by Discord ID](#look-ups-by-discord-id), each about the one linked account asked for, and never in a list. The tests also check that a flag value, a submission, a score and the people in the test data never appear in any response they shouldn't.

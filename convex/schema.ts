@@ -49,6 +49,8 @@ export const accessChange = v.union(
   // · Nama, tim “…”"), "confirmed" or "refused: <reason>" in `to`. Or opened its statement: the same `from`, the file
   // name in `to`. The one who asked is the target.
   v.literal("leagueWithdrawalDecision"), v.literal("leagueWithdrawalDownload"),
+  // An owner granted or revoked Moderator Discord, which manages the Gogo page (#673, "on"/"off").
+  v.literal("gogoModerator"),
 );
 export const gatheringStatus = v.union(v.literal("draft"), v.literal("open"), v.literal("closed"));
 export const rubricBreakdown = v.array(v.object({ name: v.string(), max: v.number(), points: v.number() }));
@@ -67,7 +69,7 @@ export const leaguePaymentVia = v.union(v.literal("webhook"), v.literal("poll"),
 export const leagueUploadStatus = v.union(v.literal("pending"), v.literal("stored"), v.literal("rejected"));
 // A member's registration document (#520): the upload's state, as for `leagueUploads`, plus `replaced` once a newer file
 // took its place; and where the committee stands on a stored one.
-export const leagueWithdrawalKind = v.union(v.literal("member"), v.literal("team"));
+export const leagueWithdrawalKind = v.union(v.literal("member"), v.literal("team"), v.literal("removal"));
 export const leagueWithdrawalState = v.union(v.literal("pending"), v.literal("rejected"), v.literal("waiting"), v.literal("confirmed"), v.literal("refused"), v.literal("cancelled"));
 export const leagueDocumentStatus = v.union(v.literal("pending"), v.literal("stored"), v.literal("rejected"), v.literal("replaced"));
 export const leagueDocumentReview = v.union(v.literal("waiting"), v.literal("accepted"), v.literal("again"));
@@ -115,6 +117,8 @@ export default defineSchema({
     techSupportHandler: v.optional(v.boolean()),
     // Review of Tech League registration documents (#520), granted by an owner the same way; owners and admins review by role.
     leagueDocumentReviewer: v.optional(v.boolean()),
+    // Moderator Discord (#673), granted by an owner the same way: the Gogo page, its teachers included, and nothing else.
+    gogoModerator: v.optional(v.boolean()),
     // The member's own photo for the dashboard and the printed card (#146), ahead of the Google photo (photos.ts).
     photoStorageId: v.optional(v.id("_storage")), photoUploadedAt: v.optional(v.number()),
     // Set when the kenalan was finished from Tech League's path while its team registration was open (#464), which lets
@@ -433,9 +437,11 @@ export default defineSchema({
   // captain withdrawing the whole team ("team"), each with a signed statement, a PDF in the submissions bucket under the
   // team's code. `ownerId` asked. "pending" until the server has read the upload back ("rejected" when it refused it),
   // then "waiting" for staff, who make it "confirmed" or "refused" with a `reason`; the one who asked may make a waiting
-  // request "cancelled", which deletes the statement.
+  // request "cancelled", which deletes the statement. "removal" (#672, D28) is the captain asking to remove a member:
+  // `targetId` is that member and `captainReason` the captain's reason, which staff and the captain read.
   leagueWithdrawals: defineTable({
     teamId: v.id("leagueTeams"), season: v.string(), ownerId: v.string(), kind: leagueWithdrawalKind, key: v.string(), name: v.string(), size: v.number(),
+    targetId: v.optional(v.string()), captainReason: v.optional(v.string()),
     state: leagueWithdrawalState, sha256: v.optional(v.string()), error: v.optional(v.string()),
     reason: v.optional(v.string()), decidedBy: v.optional(v.string()), decidedAt: v.optional(v.number()), createdAt: v.number(), checkedAt: v.optional(v.number()),
   })
@@ -458,7 +464,9 @@ export default defineSchema({
     roleJobId: v.optional(v.id("_scheduled_functions")), roleRerun: v.optional(v.boolean()),
   })
     .index("by_owner", ["ownerId"])
-    .index("by_discord", ["discordId"]),
+    .index("by_discord", ["discordId"])
+    // Finds a member by their Discord username in Gogo's pengajar search (#673).
+    .searchIndex("search_username", { searchField: "username" }),
   // A Discord account whose managed roles still have to come off after an unlink or an account deletion (#243). Only the
   // Discord ID, until they are off (discordRoles.removeRoles); the daily reconcile retries what is left. `requestedAt`
   // names the latest request, so an older run that ends later records nothing.

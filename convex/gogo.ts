@@ -1,26 +1,28 @@
 import { ConvexError, v } from "convex/values";
 import { paginationOptsValidator } from "convex/server";
-import { internalMutation, mutation, query, type MutationCtx, type QueryCtx } from "./_generated/server";
-import type { Id } from "./_generated/dataModel";
-import { requireStaff } from "./access";
+import { internalMutation, mutation, query, type MutationCtx } from "./_generated/server";
+import type { Doc, Id } from "./_generated/dataModel";
+import { managesGogoTeachers, requireGogoManager, requireGogoTeacherManager } from "./access";
+import { linkOf } from "./discordLinks";
 import { gogoKind, gogoLiveliness } from "./schema";
 import { accountNames, audit, deleteFact, discordNames, gogoState, insertFact, knownNames, liveFacts, nextVersion, patchState, updateFact } from "./gogoStore";
 import { wibDay } from "../src/lib/gathering";
 import { ACTIVITY_MS, AUDIT_MS, checkFact, FACT_LIMIT, isSnowflake, recentDays, refusalLabels, TOMBSTONE_MS, validPauseEnd, type FactInput } from "../src/lib/gogo";
 
-// Gogo's staff page (#401, docs/GOGO.md): staff (owners and active admins) manage the memory and the channels and see the
-// activity; only owners change the trusted teachers. Members' /memori notes are never here.
+// Gogo's staff page (#401, docs/GOGO.md): staff (owners and active admins) and Moderator Discord (#673) manage the memory
+// and the channels and see the activity; owners and moderators change the trusted teachers. Members' /memori notes are
+// never here.
 
 /** When Gogo last synced, the size of its memory, and what the viewer may change. */
 export const overview = query({
   args: {},
   handler: async (ctx) => {
-    const access = await requireStaff(ctx);
+    const access = await requireGogoManager(ctx);
     const [state, requests, facts] = await Promise.all([gogoState(ctx), ctx.db.query("gogoRequests").first(), liveFacts(ctx)]);
     return {
       lastSeenAt: requests?.lastSeenAt ?? null, importedAt: state.importedAt ?? null, channelsConfigured: state.channelsConfigured,
       facts: facts.filter((fact) => fact.kind === "fact").length, rules: facts.filter((fact) => fact.kind === "rule").length, limit: FACT_LIMIT,
-      canManageTeachers: access.role === "owner",
+      canManageTeachers: managesGogoTeachers(access.role, access.profile),
     };
   },
 });
@@ -29,7 +31,7 @@ export const overview = query({
 export const facts = query({
   args: {},
   handler: async (ctx) => {
-    await requireStaff(ctx);
+    await requireGogoManager(ctx);
     const discordName = discordNames(ctx), accountName = accountNames(ctx);
     const rows = (await liveFacts(ctx)).sort((a, b) => Number(b.pinned) - Number(a.pinned) || b.lastUsedAt - a.lastUsedAt);
     return Promise.all(rows.map(async (fact) => ({
@@ -62,7 +64,7 @@ const factFields = { kind: gogoKind, text: v.string(), topic: v.string(), trigge
 export const addFact = mutation({
   args: { ...factFields, pinned: v.boolean() },
   handler: async (ctx, { kind, text, topic, triggers, pinned }) => {
-    const actor = await requireStaff(ctx);
+    const actor = await requireGogoManager(ctx);
     const fact = await checked(ctx, { kind, text, topic, triggers, source: "staff", teacherId: null });
     if ((await liveFacts(ctx)).length >= FACT_LIMIT) throw invalid(refusalLabels.full);
     const now = Date.now();
@@ -80,7 +82,7 @@ export const addFact = mutation({
 export const editFact = mutation({
   args: { id: v.id("gogoFacts"), version: v.number(), ...factFields },
   handler: async (ctx, { id, version, kind, text, topic, triggers }) => {
-    const actor = await requireStaff(ctx);
+    const actor = await requireGogoManager(ctx);
     const row = await liveFact(ctx, id);
     if (row.version !== version) throw new ConvexError({ code: "CHANGED", message: "Ingatan ini berubah sejak dibuka. Tutup, lalu buka lagi untuk melihat isinya sekarang." });
     // A rule keeps who taught it; one edited into a plain fact has no teacher, as the bot keeps it.
@@ -94,7 +96,7 @@ export const editFact = mutation({
 export const pinFact = mutation({
   args: { id: v.id("gogoFacts"), pinned: v.boolean() },
   handler: async (ctx, { id, pinned }) => {
-    const actor = await requireStaff(ctx);
+    const actor = await requireGogoManager(ctx);
     const row = await liveFact(ctx, id);
     const { kind, text, topic, source, triggers } = row;
     if (!(await updateFact(ctx, row, { kind, text, topic, source, triggers, teacherId: row.teacherId ?? null }, pinned))) return;
@@ -106,7 +108,7 @@ export const pinFact = mutation({
 export const removeFact = mutation({
   args: { id: v.id("gogoFacts") },
   handler: async (ctx, { id }) => {
-    const actor = await requireStaff(ctx);
+    const actor = await requireGogoManager(ctx);
     await deleteFact(ctx, await liveFact(ctx, id), Date.now());
     await audit(ctx, { via: "dashboard", actorId: actor.user._id, action: "factDeleted", target: id });
   },
@@ -119,7 +121,7 @@ export const removeFact = mutation({
 export const auditLog = query({
   args: { paginationOpts: paginationOptsValidator },
   handler: async (ctx, { paginationOpts }) => {
-    await requireStaff(ctx);
+    await requireGogoManager(ctx);
     const discordName = discordNames(ctx), accountName = accountNames(ctx);
     const result = await ctx.db.query("gogoAudit").withIndex("by_at").order("desc").paginate(paginationOpts);
     return {
@@ -142,17 +144,11 @@ export const auditLog = query({
   },
 });
 
-async function requireOwner(ctx: QueryCtx | MutationCtx) {
-  const actor = await requireStaff(ctx);
-  if (actor.role !== "owner") throw new ConvexError({ code: "FORBIDDEN", message: "Hanya pemilik yang bisa mengubah pengajar Gogo." });
-  return actor;
-}
-
 /** The trusted teachers, newest first, with who allowed each (an account on the page, or an Administrator in Discord). */
 export const teachers = query({
   args: {},
   handler: async (ctx) => {
-    await requireStaff(ctx);
+    await requireGogoManager(ctx);
     const discordName = discordNames(ctx), accountName = accountNames(ctx);
     const rows = (await ctx.db.query("gogoTeachers").withIndex("by_removed", (q) => q.eq("removedAt", undefined)).collect()).sort((a, b) => b.allowedAt - a.allowedAt);
     const teachers = await Promise.all(rows.map(async (row) => {
@@ -168,33 +164,41 @@ export const teachers = query({
 });
 
 /**
- * Owners only: members found by name who linked Discord, joined the server and aren't teachers yet, at most 10, for the
- * allow form. A search of a few profiles rather than every Discord link.
+ * Owners and moderators: members found by their name or their Discord username (#673) who linked Discord, joined the
+ * server and aren't teachers yet, at most 10, for the allow form. Two search index reads of 25 at most, name matches
+ * first, rather than every Discord link.
  */
 export const teacherCandidates = query({
   args: { search: v.string() },
   handler: async (ctx, { search }) => {
-    await requireOwner(ctx);
+    await requireGogoTeacherManager(ctx);
     const term = search.trim();
     if (term.length < 2) return [];
-    const found: { discordId: string; name: string; username: string | null }[] = [];
-    for (const profile of await ctx.db.query("memberProfiles").withSearchIndex("search_name", (q) => q.search("fullName", term)).take(25)) {
-      const link = await ctx.db.query("discordLinks").withIndex("by_owner", (q) => q.eq("ownerId", profile.ownerId)).first();
-      if (!link || link.joinStatus !== "joined") continue;
+    const [byName, byUsername] = await Promise.all([
+      ctx.db.query("memberProfiles").withSearchIndex("search_name", (q) => q.search("fullName", term)).take(25),
+      ctx.db.query("discordLinks").withSearchIndex("search_username", (q) => q.search("username", term)).take(25),
+    ]);
+    const pairs: { profile: Doc<"memberProfiles"> | null; link: Doc<"discordLinks"> | null }[] = [
+      ...await Promise.all(byName.map(async (profile) => ({ profile, link: await linkOf(ctx, profile.ownerId) }))),
+      ...await Promise.all(byUsername.map(async (link) => ({ link, profile: await ctx.db.query("memberProfiles").withIndex("by_owner", (q) => q.eq("ownerId", link.ownerId)).unique() }))),
+    ];
+    const found = new Map<string, { discordId: string; name: string; username: string | null }>();
+    for (const { profile, link } of pairs) {
+      if (!profile || !link || link.joinStatus !== "joined" || found.has(link.discordId)) continue;
       const teacher = await ctx.db.query("gogoTeachers").withIndex("by_discord", (q) => q.eq("discordId", link.discordId)).first();
       if (teacher && teacher.removedAt === undefined) continue;
-      found.push({ discordId: link.discordId, name: profile.fullName, username: link.username ?? null });
-      if (found.length === 10) break;
+      found.set(link.discordId, { discordId: link.discordId, name: profile.fullName, username: link.username ?? null });
+      if (found.size === 10) break;
     }
-    return found;
+    return [...found.values()];
   },
 });
 
-/** Lets a Discord member teach Gogo rules. Owners only, as only a server Administrator can in Discord. */
+/** Lets a Discord member teach Gogo rules: owners and moderators here, as a server Administrator can in Discord. */
 export const allowTeacher = mutation({
   args: { discordId: v.string() },
   handler: async (ctx, args) => {
-    const actor = await requireOwner(ctx);
+    const actor = await requireGogoTeacherManager(ctx);
     const discordId = args.discordId.trim();
     if (!isSnowflake(discordId)) throw invalid("Itu bukan ID Discord: 17 sampai 20 angka.");
     const row = await ctx.db.query("gogoTeachers").withIndex("by_discord", (q) => q.eq("discordId", discordId)).first();
@@ -206,11 +210,11 @@ export const allowTeacher = mutation({
   },
 });
 
-/** Stops a teacher from teaching; the rules they taught stay until staff delete them. Owners only. */
+/** Stops a teacher from teaching; the rules they taught stay until staff delete them. Owners and moderators. */
 export const removeTeacher = mutation({
   args: { discordId: v.string() },
   handler: async (ctx, { discordId }) => {
-    const actor = await requireOwner(ctx);
+    const actor = await requireGogoTeacherManager(ctx);
     const row = await ctx.db.query("gogoTeachers").withIndex("by_discord", (q) => q.eq("discordId", discordId)).first();
     if (!row || row.removedAt !== undefined) throw new ConvexError({ code: "NOT_FOUND", message: "Pengajar ini sudah tidak ada." });
     await ctx.db.patch(row._id, { removedAt: Date.now(), version: await nextVersion(ctx) });
@@ -222,7 +226,7 @@ export const removeTeacher = mutation({
 export const channels = query({
   args: {},
   handler: async (ctx) => {
-    await requireStaff(ctx);
+    await requireGogoManager(ctx);
     const state = await gogoState(ctx);
     const rows = (await ctx.db.query("gogoChannels").collect()).filter((row) => !row.gone)
       .sort((a, b) => (a.category ?? "").localeCompare(b.category ?? "", "id") || a.position - b.position);
@@ -245,7 +249,7 @@ const onOff = (value: boolean) => (value ? "on" : "off");
 export const saveChannel = mutation({
   args: { channelId: v.string(), reads: v.boolean(), chimes: v.boolean(), liveliness: gogoLiveliness, paused: v.boolean(), pausedUntil: v.union(v.number(), v.null()) },
   handler: async (ctx, { channelId, reads, chimes, liveliness, paused, pausedUntil }) => {
-    const actor = await requireStaff(ctx);
+    const actor = await requireGogoManager(ctx);
     const row = await ctx.db.query("gogoChannels").withIndex("by_channel", (q) => q.eq("channelId", channelId)).first();
     if (!row || row.gone) throw new ConvexError({ code: "NOT_FOUND", message: "Channel ini belum dilaporkan Gogo." });
     const now = Date.now(), until = paused ? pausedUntil : null;
@@ -270,7 +274,7 @@ export const saveChannel = mutation({
 export const resetChannels = mutation({
   args: {},
   handler: async (ctx) => {
-    const actor = await requireStaff(ctx);
+    const actor = await requireGogoManager(ctx);
     if (!(await gogoState(ctx)).channelsConfigured) return;
     await patchState(ctx, { channelsConfigured: false });
     for (const row of await ctx.db.query("gogoChannels").collect()) {
@@ -284,7 +288,7 @@ export const resetChannels = mutation({
 export const activity = query({
   args: { days: v.union(v.literal(7), v.literal(14), v.literal(30)) },
   handler: async (ctx, { days }) => {
-    await requireStaff(ctx);
+    await requireGogoManager(ctx);
     const list = recentDays(Date.now(), days);
     const [rows, limits] = await Promise.all([
       Promise.all(list.map((day) => ctx.db.query("gogoActivity").withIndex("by_day", (q) => q.eq("day", day)).collect())),

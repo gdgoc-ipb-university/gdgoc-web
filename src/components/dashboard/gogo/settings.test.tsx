@@ -18,7 +18,7 @@ vi.mock("convex/react", () => ({
   useMutation: (ref: FunctionReference<"mutation">) => mutations[getFunctionName(ref)],
 }));
 
-const viewer: DashboardViewer = { id: "me" as DashboardViewer["id"], name: "Saya", email: "me@example.com", role: "owner", active: true, onboarded: true, reviewer: false, memberType: "core", division: "Technical", tagConfirmed: false, campus: "", studyProgram: "", instagram: "", doorHelper: false, photo: null, photoUploaded: false, techSupportHandler: false, leagueDocumentReviewer: false };
+const viewer: DashboardViewer = { id: "me" as DashboardViewer["id"], name: "Saya", email: "me@example.com", role: "owner", active: true, onboarded: true, reviewer: false, memberType: "core", division: "Technical", tagConfirmed: false, campus: "", studyProgram: "", instagram: "", doorHelper: false, photo: null, photoUploaded: false, techSupportHandler: false, leagueDocumentReviewer: false, gogo: true };
 const show = (ui: React.ReactNode, extra: Partial<DashboardViewer> = {}) => render(<ViewerContext.Provider value={{ ...viewer, ...extra }}>{ui}</ViewerContext.Provider>);
 const accessible = async (container: HTMLElement) => {
   const result = await axe.run(container, { runOnly: { type: "tag", values: ["wcag2a", "wcag2aa", "wcag21aa", "wcag22aa"] }, rules: { "color-contrast": { enabled: false } } });
@@ -34,9 +34,13 @@ const teachers = {
   ],
 };
 
+// Who may change the teachers comes with the overview (#673): owners and Moderator Discord.
+const manages = { "gogo:overview": { canManageTeachers: true } };
+const sees = { "gogo:overview": { canManageTeachers: false } };
+
 describe("Pengajar", () => {
   it("lists teachers with who allowed them, and is accessible", async () => {
-    results = { "gogo:teachers": teachers };
+    results = { ...manages, "gogo:teachers": teachers };
     const { container } = show(<GogoTeachers />);
     const rows = within(screen.getByRole("region", { name: "Pengajar Gogo" })).getAllByRole("row").slice(1);
     expect(rows[0].textContent).toContain("di Discord oleh Admin Server");
@@ -45,18 +49,20 @@ describe("Pengajar", () => {
     await accessible(container);
   });
 
-  it("lets owners search members who linked Discord and allow one", async () => {
-    results = { "gogo:teachers": teachers, "gogo:teacherCandidates": [{ discordId: "323456789012345678", name: "Sari Lestari", username: "sari.dev" }] };
+  it("lets owners search members who linked Discord by name or Discord username and allow one", async () => {
+    results = { ...manages, "gogo:teachers": teachers, "gogo:teacherCandidates": [{ discordId: "323456789012345678", name: "Sari Lestari", username: "sari.dev" }] };
     show(<GogoTeachers />);
     expect(screen.queryByRole("radio")).toBeNull();
-    await userEvent.type(screen.getByRole("searchbox", { name: "Cari anggota" }), "Sari");
-    await userEvent.click(screen.getByRole("radio", { name: /Sari Lestari/ }));
+    expect(screen.getByRole("searchbox", { name: "Cari anggota" }).getAttribute("placeholder")).toBe("Nama atau username Discord");
+    await userEvent.type(screen.getByRole("searchbox", { name: "Cari anggota" }), "sari.d");
+    // The Discord username tells namesakes apart (#673), named for screen readers.
+    await userEvent.click(screen.getByRole("radio", { name: "Sari Lestari Discord: sari.dev" }));
     await userEvent.click(screen.getByRole("button", { name: "Izinkan" }));
     expect(mutations["gogo:allowTeacher"]).toHaveBeenCalledWith({ discordId: "323456789012345678" });
   });
 
   it("lets owners allow by Discord id and remove after a confirmation", async () => {
-    results = { "gogo:teachers": teachers };
+    results = { ...manages, "gogo:teachers": teachers };
     show(<GogoTeachers />);
     await userEvent.type(screen.getByLabelText("Atau ID Discord"), "12345");
     await userEvent.click(screen.getByRole("button", { name: "Izinkan" }));
@@ -73,10 +79,18 @@ describe("Pengajar", () => {
   });
 
   it("shows admins the list without the controls", () => {
-    results = { "gogo:teachers": teachers };
+    results = { ...sees, "gogo:teachers": teachers };
     show(<GogoTeachers />, { role: "admin" });
     expect(screen.queryByRole("button", { name: "Izinkan" })).toBeNull();
     expect(screen.queryByRole("button", { name: /Hapus pengajar/ })).toBeNull();
+    expect(screen.getByText(/Hanya pemilik dan moderator Discord/)).toBeTruthy();
+  });
+
+  it("gives a Moderator Discord who isn't staff the controls (#673)", () => {
+    results = { ...manages, "gogo:teachers": teachers };
+    show(<GogoTeachers />, { role: "member" });
+    expect(screen.getByRole("button", { name: "Izinkan" })).toBeTruthy();
+    expect(screen.getAllByRole("button", { name: /Hapus pengajar/ })).toHaveLength(2);
   });
 });
 

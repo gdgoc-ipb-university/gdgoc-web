@@ -19,12 +19,12 @@ The routes are Convex HTTP actions in `convex/gogoSync.ts`, registered in `conve
 
 ## Staff page
 
-`/dashboard/gogo`, for staff only (owners and active admins); others get "Khusus pengurus". The sidebar shows **Gogo** under Kelola.
+`/dashboard/gogo`, for staff (owners and active admins) and the members an owner made **Moderator Discord** (#673, see [Dashboard](DASHBOARD.md#roles)); others get "Khusus pengurus". The grant opens this page and nothing else. The sidebar shows **Gogo** under Kelola.
 
 | Tab | Route | What it does |
 | --- | --- | --- |
 | Ingatan | `/dashboard/gogo` | Every fact and rule, pinned first: search by text, topic or trigger; filter facts, rules or pinned; add, edit, pin and delete. Each shows its source and, for a rule, who taught it (the linked member's name, else the name the bot sent, else the Discord id). An edit is refused when the fact changed since the form opened. |
-| Pengajar | `/dashboard/gogo/pengajar` | The trusted teachers, with who allowed each. Owners search the members who linked Discord and joined the server, or enter a Discord id, and remove teachers; admins see the list. |
+| Pengajar | `/dashboard/gogo/pengajar` | The trusted teachers, with who allowed each. Owners and moderators search the members who linked Discord and joined the server, by name or Discord username (#673), each match showing its Discord username, or enter a Discord id, and remove teachers; admins see the list unless also made moderators. |
 | Channel | `/dashboard/gogo/channel` | The server's public text channels as Gogo last reported them: whether Gogo reads each, may chime in there, how lively it is, and a pause. Until staff save one, the bot's environment decides and the page says so. **Kembali ke env** hands the choice back to the environment. |
 | Aktivitas | `/dashboard/gogo/aktivitas` | The last 7, 14 or 30 WIB days: per channel and day, answers, chime-ins, reactions, requests, messages a limit left unanswered, facts learned and cost; and each day's limit use. |
 | Riwayat | `/dashboard/gogo/riwayat` | The audit trail, newest first. A fact's text is shown as "isi sekarang", its text now, while it exists. |

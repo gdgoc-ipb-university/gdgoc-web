@@ -132,6 +132,8 @@ export default defineSchema({
   }).index("by_owner", ["ownerId"])
     .index("by_completed", ["completedAt"])
     .index("by_photo", ["photoStorageId"])
+    // The Core Team and BoD of one division, for the members a tag role reaches (roles.ts); members have no division.
+    .index("by_division", ["division"])
     .searchIndex("search_name", { searchField: "fullName" }),
   // The staff overview's member counts (#471), kept by memberCounts.ts on every profile write so `dashboard.stats` reads
   // one document instead of every profile. A single row; absent until `memberCounts:rebuild` first counts the profiles.

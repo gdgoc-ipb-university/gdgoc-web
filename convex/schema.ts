@@ -350,7 +350,9 @@ export default defineSchema({
   // One member of one team; `season` is copied from the team so a member is found in at most one team per season.
   leagueTeamMembers: defineTable({ teamId: v.id("leagueTeams"), season: v.string(), ownerId: v.string(), joinedAt: v.number() })
     .index("by_team", ["teamId", "joinedAt"])
-    .index("by_owner", ["ownerId", "season"]),
+    .index("by_owner", ["ownerId", "season"])
+    // Every member of a season in one range, for the staff lists that count members per team (#681).
+    .index("by_season", ["season"]),
   // A Tech League participant profile (#458, PRD D19): one per account and season, and the league's only check besides
   // sign-in (access.requireParticipant). It is never a member profile, so a participant stays out of the member roster,
   // its counts, the Instagram step, Discord roles and the member card. A member's is prefilled from their member profile

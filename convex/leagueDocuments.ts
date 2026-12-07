@@ -7,16 +7,19 @@ import { logAccess } from "./accessLog";
 import { documentsOf, leagueDocumentsClosesAt, leagueTeamsOpenEarly, myTeam, profileName, storedDocuments } from "./league";
 import { bucket, isRegistered } from "./leagueSubmissions";
 import { readBack } from "./leagueUploads";
-import { documentFileName, documentKind, documentLimits, documentsClosed, documentsWindow, leagueDocuments, maxReasonLength } from "../src/lib/league-document";
+import { documentFileName, documentKind, documentLimits, documentProgress, documentsClosed, documentsWindow, leagueDocuments, maxReasonLength } from "../src/lib/league-document";
+import { compareReviewRows, countDocuments, matchesTeamSearch, reviewFilters, reviewStateOf, reviewStates, type ReviewState } from "../src/lib/league-review";
+import { pageSlice } from "../src/lib/member-table";
 import { fileFormats, fileProblem, formatOf, signedUrlSeconds, type FileFormat } from "../src/lib/league-submission";
 import { leagueSeason, trackName } from "../src/lib/league-team";
-import { attachment, presign } from "../src/lib/s3-sign";
+import { attachment, inline, presign } from "../src/lib/s3-sign";
 
 // Each team member's registration documents (#520, PRD 8.2): proof of active study, of following @gdgoc.ipb, and of the
 // twibbon post. They are personal data, kept in the same private bucket as the works and through the same steps
 // (leagueUploads.ts): a signed `PUT` for one object, then the server reads it back and checks its size, first bytes
 // and SHA-256. The captain uploads for every member, inside the window on the server's clock. Every member sees every
-// member's status; a file opens only for the member it is about, the captain, and reviewers, who decide on each document in the queue at the end of this file.
+// member's status; a file opens only for the member it is about, the captain, and reviewers, who decide on each
+// document from its team's page (`reviewTeams`, `reviewTeam` and `decide`, at the end of this file).
 
 function fail(code: string, message: string): never { throw new ConvexError({ code, message }); }
 const notReady = "Unggahan berkas belum siap. Coba lagi nanti.";
@@ -214,46 +217,125 @@ export const access = internalMutation({
   },
 });
 
-/** A download address for one stored document, for five minutes. */
+/**
+ * A download address for one stored document, for five minutes. `preview` asks for it to show in the browser rather
+ * than be saved, for a reviewer's preview (#681); who may open it, and the log, are the same.
+ */
 export const download = action({
-  args: { documentId: v.id("leagueDocuments") },
-  handler: async (ctx, { documentId }): Promise<string> => {
+  args: { documentId: v.id("leagueDocuments"), preview: v.optional(v.boolean()) },
+  handler: async (ctx, { documentId, preview }): Promise<string> => {
     const { key, name } = await ctx.runMutation(internal.leagueDocuments.access, { documentId });
     const config = bucket();
     if (!config) fail("UPLOADS_OFF", "Penyimpanan berkas belum siap.");
-    return presign(config, { method: "GET", key, expiresIn: signedUrlSeconds, now: Date.now(), query: { "response-content-disposition": attachment(name) } });
+    return presign(config, { method: "GET", key, expiresIn: signedUrlSeconds, now: Date.now(), query: { "response-content-disposition": (preview ? inline : attachment)(name) } });
   },
 });
 
 // ——— Review (#520) ———
 
 /**
- * Every stored document of the season for reviewers (`handlesLeagueDocuments`), the longest-waiting first: what it is,
- * whose, their team and whether it has paid, where it stands, and who decided. The page filters by state. A member who
- * left their team has no documents left, so everything here belongs to a current member.
+ * The season's teams for reviewers (`handlesLeagueDocuments`), one row per team: its documents in numbers, where they
+ * stand (`reviewStateOf`), since when the oldest waiting one has waited, and whether the team is paid and "Diterima".
+ * One page of the teams in `state` (or all), in `track`, whose name, code or a member's name holds `search`; what waits
+ * longest first. `counts` gives each state's number of teams for the filter, after the search and track.
+ *
+ * It reads the season in a fixed number of index ranges, whatever the number of teams: the teams, their members, the
+ * stored documents and the payments, and the participants only while searching (#471, #667).
  */
-export const queue = query({
-  args: {},
-  handler: async (ctx) => {
+export const reviewTeams = query({
+  args: {
+    search: v.string(), state: v.union(...reviewFilters.map((value) => v.literal(value))), track: v.string(),
+    page: v.number(), pageSize: v.number(),
+  },
+  handler: async (ctx, { search, state, track, page, pageSize }) => {
     await requireLeagueDocumentReviewer(ctx);
-    const teams = new Map<Id<"leagueTeams">, { name: string; code: string; trackName: string; paid: boolean } | null>();
-    const rows = [];
-    for (const review of ["waiting", "again", "accepted"] as const) {
-      for (const document of await ctx.db.query("leagueDocuments").withIndex("by_review", (q) => q.eq("season", leagueSeason).eq("review", review)).collect()) {
-        if (document.status !== "stored") continue;
-        if (!teams.has(document.teamId)) {
-          const team = await ctx.db.get(document.teamId);
-          teams.set(document.teamId, team && { name: team.name, code: team.code, trackName: trackName(team.track), paid: await isRegistered(ctx, team) });
-        }
-        const team = teams.get(document.teamId);
-        if (!team) continue;
-        rows.push({
-          _id: document._id, kind: document.kind, review, reason: document.reason ?? null, uploadedAt: document.checkedAt ?? document.createdAt, name: document.name, size: document.size, type: document.type,
-          member: await profileName(ctx, document.ownerId), team, reviewedAt: document.reviewedAt ?? null, reviewedBy: document.reviewedBy ? await profileName(ctx, document.reviewedBy) : null,
-        });
+    const term = search.trim().slice(0, 80);
+    const [teams, members, payments, ...stored] = await Promise.all([
+      ctx.db.query("leagueTeams").withIndex("by_season", (q) => q.eq("season", leagueSeason)).collect(),
+      ctx.db.query("leagueTeamMembers").withIndex("by_season", (q) => q.eq("season", leagueSeason)).collect(),
+      ctx.db.query("leaguePayments").withIndex("by_season", (q) => q.eq("season", leagueSeason)).collect(),
+      ...(["waiting", "again", "accepted"] as const).map((review) => ctx.db.query("leagueDocuments").withIndex("by_review", (q) => q.eq("season", leagueSeason).eq("review", review)).collect()),
+    ]);
+    const counted = countDocuments(members, stored.flat().filter((row) => row.status === "stored" && row.review).map((row) => ({ teamId: row.teamId, ownerId: row.ownerId, review: row.review!, at: row.checkedAt ?? row.createdAt })));
+    const paidTeams = new Set(payments.filter((row) => row.status === "paid").map((row) => row.teamId as string));
+    // A member's name only matters to a search, so the participants are read only then.
+    const names = new Map<string, string[]>();
+    if (term) {
+      const owners = new Map(members.map((row) => [row.ownerId, row.teamId as string]));
+      for (const participant of await ctx.db.query("leagueParticipants").collect()) {
+        const teamId = participant.season === leagueSeason && owners.get(participant.ownerId);
+        if (teamId) names.set(teamId, [...(names.get(teamId) ?? []), participant.fullName]);
       }
     }
-    return rows.sort((a, b) => a.uploadedAt - b.uploadedAt);
+    const empty = { needed: 0, accepted: 0, waiting: 0, again: 0, missing: 0, waitingSince: null, lastUploadAt: null };
+    const rows = teams
+      .filter((team) => (track === "all" || team.track === track) && matchesTeamSearch(term, team, names.get(team._id)))
+      .map((team) => {
+        const { waitingSince, lastUploadAt, ...documents } = counted.get(team._id) ?? empty;
+        const paid = Boolean(team.registration?.paid || paidTeams.has(team._id));
+        return {
+          _id: team._id, name: team.name, code: team.code, trackName: trackName(team.track), members: documents.needed / leagueDocuments.kinds.length,
+          documents, waitingSince: team.withdrawnAt ? null : waitingSince, lastUploadAt, paid, state: reviewStateOf(documents, Boolean(team.withdrawnAt)),
+          accepted: !team.withdrawnAt && paid && documents.needed > 0 && documents.accepted === documents.needed,
+        };
+      });
+    const counts = Object.fromEntries([...reviewStates, "withdrawn" as const].map((key) => [key, rows.filter((row) => row.state === key).length])) as Record<ReviewState, number>;
+    const shown = (state === "all" ? rows : rows.filter((row) => row.state === state)).sort(compareReviewRows);
+    const slice = pageSlice(shown.length, page, pageSize);
+    return { rows: shown.slice(slice.start, slice.end), counts, all: rows.length, total: shown.length, page: slice.page, pageSize: slice.pageSize, pageCount: slice.pageCount };
+  },
+});
+
+/**
+ * One team's documents for a reviewer, by the team's code: each current member with their three kinds (the file, where
+ * it stands, the reason when asked again, and who decided), the team's own papers (its members' and its own withdrawal
+ * statements, #589, and the captain's requests to remove a member, #672, with that member as `target`; where they
+ * stand; staff decide on those on the Tech League page), its payment, and whether it is
+ * "Diterima". `own` says the reviewer is in this team, whose documents another reviewer decides. `next` is the code of
+ * the team whose document has waited longest after this one's, for "Tim berikutnya". Null for no such team this season.
+ */
+export const reviewTeam = query({
+  args: { code: v.string() },
+  handler: async (ctx, { code }) => {
+    const { user, role } = await requireLeagueDocumentReviewer(ctx);
+    const team = await ctx.db.query("leagueTeams").withIndex("by_code", (q) => q.eq("code", code.trim().toUpperCase())).first();
+    if (!team || team.season !== leagueSeason) return null;
+    const [rows, stored, withdrawals, paid, waiting] = await Promise.all([
+      ctx.db.query("leagueTeamMembers").withIndex("by_team", (q) => q.eq("teamId", team._id)).collect(),
+      storedDocuments(ctx, team._id),
+      ctx.db.query("leagueWithdrawals").withIndex("by_team", (q) => q.eq("teamId", team._id)).collect(),
+      isRegistered(ctx, team),
+      ctx.db.query("leagueDocuments").withIndex("by_review", (q) => q.eq("season", leagueSeason).eq("review", "waiting")).take(200),
+    ]);
+    const names = new Map<string, string>();
+    const nameOf = async (ownerId: string) => names.get(ownerId) ?? names.set(ownerId, await profileName(ctx, ownerId)).get(ownerId)!;
+    const members = await Promise.all(rows.map(async (row) => ({
+      _id: row._id, ownerId: row.ownerId, name: await nameOf(row.ownerId), captain: row.ownerId === team.captainId, you: row.ownerId === user._id,
+      // Staff open a member's page; a reviewer who is not staff cannot.
+      memberPage: role !== "member" && Boolean((await ctx.db.query("memberProfiles").withIndex("by_owner", (q) => q.eq("ownerId", row.ownerId)).unique())?.completedAt),
+      documents: await Promise.all(leagueDocuments.kinds.map(async (kind) => {
+        const document = stored.find((entry) => entry.ownerId === row.ownerId && entry.kind === kind.key);
+        return {
+          kind: kind.key, label: kind.label,
+          file: document ? {
+            _id: document._id, name: document.name, size: document.size, format: document.format, review: document.review ?? "waiting", reason: document.reason ?? null,
+            uploadedAt: document.checkedAt ?? document.createdAt, reviewedAt: document.reviewedAt ?? null, reviewedBy: document.reviewedBy ? await nameOf(document.reviewedBy) : null,
+          } : null,
+        };
+      })),
+    })));
+    const progress = documentProgress(members.map((member) => member.documents.map((item) => item.file?.review ?? null)));
+    const next = waiting.find((row) => row.status === "stored" && row.teamId !== team._id);
+    return {
+      _id: team._id, name: team.name, code: team.code, trackName: trackName(team.track), captainless: !team.captainId,
+      withdrawnAt: team.withdrawnAt ?? null, paid, accepted: !team.withdrawnAt && paid && progress.complete, progress,
+      state: reviewStateOf(progress, Boolean(team.withdrawnAt)), own: rows.some((row) => row.ownerId === user._id), members,
+      papers: await Promise.all(withdrawals.filter((row) => row.state === "waiting" || row.state === "confirmed" || row.state === "refused").map(async (row) => ({
+        _id: row._id, kind: row.kind, state: row.state, member: await nameOf(row.ownerId), target: row.targetId ? await nameOf(row.targetId) : null,
+        askedAt: row.checkedAt ?? row.createdAt, decidedAt: row.decidedAt ?? null, reason: row.reason ?? null,
+      }))),
+      next: next ? (await ctx.db.get(next.teamId))?.code ?? null : null,
+    };
   },
 });
 
@@ -277,5 +359,29 @@ export const decide = mutation({
     if (document.review === decision && document.reason === why) return;
     await ctx.db.patch(documentId, { review: decision, reason: why, reviewedBy: user._id, reviewedAt: Date.now() });
     await logAccess(ctx, { actorId: user._id, targetId: document.ownerId, change: "leagueDocumentReview", from: await documentLabel(ctx, document, team), to: why ? `again: ${why}` : "accepted" });
+  },
+});
+
+/**
+ * "Terima semua": a reviewer accepts every waiting document of one member of a team at once (#681), each logged as
+ * `decide` logs it. A document asked again stays as it is, since the captain has not replaced it yet. Returns how many
+ * were accepted.
+ */
+export const acceptMember = mutation({
+  args: { teamId: v.id("leagueTeams"), ownerId: v.string() },
+  handler: async (ctx, { teamId, ownerId }) => {
+    const { user } = await requireLeagueDocumentReviewer(ctx);
+    const team = await ctx.db.get(teamId);
+    const member = team && await ctx.db.query("leagueTeamMembers").withIndex("by_owner", (q) => q.eq("ownerId", ownerId).eq("season", team.season)).first();
+    if (!team || member?.teamId !== teamId) fail("NOT_FOUND", "Anggota ini sudah tidak ada di tim. Muat ulang halaman.");
+    const own = await ctx.db.query("leagueTeamMembers").withIndex("by_owner", (q) => q.eq("ownerId", user._id).eq("season", team.season)).first();
+    if (own?.teamId === team._id) fail("FORBIDDEN", "Dokumen timmu sendiri diperiksa pemeriksa lain.");
+    const waiting = (await storedDocuments(ctx, teamId)).filter((row) => row.ownerId === ownerId && (row.review ?? "waiting") === "waiting");
+    const now = Date.now();
+    for (const document of waiting) {
+      await ctx.db.patch(document._id, { review: "accepted", reason: undefined, reviewedBy: user._id, reviewedAt: now });
+      await logAccess(ctx, { actorId: user._id, targetId: ownerId, change: "leagueDocumentReview", from: await documentLabel(ctx, document, team), to: "accepted" });
+    }
+    return waiting.length;
   },
 });

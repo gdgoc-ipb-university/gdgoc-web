@@ -148,6 +148,9 @@ describe("Tech League registration documents", () => {
     expect(address.searchParams.get("response-content-disposition")).toBe('attachment; filename="K7M2Q9XA_PELAJAR_Nama-bima-a.jpg"');
     expect(address.searchParams.get("X-Amz-Expires")).toBe("300");
     expect(await t.run((ctx) => ctx.db.query("accessLog").collect())).toMatchObject([{ actorId: owner.id, targetId: bima.id, change: "leagueDocumentDownload", from: "Bukti pelajar atau mahasiswa aktif · Nama bima-a, tim “Tim a”", to: "K7M2Q9XA_PELAJAR_Nama-bima-a.jpg" }]);
+    // A reviewer's preview (#681) shows the same file in the browser, and is logged the same way.
+    expect(new URL(await owner.action(api.leagueDocuments.download, { documentId, preview: true })).searchParams.get("response-content-disposition")).toBe('inline; filename="K7M2Q9XA_PELAJAR_Nama-bima-a.jpg"');
+    expect(await t.run((ctx) => ctx.db.query("accessLog").collect())).toHaveLength(2);
   });
 
   it("lets the captain replace a waiting document, deleting the old file, and locks an accepted one", async () => {
@@ -195,18 +198,18 @@ describe("Tech League registration documents", () => {
       return who;
     };
     const [owner, granted] = [await member("owner@example.com"), await member("pemeriksa@example.com")];
+    const waiting = { search: "", state: "waiting", track: "all", page: 1, pageSize: 25 } as const;
     const first = await upload(store, captain, card(rows[1]));
     vi.setSystemTime(Date.now() + 60_000);
     const second = await upload(store, captain, card(rows[1], { kind: "twibbon", name: "twibbon.jpg" }));
     // Not a reviewer until an owner grants it; the grant and its end are logged.
-    expect(await code(granted.query(api.leagueDocuments.queue, {}))).toBe("FORBIDDEN");
+    expect(await code(granted.query(api.leagueDocuments.reviewTeams, waiting))).toBe("FORBIDDEN");
     expect(await code(granted.mutation(api.leagueDocuments.decide, { documentId: first.documentId, decision: "accepted" }))).toBe("FORBIDDEN");
     await owner.mutation(api.dashboard.setLeagueDocumentReviewer, { ownerId: granted.id, reviewer: true });
     expect(await granted.query(api.dashboard.viewer, {})).toMatchObject({ role: "member", leagueDocumentReviewer: true });
-    const queue = await granted.query(api.leagueDocuments.queue, {});
-    expect(queue.map((row) => [row._id, row.kind, row.review, row.member, row.team.name, row.team.paid])).toEqual([
-      [first.documentId, "pelajar", "waiting", "Nama bima-a", "Tim a", false], [second.documentId, "twibbon", "waiting", "Nama bima-a", "Tim a", false],
-    ]);
+    const { rows: teams } = await granted.query(api.leagueDocuments.reviewTeams, waiting);
+    expect(teams.map((row) => [row.name, row.documents.waiting, row.paid])).toEqual([["Tim a", 2, false]]);
+    expect((await granted.query(api.leagueDocuments.reviewTeam, { code: teams[0].code }))!.members[1].documents.map((item) => item.file?._id ?? null)).toEqual([first.documentId, null, second.documentId]);
     await granted.mutation(api.leagueDocuments.decide, { documentId: first.documentId, decision: "accepted" });
     expect(await code(granted.mutation(api.leagueDocuments.decide, { documentId: second.documentId, decision: "again", reason: "  " }))).toBe("VALIDATION");
     await granted.mutation(api.leagueDocuments.decide, { documentId: second.documentId, decision: "again", reason: " Tangkapan layarnya   terpotong. " });
@@ -220,7 +223,7 @@ describe("Tech League registration documents", () => {
       ["leagueDocumentReview", granted.id, bima.id, what("Bukti unggahan twibbon"), "again: Tangkapan layarnya terpotong."],
     ]);
     await owner.mutation(api.dashboard.setLeagueDocumentReviewer, { ownerId: granted.id, reviewer: false });
-    expect(await code(granted.query(api.leagueDocuments.queue, {}))).toBe("FORBIDDEN");
+    expect(await code(granted.query(api.leagueDocuments.reviewTeams, waiting))).toBe("FORBIDDEN");
     // A reviewer who is in the team does not decide on its documents.
     await t.run(async (ctx) => { await ctx.db.insert("leagueTeamMembers", { teamId: (await ctx.db.get(rows[0]))!.teamId, season: leagueSeason, ownerId: owner.id, joinedAt: Date.now() }); });
     expect(await code(owner.mutation(api.leagueDocuments.decide, { documentId: second.documentId, decision: "accepted" }))).toBe("FORBIDDEN");

@@ -12,6 +12,8 @@ const modules = import.meta.glob("./**/*.ts");
 const page = { numItems: 20, cursor: null };
 // Every submission on one page, for tests that read them all.
 const everySubmission = { search: "", review: "all", page: 1, pageSize: 100 } as const;
+// Everyone who has not submitted on one page, for tests that read them all.
+const everyMissing = { page: 1, pageSize: 100 };
 const hour = 3600000;
 
 function setup() { const t = convexTest(schema, modules); betterAuthTest.register(t); return withSeededRoles(t); }
@@ -158,20 +160,20 @@ describe("cohorts", () => {
   it("counts a cohort assignment's missing submissions from its participants, not community tags", async () => {
     const { owner, hacker, allTask } = await world();
     await hacker.mutation(api.assignments.submit, { assignmentId: allTask, revision: 0, answer: "Selesai", fileIds: [] });
-    const all = await owner.query(api.assignments.missing, { id: allTask });
+    const all = await owner.query(api.assignments.missing, { id: allTask, ...everyMissing });
     expect(all).toMatchObject({ active: 2, submitted: 1 });
-    expect(all.missing.map((row) => row.name)).toEqual(["Nama hustler"]);
+    expect(all.rows.map((row) => row.name)).toEqual(["Nama hustler"]);
   });
 
   it("counts participants who have not signed in as missing, with their email for staff only", async () => {
     const { t, owner, hackerMentor, cohort, hackerTask } = await world();
     await enrol(t, cohort, "belum@example.com", "hacker");
     await enrol(t, cohort, "keluar@example.com", "hacker", { status: "withdrawn" });
-    const staff = await owner.query(api.assignments.missing, { id: hackerTask });
+    const staff = await owner.query(api.assignments.missing, { id: hackerTask, ...everyMissing });
     expect(staff).toMatchObject({ active: 2, submitted: 0 });
-    expect(staff.missing.map((row) => [row.name, row.email, row.unclaimed])).toEqual([["belum", "belum@example.com", true], ["Nama hacker", "hacker@example.com", false]]);
-    const mentorView = await hackerMentor.query(api.assignments.missing, { id: hackerTask });
-    expect(mentorView.missing.map((row) => [row.name, row.email])).toEqual([["belum", ""], ["Nama hacker", ""]]);
+    expect(staff.rows.map((row) => [row.name, row.email, row.unclaimed])).toEqual([["belum", "belum@example.com", true], ["Nama hacker", "hacker@example.com", false]]);
+    const mentorView = await hackerMentor.query(api.assignments.missing, { id: hackerTask, ...everyMissing });
+    expect(mentorView.rows.map((row) => [row.name, row.email])).toEqual([["belum", ""], ["Nama hacker", ""]]);
   });
 
   it("deletes an account's enrolments, unclaimed ones for its email, and mentor grants", async () => {
@@ -405,7 +407,7 @@ describe("role tasks and mentors (#105)", () => {
     expect(await hackerMentor.query(api.assignments.get, { id: hipsterTask })).toBeNull();
     expect((await hackerMentor.query(api.assignments.reviewing, {})).map((item) => item.title)).not.toContain("Tugas Hipster");
     await expect(hackerMentor.query(api.assignments.submissions, { id: hipsterTask, ...everySubmission })).rejects.toThrow("penilai tugas ini");
-    await expect(hackerMentor.query(api.assignments.missing, { id: hipsterTask })).rejects.toThrow("penilai tugas ini");
+    await expect(hackerMentor.query(api.assignments.missing, { id: hipsterTask, ...everyMissing })).rejects.toThrow("penilai tugas ini");
     await expect(hackerMentor.mutation(api.assignments.review, { submissionId: hipsterSubmission._id, submissionRevision: 1, score: 10, feedback: "" })).rejects.toThrow("penilai tugas ini");
     await expect(hackerMentor.mutation(api.assignments.requestRevision, { submissionId: hipsterSubmission._id, submissionRevision: 1, note: "Ulang." })).rejects.toThrow("penilai tugas ini");
     expect((await hipsterMentor.query(api.assignments.submissions, { id: hipsterTask, ...everySubmission })).rows).toHaveLength(1);

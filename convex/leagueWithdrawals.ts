@@ -2,7 +2,7 @@ import { ConvexError, v } from "convex/values";
 import { action, internalMutation, internalQuery, mutation, query, type MutationCtx, type QueryCtx } from "./_generated/server";
 import { internal } from "./_generated/api";
 import type { Doc, Id } from "./_generated/dataModel";
-import { dashboardAccess, participantAccess, requireStaff } from "./access";
+import { dashboardAccess, participantAccess, permissionsOf, requirePermission } from "./access";
 import { logAccess } from "./accessLog";
 import { syncTeamRoles } from "./discordRoles";
 import { isLocked, myTeam, profileName, removeByCaptain, removeRow } from "./league";
@@ -211,7 +211,7 @@ export const access = internalMutation({
     const team = row && await ctx.db.get(row.teamId);
     if (!caller?.active || !row || !team || (row.state !== "waiting" && row.state !== "refused" && row.state !== "confirmed")) fail("NOT_FOUND", gone);
     if (row.ownerId === caller.user._id) return { key: row.key, name: row.name };
-    if (caller.role === "member" || !caller.profile?.completedAt) fail("NOT_FOUND", gone);
+    if (!(await permissionsOf(ctx, caller)).has("league.withdrawals.review")) fail("NOT_FOUND", gone);
     const name = withdrawalFileName(team.code, row.kind, await profileName(ctx, leaverOf(row) ?? row.ownerId));
     await logAccess(ctx, { actorId: caller.user._id, targetId: leaverOf(row) ?? row.ownerId, change: "leagueWithdrawalDownload", from: await withdrawalLabel(ctx, row, team), to: name });
     return { key: row.key, name };
@@ -239,7 +239,7 @@ export const download = action({
 export const staffList = query({
   args: {},
   handler: async (ctx) => {
-    await requireStaff(ctx);
+    await requirePermission(ctx, "league.withdrawals.review");
     const rows = [];
     for (const state of ["waiting", "confirmed", "refused"] as const) {
       for (const row of await ctx.db.query("leagueWithdrawals").withIndex("by_state", (q) => q.eq("season", leagueSeason).eq("state", state)).collect()) {
@@ -270,7 +270,7 @@ export const staffList = query({
 export const decide = mutation({
   args: { withdrawalId: v.id("leagueWithdrawals"), decision: v.union(v.literal("confirmed"), v.literal("refused")), reason: v.optional(v.string()) },
   handler: async (ctx, { withdrawalId, decision, reason }) => {
-    const { user } = await requireStaff(ctx);
+    const { user } = await requirePermission(ctx, "league.withdrawals.review");
     const row = await ctx.db.get(withdrawalId);
     const team = row && await ctx.db.get(row.teamId);
     if (!row || !team) fail("NOT_FOUND", gone);

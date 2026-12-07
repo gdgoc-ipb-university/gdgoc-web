@@ -70,8 +70,8 @@ describe("private appreciation workflow", () => {
     await expect(other.mutation(api.appreciations.save, { id, revision: 0, values: complete })).rejects.toThrow("tidak ditemukan");
     await expect(other.mutation(api.appreciations.submit, { id, revision: 0 })).rejects.toThrow("tidak ditemukan");
     await expect(other.mutation(api.appreciations.removeDraft, { id, revision: 0 })).rejects.toThrow("tidak ditemukan");
-    await expect(other.query(api.appreciations.queue, { status: "submitted", paginationOpts: page })).rejects.toThrow("tim peninjau");
-    await expect(other.mutation(api.appreciations.review, { id, revision: 0, status: "published", note: "", postUrl: "https://www.instagram.com/p/test/" })).rejects.toThrow("tim peninjau");
+    await expect(other.query(api.appreciations.queue, { status: "submitted", paginationOpts: page })).rejects.toThrow("“Tinjau apresiasi”");
+    await expect(other.mutation(api.appreciations.review, { id, revision: 0, status: "published", note: "", postUrl: "https://www.instagram.com/p/test/" })).rejects.toThrow("“Tinjau apresiasi”");
   });
 
   it("rejects stale overwrites but accepts an identical transport retry", async () => {
@@ -133,8 +133,8 @@ describe("private appreciation workflow", () => {
     const find = (filter: Partial<{ search: string; level: string; campus: string }>, status: "submitted" | "reviewing" = "submitted") =>
       admin.query(api.appreciations.search, { status, search: "", level: "", campus: "", ...filter });
 
-    await expect(first.query(api.appreciations.search, { status: "submitted", search: "", level: "", campus: "" })).rejects.toThrow("tim peninjau");
-    await expect(first.query(api.appreciations.history, { id: national })).rejects.toThrow("tim peninjau");
+    await expect(first.query(api.appreciations.search, { status: "submitted", search: "", level: "", campus: "" })).rejects.toThrow("“Tinjau apresiasi”");
+    await expect(first.query(api.appreciations.history, { id: national })).rejects.toThrow("“Tinjau apresiasi”");
     expect((await find({ search: "hackathon" })).results.map((row) => row.values.fullName)).toEqual(["Dua Pengujian"]);
     expect((await find({ search: "  dua   PENGUJIAN " })).results).toHaveLength(1);
     expect((await find({ level: "Nasional" })).results.map((row) => row._id)).toEqual([national]);

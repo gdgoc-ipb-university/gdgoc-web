@@ -284,6 +284,15 @@ const KEYS: Record<string, [Permission, ...Permission[]]> = {
     .map((name) => [`cohorts.${name}`, ["programs.manage"]])),
   ...Object.fromEntries(["get", "create", "update", "setStatus", "remove", "setHelper", "removeCheckIn"].map((name) => [`gatherings.${name}`, ["gatherings.manage"]])),
   "bogorRun.setHidden": ["games.moderate"],
+  "league.staffTeams": ["league.view"], "leaguePayments.staffPayments": ["league.view"], "leagueSubmissions.staffSubmissions": ["league.view"],
+  "league.importRegistrations": ["league.manage"], "leaguePayments.markPaid": ["league.manage"], "leaguePayments.exportPayments": ["league.manage"],
+  ...Object.fromEntries(["reviewTeams", "reviewTeam", "decide", "acceptMember"].map((name) => [`leagueDocuments.${name}`, ["league.documents.review"]])),
+  "leagueWithdrawals.staffList": ["league.withdrawals.review"], "leagueWithdrawals.decide": ["league.withdrawals.review"],
+  ...Object.fromEntries(["queue", "search", "history", "review"].map((name) => [`appreciations.${name}`, ["appreciations.review"]])),
+  "techSupport.queue": ["techSupport.handle"], "techSupport.handle": ["techSupport.handle"],
+  ...Object.fromEntries(["overview", "facts", "auditLog", "teachers", "channels", "activity", "addFact", "editFact", "pinFact", "removeFact", "saveChannel", "resetChannels"]
+    .map((name) => [`gogo.${name}`, ["gogo.manage"]])),
+  ...Object.fromEntries(["teacherCandidates", "allowTeacher", "removeTeacher"].map((name) => [`gogo.${name}`, ["gogo.teachers.manage"]])),
 };
 
 /** An account holding one custom role with exactly these keys, stored as given (not normalised). */
@@ -327,14 +336,14 @@ const OPEN: Record<string, string> = {
   "leagueUploads.request": "own team, its captain, once registered (leagueUploads.test.ts)", "leagueUploads.confirm": "own team's upload, its captain (leagueUploads.test.ts)",
   "leagueDocuments.current": "own team's document statuses, every member; files only for their owner and the captain (leagueDocuments.test.ts)",
   "leagueDocuments.request": "own team's member, its captain (leagueDocuments.test.ts)", "leagueDocuments.confirm": "own team's upload, its captain (leagueDocuments.test.ts)",
-  "leagueDocuments.decide": "reviewers: owners, admins and members an owner granted it (leagueDocuments.test.ts)",
-  "leagueDocuments.acceptMember": "reviewers, never for their own team (leagueReview.test.ts)",
-  "leagueDocuments.download": "the document's member, their captain, or a reviewer with a log line (leagueDocuments.test.ts)",
+  "leagueDocuments.decide": "holders of league.documents.review, never on their own team (leagueDocuments.test.ts)",
+  "leagueDocuments.acceptMember": "holders of league.documents.review, never for their own team (leagueReview.test.ts)",
+  "leagueDocuments.download": "the document's member, their captain, or a holder of league.documents.review with a log line (leagueDocuments.test.ts)",
   "leagueWithdrawals.current": "own team's withdrawal requests, every member; the statement only for who asked (leagueWithdrawals.test.ts)",
   "leagueWithdrawals.request": "a member of a locked team, or its captain for the team (leagueWithdrawals.test.ts)", "leagueWithdrawals.confirm": "the one uploading the statement (leagueWithdrawals.test.ts)",
-  "leagueWithdrawals.cancel": "the one who asked (leagueWithdrawals.test.ts)", "leagueWithdrawals.download": "the one who asked, or staff with a log line (leagueWithdrawals.test.ts)",
-  "leagueWithdrawals.decide": "staff, never on their own team's request (leagueWithdrawals.test.ts)",
-  "leagueUploads.download": "the file's own team, or staff with a log line (leagueUploads.test.ts)",
+  "leagueWithdrawals.cancel": "the one who asked (leagueWithdrawals.test.ts)", "leagueWithdrawals.download": "the one who asked, or a holder of league.withdrawals.review with a log line (leagueWithdrawals.test.ts)",
+  "leagueWithdrawals.decide": "holders of league.withdrawals.review, never on their own team's request (leagueWithdrawals.test.ts)",
+  "leagueUploads.download": "the file's own team, or a holder of league.view with a log line (leagueUploads.test.ts)",
   "leaguePayments.pay": "own team, its captain (leaguePayments.test.ts)", "leaguePayments.current": "own team's latest attempt, its captain only (leaguePayments.test.ts)",
   "techSupport.mine": "own requests, active members", "techSupport.submit": "own request, active members (techSupport.test.ts)",
   "discord.mine": "own Discord link, during onboarding too", "discord.unlink": "own Discord link, any signed-in account (discord.test.ts)",
@@ -357,6 +366,14 @@ describe("access matrix", () => {
     expect(placed.filter((name) => !found.includes(name)), "listed but gone").toEqual([]);
   });
 
+
+  it("keys every function it opens to staff and grant holders only (#699)", () => {
+    const staffOnly = [OWNER, STAFF, APRESIASI, HANDLERS, GOGO, GOGO_TEACHERS];
+    // Door helpers of one gathering use these too: they check `gatherings.manage` with `can`, beside the gathering's helpers.
+    const perObject = ["gatherings.list", "gatherings.checkIn"];
+    const unkeyed = [...queries, ...mutations].filter(([name, , allowed]) => staffOnly.includes(allowed) && !perObject.includes(name) && !(name in KEYS));
+    expect(unkeyed.map(([name]) => name)).toEqual([]);
+  });
 
   it("names a catalog key for every staff function it lists, in that function's own source (#699)", () => {
     for (const [name, [key]] of Object.entries(KEYS)) {
@@ -405,5 +422,57 @@ describe("permission keys (#699)", () => {
     const allBut = await customRole(t, "allbut@example.com", permissions.filter((permission) => permission !== key));
     await expect(allBut.mutation(fn, args(ids)), "all but").rejects.toThrow(DENIED);
     await expect(only.mutation(fn, args(ids)), "only").resolves.not.toThrow();
+  });
+});
+
+describe("no escalation (#699)", () => {
+  const holdsOut = "tidak kamu pegang";
+
+  it("gives an old grant only with every key it gives", async () => {
+    const t = setup();
+    const target = await account(t, "target@example.com", "Target");
+    const rolesOnly = await customRole(t, "roles@example.com", ["roles.manage"]);
+    await expect(rolesOnly.mutation(api.dashboard.setReviewer, { ownerId: target.id, reviewer: true })).rejects.toThrow(`${holdsOut}: “Tinjau apresiasi”`);
+    await expect(target.query(api.appreciations.queue, { status: "submitted", paginationOpts: page })).rejects.toThrow(DENIED);
+    const reviewer = await customRole(t, "reviewer@example.com", ["roles.manage", "appreciations.review"]);
+    await reviewer.mutation(api.dashboard.setReviewer, { ownerId: target.id, reviewer: true });
+    await expect(target.query(api.appreciations.queue, { status: "submitted", paginationOpts: page })).resolves.toBeTruthy();
+    // Admin brings keys the reviewer doesn't hold, so they can't make anyone an admin, nor take it away.
+    await expect(reviewer.mutation(api.dashboard.setRole, { ownerId: target.id, role: "admin" })).rejects.toThrow(holdsOut);
+  });
+
+  it("confirms a tag that brings a tag role only with that role's keys", async () => {
+    const t = setup();
+    const target = await account(t, "target@example.com", "Target");
+    const manager = await customRole(t, "manager@example.com", normalizePermissions(["members.manage"]));
+    await expect(manager.mutation(api.dashboard.setMemberType, { ownerId: target.id, memberType: "core", division: "Technical" }))
+      .rejects.toThrow(`${holdsOut}: “Kelola antrean Tech Support”`);
+    // A division without a tag role brings nothing, so it needs no more than members.manage.
+    await manager.mutation(api.dashboard.setMemberType, { ownerId: target.id, memberType: "core", division: "Community & External" });
+    const technical = await customRole(t, "technical@example.com", normalizePermissions(["members.manage", "techSupport.handle"]));
+    await technical.mutation(api.dashboard.setMemberType, { ownerId: target.id, memberType: "core", division: "Technical" });
+    await expect(target.query(api.techSupport.queue, {})).resolves.toBeTruthy();
+    // Taking it away ends the tag role's keys too, so it also needs them.
+    await expect(manager.mutation(api.dashboard.setMemberType, { ownerId: target.id, memberType: "member", division: "" })).rejects.toThrow(holdsOut);
+  });
+
+  it("leaves an account holding a protected key by any role to owners, active or not", async () => {
+    const t = setup();
+    const owner = await account(t, "owner@example.com", "Pemilik");
+    const holder = await customRole(t, "holder@example.com", ["roles.manage"]);
+    const plain = await account(t, "plain@example.com", "Biasa");
+    const manager = await customRole(t, "manager@example.com", normalizePermissions(["members.manage"]));
+    await expect(manager.mutation(api.dashboard.setActive, { ownerId: holder.id, active: false })).rejects.toThrow("Hanya pemilik");
+    await manager.mutation(api.dashboard.setActive, { ownerId: plain.id, active: false });
+    await owner.mutation(api.dashboard.setActive, { ownerId: holder.id, active: false });
+    await expect(manager.mutation(api.dashboard.setActive, { ownerId: holder.id, active: true })).rejects.toThrow("Hanya pemilik");
+    await owner.mutation(api.dashboard.setActive, { ownerId: holder.id, active: true });
+  });
+
+  it("refuses a per-object grant to someone whose role already gives it", async () => {
+    const { t, callers, ids } = await fixture();
+    const doorkeeper = await customRole(t, "door@example.com", ["gatherings.manage"]);
+    await expect(callers.admin.mutation(api.gatherings.setHelper, { id: ids.gathering, ownerId: doorkeeper.id, helper: true })).rejects.toThrow("lewat perannya");
+    await callers.admin.mutation(api.gatherings.setHelper, { id: ids.gathering, ownerId: ids.member, helper: true });
   });
 });

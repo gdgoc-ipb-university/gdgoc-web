@@ -150,7 +150,7 @@ describe("dashboard roles and member management", () => {
     });
     const queue = { status: "submitted" as const, paginationOpts: page };
     expect(await media.query(api.dashboard.viewer)).toMatchObject({ reviewer: false });
-    await expect(media.query(api.appreciations.queue, queue)).rejects.toThrow("tim peninjau");
+    await expect(media.query(api.appreciations.queue, queue)).rejects.toThrow("“Tinjau apresiasi”");
 
     // Staff confirm the tag unchanged: Media & Creative reviews, Technical does not.
     await admin.mutation(api.dashboard.setMemberType, { ownerId: media.id, memberType: "core", division: "Media & Creative" });
@@ -309,7 +309,7 @@ describe("dashboard roles and member management", () => {
 
     // Deactivation suspends review without clearing the grant; reactivation restores it.
     await owner.mutation(api.dashboard.setActive, { ownerId: member.id, active: false });
-    await expect(member.query(api.appreciations.queue, queue)).rejects.toThrow("tim peninjau");
+    await expect(member.query(api.appreciations.queue, queue)).rejects.toThrow("“Tinjau apresiasi”");
     await owner.mutation(api.dashboard.setReviewer, { ownerId: member.id, reviewer: true }); // already granted: no-op, not an error
     const idle = await account(t, "idle@example.com");
     await owner.mutation(api.dashboard.setActive, { ownerId: idle.id, active: false });
@@ -318,13 +318,13 @@ describe("dashboard roles and member management", () => {
     expect((await member.query(api.appreciations.queue, queue)).page).toEqual([]);
 
     await owner.mutation(api.dashboard.setReviewer, { ownerId: member.id, reviewer: false });
-    await expect(member.query(api.appreciations.queue, queue)).rejects.toThrow("tim peninjau");
+    await expect(member.query(api.appreciations.queue, queue)).rejects.toThrow("“Tinjau apresiasi”");
     const profile = await t.run((ctx) => ctx.db.query("memberProfiles").withIndex("by_owner", (q) => q.eq("ownerId", member.id)).unique());
     expect(profile).not.toHaveProperty("appreciationReviewer");
     // Demoting an admin ends review that came from the role.
     await owner.mutation(api.dashboard.setRole, { ownerId: admin.id, role: "member" });
     expect(await admin.query(api.dashboard.viewer)).toMatchObject({ role: "member", reviewer: false });
-    await expect(admin.query(api.appreciations.queue, queue)).rejects.toThrow("tim peninjau");
+    await expect(admin.query(api.appreciations.queue, queue)).rejects.toThrow("“Tinjau apresiasi”");
   });
 
   it("deactivates members, blocks their dashboard access, and protects admins and owners", async () => {

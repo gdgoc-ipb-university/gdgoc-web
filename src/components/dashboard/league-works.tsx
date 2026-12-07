@@ -1,11 +1,11 @@
 "use client";
 
-import { useQuery } from "convex/react";
 import { api } from "../../../convex/_generated/api";
 import { signedUrlSeconds } from "@/lib/league-submission";
 import { jakartaStamp } from "@/lib/league-team";
 import { LoadingPanel } from "../appreciation/shared";
 import { WorksSummary } from "../league/works";
+import { STAFF_RELOAD_MS, useLoadedQuery } from "./loaded-query";
 
 /**
  * What teams have handed in (#180), for staff: per team the current submission and when, the links, and each file
@@ -14,7 +14,7 @@ import { WorksSummary } from "../league/works";
  * disputes about timing; participants never see that history. Judging is #181.
  */
 export function LeagueWorks() {
-  const rows = useQuery(api.leagueSubmissions.staffSubmissions, {});
+  const rows = useLoadedQuery(api.leagueSubmissions.staffSubmissions, {}, { everyMs: STAFF_RELOAD_MS });
   if (rows === undefined) return <LoadingPanel label="Memuat karya…" />;
   return <section aria-labelledby="league-works-title">
     <div className="app-section-heading"><div><p className="eyebrow">TAHAP PRELIMINARY</p><h2 id="league-works-title">Karya</h2></div></div>

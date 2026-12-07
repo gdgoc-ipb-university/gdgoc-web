@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { activeFilterCount, compareMembers, defaultListState, listQueryString, matchesFilters, noFilters, pageSlice, pageWindow, readListState } from "./member-table";
+import { activeFilterCount, compareMembers, defaultListState, listQueryString, matchesFilters, noFilters, pageSlice, pageWindow, readListState, readsEveryMember } from "./member-table";
 
 describe("members table", () => {
   it("cuts pages and pulls an out-of-range page back into the list", () => {
@@ -58,5 +58,15 @@ describe("members table", () => {
     expect(matchesFilters(member, { ...noFilters, league: true })).toBe(false);
     expect(matchesFilters({ ...member, league: true }, { ...noFilters, league: true, community: ["core"] })).toBe(true);
     expect(activeFilterCount({ ...noFilters, league: true })).toBe(1);
+  });
+});
+
+describe("which views read every member (#471)", () => {
+  it("is a filter or a name sort without a search", () => {
+    expect(readsEveryMember({ search: "", filters: noFilters, sort: "joined-desc" })).toBe(false);
+    expect(readsEveryMember({ search: "", filters: noFilters, sort: "joined-asc" })).toBe(false);
+    expect(readsEveryMember({ search: "", filters: noFilters, sort: "name-asc" })).toBe(true);
+    expect(readsEveryMember({ search: "", filters: { ...noFilters, league: true }, sort: "joined-desc" })).toBe(true);
+    expect(readsEveryMember({ search: " adi ", filters: { ...noFilters, league: true }, sort: "name-desc" })).toBe(false);
   });
 });

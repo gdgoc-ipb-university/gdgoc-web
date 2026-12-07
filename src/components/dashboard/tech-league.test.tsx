@@ -22,11 +22,17 @@ vi.mock("convex/react", () => ({
   useQuery: (ref: FunctionReference<"query">, args: unknown) => args === "skip" ? undefined : ({ "league:staffTeams": teams } as Record<string, unknown>)[getFunctionName(ref)],
   useMutation: (ref: FunctionReference<"mutation">) => ({ "league:importRegistrations": importRegistrations } as Record<string, unknown>)[getFunctionName(ref)] ?? vi.fn(async () => null),
 }));
+// The page's lists load once (#471); here they read the same fake as `useQuery`, and `reloaded` records each reload.
+const { reloaded } = vi.hoisted(() => ({ reloaded: vi.fn() }));
+vi.mock("./loaded-query", async (importOriginal) => {
+  const { useQuery } = await import("convex/react");
+  return { ...await importOriginal<typeof import("./loaded-query")>(), useLoadedQuery: useQuery, useReloadLoaded: () => reloaded };
+});
 
 const viewer: DashboardViewer = { id: "me" as DashboardViewer["id"], name: "Saya", email: "me@example.com", role: "admin", active: true, onboarded: true, reviewer: true, memberType: null, division: null, tagConfirmed: false, campus: "", studyProgram: "", instagram: "", doorHelper: false, photo: null, photoUploaded: false, techSupportHandler: false, leagueDocumentReviewer: false };
 const show = (role: DashboardViewer["role"] = "admin") => render(<ViewerContext.Provider value={{ ...viewer, role }}><TechLeagueTeams /></ViewerContext.Provider>);
 
-afterEach(() => { cleanup(); importRegistrations.mockClear(); });
+afterEach(() => { cleanup(); reloaded.mockClear(); importRegistrations.mockClear(); });
 
 describe("Tech League for staff", () => {
   it("lists teams by track with the captain's email as the only contact", () => {
@@ -67,5 +73,7 @@ describe("Tech League for staff", () => {
     await userEvent.click(screen.getByRole("button", { name: "Simpan 1 tim" }));
     expect(importRegistrations).toHaveBeenCalledWith({ rows: [{ email: "rania@example.com", paid: true }] });
     expect(await screen.findByText(/Impor selesai: 1 tim baru terdaftar/)).toBeTruthy();
+    await userEvent.click(screen.getByRole("button", { name: "Selesai" }));
+    expect(reloaded).toHaveBeenCalledTimes(1);
   });
 });

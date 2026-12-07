@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { useMutation, useQuery } from "convex/react";
+import { useMutation } from "convex/react";
 import type { FunctionReturnType } from "convex/server";
 import { api } from "../../../convex/_generated/api";
 import { readableError } from "@/lib/draft-session";
@@ -10,6 +10,7 @@ import { megabytes, signedUrlSeconds } from "@/lib/league-submission";
 import { jakartaStamp } from "@/lib/league-team";
 import { LoadingPanel } from "../appreciation/shared";
 import { DocumentDownload, reviewTone } from "../league/documents";
+import { LoadedQueryScope, STAFF_RELOAD_MS, useLoadedQuery, useReloadLoaded } from "./loaded-query";
 import { useDashboardViewer } from "./viewer";
 
 type Row = FunctionReturnType<typeof api.leagueDocuments.queue>[number];
@@ -22,8 +23,14 @@ const filters: DocumentReview[] = ["waiting", "again", "accepted"];
  * reviewers are not staff and cannot open the Tech League staff page.
  */
 export function LeagueDocumentsQueue() {
+  return <LoadedQueryScope><Queue /></LoadedQueryScope>;
+}
+
+// The queue reads every document of the season, so it loads once, every minute while in view, and after each decision
+// made here, instead of re-running on every upload and review (#471).
+function Queue() {
   const viewer = useDashboardViewer();
-  const rows = useQuery(api.leagueDocuments.queue, viewer.leagueDocumentReviewer ? {} : "skip");
+  const rows = useLoadedQuery(api.leagueDocuments.queue, viewer.leagueDocumentReviewer ? {} : "skip", { everyMs: STAFF_RELOAD_MS });
   const [filter, setFilter] = useState<DocumentReview>("waiting");
   if (!viewer.leagueDocumentReviewer) return <div className="app-panel"><h2>Khusus pemeriksa dokumen Tech League.</h2><p>Halaman ini dibuka untuk admin dan anggota yang ditunjuk pemilik sebagai pemeriksa dokumen.</p></div>;
   if (rows === undefined) return <LoadingPanel label="Memuat dokumen…" />;
@@ -42,6 +49,7 @@ export function LeagueDocumentsQueue() {
 
 function Document({ row }: { row: Row }) {
   const decide = useMutation(api.leagueDocuments.decide);
+  const reload = useReloadLoaded();
   const [asking, setAsking] = useState(false);
   const [reason, setReason] = useState("");
   const [busy, setBusy] = useState(false);
@@ -52,7 +60,7 @@ function Document({ row }: { row: Row }) {
   async function send(decision: "accepted" | "again") {
     if (decision === "again" && !reason.trim()) { setError("Tulis alasan supaya tim tahu apa yang perlu diperbaiki."); return; }
     setBusy(true); setError("");
-    try { await decide({ documentId: row._id, decision, ...(decision === "again" ? { reason } : {}) }); setAsking(false); setReason(""); } catch (cause) { setError(readableError(cause)); } finally { setBusy(false); }
+    try { await decide({ documentId: row._id, decision, ...(decision === "again" ? { reason } : {}) }); setAsking(false); setReason(""); reload(); } catch (cause) { setError(readableError(cause)); } finally { setBusy(false); }
   }
 
   return <li className="app-panel dash-league-doc" aria-labelledby={id}>

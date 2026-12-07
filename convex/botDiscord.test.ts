@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { components } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
 import schema from "./schema";
+import { withSeededRoles } from "./roles.testing";
 import { leagueSeason, type LeagueTrack } from "../src/lib/league-team";
 
 // The bot API's look-ups by Discord ID (#630, #450): only for an ID linked to an active account, and never a list.
@@ -12,7 +13,7 @@ import { leagueSeason, type LeagueTrack } from "../src/lib/league-team";
 const modules = import.meta.glob("./**/*.ts");
 const key = "bot-key-0123456789abcdef";
 
-function setup() { const t = convexTest(schema, modules); betterAuthTest.register(t); return t; }
+function setup() { const t = convexTest(schema, modules); betterAuthTest.register(t); return withSeededRoles(t); }
 type T = ReturnType<typeof setup>;
 
 function get(t: T, path: string, authorization: string | null = `Bearer ${key}`) {

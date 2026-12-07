@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { api, components } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
 import schema from "./schema";
+import { withSeededRoles } from "./roles.testing";
 import { toJakartaInput } from "../src/lib/assignment";
 
 const modules = import.meta.glob("./**/*.ts");
@@ -15,7 +16,7 @@ const task = (extra: object = {}, dueAt = Date.now() + 48 * hour) => ({
   title: "Join Discord", description: "Flag-nya ada di kanal #pengumuman.", dueAt: toJakartaInput(dueAt), audience: ["member" as const], flag: { flag: ` ${FLAG} `, ...points }, ...extra,
 });
 
-function setup() { const t = convexTest(schema, modules); betterAuthTest.register(t); return t; }
+function setup() { const t = convexTest(schema, modules); betterAuthTest.register(t); return withSeededRoles(t); }
 type Test = ReturnType<typeof setup>;
 async function account(t: Test, email: string, memberType: "member" | "core" = "member") {
   const user = await t.mutation(components.betterAuth.adapter.create, {

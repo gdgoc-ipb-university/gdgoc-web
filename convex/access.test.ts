@@ -11,8 +11,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { api, components, internal } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
 import schema from "./schema";
+import { withSeededRoles } from "./roles.testing";
 import { toJakartaInput } from "../src/lib/assignment";
 import { leagueSeason } from "../src/lib/league-team";
+import { normalizePermissions, permissions, type Permission } from "../src/lib/permissions";
 
 const modules = import.meta.glob("./**/*.ts");
 const page = { numItems: 10, cursor: null };
@@ -39,7 +41,7 @@ const SOLVERS: Role[] = MEMBERS.filter((role) => role !== "admin" && role !== "o
 const LEAGUE: Role[] = ["entrant", "member"];
 const LEAGUE_ACCOUNTS: Role[] = ["fresh", "entrant", ...MEMBERS];
 
-function setup() { const t = convexTest(schema, modules); betterAuthTest.register(t); return t; }
+function setup() { const t = convexTest(schema, modules); betterAuthTest.register(t); return withSeededRoles(t); }
 type Test = ReturnType<typeof setup>;
 type Caller = Pick<Test, "query" | "mutation">;
 
@@ -259,6 +261,33 @@ const mutations: [string, Any, Role[], (ids: Ids) => object][] = [
 
 // Door helpers of one gathering also use gatherings.list, get and checkIn; gatherings.test.ts covers them.
 
+/**
+ * The key each staff function checks (#699), then any other key the narrowest working call in the matrix needs: giving
+ * a grant needs the keys it gives, and tagging someone Core Team Technical brings that division's tag role.
+ */
+const KEYS: Record<string, [Permission, ...Permission[]]> = {
+  "dashboard.members": ["members.view"], "dashboard.member": ["members.view"], "dashboard.stats": ["members.view"], "discordRoles.health": ["members.view"],
+  "dashboard.exportMembers": ["members.export"],
+  "dashboard.accessLog": ["accessLog.view"], "dashboard.deleteAccount": ["members.delete"],
+  "dashboard.setActive": ["members.manage"], "dashboard.correctProfile": ["members.manage"], "photos.removeFor": ["members.manage"],
+  "dashboard.setMemberType": ["members.manage", "techSupport.handle"],
+  "dashboard.setRole": ["roles.manage", "members.manage", "assignments.manage", "assignments.review", "programs.manage", "gatherings.manage", "cards.manage", "appreciations.review", "techSupport.handle", "league.manage", "league.documents.review", "league.withdrawals.review", "gogo.manage", "games.moderate"],
+  "dashboard.setReviewer": ["roles.manage", "appreciations.review"], "dashboard.setTechSupportHandler": ["roles.manage", "techSupport.handle"],
+  "dashboard.setLeagueDocumentReviewer": ["roles.manage", "league.documents.review"], "dashboard.setGogoModerator": ["roles.manage", "gogo.teachers.manage"],
+  "memberOprec.panel": ["members.oprec"], "memberOprec.set": ["members.oprec"], "discordRoles.resync": ["discord.resync"],
+  "cards.printSelection": ["cards.manage"], "cards.printCards": ["cards.manage"], "cards.issueFor": ["cards.manage"], "cards.setRevoked": ["cards.manage"],
+};
+
+/** An account holding one custom role with exactly these keys, stored as given (not normalised). */
+async function customRole(t: Test, email: string, keys: string[]) {
+  const caller = await account(t, email, "Peran Khusus");
+  await t.run(async (ctx) => {
+    const roleId = await ctx.db.insert("roles", { name: email, description: "", permissions: keys, updatedAt: 1, updatedBy: "test" });
+    await ctx.db.insert("roleAssignments", { ownerId: caller.id, roleId, assignedBy: "test", assignedAt: 1 });
+  });
+  return caller;
+}
+
 /** Public functions outside the matrix: open to anyone, or acting only on the caller's own data (covered in their own tests). */
 const OPEN: Record<string, string> = {
   "auth.configuration": "public: whether Google sign-in is configured",
@@ -321,6 +350,17 @@ describe("access matrix", () => {
   });
 
 
+  it("names a catalog key for every staff function it lists, in that function's own source (#699)", () => {
+    for (const [name, [key]] of Object.entries(KEYS)) {
+      const [file, fn] = name.split(".");
+      const source = readFileSync(`${__dirname}/${file}.ts`, "utf8");
+      const start = source.search(new RegExp(`^export const ${fn} = (?:query|mutation|action)\\(`, "m"));
+      expect(start, name).toBeGreaterThanOrEqual(0);
+      const end = source.indexOf("\nexport const ", start + 1);
+      expect(source.slice(start, end < 0 ? undefined : end), name).toContain(`"${key}"`);
+    }
+  });
+
   it.each(queries)("%s answers only its roles", async (_name, fn, allowed, args) => {
     const { callers, ids } = await fixture();
     for (const role of ROLES) {
@@ -335,5 +375,27 @@ describe("access matrix", () => {
     for (const role of ROLES.filter((role) => !allowed.includes(role))) await expect(callers[role].mutation(fn, args(ids)), role).rejects.toThrow(DENIED);
     // The narrowest allowed role, so a guard that only admits staff fails here for graders and Apresiasi reviewers.
     await expect(callers[allowed[0]].mutation(fn, args(ids)), allowed[0]).resolves.not.toThrow();
+  });
+});
+
+describe("permission keys (#699)", () => {
+  const keyed = <T extends [string, ...unknown[]]>(rows: T[]) => rows.filter(([name]) => name in KEYS);
+
+  it.each(keyed(queries))("%s answers a custom role with only its key, and refuses one with every other key", async (name, fn, _allowed, args) => {
+    const { t, ids } = await fixture();
+    const [key, ...extra] = KEYS[name];
+    const only = await customRole(t, "only@example.com", normalizePermissions([key, ...extra]));
+    const allBut = await customRole(t, "allbut@example.com", permissions.filter((permission) => permission !== key));
+    await expect(only.query(fn, args(ids)), "only").resolves.not.toThrow();
+    await expect(allBut.query(fn, args(ids)), "all but").rejects.toThrow(DENIED);
+  });
+
+  it.each(keyed(mutations))("%s accepts a custom role with only its key, and refuses one with every other key", async (name, fn, _allowed, args) => {
+    const { t, ids } = await fixture();
+    const [key, ...extra] = KEYS[name];
+    const only = await customRole(t, "only@example.com", normalizePermissions([key, ...extra]));
+    const allBut = await customRole(t, "allbut@example.com", permissions.filter((permission) => permission !== key));
+    await expect(allBut.mutation(fn, args(ids)), "all but").rejects.toThrow(DENIED);
+    await expect(only.mutation(fn, args(ids)), "only").resolves.not.toThrow();
   });
 });

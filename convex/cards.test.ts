@@ -4,12 +4,13 @@ import betterAuthTest from "@convex-dev/better-auth/test";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { api, components } from "./_generated/api";
 import schema from "./schema";
+import { withSeededRoles } from "./roles.testing";
 import { cardTokenPattern } from "../src/lib/member-card";
 
 const modules = import.meta.glob("./**/*.ts");
 const photo = "https://lh3.googleusercontent.com/a/example=s96-c";
 
-function setup() { const t = convexTest(schema, modules); betterAuthTest.register(t); return t; }
+function setup() { const t = convexTest(schema, modules); betterAuthTest.register(t); return withSeededRoles(t); }
 type Test = ReturnType<typeof setup>;
 async function account(t: Test, email: string, name: string, { onboarded = true } = {}) {
   const user = await t.mutation(components.betterAuth.adapter.create, {

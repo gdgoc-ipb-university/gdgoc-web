@@ -5,7 +5,10 @@ import { components } from "./_generated/api";
 import type { Doc } from "./_generated/dataModel";
 import { authComponent, isReviewer, reviewsByTag } from "./auth";
 import { logAccess, tagValue } from "./accessLog";
-import { dashboardAccess, handlesLeagueDocuments, handlesTechSupport, handlesTechSupportByTag, isActive, managesGogo, mirrorGrant, ownerIds, requireMember, requireStaff, roleOf } from "./access";
+import {
+  dashboardAccess, grantPermissions, handlesLeagueDocuments, handlesTechSupport, handlesTechSupportByTag, isActive, managesGogo, mirrorGrant, ownerIds,
+  requireHolds, requireNotProtected, requirePermission, roleOf, tagDivisionOf, tagRolesOf,
+} from "./access";
 
 export { ownerIds };
 import { memberType } from "./schema";
@@ -122,7 +125,7 @@ export const members = query({
     page: v.number(), pageSize: v.number(),
   },
   handler: async (ctx, { search, filters: given, sort, page, pageSize }) => {
-    await requireStaff(ctx);
+    await requirePermission(ctx, "members.view");
     const filters = { ...noFilters, ...given };
     const term = search.trim().slice(0, 80);
     const order = sort ?? (term ? null : DEFAULT_SORT);
@@ -164,12 +167,11 @@ async function joinedPage(ctx: QueryCtx, order: "joined-desc" | "joined-asc", to
   return (await joined(forward === "desc" ? "asc" : "desc").take(total - start)).slice(total - end).reverse();
 }
 
-/** One page of the members CSV. Owners only: it carries every member's email and leaves the dashboard. */
+/** One page of the members CSV, for `members.export`: it carries every member's email and leaves the dashboard. */
 export const exportMembers = query({
   args: { paginationOpts: paginationOptsValidator },
   handler: async (ctx, { paginationOpts }) => {
-    const actor = await requireMember(ctx);
-    if (actor.role !== "owner") throw new ConvexError({ code: "FORBIDDEN", message: "Hanya pemilik yang bisa mengunduh data anggota." });
+    await requirePermission(ctx, "members.export");
     const result = await ctx.db.query("memberProfiles").withIndex("by_completed", (q) => q.gt("completedAt", 0)).paginate(paginationOpts);
     return {
       ...result,
@@ -186,7 +188,7 @@ export const exportMembers = query({
 export const member = query({
   args: { ownerId: v.string() },
   handler: async (ctx, { ownerId }) => {
-    await requireStaff(ctx);
+    await requirePermission(ctx, "members.view");
     const profile = await ctx.db.query("memberProfiles").withIndex("by_owner", (q) => q.eq("ownerId", ownerId)).unique();
     if (!profile?.completedAt) return null;
     const [row, submissions, appreciations, recent] = await Promise.all([
@@ -225,14 +227,13 @@ export const member = query({
 });
 
 /**
- * The access log for owners, newest first: everyone's, or one member's. Names come from the profile, then the sign-in
+ * The access log for `accessLog.view`, newest first: everyone's, or one member's. Names come from the profile, then the sign-in
  * account; a deleted account has neither and comes back as null.
  */
 export const accessLog = query({
   args: { ownerId: v.optional(v.string()), paginationOpts: paginationOptsValidator },
   handler: async (ctx, { ownerId, paginationOpts }) => {
-    const actor = await requireMember(ctx);
-    if (actor.role !== "owner") throw new ConvexError({ code: "FORBIDDEN", message: "Hanya pemilik yang bisa melihat riwayat akses." });
+    await requirePermission(ctx, "accessLog.view");
     const rows = ownerId
       ? ctx.db.query("accessLog").withIndex("by_target", (q) => q.eq("targetId", ownerId))
       : ctx.db.query("accessLog").withIndex("by_at");
@@ -281,7 +282,7 @@ async function deleteAuthRows(ctx: MutationCtx, model: "session" | "account", us
 }
 
 /**
- * Owners delete a member's account on request (`/privasi`): profile, Apresiasi, assignment submissions with their files
+ * Holders of `members.delete` (owners) delete a member's account on request (`/privasi`): profile, Apresiasi, assignment submissions with their files
  * and review rows, pending uploads, Bogor Run rows, reviewer grants, role assignments, the member card, check-ins and door helper grants,
  * Tech Support requests, Tech League teams and participant profiles (#458), the uploaded photo and its file, flag task
  * solves and wrong-try counts, the Discord link (#242), and the sign-in accounts (Google's and Discord's) and sessions.
@@ -292,11 +293,11 @@ async function deleteAuthRows(ctx: MutationCtx, model: "session" | "account", us
 export const deleteAccount = mutation({
   args: { ownerId: v.string(), confirmName: v.string() },
   handler: async (ctx, { ownerId, confirmName }) => {
-    const actor = await requireMember(ctx);
-    if (actor.role !== "owner") throw new ConvexError({ code: "FORBIDDEN", message: "Hanya pemilik yang bisa menghapus akun." });
+    const actor = await requirePermission(ctx, "members.delete");
     if (ownerId === actor.user._id) throw new ConvexError("Kamu tidak bisa menghapus akunmu sendiri dari sini.");
     const { profile, row } = await target(ctx, ownerId);
     if (row.role === "owner") throw new ConvexError("Akun pemilik diatur lewat konfigurasi server dan tidak bisa dihapus dari sini.");
+    await requireNotProtected(ctx, actor, ownerId, profile);
     if (confirmName.trim() !== profile.fullName.trim()) throw new ConvexError({ code: "VALIDATION", message: "Ketik nama anggota persis seperti tertulis untuk konfirmasi." });
 
     const counts = { appreciations: 0, appreciationReviews: 0, submissions: 0, submissionReviews: 0, files: 0, gameRuns: 0, gameBests: 0, reviewerGrants: 0, sessions: 0, accounts: 0, enrolments: 0, mentorGrants: 0, cards: 0, checkIns: 0, helperGrants: 0, techSupportRequests: 0, photos: 0, leagueTeams: 0, flagSolves: 0, flagAttempts: 0, discordLinks: 0, leagueParticipants: 0, roleAssignments: 0 };
@@ -366,7 +367,7 @@ export const deleteAccount = mutation({
 export const stats = query({
   args: {},
   handler: async (ctx): Promise<MemberStats> => {
-    await requireStaff(ctx);
+    await requirePermission(ctx, "members.view");
     const owners = await ownerIds(ctx);
     return await countedStats(ctx, owners) ?? await scanStats(ctx, owners);
   },
@@ -400,8 +401,8 @@ async function target(ctx: MutationCtx, ownerId: string) {
 export const setRole = mutation({
   args: { ownerId: v.string(), role: v.union(v.literal("admin"), v.literal("member")) },
   handler: async (ctx, args) => {
-    const actor = await requireMember(ctx);
-    if (actor.role !== "owner") throw new ConvexError({ code: "FORBIDDEN", message: "Hanya pemilik yang bisa mengubah peran admin." });
+    const actor = await requirePermission(ctx, "roles.manage");
+    requireHolds(actor, await grantPermissions(ctx, "admin"));
     const { profile, row } = await target(ctx, args.ownerId);
     if (row.role === "owner") throw new ConvexError("Peran pemilik diatur lewat konfigurasi server.");
     if (row.role === args.role) return;
@@ -416,8 +417,8 @@ export const setRole = mutation({
 export const setReviewer = mutation({
   args: { ownerId: v.string(), reviewer: v.boolean() },
   handler: async (ctx, args) => {
-    const actor = await requireMember(ctx);
-    if (actor.role !== "owner") throw new ConvexError({ code: "FORBIDDEN", message: "Hanya pemilik yang bisa mengatur peninjau apresiasi." });
+    const actor = await requirePermission(ctx, "roles.manage");
+    requireHolds(actor, await grantPermissions(ctx, "appreciationReviewer"));
     const { profile, row } = await target(ctx, args.ownerId);
     if (row.role === "owner") throw new ConvexError("Pemilik sudah menjadi peninjau lewat konfigurasi server.");
     if (args.reviewer && row.role === "admin") throw new ConvexError("Admin sudah bisa meninjau apresiasi.");
@@ -436,8 +437,8 @@ export const setReviewer = mutation({
 export const setTechSupportHandler = mutation({
   args: { ownerId: v.string(), handler: v.boolean() },
   handler: async (ctx, args) => {
-    const actor = await requireMember(ctx);
-    if (actor.role !== "owner") throw new ConvexError({ code: "FORBIDDEN", message: "Hanya pemilik yang bisa mengatur pengelola Tech Support." });
+    const actor = await requirePermission(ctx, "roles.manage");
+    requireHolds(actor, await grantPermissions(ctx, "techSupportHandler"));
     const { profile, row } = await target(ctx, args.ownerId);
     if (args.handler && row.role !== "member") throw new ConvexError("Admin dan pemilik sudah bisa mengelola antrean Tech Support.");
     if (row.techSupportHandler === args.handler) return;
@@ -455,8 +456,8 @@ export const setTechSupportHandler = mutation({
 export const setLeagueDocumentReviewer = mutation({
   args: { ownerId: v.string(), reviewer: v.boolean() },
   handler: async (ctx, args) => {
-    const actor = await requireMember(ctx);
-    if (actor.role !== "owner") throw new ConvexError({ code: "FORBIDDEN", message: "Hanya pemilik yang bisa mengatur pemeriksa dokumen Tech League." });
+    const actor = await requirePermission(ctx, "roles.manage");
+    requireHolds(actor, await grantPermissions(ctx, "leagueDocumentReviewer"));
     const { profile, row } = await target(ctx, args.ownerId);
     if (args.reviewer && row.role !== "member") throw new ConvexError("Admin dan pemilik sudah bisa memeriksa dokumen Tech League.");
     if (row.leagueDocumentReviewer === args.reviewer) return;
@@ -474,8 +475,8 @@ export const setLeagueDocumentReviewer = mutation({
 export const setGogoModerator = mutation({
   args: { ownerId: v.string(), moderator: v.boolean() },
   handler: async (ctx, args) => {
-    const actor = await requireMember(ctx);
-    if (actor.role !== "owner") throw new ConvexError({ code: "FORBIDDEN", message: "Hanya pemilik yang bisa mengatur moderator Discord." });
+    const actor = await requirePermission(ctx, "roles.manage");
+    requireHolds(actor, await grantPermissions(ctx, "gogoModerator"));
     const { profile, row } = await target(ctx, args.ownerId);
     if (args.moderator && row.role === "owner") throw new ConvexError("Pemilik sudah bisa mengelola Gogo.");
     if (row.gogoModerator === args.moderator) return;
@@ -489,11 +490,12 @@ export const setGogoModerator = mutation({
 export const setActive = mutation({
   args: { ownerId: v.string(), active: v.boolean() },
   handler: async (ctx, args) => {
-    const actor = await requireStaff(ctx);
+    const actor = await requirePermission(ctx, "members.manage");
     if (args.ownerId === actor.user._id) throw new ConvexError("Kamu tidak bisa mengubah status akunmu sendiri.");
     const { profile, row } = await target(ctx, args.ownerId);
     if (row.role === "owner") throw new ConvexError("Akun pemilik tidak bisa dinonaktifkan dari dashboard.");
-    if (row.role === "admin") throw new ConvexError(actor.role === "owner" ? "Turunkan peran admin terlebih dahulu." : "Hanya pemilik yang bisa mengelola akun admin.");
+    // Deactivating keeps the account's roles but suspends every key they carry; reactivating brings them back.
+    await requireNotProtected(ctx, actor, args.ownerId, profile);
     if (row.active === args.active) return;
     await patchProfile(ctx, profile._id, { deactivatedAt: args.active ? undefined : Date.now(), accessUpdatedBy: actor.user._id });
     await logAccess(ctx, { actorId: actor.user._id, targetId: args.ownerId, change: "active", from: args.active ? "deactivated" : "active", to: args.active ? "active" : "deactivated" });
@@ -508,11 +510,14 @@ export const setActive = mutation({
 export const setMemberType = mutation({
   args: { ownerId: v.string(), memberType, division: v.string() },
   handler: async (ctx, args) => {
-    const actor = await requireStaff(ctx);
+    const actor = await requirePermission(ctx, "members.manage");
     const { profile } = await target(ctx, args.ownerId);
     const division = args.memberType === "member" ? "" : args.division.trim();
     const errors = validateStaffRole({ memberType: args.memberType, division });
     if (Object.keys(errors).length) throw new ConvexError(Object.values(errors)[0]!);
+    // A confirmed Core Team or BoD tag brings its division's tag roles, so changing which one counts as giving and taking them.
+    const [was, will] = [tagDivisionOf(profile), tagDivisionOf({ ...profile, memberType: args.memberType, division: division || undefined, tagConfirmedAt: 1 })];
+    if (was !== will) requireHolds(actor, [...await tagRolesOf(ctx, was), ...await tagRolesOf(ctx, will)].flatMap((role) => role.permissions));
     const from = tagValue(profile.memberType, profile.division), to = tagValue(args.memberType, division || undefined);
     // Saving from the dashboard also confirms the tag, so saving it unchanged is how staff confirm a self-declared one.
     await patchProfile(ctx, profile._id, { memberType: args.memberType, division: division || undefined, tagConfirmedAt: Date.now(), tagConfirmedBy: actor.user._id });
@@ -524,19 +529,20 @@ export const setMemberType = mutation({
 });
 
 /**
- * Staff correct a member's profile answers from the member page (#235), under the hierarchy of the other tools there:
- * admins correct members, owners also admins, and no one an owner or themselves (members edit their own on Profil).
+ * Holders of `members.manage` correct a member's profile answers from the member page (#235), under the rule of the
+ * other tools there: only owners correct accounts that change other people's access, and no one an owner or themselves
+ * (members edit their own on Profil).
  * Onboarding's rules and the revision check apply, as in the member's own edit. Each correction is logged with the
  * fields it changed, not their values; a correction that changes nothing is not logged.
  */
 export const correctProfile = mutation({
   args: { ownerId: v.string(), revision: v.number(), values: profileValues },
   handler: async (ctx, { ownerId, revision, values }) => {
-    const actor = await requireStaff(ctx);
+    const actor = await requirePermission(ctx, "members.manage");
     if (ownerId === actor.user._id) throw new ConvexError("Ubah profilmu sendiri dari halaman Profil.");
     const { profile, row } = await target(ctx, ownerId);
     if (row.role === "owner") throw new ConvexError("Profil pemilik tidak bisa dikoreksi dari dashboard.");
-    if (row.role === "admin" && actor.role !== "owner") throw new ConvexError("Hanya pemilik yang bisa mengelola akun admin.");
+    await requireNotProtected(ctx, actor, ownerId, profile);
     const edit = await editProfile(ctx, profile, revision, values);
     const fields = edit.changed.join(",");
     if (fields) await logAccess(ctx, { actorId: actor.user._id, targetId: ownerId, change: "profile", from: fields, to: fields });

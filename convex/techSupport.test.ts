@@ -200,19 +200,6 @@ describe("Tech Support requests", () => {
     expect(await row(bod.id)).toEqual({ roles: ["Pengelola Tech Support"], handles: true });
   });
 
-  it("lets only owners grant the queue, to active members who are not staff, and logs each change", async () => {
-    const { t, owner, admin, handler, member } = await world();
-    await expect(admin.mutation(api.dashboard.setTechSupportHandler, { ownerId: member.id, handler: true })).rejects.toThrow(/“Kelola peran”/);
-    await expect(owner.mutation(api.dashboard.setTechSupportHandler, { ownerId: admin.id, handler: true })).rejects.toThrow(/sudah bisa/);
-    await owner.mutation(api.dashboard.setActive, { ownerId: member.id, active: false });
-    await expect(owner.mutation(api.dashboard.setTechSupportHandler, { ownerId: member.id, handler: true })).rejects.toThrow(/Aktifkan kembali/);
-    // The fixture gave the role from the member's page; granting it again changes nothing and logs nothing.
-    await owner.mutation(api.dashboard.setTechSupportHandler, { ownerId: handler.id, handler: true });
-    const log = (await t.run((ctx) => ctx.db.query("accessLog").collect())).map(({ change, targetId, from, to }) => ({ change, targetId, from, to }));
-    expect(log.filter((row) => row.targetId === handler.id)).toEqual([{ change: "roleAssigned", targetId: handler.id, from: "", to: "Pengelola Tech Support" }]);
-    expect((await owner.query(api.dashboard.member, { ownerId: handler.id }))).toMatchObject({ roles: ["Pengelola Tech Support"] });
-  });
-
   it("moves a request through its statuses, needs a mentor to match, and keeps the first match time", async () => {
     try {
       const { handler, member } = await world();

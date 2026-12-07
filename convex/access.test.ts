@@ -183,7 +183,7 @@ const queries: [string, Any, Role[], (ids: Ids) => object][] = [
   ["gatherings.exportCheckIns", api.gatherings.exportCheckIns, STAFF, (ids) => ({ id: ids.gathering })],
   ["discordRoles.health", api.discordRoles.health, STAFF, () => ({})],
   ["gogo.overview", api.gogo.overview, GOGO, () => ({})],
-  ["gogo.facts", api.gogo.facts, GOGO, () => ({})],
+  ["gogo.facts", api.gogo.facts, GOGO, () => ({ search: "", filter: "all" as const, page: 1, pageSize: 25 })],
   ["gogo.auditLog", api.gogo.auditLog, GOGO, () => ({ paginationOpts: page })],
   ["gogo.teachers", api.gogo.teachers, GOGO, () => ({})],
   ["gogo.teacherCandidates", api.gogo.teacherCandidates, GOGO_TEACHERS, () => ({ search: "Rania" })],
@@ -212,11 +212,6 @@ const queries: [string, Any, Role[], (ids: Ids) => object][] = [
 ];
 
 const mutations: [string, Any, Role[], (ids: Ids) => object][] = [
-  ["dashboard.setRole", api.dashboard.setRole, OWNER, (ids) => ({ ownerId: ids.member, role: "admin" })],
-  ["dashboard.setReviewer", api.dashboard.setReviewer, OWNER, (ids) => ({ ownerId: ids.member, reviewer: true })],
-  ["dashboard.setTechSupportHandler", api.dashboard.setTechSupportHandler, OWNER, (ids) => ({ ownerId: ids.member, handler: true })],
-  ["dashboard.setLeagueDocumentReviewer", api.dashboard.setLeagueDocumentReviewer, OWNER, (ids) => ({ ownerId: ids.member, reviewer: true })],
-  ["dashboard.setGogoModerator", api.dashboard.setGogoModerator, OWNER, (ids) => ({ ownerId: ids.member, moderator: true })],
   ["dashboard.deleteAccount", api.dashboard.deleteAccount, OWNER, (ids) => ({ ownerId: ids.member, confirmName: "Rania Putri" })],
   ["dashboard.setActive", api.dashboard.setActive, STAFF, (ids) => ({ ownerId: ids.member, active: false })],
   ["dashboard.setMemberType", api.dashboard.setMemberType, STAFF, (ids) => ({ ownerId: ids.member, memberType: "core", division: "Technical" })],
@@ -289,9 +284,6 @@ const KEYS: Record<string, [Permission, ...Permission[]]> = {
   "dashboard.accessLog": ["accessLog.view"], "dashboard.deleteAccount": ["members.delete"],
   "dashboard.setActive": ["members.manage"], "dashboard.correctProfile": ["members.manage"], "photos.removeFor": ["members.manage"],
   "dashboard.setMemberType": ["members.manage", "techSupport.handle"],
-  "dashboard.setRole": ["roles.manage", "members.manage", "assignments.manage", "assignments.review", "programs.manage", "gatherings.manage", "cards.manage", "appreciations.review", "techSupport.handle", "league.manage", "league.documents.review", "league.withdrawals.review", "gogo.manage", "games.moderate"],
-  "dashboard.setReviewer": ["roles.manage", "appreciations.review"], "dashboard.setTechSupportHandler": ["roles.manage", "techSupport.handle"],
-  "dashboard.setLeagueDocumentReviewer": ["roles.manage", "league.documents.review"], "dashboard.setGogoModerator": ["roles.manage", "gogo.teachers.manage"],
   "memberOprec.panel": ["members.oprec"], "memberOprec.set": ["members.oprec"], "discordRoles.resync": ["discord.resync"],
   "cards.printSelection": ["cards.manage"], "cards.printCards": ["cards.manage"], "cards.issueFor": ["cards.manage"], "cards.setRevoked": ["cards.manage"],
   "assignments.adminList": ["assignments.manage"], "assignments.staffList": ["assignments.manage"], "assignments.slugPreview": ["assignments.manage"], "assignments.create": ["assignments.manage"],
@@ -451,17 +443,17 @@ describe("permission keys (#699)", () => {
 describe("no escalation (#699)", () => {
   const holdsOut = "tidak kamu pegang";
 
-  it("gives an old grant only with every key it gives", async () => {
+  it("gives a system role only with every key it carries", async () => {
     const t = setup();
     const target = await account(t, "target@example.com", "Target");
     const rolesOnly = await customRole(t, "roles@example.com", ["roles.manage"]);
-    await expect(rolesOnly.mutation(api.dashboard.setReviewer, { ownerId: target.id, reviewer: true })).rejects.toThrow(`${holdsOut}: “Tinjau apresiasi”`);
+    await expect(giveRole(t, rolesOnly, target.id, "appreciationReviewer")).rejects.toThrow(`${holdsOut}: “Tinjau apresiasi”`);
     await expect(target.query(api.appreciations.queue, { status: "submitted", paginationOpts: page })).rejects.toThrow(DENIED);
     const reviewer = await customRole(t, "reviewer@example.com", ["roles.manage", "appreciations.review"]);
-    await reviewer.mutation(api.dashboard.setReviewer, { ownerId: target.id, reviewer: true });
+    await giveRole(t, reviewer, target.id, "appreciationReviewer");
     await expect(target.query(api.appreciations.queue, { status: "submitted", paginationOpts: page })).resolves.toBeTruthy();
-    // Admin brings keys the reviewer doesn't hold, so they can't make anyone an admin, nor take it away.
-    await expect(reviewer.mutation(api.dashboard.setRole, { ownerId: target.id, role: "admin" })).rejects.toThrow(holdsOut);
+    // Admin brings keys the reviewer doesn't hold, so they can't make anyone an admin.
+    await expect(giveRole(t, reviewer, target.id, "admin")).rejects.toThrow(holdsOut);
   });
 
   it("confirms a tag that brings a tag role only with that role's keys", async () => {

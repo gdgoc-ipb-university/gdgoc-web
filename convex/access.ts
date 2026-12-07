@@ -283,24 +283,6 @@ export function legacyPermissions(role: DashboardRole, profile: Doc<"memberProfi
   return new Set(held);
 }
 
-/** The keys the system role of an old grant carries now, or as seeded when it isn't yet: what giving the grant gives. */
-export async function grantPermissions(ctx: QueryCtx | MutationCtx, system: keyof typeof grantRoles) {
-  const role = await ctx.db.query("roles").withIndex("by_system", (q) => q.eq("system", system)).unique();
-  return role?.permissions ?? [...systemRoles.find((row) => row.system === system)!.permissions];
-}
-
-/**
- * Keeps the system role's assignment in step with the old grant it reproduces, once `seedRoles` created that role. The
- * old setters call it, so the preview stays clean between seeding and switching the checks.
- */
-export async function mirrorGrant(ctx: MutationCtx, ownerId: string, system: keyof typeof grantRoles, held: boolean, actorId: string) {
-  const role = await ctx.db.query("roles").withIndex("by_system", (q) => q.eq("system", system)).unique();
-  if (!role) return;
-  const rows = await ctx.db.query("roleAssignments").withIndex("by_owner", (q) => q.eq("ownerId", ownerId).eq("roleId", role._id)).collect();
-  if (held && !rows.length) await ctx.db.insert("roleAssignments", { ownerId, roleId: role._id, assignedBy: actorId, assignedAt: Date.now() });
-  if (!held) for (const row of rows) await ctx.db.delete(row._id);
-}
-
 /**
  * Creates the system roles that are missing, and makes the assignments of the grant roles match the old grants exactly:
  * every profile with the grant holds the role once, and nobody else. Safe to run again. Changes no one's access, so it

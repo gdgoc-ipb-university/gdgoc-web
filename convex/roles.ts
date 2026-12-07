@@ -94,6 +94,33 @@ export const candidates = query({
   },
 });
 
+/**
+ * One member's roles, for the Peran section of their page: every role (at most 50) with whether they hold it by hand,
+ * since when, or by their confirmed tag. `null` for an account that is not an onboarded member.
+ */
+export const memberRoles = query({
+  args: { ownerId: v.string() },
+  handler: async (ctx, { ownerId }) => {
+    await requirePermission(ctx, "roles.manage");
+    const [profile, user] = await Promise.all([
+      ctx.db.query("memberProfiles").withIndex("by_owner", (q) => q.eq("ownerId", ownerId)).unique(), authComponent.getAnyUserById(ctx, ownerId),
+    ]);
+    if (!profile?.completedAt || !user) return null;
+    const [roles, rows] = await Promise.all([
+      ctx.db.query("roles").collect(), ctx.db.query("roleAssignments").withIndex("by_owner", (q) => q.eq("ownerId", ownerId)).collect(),
+    ]);
+    const given = new Map(rows.map((row) => [row.roleId, row.assignedAt]));
+    const division = tagDivisionOf(profile);
+    return {
+      owner: isOwner(user.email, user.emailVerified), active: !profile.deactivatedAt,
+      roles: roles.map((role) => ({
+        ...roleView(role), since: given.get(role._id) ?? null,
+        held: given.has(role._id) ? "hand" as const : role.tagDivision && role.tagDivision === division ? "tag" as const : null,
+      })).sort(byName),
+    };
+  },
+});
+
 const roleFields = { name: v.string(), description: v.string(), permissions: v.array(v.string()), tagDivision: v.union(v.string(), v.null()) };
 
 /** A role's fields as stored: trimmed, within `roleLimits`, keys normalised, and a tag rule naming a known division. */

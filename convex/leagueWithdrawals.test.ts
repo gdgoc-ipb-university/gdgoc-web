@@ -51,6 +51,8 @@ export function fakeBucket() {
 }
 const pdf = (size = 4096) => { const bytes = new Uint8Array(size).fill(0x20); bytes.set([0x25, 0x50, 0x44, 0x46, 0x2d]); return bytes; };
 const code = (promise: Promise<unknown>) => promise.then(() => "OK", (error) => error.data?.code as string);
+/** Every team on one page of the staff list (`leagueStaff.teams`, #684). */
+const allTeams = { search: "", track: "all", standing: "all" as const, registration: "all" as const, page: 1, pageSize: 100 };
 const statement = (kind: "member" | "team", extra: object = {}) => ({ kind, name: "pernyataan.pdf", type: "application/pdf", size: 4096, ...extra });
 /** Lets the deletes a mutation scheduled run. */
 export const settle = async (t: Test) => { await new Promise((resolve) => setTimeout(resolve, 0)); await t.finishInProgressScheduledFunctions(); };
@@ -208,7 +210,7 @@ describe("Tech League withdrawals", () => {
     expect((await t.run((ctx) => ctx.db.get(member.withdrawalId)))!.state).toBe("cancelled");
     const mine = await bima.query(api.league.mine, {});
     expect(mine.eligible && mine.team).toMatchObject({ withdrawnAt: kept.withdrawnAt, accepted: false });
-    expect((await owner.query(api.league.staffTeams, {})).find((row) => row._id === teamId)).toMatchObject({ withdrawnAt: kept.withdrawnAt });
+    expect((await owner.query(api.leagueStaff.teams, allTeams)).rows.find((row) => row._id === teamId)).toMatchObject({ withdrawnAt: kept.withdrawnAt });
     vi.setSystemTime(Date.parse("2026-12-22T10:00:00+07:00"));
     expect(await code(captain.mutation(api.leagueSubmissions.save, { base: 0, links: [], files: [], accepted: true }))).toBe("WITHDRAWN");
     expect(await code(captain.action(api.leagueWithdrawals.request, statement("team")))).toBe("WITHDRAWN");
@@ -263,7 +265,7 @@ describe("a captain's request to remove a member of a registered team (#672, D28
     expect((await citra.query(api.leagueWithdrawals.current, {}))!.removals).toEqual([]);
 
     const owner = await staff(t);
-    expect((await owner.query(api.league.staffTeams, {})).find((row) => row._id === teamId)!.pendingRemovals).toEqual([{
+    expect((await owner.query(api.leagueStaff.teams, allTeams)).rows.find((row) => row._id === teamId)!.pendingRemovals).toEqual([{
       withdrawalId, ownerId: bima.id, member: "Nama bima-a", captain: "Nama kapten-a", reason: "Tidak pernah ikut mengerjakan karya.", askedAt: Date.now(), file: { name: "pernyataan.pdf", size: 4096 },
     }]);
     expect(await owner.query(api.leagueWithdrawals.staffList, {})).toMatchObject([{ _id: withdrawalId, kind: "removal", state: "waiting", member: "Nama kapten-a", target: "Nama bima-a", captainReason: "Tidak pernah ikut mengerjakan karya." }]);
@@ -280,7 +282,7 @@ describe("a captain's request to remove a member of a registered team (#672, D28
     const kept = (await t.run((ctx) => ctx.db.get(teamId)))!;
     expect(kept.inviteToken).not.toBe("INVITE2a");
     expect(kept.captainId).toBe(captain.id);
-    expect((await owner.query(api.league.staffTeams, {})).find((row) => row._id === teamId)!.pendingRemovals).toEqual([]);
+    expect((await owner.query(api.leagueStaff.teams, allTeams)).rows.find((row) => row._id === teamId)!.pendingRemovals).toEqual([]);
     expect(await owner.query(api.leagueWithdrawals.staffList, {})).toMatchObject([{ _id: withdrawalId, state: "confirmed", decidedBy: "Nama owner" }]);
   });
 

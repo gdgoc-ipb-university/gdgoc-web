@@ -520,7 +520,8 @@ describe("payments for staff", () => {
     expect(row).toMatchObject({ status: "paid", method: "transfer", amount: 150000, price: 150000, fee: 0, wave: "regular", confirmedVia: "staff", confirmedBy: owner.id, reason: "Transfer BCA 10 Des, bukti di grup panitia", paidAt: Date.now() });
     expect(await accessLog(t)).toMatchObject([{ actorId: owner.id, targetId: captain.id, change: "leaguePaid", from: "Tim Hujan", to: "Transfer BCA 10 Des, bukti di grup panitia" }]);
     expect(await member.query(api.league.mine, {})).toMatchObject({ team: { paid: { amount: 150000, price: 150000, fee: 0, method: "transfer", reference: row.reference } } });
-    expect((await owner.query(api.league.staffTeams, {}))[0]).toMatchObject({ paid: { amount: 150000 } });
+    expect((await owner.query(api.leagueStaff.teams, { search: "", track: "all", standing: "all", registration: "all", page: 1, pageSize: 25 })).rows[0]).toMatchObject({ registration: "paid" });
+    expect((await owner.query(api.leagueStaff.exportTeams, {}))[0]).toMatchObject({ paid: { amount: 150000 } });
     expect((await owner.query(api.leaguePayments.staffPayments, {})).attempts).toMatchObject([{ confirmedVia: "staff", confirmedBy: "Nama owner", reason: "Transfer BCA 10 Des, bukti di grup panitia" }]);
     // Once is enough: a second mark, or the captain paying again, is refused.
     await expect(markPaid()).rejects.toMatchObject(refused("PAID"));

@@ -284,15 +284,11 @@ type Action = { key: string; group: "access" | "community" | "status"; icon: Pix
 const groupLabels = { access: "Akses", community: "Komunitas", status: "Status" } as const;
 
 /**
- * The actions the viewer may take on one member, grouped in a menu: access (owners), community tag, and status.
+ * The actions the viewer may take on one member, grouped in a menu: access (a way to its roles), community tag, and status.
  * Each change asks first in a dialog. `labelled` shows "Kelola" beside the icon, for the member's own page.
  */
 export function MemberActions({ row, viewer, labelled = false }: { row: Pick<Row, keyof Row>; viewer: DashboardViewer; labelled?: boolean }) {
-  const setRole = useMutation(api.dashboard.setRole);
-  const setReviewer = useMutation(api.dashboard.setReviewer);
-  const setTechSupportHandler = useMutation(api.dashboard.setTechSupportHandler);
-  const setLeagueDocumentReviewer = useMutation(api.dashboard.setLeagueDocumentReviewer);
-  const setGogoModerator = useMutation(api.dashboard.setGogoModerator);
+  const router = useRouter();
   const setActive = useMutation(api.dashboard.setActive);
   const setMemberType = useMutation(api.dashboard.setMemberType);
   const setCardRevoked = useMutation(api.cards.setRevoked);
@@ -305,24 +301,6 @@ export function MemberActions({ row, viewer, labelled = false }: { row: Pick<Row
   const self = row.ownerId === viewer.id;
   const owner = viewer.role === "owner";
   const actions: Action[] = [];
-  if (!self && owner && row.role === "member" && row.active) actions.push({ key: "promote", group: "access", icon: "shield", label: "Jadikan admin", confirm: `Jadikan ${row.fullName} admin? Admin bisa mengelola tugas, melihat semua kiriman, meninjau apresiasi, dan menonaktifkan member.`, run: () => setRole({ ownerId: row.ownerId, role: "admin" }) });
-  if (!self && owner && row.role === "admin") actions.push({ key: "demote", group: "access", icon: "user-minus", label: "Turunkan jadi member", confirm: `Cabut akses admin ${row.fullName}?`, run: () => setRole({ ownerId: row.ownerId, role: "member" }) });
-  // Admins review by role and confirmed Media & Creative tags by tag, so the grant is offered for other members only.
-  if (!self && owner && row.role === "member" && row.active && (row.reviewer || !row.reviewsByTag)) actions.push(row.reviewer
-    ? { key: "unreview", group: "access", icon: "user-x", label: "Cabut peninjau apresiasi", confirm: `Cabut akses tinjau apresiasi ${row.fullName}? Kiriman pribadinya tetap bisa dibuka.`, run: () => setReviewer({ ownerId: row.ownerId, reviewer: false }) }
-    : { key: "review", group: "access", icon: "user-plus", label: "Jadikan peninjau apresiasi", confirm: `Jadikan ${row.fullName} peninjau apresiasi? Ia bisa membuka antrean tinjauan, memberi catatan, dan mencatat link post.`, run: () => setReviewer({ ownerId: row.ownerId, reviewer: true }) });
-  // The Tech Support queue, granted like Apresiasi review; admins handle it by role and confirmed Technical tags by tag, so the grant is offered for other members only.
-  if (!self && owner && row.role === "member" && (row.techSupportHandler || (row.active && !row.techSupportByTag))) actions.push(row.techSupportHandler
-    ? { key: "unsupport", group: "access", icon: "user-x", label: "Cabut pengelola Tech Support", confirm: `Cabut akses antrean Tech Support dari ${row.fullName}? Catatan yang sudah ia tulis tetap tersimpan.${row.techSupportByTag ? " Ia tetap bisa membukanya lewat divisi Technical." : ""}`, run: () => setTechSupportHandler({ ownerId: row.ownerId, handler: false }) }
-    : { key: "support", group: "access", icon: "user-plus", label: "Jadikan pengelola Tech Support", confirm: `Jadikan ${row.fullName} pengelola Tech Support? Ia bisa membuka antrean permintaan mentoring, melihat email pemohon, mencatat mentor, dan mengubah status.`, run: () => setTechSupportHandler({ ownerId: row.ownerId, handler: true }) });
-  // Review of Tech League registration documents (#520), granted the same way; admins review by role.
-  if (!self && owner && row.role === "member" && (row.leagueDocumentReviewer || row.active)) actions.push(row.leagueDocumentReviewer
-    ? { key: "undocuments", group: "access", icon: "user-x", label: "Cabut pemeriksa dokumen Tech League", confirm: `Cabut akses pemeriksa dokumen Tech League dari ${row.fullName}? Keputusan yang sudah ia buat tetap berlaku.`, run: () => setLeagueDocumentReviewer({ ownerId: row.ownerId, reviewer: false }) }
-    : { key: "documents", group: "access", icon: "user-plus", label: "Jadikan pemeriksa dokumen Tech League", confirm: `Jadikan ${row.fullName} pemeriksa dokumen Tech League? Ia bisa membuka dokumen pendaftaran peserta, yang berisi data pribadi, lalu menerima atau meminta ulang. Setiap unduhan dan keputusannya tercatat.`, run: () => setLeagueDocumentReviewer({ ownerId: row.ownerId, reviewer: true }) });
-  // Moderator Discord (#673): the Gogo page with its teachers, for members and admins (admins manage the rest of Gogo by role).
-  if (!self && owner && row.role !== "owner" && (row.gogoModerator || row.active)) actions.push(row.gogoModerator
-    ? { key: "unmoderate", group: "access", icon: "user-x", label: "Cabut moderator Discord", confirm: `Cabut akses moderator Discord dari ${row.fullName}? Perubahan yang sudah ia buat di Gogo tetap ada.${row.role === "admin" ? " Sebagai admin, ia tetap bisa mengelola Gogo kecuali pengajarnya." : ""}`, run: () => setGogoModerator({ ownerId: row.ownerId, moderator: false }) }
-    : { key: "moderate", group: "access", icon: "user-plus", label: "Jadikan moderator Discord", confirm: `Jadikan ${row.fullName} moderator Discord? Ia bisa mengelola halaman Gogo: ingatan dan aturan, pengajar, channel, aktivitas, dan riwayat. Ia tidak mendapat akses pengurus lain.`, run: () => setGogoModerator({ ownerId: row.ownerId, moderator: true }) });
   const tagAccess = row.division === "Media & Creative" ? " Core Team dan BoD Media & Creative yang terkonfirmasi bisa meninjau apresiasi."
     : row.division === "Technical" ? " Core Team dan BoD Technical yang terkonfirmasi bisa mengelola antrean Tech Support." : "";
   // A Core Team tag a member chose before tags became staff-assigned (#156) counts once staff confirm it; for Media & Creative that also grants Apresiasi review, for Technical the Tech Support queue.
@@ -353,6 +331,8 @@ export function MemberActions({ row, viewer, labelled = false }: { row: Pick<Row
   function choose(key: string) {
     setError("");
     if (key === "edit-tag") setEditing(true);
+    // Roles are given and taken in the Peran section of the member's page (#701).
+    else if (key === "roles") router.push(`/dashboard/anggota/${row.ownerId}#peran`);
     else setPending(actions.find((action) => action.key === key) ?? null);
   }
   const item = (action: Pick<Action, "key" | "icon" | "label" | "danger">) => <MenuItem key={action.key} id={action.key} className="dash-menu-item" textValue={action.label} data-tone={action.danger ? "danger" : undefined}>
@@ -373,7 +353,7 @@ export function MemberActions({ row, viewer, labelled = false }: { row: Pick<Row
       </Button>
       <Popover className="dash-menu-popover" placement="bottom end" data-lenis-prevent>
         <Menu className="dash-menu" aria-label={menuLabel} onAction={(key) => choose(String(key))}>
-          {section("access")}
+          {can(viewer, "roles.manage") && row.role !== "owner" && section("access", item({ key: "roles", icon: "lock", label: "Atur peran" }))}
           {section("community", item({ key: "edit-tag", icon: "label", label: "Ubah peran komunitas" }))}
           {status && <Separator className="dash-menu-separator" />}
           {status}

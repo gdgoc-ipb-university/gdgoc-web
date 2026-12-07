@@ -1006,6 +1006,30 @@ th[aria-sort="ascending"] .dash-sort, th[aria-sort="descending"] .dash-sort { co
 .dash-league-works details[open] summary { margin-bottom: 10px; }
 @media (max-width: 760px) { .dash-league-tracks { grid-template-columns: 1fr; } }
 
+/* The Tech League staff page in tabs (#684): what needs a person under the intro, a count on each tab, and the panel. */
+.dash-league-needs { display: flex; align-items: flex-start; margin: 14px 0 0; font-size: 14px; line-height: 1.6; color: var(--muted); }
+.dash-league-needs .status-dot { flex: none; margin-top: .6em; }
+.dash-league-needs[data-state="action"] { color: var(--ink); }
+.dash-league-needs[data-state="action"] .status-dot { background: #c98a12; }
+.dash-league-needs a { color: #1d4fb0; font-weight: 600; text-underline-offset: 3px; }
+.dash-league-tabs .dash-tab { display: inline-flex; align-items: center; gap: 8px; text-decoration: none; }
+.dash-league-tabs .dash-tab[aria-current="page"] .dash-state-count { color: white; background: var(--blue); }
+.dash-league-panel > section:first-child > .app-section-heading:first-child { margin-top: 0; }
+.dash-league-panel > section:first-child > .app-section-heading:first-child h2 { margin-top: 0; }
+.dash-league-pending { max-width: 34ch; margin: 8px 0 0; font-size: 12px; font-weight: 400; line-height: 1.5; color: #7a4f05; }
+.dash-table-member .dash-league-pending a { font-size: inherit; font-weight: 600; color: inherit; text-decoration-color: currentColor; }
+@media (max-width: 640px) {
+  /* Four tabs in two rows of two, so none hides past the edge. */
+  .dash-league-tabs { display: grid; grid-template-columns: 1fr 1fr; gap: 0; }
+  .dash-league-tabs .dash-tab { justify-content: center; min-height: 48px; padding-inline: 8px; }
+  /* A track per line: its name and what is paid on the left, the count on the right. */
+  .dash-league-tracks { gap: 8px; }
+  .dash-league-tracks li { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 2px 12px; padding: 12px 16px; }
+  .dash-league-tracks li strong { grid-column: 2; grid-row: 1 / span 2; font-size: 26px; }
+  .dash-league-table .dash-league-pending { max-width: none; }
+  .dash-league-table .dash-league-lock { max-width: none; }
+}
+
 /* Gogo (#405): route tabs styled as the board tabs, the sync line, and the memory table. */
 .dash-gogo-tabs { flex-wrap: wrap; }
 .dash-gogo-tabs .dash-tab { align-content: center; text-decoration: none; }
@@ -1148,7 +1172,10 @@ html:has(.dash-role-savebar) { scroll-padding-bottom: 140px; }
 .dash-holder-add .search-select { flex: 1 1 280px; margin: 0; }
 /* Level with the field below its label. */
 .dash-holder-add > .button { margin-top: 27px; }
-.dash-holders > p[role="status"]:empty { margin: 0; }
+.dash-holders > p[role="status"]:empty, .dash-member-roles > p[role="status"]:empty { margin: 0; }
+.dash-member-roles .app-section-heading { margin-block: 34px 10px; }
+.dash-member-roles > p { margin-bottom: 14px; }
+.dash-member-roles .dash-holder-add .select-field { flex: 1 1 280px; margin: 0; }
 @media (max-width: 760px) {
   .dash-holder-add > .button { margin-top: 0; }
 }

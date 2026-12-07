@@ -167,7 +167,9 @@ const queries: [string, Any, Role[], (ids: Ids) => object][] = [
   ["cohorts.roster", api.cohorts.roster, STAFF, () => ({ slug: "catalyst-2026" })],
   ["assignments.slugPreview", api.assignments.slugPreview, STAFF, () => ({ slug: "tugas-baru" })],
   ["gatherings.list", api.gatherings.list, STAFF, () => ({ search: "", status: "all", page: 1, pageSize: 25 })],
-  ["league.staffTeams", api.league.staffTeams, STAFF, () => ({})],
+  ["leagueStaff.teams", api.leagueStaff.teams, STAFF, () => ({ search: "", track: "all", standing: "all", registration: "all", page: 1, pageSize: 25 })],
+  ["leagueStaff.summary", api.leagueStaff.summary, STAFF, () => ({})],
+  ["leagueStaff.exportTeams", api.leagueStaff.exportTeams, STAFF, () => ({})],
   ["leaguePayments.staffPayments", api.leaguePayments.staffPayments, STAFF, () => ({})],
   ["leagueSubmissions.staffSubmissions", api.leagueSubmissions.staffSubmissions, STAFF, () => ({})],
   ["leagueDocuments.reviewTeams", api.leagueDocuments.reviewTeams, STAFF, () => ({ search: "", state: "all", track: "all", page: 1, pageSize: 25 })],
@@ -203,6 +205,7 @@ const queries: [string, Any, Role[], (ids: Ids) => object][] = [
   ["roles.list", api.roles.list, OWNER, () => ({})],
   ["roles.get", api.roles.get, OWNER, (ids) => ({ id: ids.role })],
   ["roles.candidates", api.roles.candidates, OWNER, (ids) => ({ roleId: ids.role, search: "Rania" })],
+  ["roles.memberRoles", api.roles.memberRoles, OWNER, (ids) => ({ ownerId: ids.member })],
 ];
 
 const mutations: [string, Any, Role[], (ids: Ids) => object][] = [
@@ -296,7 +299,8 @@ const KEYS: Record<string, [Permission, ...Permission[]]> = {
     .map((name) => [`cohorts.${name}`, ["programs.manage"]])),
   ...Object.fromEntries(["get", "exportCheckIns", "create", "update", "setStatus", "remove", "setHelper", "removeCheckIn"].map((name) => [`gatherings.${name}`, ["gatherings.manage"]])),
   "bogorRun.setHidden": ["games.moderate"],
-  "league.staffTeams": ["league.view"], "leaguePayments.staffPayments": ["league.view"], "leagueSubmissions.staffSubmissions": ["league.view"],
+  "leagueStaff.teams": ["league.view"], "leagueStaff.summary": ["league.view"], "leagueStaff.exportTeams": ["league.view"],
+  "leaguePayments.staffPayments": ["league.view"], "leagueSubmissions.staffSubmissions": ["league.view"],
   "league.importRegistrations": ["league.manage"], "leaguePayments.markPaid": ["league.manage"], "leaguePayments.exportPayments": ["league.manage"],
   ...Object.fromEntries(["reviewTeams", "reviewTeam", "decide", "acceptMember"].map((name) => [`leagueDocuments.${name}`, ["league.documents.review"]])),
   "leagueWithdrawals.staffList": ["league.withdrawals.review"], "leagueWithdrawals.decide": ["league.withdrawals.review"],
@@ -305,7 +309,7 @@ const KEYS: Record<string, [Permission, ...Permission[]]> = {
   ...Object.fromEntries(["overview", "facts", "auditLog", "teachers", "channels", "activity", "addFact", "editFact", "pinFact", "removeFact", "saveChannel", "resetChannels"]
     .map((name) => [`gogo.${name}`, ["gogo.manage"]])),
   ...Object.fromEntries(["teacherCandidates", "allowTeacher", "removeTeacher"].map((name) => [`gogo.${name}`, ["gogo.teachers.manage"]])),
-  ...Object.fromEntries(["list", "get", "candidates", "create", "update", "remove", "assign", "unassign"].map((name) => [`roles.${name}`, ["roles.manage"]])),
+  ...Object.fromEntries(["list", "get", "candidates", "memberRoles", "create", "update", "remove", "assign", "unassign"].map((name) => [`roles.${name}`, ["roles.manage"]])),
 };
 
 /** Other keys that open the same function, left out of the role holding "every other key". */

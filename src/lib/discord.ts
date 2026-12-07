@@ -34,14 +34,18 @@ export function discordLinkedDate(at: number) {
   return dateInWib.format(at);
 }
 
-/** Where a link attempt returns: the same page with `discord=terhubung`, or with Better Auth's `error` after `discord=gagal`. */
-export function discordReturnUrls(here: string) {
+/**
+ * Where a link attempt returns: the same page with `discord=terhubung`, or with Better Auth's `error` after `discord=gagal`.
+ * Better Auth reads a path against the main host, so a page on the league host passes its `origin` (#630), which
+ * Better Auth trusts through LEAGUE_URL.
+ */
+export function discordReturnUrls(here: string, origin = "") {
   const url = new URL(here, "https://site.invalid");
   for (const key of ["discord", "error", "error_description"]) url.searchParams.delete(key);
   const back = (status: string) => {
     const next = new URL(url);
     next.searchParams.set("discord", status);
-    return `${next.pathname}${next.search}`;
+    return `${origin}${next.pathname}${next.search}`;
   };
   return { callbackURL: back("terhubung"), errorCallbackURL: back("gagal") };
 }

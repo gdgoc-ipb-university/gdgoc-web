@@ -128,3 +128,74 @@ describe("GET /bot/v1/discord/<id>/status", () => {
     expect((await get(t, "/bot/v1/discord")).status).toBe(404);
   });
 });
+
+describe("GET /bot/v1/discord/<id>/member", () => {
+  const day = 24 * 3600000;
+  async function world() {
+    const t = setup();
+    const member = await account(t, "anggota@example.com", { discordId: ids.member });
+    const other = await account(t, "lain@example.com");
+    const now = Date.now();
+    const ids2 = await t.run(async (ctx) => {
+      const base = { description: "Kerjakan.", revision: 1, createdBy: other, createdAt: now, updatedAt: now, publishedAt: now };
+      const cohortId = await ctx.db.insert("cohorts", { slug: "catalyst", name: "GDGoC Catalyst 2026/27", roles: [{ key: "hacker", name: "Hacker" }, { key: "hipster", name: "Hipster" }], status: "active", createdBy: other, createdAt: now, updatedAt: now });
+      const ended = await ctx.db.insert("cohorts", { slug: "lama", name: "Kohort lama", roles: [{ key: "hacker", name: "Hacker" }], status: "ended", createdBy: other, createdAt: now, updatedAt: now });
+      await ctx.db.insert("enrolments", { cohortId, email: "anggota@example.com", name: "Anggota", role: "hacker", ownerId: member, status: "active", importedAt: now, importedBy: other });
+      await ctx.db.insert("enrolments", { cohortId: ended, email: "anggota@example.com", name: "Anggota", role: "hacker", ownerId: member, status: "withdrawn", importedAt: now, importedBy: other });
+      const forAll = await ctx.db.insert("assignments", { ...base, title: "Untuk semua member", slug: "untuk-semua", status: "published", audience: ["member", "core", "bod"], dueAt: now + 2 * day });
+      const hacker = await ctx.db.insert("assignments", { ...base, title: "Tugas hacker", status: "published", cohortId, cohortRoles: ["hacker"], dueAt: now + day });
+      await ctx.db.insert("assignments", { ...base, title: "Tugas hipster", status: "published", cohortId, cohortRoles: ["hipster"], dueAt: now + day });
+      await ctx.db.insert("assignments", { ...base, title: "Khusus Core Team", status: "published", audience: ["core"] });
+      await ctx.db.insert("assignments", { ...base, title: "Draf", status: "draft", audience: ["member"] });
+      await ctx.db.insert("assignments", { ...base, title: "Ditutup", status: "closed", audience: ["member"] });
+      const flag = await ctx.db.insert("assignments", { ...base, title: "Join Discord", status: "published", audience: ["member"], kind: "flag", maxPoints: 100, minPoints: 10, decrement: 5 });
+      await ctx.db.insert("assignmentSubmissions", { assignmentId: hacker, ownerId: member, answer: "Selesai.", revision: 1, submittedAt: now - 1000, score: 90, feedback: "Bagus.", reviewedAt: now, reviewedBy: other });
+      await ctx.db.insert("assignmentSubmissions", { assignmentId: forAll, ownerId: other, answer: "Punya orang lain.", revision: 1, submittedAt: now });
+      await ctx.db.insert("flagSolves", { assignmentId: flag, ownerId: member, points: 100, place: 1, solvedAt: now - 500 });
+      return { cohortId, forAll, hacker, flag };
+    });
+    return { t, member, ...ids2, now };
+  }
+
+  it("gives a linked member their name, active cohorts, and the open tasks they see with their own progress, nothing more", async () => {
+    const { t, cohortId, forAll, hacker, flag, now } = await world();
+    const response = await get(t, `/bot/v1/discord/${ids.member}/member`);
+    expect(response.status).toBe(200);
+    expect(response.headers.get("Cache-Control")).toBe("no-store");
+    const { member } = await response.json();
+    expect(Object.keys(member).sort()).toEqual(["cohorts", "name", "tasks"]);
+    expect(member.name).toBe("Nama anggota");
+    expect(member.cohorts).toEqual([{ id: cohortId, name: "GDGoC Catalyst 2026/27", role: { key: "hacker", name: "Hacker" } }]);
+    expect(member.tasks.map((task: { title: string }) => task.title)).toEqual(["Tugas hacker", "Untuk semua member", "Join Discord"]);
+    const [first, second, third] = member.tasks;
+    expect(first).toMatchObject({ id: hacker, cohort: { id: cohortId, name: "GDGoC Catalyst 2026/27", roles: ["hacker"] }, progress: { submittedAt: now - 1000, late: false, reviewed: true, revisionRequested: false } });
+    expect(Object.keys(first.progress).sort()).toEqual(["late", "reviewed", "revisionRequested", "submittedAt"]);
+    expect(JSON.stringify(member)).not.toMatch(/score|feedback|Bagus|anggota@example\.com/);
+    expect(second).toMatchObject({ id: forAll, url: "https://staging.example/dashboard/tugas/untuk-semua", progress: { submittedAt: null, late: false, reviewed: false, revisionRequested: false } });
+    expect(third).toMatchObject({ id: flag, kind: "flag", progress: { submittedAt: now - 500, reviewed: true } });
+  });
+
+  it("says a review is stale after the member handed in again, and that a revision was asked for", async () => {
+    const { t, hacker, now } = await world();
+    const [submission] = await t.run((ctx) => ctx.db.query("assignmentSubmissions").withIndex("by_assignment_submitted", (q) => q.eq("assignmentId", hacker)).collect());
+    await t.run((ctx) => ctx.db.patch(submission._id, { submittedAt: now + 1000, revisionRequestedAt: now }));
+    const { member } = await (await get(t, `/bot/v1/discord/${ids.member}/member`)).json();
+    expect(member.tasks[0].progress).toEqual({ submittedAt: now + 1000, late: false, reviewed: false, revisionRequested: true });
+  });
+
+  it("answers null, the same for each, for an unlinked ID, a deactivated or deleted account, a non-member and one still onboarding", async () => {
+    const { t, member } = await world();
+    await account(t, "nonaktif@example.com", { deactivated: true, discordId: ids.deactivated });
+    await account(t, "peserta@example.com", { member: false, discordId: ids.participant });
+    await account(t, "baru@example.com", { onboarded: false, discordId: ids.forming });
+    for (const id of [ids.nobody, ids.deactivated, ids.participant, ids.forming]) {
+      const response = await get(t, `/bot/v1/discord/${id}/member`);
+      expect(response.status).toBe(200);
+      expect((await response.json()).member).toBeNull();
+    }
+    await t.mutation(components.betterAuth.adapter.deleteOne, { input: { model: "user", where: [{ field: "_id", operator: "eq", value: member }] } });
+    expect((await (await get(t, `/bot/v1/discord/${ids.member}/member`)).json()).member).toBeNull();
+    expect((await get(t, "/bot/v1/discord/abc/member")).status).toBe(400);
+    expect((await get(t, `/bot/v1/discord/${ids.member}/member`, null)).status).toBe(401);
+  });
+});

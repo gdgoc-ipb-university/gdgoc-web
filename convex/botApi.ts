@@ -4,8 +4,11 @@ import { internal } from "./_generated/api";
 import { byStatusDue } from "./assignments";
 import { readOprec } from "./memberOprec";
 import { roleFactsOf } from "./discordRoles";
+import { enrolledRoles } from "./cohorts";
+import { solveOf } from "./flags";
 import type { Doc, Id } from "./_generated/dataModel";
-import { assignmentPath, inAudience } from "../src/lib/assignment";
+import { assignmentPath, inAudience, isLate, isStaleReview } from "../src/lib/assignment";
+import { inCohortRoles } from "../src/lib/cohort";
 import { trackName } from "../src/lib/league-team";
 import {
   bearerKey, botRateLimit, changesOverlapMs, eventContent, eventView, keyMatches, parseSince, programEvents, programViews, requestsAvailable, siteLinks,
@@ -178,6 +181,61 @@ export const discordStatus = internalQuery({
   },
 });
 
+/**
+ * Whether a member sees the task on the site as a member: a cohort task for one of their active roles in it, or a task
+ * for their community tag. Staff see more on the site, but this is the member's own list.
+ */
+function reachesMember(task: Doc<"assignments">, memberType: string | undefined, enrolled: Map<Id<"cohorts">, string>) {
+  if (!shownToMembers(task)) return false;
+  if (task.cohortId) { const role = enrolled.get(task.cohortId); return role !== undefined && inCohortRoles(task, role); }
+  return inAudience(task, memberType);
+}
+
+/**
+ * A linked member's own data for Gogo (#450, gdgoc-bot#149): their name and active cohorts, which Gogo may use in
+ * channels, and the open tasks they can see with their own progress, which it may use only in a DM with them. Never a
+ * score or feedback. Null, the same for each, for an ID nobody linked, a deactivated or deleted account, and a linked
+ * account that hasn't finished onboarding.
+ */
+export const discordMember = internalQuery({
+  args: { discordId: v.string() },
+  handler: async (ctx, { discordId }) => {
+    const link = await ctx.db.query("discordLinks").withIndex("by_discord", (q) => q.eq("discordId", discordId)).unique();
+    const facts = link && await roleFactsOf(ctx, link.ownerId);
+    const profile = link && facts?.active && facts.onboarded ? await ctx.db.query("memberProfiles").withIndex("by_owner", (q) => q.eq("ownerId", link.ownerId)).unique() : null;
+    if (!link || !profile) return null;
+    const ownerId = link.ownerId, site = links();
+    const enrolled = await enrolledRoles(ctx, ownerId);
+    const cohortDocs = new Map<Id<"cohorts">, Doc<"cohorts"> | null>();
+    const cohortOf = async (id: Id<"cohorts">) => {
+      if (!cohortDocs.has(id)) cohortDocs.set(id, await ctx.db.get(id));
+      return cohortDocs.get(id)!;
+    };
+    const cohorts = [];
+    for (const [cohortId, key] of enrolled) {
+      const cohort = await cohortOf(cohortId);
+      if (cohort) cohorts.push({ id: cohort._id, name: cohort.name, role: { key, name: cohort.roles.find((role) => role.key === key)?.name ?? key } });
+    }
+    const tasks = [];
+    for (const task of (await byStatusDue(ctx, "published", "asc", 200)).filter((item) => reachesMember(item, profile.memberType, enrolled))) {
+      const cohort = task.cohortId ? await cohortOf(task.cohortId) : null;
+      if (task.cohortId && !cohort) continue;
+      const mine = await ctx.db.query("assignmentSubmissions").withIndex("by_assignment_owner", (q) => q.eq("assignmentId", task._id).eq("ownerId", ownerId)).unique();
+      // A solved flag task counts as handed in and graded, at its solve time.
+      const solve = task.kind === "flag" ? await solveOf(ctx, task._id, ownerId) : null;
+      const submittedAt = mine?.submittedAt ?? solve?.solvedAt ?? null;
+      tasks.push({
+        ...taskView(task, cohort, site),
+        progress: {
+          submittedAt, late: submittedAt !== null && isLate(submittedAt, task.dueAt),
+          reviewed: solve ? true : Boolean(mine?.reviewedAt) && !isStaleReview(mine!), revisionRequested: Boolean(mine?.revisionRequestedAt),
+        },
+      });
+    }
+    return { name: profile.fullName, cohorts, tasks };
+  },
+});
+
 /** Lists change rarely; a minute's caching spares the bucket. Errors and changes are not cached. */
 const listCache = "private, max-age=60";
 
@@ -209,11 +267,12 @@ export const read = httpAction(async (ctx, request) => {
   const url = new URL(request.url);
   const serverTime = Date.now();
   const path = url.pathname.slice(prefix.length);
-  // Look-ups by Discord ID: /discord/<id>/status.
-  const lookUp = /^discord\/([^/]+)\/(status)$/.exec(path);
+  // Look-ups by Discord ID: /discord/<id>/status (#630) and /discord/<id>/member (#450).
+  const lookUp = /^discord\/([^/]+)\/(status|member)$/.exec(path);
   if (lookUp) {
-    const [, discordId] = lookUp;
+    const [, discordId, kind] = lookUp;
     if (!discordIdPattern.test(discordId)) return reply(400, { error: "bad_request", message: "discordId must be a Discord user ID" });
+    if (kind === "member") return reply(200, { member: await ctx.runQuery(internal.botApi.discordMember, { discordId }), serverTime });
     return reply(200, { status: await ctx.runQuery(internal.botApi.discordStatus, { discordId }), serverTime });
   }
   switch (path) {

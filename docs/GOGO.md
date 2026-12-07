@@ -27,7 +27,7 @@ The routes are Convex HTTP actions in `convex/gogoSync.ts`, registered in `conve
 | Pengajar | `/dashboard/gogo/pengajar` | The trusted teachers, with who allowed each. Owners and moderators search the members who linked Discord and joined the server, by name or Discord username (#673) in one searchable select (#683), each match showing its Discord username, or enter a Discord id, and remove teachers; admins see the list unless also made moderators. |
 | Channel | `/dashboard/gogo/channel` | The server's public text channels as Gogo last reported them: whether Gogo reads each, may chime in there, how lively it is, and a pause. Until staff save one, the bot's environment decides and the page says so. **Kembali ke env** hands the choice back to the environment. |
 | Aktivitas | `/dashboard/gogo/aktivitas` | The last 7, 14 or 30 WIB days: per channel and day, answers, chime-ins, reactions, requests, messages a limit left unanswered, facts learned and cost; and each day's limit use. |
-| Riwayat | `/dashboard/gogo/riwayat` | The audit trail, newest first. A fact's text is shown as "isi sekarang", its text now, while it exists. |
+| Riwayat | `/dashboard/gogo/riwayat` | The audit trail, newest first. **Perubahan di** shows one area (Semua bagian, Ingatan, Pengajar or Channel), kept in the URL (`?area=`, #685); an import is in both Ingatan and Pengajar. A fact's text is shown as "isi sekarang", its text now, while it exists. |
 
 The page header says when Gogo last synced successfully. Changes made on the page reach Gogo on its next pull, within about a minute while it runs.
 

@@ -12,6 +12,8 @@ const modules = import.meta.glob("./**/*.ts");
 const page = { numItems: 20, cursor: null };
 // Every submission on one page, for tests that read them all.
 const everySubmission = { search: "", review: "all", page: 1, pageSize: 100 } as const;
+// Everyone who has not submitted on one page, for tests that read them all.
+const everyMissing = { page: 1, pageSize: 100 };
 const hour = 3600000;
 const values = (dueAt = Date.now() + 48 * hour) => ({ title: "Bangun landing page", description: "Buat landing page responsif untuk komunitas.", dueAt: toJakartaInput(dueAt) });
 
@@ -260,7 +262,7 @@ describe("assignment audience", () => {
     await core.mutation(api.assignments.submit, { assignmentId: id, revision: 0, answer: "Selesai", fileIds: [] });
     // Staff see every assignment whatever its audience.
     expect((await owner.query(api.assignments.get, { id }))?.canManage).toBe(true);
-    expect(await owner.query(api.assignments.missing, { id })).toMatchObject({ active: 1, submitted: 1, missing: [] });
+    expect(await owner.query(api.assignments.missing, { id, ...everyMissing })).toMatchObject({ active: 1, submitted: 1, rows: [] });
   });
 
   it("treats BoD as its own group and all three groups as everyone", async () => {
@@ -271,7 +273,7 @@ describe("assignment audience", () => {
     expect((await bod.query(api.assignments.list)).map((item) => item._id).sort()).toEqual([board, everyone].sort());
     expect((await core.query(api.assignments.list)).map((item) => item._id).sort()).toEqual([coreOnly, everyone].sort());
     expect((await member.query(api.assignments.list)).map((item) => item._id)).toEqual([everyone]);
-    const all = await owner.query(api.assignments.missing, { id: everyone });
+    const all = await owner.query(api.assignments.missing, { id: everyone, ...everyMissing });
     expect(all.active).toBe(3);
     expect((await owner.query(api.assignments.get, { id: everyone }))?.assignment.audience).toEqual(["member", "core", "bod"]);
   });
@@ -282,7 +284,7 @@ describe("assignment audience", () => {
     await t.run((ctx) => ctx.db.patch(id, { audience: undefined }));
     expect(await member.query(api.assignments.get, { id })).toBeNull();
     expect(await core.query(api.assignments.list)).toHaveLength(1);
-    expect(await owner.query(api.assignments.missing, { id })).toMatchObject({ active: 1, missing: [{ name: "Nama core" }] });
+    expect(await owner.query(api.assignments.missing, { id, ...everyMissing })).toMatchObject({ active: 1, rows: [{ name: "Nama core" }] });
     await owner.mutation(api.assignments.update, { id, revision: 0, values: values() });
     expect((await t.run((ctx) => ctx.db.get(id)))?.audience).toEqual(["core"]);
     expect(await member.query(api.assignments.list)).toEqual([]);
@@ -297,7 +299,7 @@ describe("assignment audience", () => {
     expect(await member.query(api.assignments.get, { id })).toBeNull();
     await expect(member.mutation(api.assignments.submit, { assignmentId: id, revision: 1, answer: "Lagi", fileIds: [] })).rejects.toThrow("tidak ditemukan");
     expect((await owner.query(api.assignments.submissions, { id, ...everySubmission })).rows.map((row) => row.answer)).toEqual(["Sudah"]);
-    expect(await owner.query(api.assignments.missing, { id })).toMatchObject({ active: 1, submitted: 0, missing: [{ name: "Nama core" }] });
+    expect(await owner.query(api.assignments.missing, { id, ...everyMissing })).toMatchObject({ active: 1, submitted: 0, rows: [{ name: "Nama core" }] });
     expect(await core.query(api.assignments.list)).toHaveLength(1);
   });
 });
@@ -392,12 +394,12 @@ describe("assignment submission", () => {
     await giveRole(t, owner, admin.id, "admin");
     await owner.mutation(api.dashboard.setActive, { ownerId: idle.id, active: false });
     const id = await owner.mutation(api.assignments.create, { values: values(), publish: true });
-    await expect(member.query(api.assignments.missing, { id })).rejects.toThrow("hanya untuk pemegang izin");
-    expect(await owner.query(api.assignments.missing, { id })).toMatchObject({ active: 2, submitted: 0 });
+    await expect(member.query(api.assignments.missing, { id, ...everyMissing })).rejects.toThrow("hanya untuk pemegang izin");
+    expect(await owner.query(api.assignments.missing, { id, ...everyMissing })).toMatchObject({ active: 2, submitted: 0 });
     await member.mutation(api.assignments.submit, { assignmentId: id, revision: 0, answer: "Selesai", fileIds: [] });
-    const result = await admin.query(api.assignments.missing, { id });
+    const result = await admin.query(api.assignments.missing, { id, ...everyMissing });
     expect(result).toMatchObject({ active: 2, submitted: 1 });
-    expect(result.missing.map((row) => [row.name, row.email, row.campus])).toEqual([["Nama other", "other@example.com", "IPB University"]]);
+    expect(result.rows.map((row) => [row.name, row.email, row.campus])).toEqual([["Nama other", "other@example.com", "IPB University"]]);
   });
 
   it("scores through a rubric: points per criterion, total as the score, and the rubric's sum as the maximum", async () => {
@@ -519,8 +521,8 @@ describe("assignment submission", () => {
     const [row] = (await mentor.query(api.assignments.submissions, { id, ...everySubmission })).rows;
     expect(row).toMatchObject({ name: "Nama member", email: "", answer: "Jawaban" });
     expect((await mentor.query(api.assignments.exportPage, { id, paginationOpts: page })).includesEmail).toBe(false);
-    const missing = await mentor.query(api.assignments.missing, { id });
-    expect(missing.missing.map((entry) => [entry.name, entry.email])).toEqual([["Nama other", ""]]);
+    const missing = await mentor.query(api.assignments.missing, { id, ...everyMissing });
+    expect(missing.rows.map((entry) => [entry.name, entry.email])).toEqual([["Nama other", ""]]);
     expect(missing.active).toBe(2); // member and other; the mentor reviews instead of submitting
     expect(await mentor.query(api.assignments.reviewing)).toMatchObject([{ _id: id, submissionCount: 1, waiting: 1 }]);
 
@@ -681,5 +683,26 @@ describe("a task's submissions a page at a time (#685)", () => {
     expect(await list({ pageSize: 1, page: 2 })).toMatchObject({ total: 3, page: 2, pageCount: 3, rows: [expect.anything()] });
     expect(await list({ pageSize: 1, page: 9 })).toMatchObject({ page: 3 });
     await expect(member.query(api.assignments.submissions, { id, ...everySubmission })).rejects.toThrow("hanya untuk pemegang izin");
+  });
+});
+
+describe("who has not submitted, a page at a time (#685)", () => {
+  it("pages the list by name with the page's emails, and gives the whole list to copy", async () => {
+    const { t, owner, member, other } = await world();
+    const third = await account(t, "third@example.com");
+    const reviewer = await account(t, "reviewer@example.com");
+    const id = await owner.mutation(api.assignments.create, { values: values(), publish: true });
+    await owner.mutation(api.assignments.setReviewer, { id, ownerId: reviewer.id, reviewer: true });
+    // The owner and the task's reviewer are not expected to submit; the rest come by name.
+    expect(await owner.query(api.assignments.missing, { id, page: 2, pageSize: 2 })).toMatchObject({
+      active: 3, submitted: 0, total: 3, page: 2, pageCount: 2, rows: [{ key: third.id, name: "Nama third", email: "third@example.com", unclaimed: false }],
+    });
+    expect(await owner.query(api.assignments.missing, { id, page: 9, pageSize: 2 })).toMatchObject({ page: 2 });
+    await member.mutation(api.assignments.submit, { assignmentId: id, revision: 0, answer: "Selesai", fileIds: [] });
+    expect(await owner.query(api.assignments.missingContacts, { id })).toEqual([{ name: "Nama other", email: "other@example.com" }, { name: "Nama third", email: "third@example.com" }]);
+    // A reviewer gets names only.
+    expect((await reviewer.query(api.assignments.missing, { id, ...everyMissing })).rows.map((row) => [row.name, row.email])).toEqual([["Nama other", ""], ["Nama third", ""]]);
+    expect(await reviewer.query(api.assignments.missingContacts, { id })).toEqual([{ name: "Nama other", email: "" }, { name: "Nama third", email: "" }]);
+    await expect(other.query(api.assignments.missingContacts, { id })).rejects.toThrow("hanya untuk pemegang izin");
   });
 });

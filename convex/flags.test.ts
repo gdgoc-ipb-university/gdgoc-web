@@ -10,6 +10,8 @@ import { toJakartaInput } from "../src/lib/assignment";
 
 // Every submission on one page, for tests that read them all.
 const everySubmission = { search: "", review: "all", page: 1, pageSize: 100 } as const;
+// Everyone who has not submitted on one page, for tests that read them all.
+const everyMissing = { page: 1, pageSize: 100 };
 
 const modules = import.meta.glob("./**/*.ts");
 const hour = 3600000;
@@ -79,7 +81,7 @@ describe("flag tasks in Kelola tugas", () => {
     await t.run((ctx) => ctx.db.patch(id, { reviewers: [b.id] }));
     expect(await b.query(api.assignments.reviewing)).toEqual([]);
     await expect(b.query(api.assignments.submissions, { id, ...everySubmission })).rejects.toThrow("hanya untuk pemegang izin");
-    expect(await owner.query(api.assignments.missing, { id })).toEqual({ active: 0, submitted: 0, missing: [] });
+    expect(await owner.query(api.assignments.missing, { id, ...everyMissing })).toMatchObject({ active: 0, submitted: 0, total: 0, rows: [] });
   });
 
   it("can't go back to draft or be deleted once solved, and deleting an unsolved one removes its flag rows", async () => {

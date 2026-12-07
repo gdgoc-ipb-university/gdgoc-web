@@ -76,9 +76,11 @@ describe("league team home", () => {
   });
 
   it("shows a registered team its locked wave, price and deadline, and when payment opens", () => {
+    // Registered where the deployment opens teams early, before payment opened on 7 December.
+    vi.setSystemTime(Date.parse("2026-12-06T10:00:00+07:00"));
     show(mine({ team: { ...team, captain: false, lock: early } }));
     expect(next().textContent).toContain("Bayar pendaftaran");
-    expect(next().textContent).toContain("Pembayaran dibuka 10 Desember 2026 di menu Pendaftaran. Kapten timmu yang membayar.");
+    expect(next().textContent).toContain("Pembayaran dibuka 7 Desember 2026 di menu Pendaftaran. Kapten timmu yang membayar.");
     expect(next().textContent).toContain("Sebelum Sabtu, 12 Desember 2026, 23.59 WIB");
     const registration = step("Pendaftaran");
     expect(registration.textContent).toContain("Menunggu pembayaran");

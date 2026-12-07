@@ -5,7 +5,7 @@ import axe from "axe-core";
 import { ConvexError } from "convex/values";
 import { getFunctionName, type FunctionReference } from "convex/server";
 import { permissions, roleLimits, type Permission } from "@/lib/permissions";
-import { NewRolePage, RolePage, RolesPage } from "./roles";
+import { MemberRoles, NewRolePage, RolePage, RolesPage } from "./roles";
 import { ViewerContext, type DashboardViewer } from "./viewer";
 import { keysFor } from "./viewer.testing";
 
@@ -23,7 +23,12 @@ const editing = {
   byTag: [],
 };
 const found = [{ ownerId: "u3", name: "Sari Wulandari", tag: "Core Team · Technical" }];
-const data: Record<string, unknown> = { "roles:list": listed, "roles:get": editing, "roles:candidates": found };
+const held = (role: ReturnType<typeof roleRow>, how: "hand" | "tag" | null, since: number | null = null) => ({ ...role, held: how, since });
+const memberRoles = { owner: false, active: true, roles: [
+  held(listed[0], "hand", Date.parse("2026-11-02T10:00:00+07:00")), held(listed[1], null), held(listed[2], "tag"),
+  held(roleRow("r4", "Pengunduh data", { permissions: ["members.view", "members.export"] }), null),
+] };
+const data: Record<string, unknown> = { "roles:list": listed, "roles:get": editing, "roles:candidates": found, "roles:memberRoles": memberRoles };
 const mutations: Record<string, ReturnType<typeof vi.fn>> = {
   "roles:create": vi.fn(async () => "r9"),
   "roles:update": vi.fn(async () => null),
@@ -54,7 +59,7 @@ const summary = () => screen.getByText(/izin dipilih|Belum ada izin/).textConten
 
 afterEach(() => {
   cleanup(); push.mockClear(); Object.values(mutations).forEach((fn) => fn.mockClear());
-  data["roles:list"] = listed; data["roles:get"] = editing;
+  data["roles:list"] = listed; data["roles:get"] = editing; data["roles:memberRoles"] = memberRoles;
 });
 
 describe("the roles list", () => {
@@ -264,5 +269,52 @@ describe("a role's page", () => {
     show(<RolePage id="r404" />);
     expect(screen.getByRole("heading", { name: "Peran tidak ditemukan." })).toBeTruthy();
     expect(screen.getByRole("link", { name: "Semua peran" }).getAttribute("href")).toBe("/dashboard/peran");
+  });
+});
+
+describe("a member's roles (#701)", () => {
+  it("lists the roles they hold, gives one the viewer holds every key of, and takes one back after asking", async () => {
+    const { container } = show(<MemberRoles ownerId="u9" name="Dina" />);
+    const section = screen.getByRole("region", { name: "Peran" });
+    expect(within(section).getAllByRole("listitem").map((item) => item.textContent)).toEqual([
+      "AdminSejak 2 Nov 2026Cabut", "Tim TeknisOtomatis lewat tag Technical",
+    ]);
+    expect(within(section).getByRole("link", { name: "Admin" }).getAttribute("href")).toBe("/dashboard/peran/r1");
+    await accessible(container);
+
+    await userEvent.click(within(section).getByRole("button", { name: /Pilih peran/ }));
+    expect((await screen.findAllByRole("option")).map((option) => option.textContent)).toEqual(["Humas Tech League", "Pengunduh data"]);
+    await userEvent.click(screen.getByRole("option", { name: "Humas Tech League" }));
+    await userEvent.click(within(section).getByRole("button", { name: "Beri peran" }));
+    expect(mutations["roles:assign"]).toHaveBeenCalledWith({ roleId: "r2", ownerId: "u9" });
+    expect(await within(section).findByText("Humas Tech League diberikan ke Dina.")).toBeTruthy();
+
+    await userEvent.click(within(section).getByRole("button", { name: "Cabut Admin" }));
+    await userEvent.click(within(await screen.findByRole("alertdialog")).getByRole("button", { name: "Cabut peran" }));
+    expect(mutations["roles:unassign"]).toHaveBeenCalledWith({ roleId: "r1", ownerId: "u9" });
+    expect(await within(section).findByText("Admin dicabut dari Dina.")).toBeTruthy();
+  });
+
+  it("offers only roles whose keys the viewer holds", async () => {
+    show(<MemberRoles ownerId="u9" name="Dina" />, manager);
+    await userEvent.click(screen.getByRole("button", { name: /Pilih peran/ }));
+    expect((await screen.findAllByRole("option")).map((option) => option.textContent)).toEqual(["Humas Tech League"]);
+  });
+
+  it("says an owner holds every key, and a deactivated account's roles are on hold", () => {
+    data["roles:memberRoles"] = { owner: true, active: true, roles: [] };
+    show(<MemberRoles ownerId="u1" name="Pemilik" />);
+    expect(screen.getByText(/Pemilik memegang semua izin/)).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /Beri peran/ })).toBeNull();
+    cleanup();
+    data["roles:memberRoles"] = { ...memberRoles, active: false };
+    show(<MemberRoles ownerId="u9" name="Dina" />);
+    expect(screen.getByText(/semua perannya ditangguhkan/)).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /Beri peran/ })).toBeNull();
+  });
+
+  it("shows nothing to a viewer who doesn't manage roles", () => {
+    const { container } = show(<MemberRoles ownerId="u9" name="Dina" />, { role: "admin", permissions: keysFor("admin") });
+    expect(container.textContent).toBe("");
   });
 });

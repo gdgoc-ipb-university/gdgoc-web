@@ -166,14 +166,18 @@ const queries: [string, Any, Role[], (ids: Ids) => object][] = [
   ["cohorts.list", api.cohorts.list, STAFF, () => ({})],
   ["cohorts.roster", api.cohorts.roster, STAFF, () => ({ slug: "catalyst-2026" })],
   ["assignments.slugPreview", api.assignments.slugPreview, STAFF, () => ({ slug: "tugas-baru" })],
-  ["gatherings.list", api.gatherings.list, STAFF, () => ({})],
-  ["league.staffTeams", api.league.staffTeams, STAFF, () => ({})],
+  ["gatherings.list", api.gatherings.list, STAFF, () => ({ search: "", status: "all", page: 1, pageSize: 25 })],
+  ["leagueStaff.teams", api.leagueStaff.teams, STAFF, () => ({ search: "", track: "all", standing: "all", registration: "all", page: 1, pageSize: 25 })],
+  ["leagueStaff.summary", api.leagueStaff.summary, STAFF, () => ({})],
+  ["leagueStaff.exportTeams", api.leagueStaff.exportTeams, STAFF, () => ({})],
   ["leaguePayments.staffPayments", api.leaguePayments.staffPayments, STAFF, () => ({})],
   ["leagueSubmissions.staffSubmissions", api.leagueSubmissions.staffSubmissions, STAFF, () => ({})],
   ["leagueDocuments.reviewTeams", api.leagueDocuments.reviewTeams, STAFF, () => ({ search: "", state: "all", track: "all", page: 1, pageSize: 25 })],
   ["leagueDocuments.reviewTeam", api.leagueDocuments.reviewTeam, STAFF, () => ({ code: "K7M2Q9XA" })],
   ["leagueWithdrawals.staffList", api.leagueWithdrawals.staffList, STAFF, () => ({})],
-  ["gatherings.get", api.gatherings.get, STAFF, (ids) => ({ id: ids.gathering })],
+  ["gatherings.get", api.gatherings.get, STAFF, (ids) => ({ id: ids.gathering, search: "", page: 1, pageSize: 25 })],
+  ["gatherings.absent", api.gatherings.absent, STAFF, (ids) => ({ id: ids.gathering, search: "Anggota" })],
+  ["gatherings.exportCheckIns", api.gatherings.exportCheckIns, STAFF, (ids) => ({ id: ids.gathering })],
   ["discordRoles.health", api.discordRoles.health, STAFF, () => ({})],
   ["gogo.overview", api.gogo.overview, GOGO, () => ({})],
   ["gogo.facts", api.gogo.facts, GOGO, () => ({})],
@@ -201,6 +205,7 @@ const queries: [string, Any, Role[], (ids: Ids) => object][] = [
   ["roles.list", api.roles.list, OWNER, () => ({})],
   ["roles.get", api.roles.get, OWNER, (ids) => ({ id: ids.role })],
   ["roles.candidates", api.roles.candidates, OWNER, (ids) => ({ roleId: ids.role, search: "Rania" })],
+  ["roles.memberRoles", api.roles.memberRoles, OWNER, (ids) => ({ ownerId: ids.member })],
 ];
 
 const mutations: [string, Any, Role[], (ids: Ids) => object][] = [
@@ -269,7 +274,7 @@ const mutations: [string, Any, Role[], (ids: Ids) => object][] = [
   ["roles.unassign", api.roles.unassign, OWNER, (ids) => ({ roleId: ids.role, ownerId: ids.member })],
 ];
 
-// Door helpers of one gathering also use gatherings.list, get and checkIn; gatherings.test.ts covers them.
+// Door helpers of one gathering also use gatherings.list, get, absent and checkIn; gatherings.test.ts covers them.
 
 /**
  * The key each staff function checks (#699), then any other key the narrowest working call in the matrix needs: giving
@@ -292,9 +297,10 @@ const KEYS: Record<string, [Permission, ...Permission[]]> = {
   "cohorts.list": ["programs.view"], "cohorts.roster": ["programs.view"],
   ...Object.fromEntries(["create", "update", "importEnrolments", "setRole", "setStatus", "setEmail", "setMentor", "createTeam", "renameTeam", "deleteTeam", "setTeam"]
     .map((name) => [`cohorts.${name}`, ["programs.manage"]])),
-  ...Object.fromEntries(["get", "create", "update", "setStatus", "remove", "setHelper", "removeCheckIn"].map((name) => [`gatherings.${name}`, ["gatherings.manage"]])),
+  ...Object.fromEntries(["get", "exportCheckIns", "create", "update", "setStatus", "remove", "setHelper", "removeCheckIn"].map((name) => [`gatherings.${name}`, ["gatherings.manage"]])),
   "bogorRun.setHidden": ["games.moderate"],
-  "league.staffTeams": ["league.view"], "leaguePayments.staffPayments": ["league.view"], "leagueSubmissions.staffSubmissions": ["league.view"],
+  "leagueStaff.teams": ["league.view"], "leagueStaff.summary": ["league.view"], "leagueStaff.exportTeams": ["league.view"],
+  "leaguePayments.staffPayments": ["league.view"], "leagueSubmissions.staffSubmissions": ["league.view"],
   "league.importRegistrations": ["league.manage"], "leaguePayments.markPaid": ["league.manage"], "leaguePayments.exportPayments": ["league.manage"],
   ...Object.fromEntries(["reviewTeams", "reviewTeam", "decide", "acceptMember"].map((name) => [`leagueDocuments.${name}`, ["league.documents.review"]])),
   "leagueWithdrawals.staffList": ["league.withdrawals.review"], "leagueWithdrawals.decide": ["league.withdrawals.review"],
@@ -303,7 +309,7 @@ const KEYS: Record<string, [Permission, ...Permission[]]> = {
   ...Object.fromEntries(["overview", "facts", "auditLog", "teachers", "channels", "activity", "addFact", "editFact", "pinFact", "removeFact", "saveChannel", "resetChannels"]
     .map((name) => [`gogo.${name}`, ["gogo.manage"]])),
   ...Object.fromEntries(["teacherCandidates", "allowTeacher", "removeTeacher"].map((name) => [`gogo.${name}`, ["gogo.teachers.manage"]])),
-  ...Object.fromEntries(["list", "get", "candidates", "create", "update", "remove", "assign", "unassign"].map((name) => [`roles.${name}`, ["roles.manage"]])),
+  ...Object.fromEntries(["list", "get", "candidates", "memberRoles", "create", "update", "remove", "assign", "unassign"].map((name) => [`roles.${name}`, ["roles.manage"]])),
 };
 
 /** Other keys that open the same function, left out of the role holding "every other key". */
@@ -384,7 +390,7 @@ describe("access matrix", () => {
   it("keys every function it opens to staff and grant holders only (#699)", () => {
     const staffOnly = [OWNER, STAFF, APRESIASI, HANDLERS, GOGO, GOGO_TEACHERS];
     // Door helpers of one gathering use these too: they check `gatherings.manage` with `can`, beside the gathering's helpers.
-    const perObject = ["gatherings.list", "gatherings.checkIn"];
+    const perObject = ["gatherings.list", "gatherings.absent", "gatherings.checkIn"];
     const unkeyed = [...queries, ...mutations].filter(([name, , allowed]) => staffOnly.includes(allowed) && !perObject.includes(name) && !(name in KEYS));
     expect(unkeyed.map(([name]) => name)).toEqual([]);
   });

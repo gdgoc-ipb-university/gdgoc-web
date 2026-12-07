@@ -18,6 +18,7 @@ import { NoAccess } from "./no-access";
 import { AccessLogList } from "./access-log";
 import { MemberAvatar } from "../member-avatar";
 import { AccessBadges, ActiveBadge, CommunityBadge, InstagramChanged, MemberActions, useMembersListHref } from "./members";
+import { MemberRoles } from "./roles";
 import { AssignmentStatusBadge, ScoreBadge, SubmissionBadge } from "./shared";
 import { CopyIconButton } from "./data-table";
 import { ProfileForm } from "./profile-form";
@@ -57,6 +58,7 @@ export function MemberDetail({ ownerId }: { ownerId: string }) {
       <div><dt>Kartu anggota</dt><dd>{member.card ? `${member.card.number}${member.card.revoked ? " · Diblokir" : ""}` : "Belum dibuka"}</dd></div>
       <div><dt>Perubahan akses terakhir</dt><dd>{member.accessUpdatedBy ?? "Belum pernah diubah"}</dd></div>
     </dl>
+    <MemberRoles ownerId={member.ownerId} name={member.fullName} />
     {/* The member hierarchy of the other tools here, which the server checks too (dashboard.correctProfile). */}
     {can(viewer, "members.manage") && member.ownerId !== viewer.id && (member.role === "member" || (viewer.role === "owner" && member.role === "admin")) && <CorrectProfile member={member} />}
 

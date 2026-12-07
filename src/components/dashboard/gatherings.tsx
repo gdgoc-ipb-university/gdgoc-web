@@ -12,10 +12,10 @@ import { checkInsCsv, checkInsFileName, clockLabel, gatheringLimits, gatheringSt
 import { memberTagLabel } from "@/lib/onboarding";
 import { PixelIcon } from "../pixel-icons";
 import { LoadingPanel } from "../appreciation/shared";
-import { StaffOnly } from "./assignments";
+import { NoAccess } from "./no-access";
 import { ConfirmDialog, DashboardDialog, DialogContent } from "./data-table";
 import { AudienceBadge } from "./shared";
-import { isStaff, useDashboardViewer } from "./viewer";
+import { can, useDashboardViewer } from "./viewer";
 
 type Detail = NonNullable<FunctionReturnType<typeof api.gatherings.get>>;
 const gatheringPath = (id: string) => `/dashboard/kehadiran/${id}`;
@@ -76,11 +76,11 @@ function GatheringForm({ initial, submitLabel, onSave, onCancel }: { initial: Ga
 export function GatheringsPage() {
   const viewer = useDashboardViewer();
   const router = useRouter();
-  const staff = isStaff(viewer);
+  const staff = can(viewer, "gatherings.manage");
   const rows = useQuery(api.gatherings.list, staff || viewer.doorHelper ? {} : "skip");
   const create = useMutation(api.gatherings.create);
   const [creating, setCreating] = useState(false);
-  if (!staff && !viewer.doorHelper) return <StaffOnly />;
+  if (!staff && !viewer.doorHelper) return <NoAccess permission="gatherings.manage" />;
   return <>
     <div className="dash-intro dash-intro-action"><div><p className="eyebrow">{staff ? "ADMIN · KEHADIRAN" : "KEHADIRAN"}</p><h1>Kehadiran.</h1>
       <p>Rapat dan kumpul member yang mencatat kehadiran dengan kartu anggota. Pindai QR kartu dengan kamera HP saat check-in dibuka. Event publik tetap memakai RSVP di Bevy.</p></div>
@@ -168,7 +168,7 @@ function downloadCsv(gathering: Detail) {
 
 export function GatheringDetail({ id }: { id: string }) {
   const viewer = useDashboardViewer();
-  const staff = isStaff(viewer);
+  const staff = can(viewer, "gatherings.manage");
   const data = useQuery(api.gatherings.get, staff || viewer.doorHelper ? { id } : "skip");
   const checkIn = useMutation(api.gatherings.checkIn);
   const removeCheckIn = useMutation(api.gatherings.removeCheckIn);
@@ -177,7 +177,7 @@ export function GatheringDetail({ id }: { id: string }) {
   const [notice, setNotice] = useState("");
   const [error, setError] = useState("");
   const back = <Link className="text-button app-back" href="/dashboard/kehadiran"><PixelIcon name="arrow-left" size={24} />Semua kegiatan</Link>;
-  if (!staff && !viewer.doorHelper) return <StaffOnly />;
+  if (!staff && !viewer.doorHelper) return <NoAccess permission="gatherings.manage" />;
   if (data === undefined) return <LoadingPanel label="Memuat kegiatan…" />;
   if (data === null) return <>{back}<div className="app-empty"><h1>Kegiatan tidak ditemukan.</h1><p>Periksa kembali link-nya.</p></div></>;
   const open = data.status === "open";

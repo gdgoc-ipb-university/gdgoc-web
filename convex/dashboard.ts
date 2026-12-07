@@ -3,12 +3,13 @@ import { ConvexError, v } from "convex/values";
 import { mutation, query, type MutationCtx, type QueryCtx } from "./_generated/server";
 import { components } from "./_generated/api";
 import type { Doc } from "./_generated/dataModel";
-import { authComponent, isReviewer, reviewsByTag } from "./auth";
+import { authComponent, reviewsByTag } from "./auth";
 import { logAccess, tagValue } from "./accessLog";
 import {
-  dashboardAccess, grantPermissions, handlesLeagueDocuments, handlesTechSupport, handlesTechSupportByTag, isActive, managesGogo, mirrorGrant, ownerIds,
-  requireHolds, requireNotProtected, requirePermission, roleOf, tagDivisionOf, tagRolesOf,
+  combinePermissions, dashboardAccess, grantPermissions, handlesTechSupportByTag, isActive, mirrorGrant, ownerIds, requireHolds, requireNotProtected,
+  requirePermission, roleOf, rolesOf, tagDivisionOf, tagRolesOf,
 } from "./access";
+import { permissions as everyPermission } from "../src/lib/permissions";
 
 export { ownerIds };
 import { memberType } from "./schema";
@@ -30,15 +31,14 @@ export const viewer = query({
   handler: async (ctx) => {
     const access = await dashboardAccess(ctx);
     if (!access) return null;
+    // The roles behind the account's keys (#700): owners hold every key without one, and inactive accounts hold none.
+    const held = access.role === "owner" || !access.active || !access.profile?.completedAt ? [] : await rolesOf(ctx, access.user._id, access.profile);
+    const keys = combinePermissions(access, held);
     return {
       id: access.user._id, name: access.profile?.fullName || access.user.name, email: access.user.email,
       role: access.role, active: access.active, onboarded: Boolean(access.profile?.completedAt),
-      reviewer: isReviewer(access.user.email, access.user.emailVerified, access.profile),
-      techSupportHandler: handlesTechSupport(access.role, access.profile),
-      // Reviews Tech League registration documents (#520): owners, admins, and members an owner granted it.
-      leagueDocumentReviewer: handlesLeagueDocuments(access.role, access.profile),
-      // The Gogo page (#673): staff and Moderator Discord. Who changes its teachers comes with `gogo.overview`.
-      gogo: managesGogo(access.role, access.profile),
+      // What the sidebar and each page offer; the server checks the same keys (`requirePermission`).
+      permissions: everyPermission.filter((key) => keys.has(key)), roles: held.map((role) => role.name).sort((a, b) => a.localeCompare(b, "id")),
       memberType: access.profile?.memberType ?? null, division: access.profile?.division ?? null,
       tagConfirmed: Boolean(access.profile?.tagConfirmedAt),
       campus: access.profile?.campus ?? "", studyProgram: access.profile?.studyProgram ?? "", instagram: access.profile?.instagram ?? "",

@@ -4,6 +4,7 @@ import userEvent from "@testing-library/user-event";
 import { getFunctionName, type FunctionReference } from "convex/server";
 import { TechLeagueTeams } from "./tech-league";
 import { ViewerContext, type DashboardViewer } from "./viewer";
+import { keysFor } from "./viewer.testing";
 
 // The staff view of Tech League teams and the registration import against a fake Convex.
 const team = (id: string, name: string, code: string, track: string, trackName: string, captain: { name: string; email: string } | null, extra: object = {}) => ({
@@ -29,8 +30,8 @@ vi.mock("./loaded-query", async (importOriginal) => {
   return { ...await importOriginal<typeof import("./loaded-query")>(), useLoadedQuery: useQuery, useReloadLoaded: () => reloaded };
 });
 
-const viewer: DashboardViewer = { id: "me" as DashboardViewer["id"], name: "Saya", email: "me@example.com", role: "admin", active: true, onboarded: true, reviewer: true, memberType: null, division: null, tagConfirmed: false, campus: "", studyProgram: "", instagram: "", doorHelper: false, photo: null, photoUploaded: false, techSupportHandler: false, leagueDocumentReviewer: false, gogo: true };
-const show = (role: DashboardViewer["role"] = "admin") => render(<ViewerContext.Provider value={{ ...viewer, role }}><TechLeagueTeams /></ViewerContext.Provider>);
+const viewer: DashboardViewer = { id: "me" as DashboardViewer["id"], name: "Saya", email: "me@example.com", role: "admin", active: true, onboarded: true, permissions: keysFor("admin"), roles: ["Admin"], memberType: null, division: null, tagConfirmed: false, campus: "", studyProgram: "", instagram: "", doorHelper: false, photo: null, photoUploaded: false };
+const show = (role: DashboardViewer["role"] = "admin") => render(<ViewerContext.Provider value={{ ...viewer, role, permissions: keysFor(role) }}><TechLeagueTeams /></ViewerContext.Provider>);
 
 afterEach(() => { cleanup(); reloaded.mockClear(); importRegistrations.mockClear(); });
 

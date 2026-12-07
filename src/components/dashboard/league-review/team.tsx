@@ -17,8 +17,9 @@ import { PixelIcon } from "../../pixel-icons";
 import { DashboardDialog, DialogContent, DialogFooter } from "../data-table";
 import { LoadedQueryScope, STAFF_RELOAD_MS, useLoadedQuery, useReloadLoaded } from "../loaded-query";
 import { memberPath } from "../members";
-import { useDashboardViewer } from "../viewer";
-import { documentTone, ReviewersOnly, ReviewStateBadge, reviewTeamPath, useReviewListHref } from "./shared";
+import { can, useDashboardViewer } from "../viewer";
+import { documentTone, ReviewStateBadge, reviewTeamPath, useReviewListHref } from "./shared";
+import { NoAccess } from "../no-access";
 
 type Team = NonNullable<FunctionReturnType<typeof api.leagueDocuments.reviewTeam>>;
 type Member = Team["members"][number];
@@ -38,10 +39,10 @@ export function LeagueReviewTeam({ code }: { code: string }) {
 
 function ReviewTeam({ code }: { code: string }) {
   const viewer = useDashboardViewer();
-  const team = useLoadedQuery(api.leagueDocuments.reviewTeam, viewer.leagueDocumentReviewer ? { code } : "skip", { everyMs: STAFF_RELOAD_MS });
+  const team = useLoadedQuery(api.leagueDocuments.reviewTeam, can(viewer, "league.documents.review") ? { code } : "skip", { everyMs: STAFF_RELOAD_MS });
   const listHref = useReviewListHref();
   const back = <Link className="text-button app-back" href={listHref}><PixelIcon name="arrow-left" size={24} />Semua tim</Link>;
-  if (!viewer.leagueDocumentReviewer) return <ReviewersOnly />;
+  if (!can(viewer, "league.documents.review")) return <NoAccess permission="league.documents.review" />;
   if (team === undefined) return <>{back}<LoadingPanel label="Memuat dokumen tim…" /></>;
   if (team === null) return <>{back}<div className="app-empty"><h1>Tim tidak ditemukan.</h1><p>Kode {code.toUpperCase()} tidak cocok dengan tim musim ini. Periksa kodenya, atau cari tim dari daftar.</p></div></>;
   return <>{back}<TeamReview key={team._id} team={team} /></>;

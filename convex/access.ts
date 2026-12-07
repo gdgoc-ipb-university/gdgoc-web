@@ -81,8 +81,7 @@ export function handlesTechSupportByTag(profile: Doc<"memberProfiles"> | null) {
 /**
  * The Tech Support queue (#92): owners, and active accounts that are admins, hold a confirmed Technical Core Team or BoD
  * tag, or were granted `techSupportHandler` by an owner (anyone else, such as Community & External staff). Leaving
- * Technical or being deactivated ends it. Since #699 only the parity preview and the sidebar use it; the queue checks
- * `techSupport.handle`.
+ * Technical or being deactivated ends it. Since #699 and #700 only the parity preview uses it.
  */
 export function handlesTechSupport(role: DashboardRole, profile: Doc<"memberProfiles"> | null) {
   if (role === "owner") return true;
@@ -92,8 +91,7 @@ export function handlesTechSupport(role: DashboardRole, profile: Doc<"memberProf
 
 /**
  * Review of Tech League registration documents (#520): owners, and active accounts that are admins or were granted
- * `leagueDocumentReviewer` by an owner. Since #699 only the parity preview and the sidebar use it; review checks
- * `league.documents.review`.
+ * `leagueDocumentReviewer` by an owner. Since #699 and #700 only the parity preview uses it.
  */
 export function handlesLeagueDocuments(role: DashboardRole, profile: Doc<"memberProfiles"> | null) {
   if (role === "owner") return true;
@@ -103,7 +101,7 @@ export function handlesLeagueDocuments(role: DashboardRole, profile: Doc<"member
 
 /**
  * The Gogo page (#405, #673): owners, and active accounts that are admins or were granted `gogoModerator` (Moderator
- * Discord) by an owner. Since #699 it only feeds the parity preview and the sidebar; Gogo's functions check `gogo.manage`.
+ * Discord) by an owner. Since #699 and #700 only the parity preview uses it.
  */
 export function managesGogo(role: DashboardRole, profile: Doc<"memberProfiles"> | null) {
   if (role === "owner") return true;

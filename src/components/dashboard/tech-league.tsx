@@ -13,14 +13,14 @@ import { waveOf } from "@/lib/tech-league";
 import { LoadingPanel } from "../appreciation/shared";
 import { PixelIcon } from "../pixel-icons";
 import { Select } from "../select";
-import { StaffOnly } from "./assignments";
+import { NoAccess } from "./no-access";
 import { useNow } from "./shared";
 import { DashboardDialog, DialogContent, DialogFooter } from "./data-table";
 import { LeaguePayments, MarkPaid, downloadCsv } from "./league-payments";
 import { withdrawnLabel } from "@/lib/league-withdrawal";
 import { LeagueWithdrawals } from "./league-withdrawals";
 import { LeagueWorks } from "./league-works";
-import { isStaff, useDashboardViewer } from "./viewer";
+import { can, useDashboardViewer } from "./viewer";
 import { LoadedQueryScope, STAFF_RELOAD_MS, useLoadedQuery, useReloadLoaded } from "./loaded-query";
 
 export const techLeaguePath = "/dashboard/tech-league";
@@ -41,7 +41,7 @@ export function TechLeagueTeams() {
 // minute while in view, and after a change made here, instead of re-running on every team's write (#471).
 function Teams() {
   const viewer = useDashboardViewer();
-  const teams = useLoadedQuery(api.league.staffTeams, isStaff(viewer) ? {} : "skip", { everyMs: STAFF_RELOAD_MS });
+  const teams = useLoadedQuery(api.league.staffTeams, can(viewer, "league.view") ? {} : "skip", { everyMs: STAFF_RELOAD_MS });
   const reload = useReloadLoaded();
   const [search, setSearch] = useState("");
   const [track, setTrack] = useState("all");
@@ -50,7 +50,7 @@ function Teams() {
   const [importing, setImporting] = useState(false);
   const [marking, setMarking] = useState<Team | null>(null);
   const now = useNow();
-  if (!isStaff(viewer)) return <StaffOnly />;
+  if (!can(viewer, "league.view")) return <NoAccess permission="league.view" />;
   if (teams === undefined) return <LoadingPanel label="Memuat tim Tech League…" />;
   const needle = search.trim().toLowerCase();
   const shown = teams

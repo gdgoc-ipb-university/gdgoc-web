@@ -17,14 +17,14 @@ import { activeFilterCount, DEFAULT_PAGE_SIZE as defaultPageSize, DEFAULT_SORT a
 import { PixelIcon, type PixelIconName } from "../pixel-icons";
 import { Select } from "../select";
 import { LoadingPanel, dateLabel } from "../appreciation/shared";
-import { StaffOnly } from "./assignments";
+import { NoAccess } from "./no-access";
 import { MemberAvatar } from "../member-avatar";
 import { ConfirmDialog, DashboardDialog, DialogContent, DialogFooter, IconLink, Pagination, SortHeader, useKeptResult } from "./data-table";
 import { ActiveFilters, FilterButton, MemberFilterDialog } from "./member-filters";
 import { usePickedMembers } from "./picked-members";
 import { MemberOprec } from "./member-oprec";
 import { PICKED_PARAM } from "@/lib/card-print";
-import { isStaff, useDashboardViewer, type DashboardViewer } from "./viewer";
+import { can, useDashboardViewer, type DashboardViewer } from "./viewer";
 import { LoadedQueryScope, useLoadedQuery, useReloadLoaded } from "./loaded-query";
 
 type Row = FunctionReturnType<typeof api.dashboard.members>["rows"][number];
@@ -42,7 +42,7 @@ export function useMembersListHref() {
 
 export function MembersPage() {
   const viewer = useDashboardViewer();
-  if (!isStaff(viewer)) return <StaffOnly />;
+  if (!can(viewer, "members.view")) return <NoAccess permission="members.view" />;
   return <LoadedQueryScope><Members viewer={viewer} /></LoadedQueryScope>;
 }
 
@@ -105,9 +105,9 @@ function Members({ viewer }: { viewer: DashboardViewer }) {
   return <>
     <div className="dash-intro dash-intro-action"><div><p className="eyebrow">ADMIN · ANGGOTA</p><h1>Anggota.</h1>
       <p>Member yang sudah menyelesaikan perkenalan. {viewer.role === "owner" ? "Sebagai pemilik, kamu bisa menjadikan member sebagai admin atau peninjau apresiasi." : "Pemilik dapat mengubah peran admin dan peninjau apresiasi."} Member nonaktif tidak bisa membuka tugas. Pemilik diatur lewat konfigurasi server.</p></div>
-      {viewer.role === "owner" && <OwnerTools />}
+      {(can(viewer, "accessLog.view") || can(viewer, "members.export")) && <OwnerTools log={can(viewer, "accessLog.view")} csv={can(viewer, "members.export")} />}
     </div>
-    <MemberOprec owner={viewer.role === "owner"} />
+    <MemberOprec owner={can(viewer, "members.oprec")} />
     <DiscordRoleHealth />
 
     <div className="dash-toolbar" role="search" aria-label="Cari dan saring anggota">
@@ -247,7 +247,7 @@ function PickBar({ picked, rows, onChange, onDone, onPrint }: { picked: string[]
 }
 
 /** Owners: the members CSV and the access log, beside the page title. */
-function OwnerTools() {
+function OwnerTools({ log, csv }: { log: boolean; csv: boolean }) {
   const convex = useConvex();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -272,9 +272,9 @@ function OwnerTools() {
     finally { setBusy(false); }
   }
   return <div className="dash-owner-tools">
-    <div className="dash-owner-buttons" role="group" aria-label="Alat pemilik">
-      <Link className="dash-tool-button" href="/dashboard/anggota/riwayat"><PixelIcon name="clock" size={18} />Riwayat akses</Link>
-      <button type="button" className="dash-tool-button" disabled={busy} onClick={() => void download()}><PixelIcon name="download" size={18} />{busy ? "Menyiapkan CSV…" : "Unduh CSV"}</button>
+    <div className="dash-owner-buttons" role="group" aria-label="Alat pengelola">
+      {log && <Link className="dash-tool-button" href="/dashboard/anggota/riwayat"><PixelIcon name="clock" size={18} />Riwayat akses</Link>}
+      {csv && <button type="button" className="dash-tool-button" disabled={busy} onClick={() => void download()}><PixelIcon name="download" size={18} />{busy ? "Menyiapkan CSV…" : "Unduh CSV"}</button>}
     </div>
     {error && <small role="alert">{error}</small>}
   </div>;

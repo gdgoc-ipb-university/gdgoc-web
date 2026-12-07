@@ -3,7 +3,7 @@ import { ConvexError, v } from "convex/values";
 import { internalMutation, mutation, query, type MutationCtx, type QueryCtx } from "./_generated/server";
 import type { Doc, Id } from "./_generated/dataModel";
 import { authComponent, isOwner } from "./auth";
-import { can, holdersOf, holdsByRole, requireMember, requireMemberPermissions, requirePermission } from "./access";
+import { can, forbidden, holdersOf, holdsByRole, requireMember, requireMemberPermissions, requirePermission } from "./access";
 import type { Permission } from "../src/lib/permissions";
 import { memberType } from "./schema";
 import { logAccess } from "./accessLog";
@@ -215,7 +215,9 @@ async function removeFiles(ctx: MutationCtx, files: Doc<"submissionFiles">[]) {
 export const adminList = query({
   args: { paginationOpts: paginationOptsValidator },
   handler: async (ctx, { paginationOpts }) => {
-    await requirePermission(ctx, "assignments.manage");
+    // A role that only reviews lists every task too, to open the ones to review (#700); changing them needs assignments.manage.
+    const access = await requireMemberPermissions(ctx);
+    if (!seesEveryTask(access)) throw forbidden("assignments.manage");
     const result = await ctx.db.query("assignments").withIndex("by_updated").order("desc").paginate(paginationOpts);
     return {
       ...result,

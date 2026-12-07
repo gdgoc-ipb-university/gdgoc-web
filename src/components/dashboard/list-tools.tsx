@@ -1,7 +1,7 @@
 "use client";
 
 import { usePathname, useSearchParams } from "next/navigation";
-import { useEffect, useState, type ReactNode, type RefObject } from "react";
+import { useEffect, useRef, useState, type ReactNode, type RefObject } from "react";
 import { listParamsString, readListParams, type ListParams, type ListSpec } from "@/lib/list-params";
 import { PixelIcon } from "../pixel-icons";
 
@@ -66,7 +66,18 @@ export type StateTab<K extends string> = { value: K; label: string; count?: numb
 
 /** One row of toggle buttons for a list's main filter, each with how many rows it holds. Scrolls sideways on a phone. */
 export function StateTabs<K extends string>({ label, tabs, value, onChange }: { label: string; tabs: readonly StateTab<K>[]; value: K; onChange: (value: K) => void }) {
-  return <div className="dash-state-tabs" role="group" aria-label={label}>
+  const row = useRef<HTMLDivElement>(null);
+  // On a phone the chosen tab may sit past the edge, e.g. when the list opens on it from a link: bring it into view,
+  // again once the counts arrive and widen the tabs.
+  const counts = tabs.map((tab) => tab.count ?? "").join();
+  useEffect(() => {
+    const bar = row.current, tab = bar?.querySelector<HTMLElement>("[aria-pressed='true']");
+    if (!bar || !tab) return;
+    const [outer, inner] = [bar.getBoundingClientRect(), tab.getBoundingClientRect()];
+    if (inner.right > outer.right) bar.scrollLeft += inner.right - outer.right + 16;
+    else if (inner.left < outer.left) bar.scrollLeft -= outer.left - inner.left + 16;
+  }, [value, counts]);
+  return <div ref={row} className="dash-state-tabs" role="group" aria-label={label}>
     {tabs.map((tab) => <button key={tab.value} type="button" aria-pressed={tab.value === value} onClick={() => onChange(tab.value)}>
       {tab.label}{tab.count !== undefined && <> <span className="dash-state-count">{count.format(tab.count)}</span></>}
     </button>)}

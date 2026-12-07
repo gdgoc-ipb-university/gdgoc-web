@@ -295,6 +295,9 @@ const KEYS: Record<string, [Permission, ...Permission[]]> = {
   ...Object.fromEntries(["teacherCandidates", "allowTeacher", "removeTeacher"].map((name) => [`gogo.${name}`, ["gogo.teachers.manage"]])),
 };
 
+/** Other keys that open the same function, left out of the role holding "every other key". */
+const ALSO: Record<string, Permission[]> = { "assignments.adminList": ["assignments.review"] };
+
 /** An account holding one custom role with exactly these keys, stored as given (not normalised). */
 async function customRole(t: Test, email: string, keys: string[]) {
   const caller = await account(t, email, "Peran Khusus");
@@ -410,7 +413,7 @@ describe("permission keys (#699)", () => {
     const { t, ids } = await fixture();
     const [key, ...extra] = KEYS[name];
     const only = await customRole(t, "only@example.com", normalizePermissions([key, ...extra]));
-    const allBut = await customRole(t, "allbut@example.com", permissions.filter((permission) => permission !== key));
+    const allBut = await customRole(t, "allbut@example.com", permissions.filter((permission) => permission !== key && !ALSO[name]?.includes(permission)));
     await expect(only.query(fn, args(ids)), "only").resolves.not.toThrow();
     await expect(allBut.query(fn, args(ids)), "all but").rejects.toThrow(DENIED);
   });
@@ -419,7 +422,7 @@ describe("permission keys (#699)", () => {
     const { t, ids } = await fixture();
     const [key, ...extra] = KEYS[name];
     const only = await customRole(t, "only@example.com", normalizePermissions([key, ...extra]));
-    const allBut = await customRole(t, "allbut@example.com", permissions.filter((permission) => permission !== key));
+    const allBut = await customRole(t, "allbut@example.com", permissions.filter((permission) => permission !== key && !ALSO[name]?.includes(permission)));
     await expect(allBut.mutation(fn, args(ids)), "all but").rejects.toThrow(DENIED);
     await expect(only.mutation(fn, args(ids)), "only").resolves.not.toThrow();
   });
@@ -474,5 +477,24 @@ describe("no escalation (#699)", () => {
     const doorkeeper = await customRole(t, "door@example.com", ["gatherings.manage"]);
     await expect(callers.admin.mutation(api.gatherings.setHelper, { id: ids.gathering, ownerId: doorkeeper.id, helper: true })).rejects.toThrow("lewat perannya");
     await callers.admin.mutation(api.gatherings.setHelper, { id: ids.gathering, ownerId: ids.member, helper: true });
+  });
+});
+
+describe("what the dashboard offers (#700)", () => {
+  it("gives the viewer its keys in catalog order and the names of its roles", async () => {
+    const t = setup();
+    const owner = await account(t, "owner@example.com", "Pemilik");
+    const holder = await customRole(t, "holder@example.com", ["league.view", "members.view", "retired.key"]);
+    expect(await holder.query(api.dashboard.viewer, {})).toMatchObject({ permissions: ["members.view", "league.view"], roles: ["holder@example.com"] });
+    expect(await owner.query(api.dashboard.viewer, {})).toMatchObject({ permissions, roles: [] });
+    await owner.mutation(api.dashboard.setActive, { ownerId: holder.id, active: false });
+    expect(await holder.query(api.dashboard.viewer, {})).toMatchObject({ permissions: [], roles: [] });
+  });
+
+  it("lists every task for a role that only reviews them", async () => {
+    const { t } = await fixture();
+    const reviewer = await customRole(t, "review@example.com", ["assignments.review"]);
+    expect((await reviewer.query(api.assignments.adminList, { paginationOpts: page })).page.length).toBeGreaterThan(0);
+    // Creating and changing tasks stays with assignments.manage: the keyed tests above refuse every other key.
   });
 });

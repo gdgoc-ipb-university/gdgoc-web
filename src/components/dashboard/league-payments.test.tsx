@@ -6,6 +6,7 @@ import { getFunctionName, type FunctionReference } from "convex/server";
 import { paymentsCsv } from "@/lib/league-payment-csv";
 import { TechLeagueTeams } from "./tech-league";
 import { ViewerContext, type DashboardViewer } from "./viewer";
+import { keysFor } from "./viewer.testing";
 
 // Tech League payments for staff (#461), against a fake Convex.
 const at = (iso: string) => Date.parse(iso);
@@ -41,7 +42,7 @@ vi.mock("./loaded-query", async (importOriginal) => {
   return { ...await importOriginal<typeof import("./loaded-query")>(), useLoadedQuery: useQuery, useReloadLoaded: () => reloaded };
 });
 
-const viewer = { id: "me", name: "Saya", email: "me@example.com", role: "admin", active: true, onboarded: true, reviewer: true, memberType: null, division: null, tagConfirmed: false, campus: "", studyProgram: "", instagram: "", doorHelper: false, photo: null, photoUploaded: false, techSupportHandler: false } as unknown as DashboardViewer;
+const viewer = { id: "me", name: "Saya", email: "me@example.com", role: "admin", active: true, onboarded: true, permissions: keysFor("admin"), roles: ["Admin"], memberType: null, division: null, tagConfirmed: false, campus: "", studyProgram: "", instagram: "", doorHelper: false, photo: null, photoUploaded: false } as unknown as DashboardViewer;
 const show = () => render(<ViewerContext.Provider value={viewer}><TechLeagueTeams /></ViewerContext.Provider>);
 
 afterEach(() => { cleanup(); reloaded.mockClear(); markPaid.mockClear(); exportPayments.mockClear(); });

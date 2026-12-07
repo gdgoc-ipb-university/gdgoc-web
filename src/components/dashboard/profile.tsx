@@ -3,13 +3,12 @@
 import { useState, type ReactNode } from "react";
 import { useMutation, useQuery } from "convex/react";
 import { api } from "../../../convex/_generated/api";
-import { roleLabels } from "@/lib/assignment";
 import { readableError } from "@/lib/draft-session";
 import { memberTagLabel } from "@/lib/onboarding";
 import { profileDraft } from "@/lib/profile-edit";
 import { LoadingPanel } from "../appreciation/shared";
 import { ProfileForm } from "./profile-form";
-import { useDashboardViewer } from "./viewer";
+import { accessLabel, useDashboardViewer } from "./viewer";
 
 const staffSetTag = "Peran dan divisi diatur oleh pengurus. Hubungi admin jika perlu diubah.";
 
@@ -42,7 +41,7 @@ export function ProfilePage({ photo, discord }: { photo?: ReactNode; discord?: R
   const stats = useQuery(api.assignments.list);
   const profile = useQuery(api.members.profile);
   const updateProfile = useMutation(api.members.updateProfile);
-  const facts = [["Email", viewer.email], ["Akses dashboard", roleLabels[viewer.role]]];
+  const facts = [["Email", viewer.email], ["Akses dashboard", accessLabel(viewer)]];
   return <>
     <div className="dash-intro"><p className="eyebrow">AKUN</p><h1>Profil.</h1><p>Nama, sekolah atau kampus, jurusan, dan Instagram berasal dari perkenalanmu. Kamu bisa mengubahnya di sini kapan saja.</p></div>
     <div className="dash-profile-top">{photo}{discord}</div>

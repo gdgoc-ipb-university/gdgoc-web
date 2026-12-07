@@ -8,6 +8,7 @@ import { compareMembers, matchesFilters, noFilters, pageSlice, type MemberFilter
 import { instagramChangedLabel } from "@/lib/profile-edit";
 import { MembersPage } from "./members";
 import { ViewerContext, type DashboardViewer } from "./viewer";
+import { keysFor } from "./viewer.testing";
 
 // The members page against a fake Convex: the list is cut and sorted the way `dashboard.members` does it.
 type Row = { ownerId: string; fullName: string; email: string; campus: string; studyProgram: string; role: "owner" | "admin" | "member"; active: boolean; joinedAt: number; memberType: "member" | "core" | "bod" | null; division: string | null; reviewer: boolean; techSupportHandler?: boolean; gogoModerator?: boolean; techSupportByTag?: boolean; tagConfirmed: boolean; reviewsByTag: boolean; card?: { number: string; revoked: boolean } | null; photo?: string | null; photoUploaded?: boolean; instagramChangedAt?: number | null; discord?: { username: string | null; linkedAt: number; joinStatus: "pending" | "joined" | "failed"; lastError: string | null } | null; joinedVia?: "league" | null };
@@ -76,7 +77,7 @@ vi.mock("next/navigation", () => ({
   },
 }));
 
-const viewer = (role: DashboardViewer["role"]): DashboardViewer => ({ id: "me" as DashboardViewer["id"], name: "Saya", email: "me@example.com", role, active: true, onboarded: true, reviewer: true, memberType: null, division: null, tagConfirmed: false, campus: "", studyProgram: "", instagram: "", doorHelper: false, photo: null, photoUploaded: false, techSupportHandler: false, leagueDocumentReviewer: false, gogo: role !== "member" });
+const viewer = (role: DashboardViewer["role"]): DashboardViewer => ({ id: "me" as DashboardViewer["id"], name: "Saya", email: "me@example.com", role, active: true, onboarded: true, permissions: keysFor(role === "owner" ? "owner" : role === "admin" ? "admin" : "member"), roles: role === "admin" ? ["Admin"] : [], memberType: null, division: null, tagConfirmed: false, campus: "", studyProgram: "", instagram: "", doorHelper: false, photo: null, photoUploaded: false });
 function show(role: DashboardViewer["role"] = "owner") {
   return render(<ViewerContext.Provider value={viewer(role)}><MembersPage /></ViewerContext.Provider>);
 }

@@ -207,7 +207,7 @@ describe("Tech League registration documents", () => {
     expect(await code(granted.query(api.leagueDocuments.reviewTeams, waiting))).toBe("FORBIDDEN");
     expect(await code(granted.mutation(api.leagueDocuments.decide, { documentId: first.documentId, decision: "accepted" }))).toBe("FORBIDDEN");
     await owner.mutation(api.dashboard.setLeagueDocumentReviewer, { ownerId: granted.id, reviewer: true });
-    expect(await granted.query(api.dashboard.viewer, {})).toMatchObject({ role: "member", leagueDocumentReviewer: true });
+    expect(await granted.query(api.dashboard.viewer, {})).toMatchObject({ role: "member", permissions: expect.arrayContaining(["league.documents.review"]) });
     const { rows: teams } = await granted.query(api.leagueDocuments.reviewTeams, waiting);
     expect(teams.map((row) => [row.name, row.documents.waiting, row.paid])).toEqual([["Tim a", 2, false]]);
     expect((await granted.query(api.leagueDocuments.reviewTeam, { code: teams[0].code }))!.members[1].documents.map((item) => item.file?._id ?? null)).toEqual([first.documentId, null, second.documentId]);

@@ -8,7 +8,8 @@ import { assignmentPath } from "@/lib/assignment";
 import { programPath } from "@/lib/cohort";
 import { LoadingPanel, dateLabel } from "../appreciation/shared";
 import { PixelIcon } from "../pixel-icons";
-import { useDashboardViewer } from "./viewer";
+import { can, useDashboardViewer } from "./viewer";
+import { NoAccess } from "./no-access";
 
 /** Access changes, newest first: everyone's, or one member's when `ownerId` is set. Owners only (the server checks too). */
 export function AccessLogList({ ownerId, pageSize = 25 }: { ownerId?: string; pageSize?: number }) {
@@ -32,10 +33,10 @@ export function AccessLogList({ ownerId, pageSize = 25 }: { ownerId?: string; pa
 export function AccessLogPage() {
   const viewer = useDashboardViewer();
   const back = <Link className="text-button app-back" href="/dashboard/anggota"><PixelIcon name="arrow-left" size={24} />Semua anggota</Link>;
-  if (viewer.role !== "owner") return <>{back}<div className="app-empty"><h1>Khusus pemilik.</h1><p>Riwayat akses hanya bisa dibuka pemilik GDGoC IPB.</p></div></>;
+  if (!can(viewer, "accessLog.view")) return <>{back}<NoAccess permission="accessLog.view" /></>;
   return <>
     {back}
-    <div className="dash-intro"><p className="eyebrow">PEMILIK · ANGGOTA</p><h1>Riwayat akses.</h1>
+    <div className="dash-intro"><p className="eyebrow">AKSES · ANGGOTA</p><h1>Riwayat akses.</h1>
       <p>Setiap perubahan peran admin, peninjau apresiasi, status akun, peran komunitas, penilai tugas, peserta program, koreksi profil oleh pengurus, penghapusan akun, dan buka-tutup oprec member di dashboard, beserta siapa yang mengubahnya. Akun yang sudah dihapus tidak lagi bernama.</p></div>
     <AccessLogList />
   </>;

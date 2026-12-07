@@ -1,6 +1,5 @@
 "use client";
 
-import Link from "next/link";
 import { useState, type FormEvent } from "react";
 import { useMutation, useQuery } from "convex/react";
 import type { FunctionReturnType } from "convex/server";
@@ -18,7 +17,8 @@ import { dateLabel, LoadingPanel } from "../appreciation/shared";
 import { CopyIconButton, DashboardDialog, DialogContent, DialogFooter } from "./data-table";
 import { useNow } from "./shared";
 import { deadlineLabel, TechSupportStatusBadge } from "./tech-support";
-import { useDashboardViewer } from "./viewer";
+import { can, useDashboardViewer } from "./viewer";
+import { NoAccess } from "./no-access";
 import { RichTextView } from "../rich-text-view";
 
 type Request = FunctionReturnType<typeof api.techSupport.queue>["requests"][number];
@@ -87,13 +87,11 @@ function HandleDialog({ request, onClose }: { request: Request; onClose: () => v
 /** The handlers' queue: KPI counts, then every request with its response clock and a dialog to move it on. */
 export function TechSupportQueue() {
   const viewer = useDashboardViewer();
-  const data = useQuery(api.techSupport.queue, viewer.techSupportHandler ? {} : "skip");
+  const data = useQuery(api.techSupport.queue, can(viewer, "techSupport.handle") ? {} : "skip");
   const now = useNow();
   const [filter, setFilter] = useState<Filter>("open");
   const [handling, setHandling] = useState<Request | null>(null);
-  if (!viewer.techSupportHandler) {
-    return <div className="app-panel"><h2>Khusus pengelola Tech Support.</h2><p>Antrean ini dibuka untuk admin, Core Team dan BoD divisi Technical yang perannya sudah dikonfirmasi pengurus, serta anggota yang ditunjuk pemilik sebagai pengelola Tech Support.</p><Link className="button button-blue" href="/dashboard/tech-support">Ke Tech Support</Link></div>;
-  }
+  if (!can(viewer, "techSupport.handle")) return <NoAccess permission="techSupport.handle" />;
   if (data === undefined) return <LoadingPanel label="Memuat antrean…" />;
   const overdue = data.requests.filter((request) => isOverdue(request, now)).length;
   const rows = data.requests.filter((request) => filter === "all" || (filter === "open" ? request.status !== "closed" : request.status === filter));

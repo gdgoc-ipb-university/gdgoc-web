@@ -19,7 +19,8 @@ import { ConfirmDialog } from "./data-table";
 import { filterChips } from "./member-filters";
 import { useMembersListHref } from "./members";
 import { usePickedMembers } from "./picked-members";
-import { isStaff, useDashboardViewer } from "./viewer";
+import { can, useDashboardViewer } from "./viewer";
+import { NoAccess } from "./no-access";
 
 type Selection = { kind: "filters"; search: string; filters: MemberFilters } | { kind: "picked"; ownerIds: string[] };
 
@@ -38,7 +39,7 @@ async function loadSelection(convex: ReturnType<typeof useConvex>, selection: Se
 export function CardPrintPage() {
   const viewer = useDashboardViewer();
   const back = <Link className="text-button app-back" href={useMembersListHref()}><PixelIcon name="arrow-left" size={24} />Semua anggota</Link>;
-  if (!isStaff(viewer)) return <>{back}<div className="app-empty"><h1>Khusus pengurus.</h1><p>Kartu anggota hanya bisa dicetak pemilik dan admin GDGoC IPB.</p></div></>;
+  if (!can(viewer, "cards.manage")) return <>{back}<NoAccess permission="cards.manage" /></>;
   return <>{back}<CardPrint /></>;
 }
 

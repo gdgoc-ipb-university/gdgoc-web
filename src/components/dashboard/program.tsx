@@ -15,9 +15,9 @@ import { SKIP, guessColumns, guessRoles, importBatch, importLimits, parseDelimit
 import { LoadingPanel, dateLabel } from "../appreciation/shared";
 import { PixelIcon, type PixelIconName } from "../pixel-icons";
 import { Select } from "../select";
-import { StaffOnly } from "./assignments";
+import { NoAccess } from "./no-access";
 import { ConfirmDialog, CopyIconButton, DashboardDialog, DialogContent, DialogFooter } from "./data-table";
-import { isStaff, useDashboardViewer } from "./viewer";
+import { can, useDashboardViewer } from "./viewer";
 
 type Roster = NonNullable<FunctionReturnType<typeof api.cohorts.roster>>;
 type Row = Roster["rows"][number];
@@ -32,8 +32,8 @@ const dayLabel = new Intl.DateTimeFormat("id-ID", { dateStyle: "medium", timeZon
 /** Staff: every cohort, e.g. GDGoC Catalyst 2026/27, with its participant counts. */
 export function ProgramsPage() {
   const viewer = useDashboardViewer();
-  const cohorts = useQuery(api.cohorts.list, isStaff(viewer) ? {} : "skip");
-  if (!isStaff(viewer)) return <StaffOnly />;
+  const cohorts = useQuery(api.cohorts.list, can(viewer, "programs.view") ? {} : "skip");
+  if (!can(viewer, "programs.view")) return <NoAccess permission="programs.view" />;
   return <>
     <div className="dash-intro"><p className="eyebrow">ADMIN · PROGRAM</p><h1>Program.</h1>
       <p>Peserta program dengan pendaftaran sendiri, seperti GDGoC Catalyst. Impor daftar peserta yang diterima dari hasil oprec; peserta terhubung ke akunnya saat masuk dengan email yang sama.</p></div>
@@ -51,14 +51,14 @@ export function ProgramsPage() {
 /** Staff: one cohort's participants, filtered by role and status, with the import and per-participant fixes. */
 export function ProgramRoster({ slug }: { slug: string }) {
   const viewer = useDashboardViewer();
-  const data = useQuery(api.cohorts.roster, isStaff(viewer) ? { slug } : "skip");
+  const data = useQuery(api.cohorts.roster, can(viewer, "programs.view") ? { slug } : "skip");
   const [search, setSearch] = useState("");
   const [role, setRole] = useState("all");
   const [status, setStatus] = useState<Status>("all");
   const [importing, setImporting] = useState(false);
   const [exporting, setExporting] = useState(false);
   const back = <Link className="text-button app-back" href="/dashboard/program"><PixelIcon name="arrow-left" size={24} />Semua program</Link>;
-  if (!isStaff(viewer)) return <StaffOnly />;
+  if (!can(viewer, "programs.view")) return <NoAccess permission="programs.view" />;
   if (data === undefined) return <LoadingPanel label="Memuat peserta…" />;
   if (data === null) return <>{back}<div className="app-empty"><h1>Program tidak ditemukan.</h1><p>Periksa kembali link-nya.</p></div></>;
   const { cohort, rows, mentors, teams } = data;
@@ -75,7 +75,7 @@ export function ProgramRoster({ slug }: { slug: string }) {
     <div className="dash-intro dash-intro-action"><div><p className="eyebrow">ADMIN · PROGRAM</p><h1>{cohort.name}</h1>
       <p>{active.length} peserta aktif, {active.filter((row) => row.ownerId).length} sudah masuk ke dashboard. Peserta yang belum masuk terhubung otomatis saat masuk dengan email Google yang terdaftar.</p></div>
       <div className="dash-roster-actions">
-        {viewer.role === "owner" && <button type="button" className="button button-quiet" disabled={!active.length} onClick={() => setExporting(true)}><PixelIcon name="download" size={18} />CSV untuk Bevy</button>}
+        {can(viewer, "members.export") && <button type="button" className="button button-quiet" disabled={!active.length} onClick={() => setExporting(true)}><PixelIcon name="download" size={18} />CSV untuk Bevy</button>}
         <button type="button" className="button button-blue" onClick={() => setImporting(true)}><PixelIcon name="upload" size={18} />Impor peserta</button>
       </div>
     </div>

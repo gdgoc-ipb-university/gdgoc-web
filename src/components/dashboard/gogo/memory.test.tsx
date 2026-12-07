@@ -6,6 +6,7 @@ import { getFunctionName, type FunctionReference } from "convex/server";
 import { GogoMemory, matchesSearch } from "./memory";
 import { GogoFrame } from "./frame";
 import { ViewerContext, type DashboardViewer } from "../viewer";
+import { keysFor } from "../viewer.testing";
 
 const teacherId = "123456789012345678";
 const base = { kind: "fact", version: 3, topic: "acara", triggers: [] as string[], pinned: false, createdAt: 1, lastUsedAt: Date.parse("2026-11-20T10:00:00+07:00"), teacher: null, addedBy: null };
@@ -24,7 +25,7 @@ vi.mock("convex/react", () => ({
 }));
 vi.mock("next/navigation", () => ({ usePathname: () => "/dashboard/gogo" }));
 
-const viewer: DashboardViewer = { id: "me" as DashboardViewer["id"], name: "Saya", email: "me@example.com", role: "admin", active: true, onboarded: true, reviewer: false, memberType: "core", division: "Technical", tagConfirmed: false, campus: "", studyProgram: "", instagram: "", doorHelper: false, photo: null, photoUploaded: false, techSupportHandler: false, leagueDocumentReviewer: false, gogo: true };
+const viewer: DashboardViewer = { id: "me" as DashboardViewer["id"], name: "Saya", email: "me@example.com", role: "admin", active: true, onboarded: true, permissions: keysFor("admin"), roles: ["Admin"], memberType: "core", division: "Technical", tagConfirmed: false, campus: "", studyProgram: "", instagram: "", doorHelper: false, photo: null, photoUploaded: false };
 const show = (extra: Partial<DashboardViewer> = {}) => render(<ViewerContext.Provider value={{ ...viewer, ...extra }}><GogoFrame><GogoMemory /></GogoFrame></ViewerContext.Provider>);
 const accessible = async (container: HTMLElement) => {
   const result = await axe.run(container, { runOnly: { type: "tag", values: ["wcag2a", "wcag2aa", "wcag21aa", "wcag22aa"] }, rules: { "color-contrast": { enabled: false } } });
@@ -36,13 +37,13 @@ afterEach(() => { cleanup(); results = {}; Object.values(mutations).forEach((fn)
 describe("Gogo's page", () => {
   it("is for staff and Moderator Discord only (#673)", () => {
     results = { "gogo:facts": facts, "gogo:overview": { lastSeenAt: null } };
-    const { unmount } = show({ role: "member", gogo: false });
-    expect(screen.getByRole("heading", { name: "Khusus pengurus." })).toBeTruthy();
-    expect(screen.getByText(/admin, pemilik, dan moderator Discord/)).toBeTruthy();
+    const { unmount } = show({ role: "member", permissions: [] });
+    expect(screen.getByRole("heading", { name: "Belum ada akses ke halaman ini." })).toBeTruthy();
+    expect(screen.getByText(/pemegang izin “Kelola Gogo”/)).toBeTruthy();
     expect(screen.queryByRole("region", { name: "Ingatan Gogo" })).toBeNull();
     unmount();
-    show({ role: "member", gogo: true });
-    expect(screen.queryByRole("heading", { name: "Khusus pengurus." })).toBeNull();
+    show({ role: "member", permissions: ["gogo.manage", "gogo.teachers.manage"] });
+    expect(screen.queryByRole("heading", { name: "Belum ada akses ke halaman ini." })).toBeNull();
     expect(screen.getByRole("region", { name: "Ingatan Gogo" })).toBeTruthy();
   });
 

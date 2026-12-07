@@ -14,21 +14,21 @@ import { discordRolesLabel } from "@/lib/discord-roles";
 import { LoadingPanel, StatusBadge, dateLabel } from "../appreciation/shared";
 import { Arrow } from "../icons";
 import { PixelIcon } from "../pixel-icons";
-import { StaffOnly } from "./assignments";
+import { NoAccess } from "./no-access";
 import { AccessLogList } from "./access-log";
 import { MemberAvatar } from "../member-avatar";
 import { AccessBadges, ActiveBadge, CommunityBadge, InstagramChanged, MemberActions, useMembersListHref } from "./members";
 import { AssignmentStatusBadge, ScoreBadge, SubmissionBadge } from "./shared";
 import { CopyIconButton } from "./data-table";
 import { ProfileForm } from "./profile-form";
-import { isStaff, useDashboardViewer } from "./viewer";
+import { can, useDashboardViewer } from "./viewer";
 
 /** One member's profile and activity for staff: submissions, Apresiasi, assignments they review, and the last access change. */
 export function MemberDetail({ ownerId }: { ownerId: string }) {
   const viewer = useDashboardViewer();
-  const member = useQuery(api.dashboard.member, isStaff(viewer) ? { ownerId } : "skip");
+  const member = useQuery(api.dashboard.member, can(viewer, "members.view") ? { ownerId } : "skip");
   const listHref = useMembersListHref();
-  if (!isStaff(viewer)) return <StaffOnly />;
+  if (!can(viewer, "members.view")) return <NoAccess permission="members.view" />;
   const back = <Link className="text-button app-back" href={listHref}><PixelIcon name="arrow-left" size={24} />Semua anggota</Link>;
   if (member === undefined) return <>{back}<LoadingPanel label="Memuat anggota…" /></>;
   if (!member) return <>{back}<div className="app-empty"><h1>Anggota tidak ditemukan.</h1><p>Akun ini belum menyelesaikan perkenalan atau sudah dihapus.</p></div></>;
@@ -52,13 +52,13 @@ export function MemberDetail({ ownerId }: { ownerId: string }) {
         <span className="dash-fact-row">{member.discord.username ?? "Menunggu nama dari Discord"}<span className="dash-discord-status" data-status={member.discord.joinStatus}>{discordJoinLabels[member.discord.joinStatus]}</span></span>
         <span className="app-small">Terhubung {discordLinkedDate(member.discord.linkedAt)}</span>
         {member.discord.joinStatus !== "joined" && member.discord.lastError && <small>{member.discord.lastError}</small>}
-        <DiscordRoles member={member} owner={viewer.role === "owner"} />
+        <DiscordRoles member={member} owner={can(viewer, "discord.resync")} />
       </span> : "Belum terhubung"}</dd></div>
       <div><dt>Kartu anggota</dt><dd>{member.card ? `${member.card.number}${member.card.revoked ? " · Diblokir" : ""}` : "Belum dibuka"}</dd></div>
       <div><dt>Perubahan akses terakhir</dt><dd>{member.accessUpdatedBy ?? "Belum pernah diubah"}</dd></div>
     </dl>
     {/* The member hierarchy of the other tools here, which the server checks too (dashboard.correctProfile). */}
-    {member.ownerId !== viewer.id && (member.role === "member" || (viewer.role === "owner" && member.role === "admin")) && <CorrectProfile member={member} />}
+    {can(viewer, "members.manage") && member.ownerId !== viewer.id && (member.role === "member" || (viewer.role === "owner" && member.role === "admin")) && <CorrectProfile member={member} />}
 
     <section aria-labelledby="member-tasks"><div className="app-section-heading"><div><p className="eyebrow">TUGAS</p><h2 id="member-tasks">Kiriman tugas</h2></div><span className="app-small">{member.submissions.length} kiriman</span></div>
       {!member.submissions.length ? <p className="app-small">Belum ada kiriman tugas.</p>
@@ -74,18 +74,18 @@ export function MemberDetail({ ownerId }: { ownerId: string }) {
           <div><strong>{item.achievement}</strong><span className="app-small">{item.level} · {dateLabel(item.submittedAt)}</span></div>
           <span className="app-inline-badges"><StatusBadge status={item.status} />{item.postUrl && <a className="text-button" href={item.postUrl} target="_blank" rel="noopener noreferrer">Post <Arrow external /></a>}</span>
         </li>)}</ul>}
-      {member.appreciations.length > 0 && viewer.reviewer && <p className="app-small"><Link className="text-link" href="/dashboard/apresiasi/tinjau">Buka antrean tinjauan</Link> untuk melihat detail dan riwayatnya.</p>}
+      {member.appreciations.length > 0 && can(viewer, "appreciations.review") && <p className="app-small"><Link className="text-link" href="/dashboard/apresiasi/tinjau">Buka antrean tinjauan</Link> untuk melihat detail dan riwayatnya.</p>}
     </section>
 
     {member.reviewing.length > 0 && <section aria-labelledby="member-reviewing"><div className="app-section-heading"><div><p className="eyebrow">PENILAI</p><h2 id="member-reviewing">Tugas yang ia nilai</h2></div></div>
       <ul className="dash-member-activity">{member.reviewing.map((assignment) => <li key={assignment._id}><div><Link href={assignmentPath(assignment)}>{assignment.title}</Link></div><AssignmentStatusBadge status={assignment.status} /></li>)}</ul>
     </section>}
 
-    {viewer.role === "owner" && <section aria-labelledby="member-access-log"><div className="app-section-heading"><div><p className="eyebrow">PEMILIK</p><h2 id="member-access-log">Riwayat akses</h2></div><Link className="text-button" href="/dashboard/anggota/riwayat">Semua riwayat</Link></div>
+    {can(viewer, "accessLog.view") && <section aria-labelledby="member-access-log"><div className="app-section-heading"><div><p className="eyebrow">AKSES</p><h2 id="member-access-log">Riwayat akses</h2></div><Link className="text-button" href="/dashboard/anggota/riwayat">Semua riwayat</Link></div>
       <AccessLogList ownerId={member.ownerId} pageSize={10} />
     </section>}
 
-    {viewer.role === "owner" && member.role !== "owner" && member.ownerId !== viewer.id && <DeleteAccount ownerId={member.ownerId} fullName={member.fullName} />}
+    {can(viewer, "members.delete") && member.role !== "owner" && (member.role === "member" || viewer.role === "owner") && member.ownerId !== viewer.id && <DeleteAccount ownerId={member.ownerId} fullName={member.fullName} />}
   </>;
 }
 
@@ -150,7 +150,7 @@ function DeleteAccount({ ownerId, fullName }: { ownerId: string; fullName: strin
     catch (cause) { setError(readableError(cause)); setBusy(false); }
   }
   return <section className="dash-delete-account" aria-labelledby="delete-account-title">
-    <div className="app-section-heading"><div><p className="eyebrow">PEMILIK</p><h2 id="delete-account-title">Hapus akun</h2></div></div>
+    <div className="app-section-heading"><div><p className="eyebrow">AKUN</p><h2 id="delete-account-title">Hapus akun</h2></div></div>
     <p className="app-small">Untuk permintaan penghapusan data dari anggota. Profil, kiriman apresiasi beserta riwayat tinjauannya, kiriman tugas beserta file dan nilainya, skor Bogor Run, tugas yang ia nilai, keanggotaan tim Tech League (kapten pindah ke anggota lain), serta akun login dan sesinya dihapus permanen. Catatan orang lain yang menyebut akun ini, misalnya siapa yang menilai, tetap ada tanpa nama. Tindakan ini tidak bisa dibatalkan.</p>
     {!open ? <button type="button" className="text-button text-danger" onClick={() => setOpen(true)}>Hapus akun {fullName}</button>
       : <form onSubmit={(event) => { event.preventDefault(); if (matches && !busy) void confirm(); }}>

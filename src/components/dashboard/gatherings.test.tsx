@@ -5,6 +5,7 @@ import axe from "axe-core";
 import { getFunctionName, type FunctionReference } from "convex/server";
 import { GatheringDetail, GatheringsPage } from "./gatherings";
 import { ViewerContext, type DashboardViewer } from "./viewer";
+import { keysFor } from "./viewer.testing";
 
 // The gathering pages against a fake Convex that serves one open gathering.
 const at = (value: string) => Date.parse(`${value}+07:00`);
@@ -28,7 +29,7 @@ vi.mock("convex/react", () => ({
 }));
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn() }) }));
 
-const viewer: DashboardViewer = { id: "me" as DashboardViewer["id"], name: "Saya", email: "me@example.com", role: "admin", active: true, onboarded: true, reviewer: true, memberType: null, division: null, tagConfirmed: false, campus: "", studyProgram: "", instagram: "", doorHelper: false, photo: null, photoUploaded: false, techSupportHandler: false, leagueDocumentReviewer: false, gogo: true };
+const viewer: DashboardViewer = { id: "me" as DashboardViewer["id"], name: "Saya", email: "me@example.com", role: "admin", active: true, onboarded: true, permissions: keysFor("admin"), roles: ["Admin"], memberType: null, division: null, tagConfirmed: false, campus: "", studyProgram: "", instagram: "", doorHelper: false, photo: null, photoUploaded: false };
 const show = (node: React.ReactNode, extra: Partial<DashboardViewer> = {}) => render(<ViewerContext.Provider value={{ ...viewer, ...extra }}>{node}</ViewerContext.Provider>);
 const accessible = async (container: HTMLElement) => {
   const result = await axe.run(container, { runOnly: { type: "tag", values: ["wcag2a", "wcag2aa", "wcag21aa", "wcag22aa"] }, rules: { "color-contrast": { enabled: false } } });
@@ -47,8 +48,8 @@ describe("gatherings", () => {
   });
 
   it("is closed to members who run no door", () => {
-    show(<GatheringsPage />, { role: "member" });
-    expect(screen.getByText("Khusus admin.")).toBeTruthy();
+    show(<GatheringsPage />, { role: "member", permissions: [] });
+    expect(screen.getByText("Belum ada akses ke halaman ini.")).toBeTruthy();
   });
 
   it("shows who came and who has not, and checks someone in by hand", async () => {
@@ -68,7 +69,7 @@ describe("gatherings", () => {
   });
 
   it("gives a door helper the lists and manual check-in, but not the controls, helpers or CSV", () => {
-    show(<GatheringDetail id="g1" />, { role: "member", doorHelper: true });
+    show(<GatheringDetail id="g1" />, { role: "member", permissions: [], doorHelper: true });
     expect(screen.getByRole("button", { name: "Catat hadir" })).toBeTruthy();
     for (const name of ["Tutup check-in", "Unduh CSV", "Batalkan kehadiran Rania Putri"]) expect(screen.queryByRole("button", { name })).toBeNull();
     expect(screen.queryByRole("heading", { name: "Penjaga pintu" })).toBeNull();

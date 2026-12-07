@@ -149,18 +149,18 @@ describe("dashboard roles and member management", () => {
       }
     });
     const queue = { status: "submitted" as const, paginationOpts: page };
-    expect(await media.query(api.dashboard.viewer)).toMatchObject({ reviewer: false });
+    expect(await media.query(api.dashboard.viewer)).toMatchObject({ permissions: expect.not.arrayContaining(["appreciations.review"]) });
     await expect(media.query(api.appreciations.queue, queue)).rejects.toThrow("“Tinjau apresiasi”");
 
     // Staff confirm the tag unchanged: Media & Creative reviews, Technical does not.
     await admin.mutation(api.dashboard.setMemberType, { ownerId: media.id, memberType: "core", division: "Media & Creative" });
     await admin.mutation(api.dashboard.setMemberType, { ownerId: tech.id, memberType: "core", division: "Technical" });
-    expect(await media.query(api.dashboard.viewer)).toMatchObject({ reviewer: true });
+    expect(await media.query(api.dashboard.viewer)).toMatchObject({ permissions: expect.arrayContaining(["appreciations.review"]) });
     await expect(media.query(api.appreciations.queue, queue)).resolves.toMatchObject({ page: [] });
-    expect(await tech.query(api.dashboard.viewer)).toMatchObject({ reviewer: false });
+    expect(await tech.query(api.dashboard.viewer)).toMatchObject({ permissions: expect.not.arrayContaining(["appreciations.review"]) });
     // BoD set by staff is confirmed from the start.
     await admin.mutation(api.dashboard.setMemberType, { ownerId: board.id, memberType: "bod", division: "Media & Creative" });
-    expect(await board.query(api.dashboard.viewer)).toMatchObject({ reviewer: true });
+    expect(await board.query(api.dashboard.viewer)).toMatchObject({ permissions: expect.arrayContaining(["appreciations.review"]) });
     const reviewers = await admin.query(api.dashboard.members, { ...everyone, filters: { reviewer: true } });
     expect(reviewers.rows.map((row) => [row.fullName, row.reviewer, row.reviewsByTag, row.tagConfirmed]).sort()).toEqual([["Bima BoD", false, true, true], ["Mira Media", false, true, true]]);
     expect(await admin.query(api.dashboard.stats)).toMatchObject({ reviewers: 2 });
@@ -168,9 +168,9 @@ describe("dashboard roles and member management", () => {
 
     // Deactivation suspends it; reactivation brings it back.
     await admin.mutation(api.dashboard.setActive, { ownerId: media.id, active: false });
-    expect(await media.query(api.dashboard.viewer)).toMatchObject({ reviewer: false });
+    expect(await media.query(api.dashboard.viewer)).toMatchObject({ permissions: expect.not.arrayContaining(["appreciations.review"]) });
     await admin.mutation(api.dashboard.setActive, { ownerId: media.id, active: true });
-    expect(await media.query(api.dashboard.viewer)).toMatchObject({ reviewer: true });
+    expect(await media.query(api.dashboard.viewer)).toMatchObject({ permissions: expect.arrayContaining(["appreciations.review"]) });
 
     const log = await owner.query(api.dashboard.accessLog, { ownerId: media.id, paginationOpts: page });
     expect(log.page.map(({ change, from, to, actor }) => [change, from, to, actor])).toEqual([
@@ -293,7 +293,7 @@ describe("dashboard roles and member management", () => {
     const queue = { status: "submitted" as const, paginationOpts: page };
     await owner.mutation(api.dashboard.setRole, { ownerId: admin.id, role: "admin" });
     // Admins review by role, but cannot grant review to others.
-    expect(await admin.query(api.dashboard.viewer)).toMatchObject({ role: "admin", reviewer: true });
+    expect(await admin.query(api.dashboard.viewer)).toMatchObject({ role: "admin", permissions: expect.arrayContaining(["appreciations.review"]) });
     expect(await admin.query(api.auth.viewer)).toMatchObject({ isAdmin: true });
     expect((await admin.query(api.appreciations.queue, queue)).page).toEqual([]);
     await expect(admin.mutation(api.dashboard.setReviewer, { ownerId: member.id, reviewer: true })).rejects.toThrow("“Kelola peran”");
@@ -301,7 +301,7 @@ describe("dashboard roles and member management", () => {
     await expect(owner.mutation(api.dashboard.setReviewer, { ownerId: owner.id, reviewer: true })).rejects.toThrow("konfigurasi server");
 
     await owner.mutation(api.dashboard.setReviewer, { ownerId: member.id, reviewer: true });
-    expect(await member.query(api.dashboard.viewer)).toMatchObject({ role: "member", reviewer: true });
+    expect(await member.query(api.dashboard.viewer)).toMatchObject({ role: "member", permissions: expect.arrayContaining(["appreciations.review"]) });
     expect(await member.query(api.auth.viewer)).toMatchObject({ isAdmin: true });
     expect((await member.query(api.appreciations.queue, queue)).page).toEqual([]);
     expect((await owner.query(api.dashboard.members, { ...everyone, filters: { reviewer: true } })).rows.map((row) => [row.email, row.reviewer])).toEqual([["member@example.com", true]]);
@@ -323,7 +323,7 @@ describe("dashboard roles and member management", () => {
     expect(profile).not.toHaveProperty("appreciationReviewer");
     // Demoting an admin ends review that came from the role.
     await owner.mutation(api.dashboard.setRole, { ownerId: admin.id, role: "member" });
-    expect(await admin.query(api.dashboard.viewer)).toMatchObject({ role: "member", reviewer: false });
+    expect(await admin.query(api.dashboard.viewer)).toMatchObject({ role: "member", permissions: expect.not.arrayContaining(["appreciations.review"]) });
     await expect(admin.query(api.appreciations.queue, queue)).rejects.toThrow("“Tinjau apresiasi”");
   });
 

@@ -14,7 +14,8 @@ import type { CohortRole } from "@/lib/cohort";
 import { LoadingPanel } from "../appreciation/shared";
 import { Arrow, PixelSpark } from "../icons";
 import { AssignmentStatusBadge, AudienceBadge, CopyLinkButton, DueLabel, ScoreBadge, SubmissionBadge, useNow } from "./shared";
-import { isStaff, useDashboardViewer } from "./viewer";
+import { can, useDashboardViewer } from "./viewer";
+import { NoAccess } from "./no-access";
 import { FlagBadge, FlagFields, KindSwitch, SolveBadge, flagFields } from "./flag-task";
 import { PixelIcon } from "../pixel-icons";
 import { Select } from "../select";
@@ -22,7 +23,8 @@ import { RichTextEditor } from "./rich-text-editor";
 
 export function AssignmentsPage() {
   const viewer = useDashboardViewer();
-  return isStaff(viewer) ? <StaffAssignments /> : <MemberAssignments />;
+  // A role that only reviews sees every task to review, without creating or changing them (#700).
+  return can(viewer, "assignments.manage") || can(viewer, "assignments.review") ? <StaffAssignments manage={can(viewer, "assignments.manage")} /> : <MemberAssignments />;
 }
 
 /** Assignments a member was asked to review, above their own tasks. */
@@ -89,16 +91,16 @@ function MemberAssignments() {
   </>;
 }
 
-function StaffAssignments() {
+function StaffAssignments({ manage }: { manage: boolean }) {
   const list = usePaginatedQuery(api.assignments.adminList, {}, { initialNumItems: 12 });
   const now = useNow();
   return <>
-    <div className="dash-intro dash-intro-action"><div><p className="eyebrow">ADMIN · TUGAS</p><h1>Kelola tugas.</h1><p>Draft hanya terlihat oleh admin. Tugas yang dibuka bisa dikerjakan member aktif dari kelompok sasarannya.</p></div><Link className="button button-blue" href="/dashboard/tugas/baru">Buat tugas <PixelIcon name="plus" size={18} /></Link></div>
-    {list.status === "LoadingFirstPage" ? <LoadingPanel label="Memuat tugas…" /> : !list.results.length ? <div className="app-empty"><PixelSpark /><h2>Belum ada tugas.</h2><p>Mulai dari judul, instruksi, dan tenggat. Kamu bisa menyimpannya sebagai draft sebelum dibuka.</p><Link className="text-button" href="/dashboard/tugas/baru">Buat tugas pertama <Arrow /></Link></div>
+    <div className="dash-intro dash-intro-action"><div><p className="eyebrow">ADMIN · TUGAS</p><h1>Kelola tugas.</h1><p>Draft hanya terlihat oleh admin. Tugas yang dibuka bisa dikerjakan member aktif dari kelompok sasarannya.</p></div>{manage && <Link className="button button-blue" href="/dashboard/tugas/baru">Buat tugas <PixelIcon name="plus" size={18} /></Link>}</div>
+    {list.status === "LoadingFirstPage" ? <LoadingPanel label="Memuat tugas…" /> : !list.results.length ? <div className="app-empty"><PixelSpark /><h2>Belum ada tugas.</h2><p>Mulai dari judul, instruksi, dan tenggat. Kamu bisa menyimpannya sebagai draft sebelum dibuka.</p>{manage && <Link className="text-button" href="/dashboard/tugas/baru">Buat tugas pertama <Arrow /></Link>}</div>
       : <div className="dash-card-grid">{list.results.map((item) => <article className="app-record" key={item._id}>
         <div className="app-record-top"><AssignmentStatusBadge status={item.status} /><AudienceBadge audience={assignmentAudience(item)} cohort={item.cohort} cohortRoles={item.cohortRoles} />{item.kind === "flag" && <FlagBadge />}<span className="app-small">{item.kind === "flag" ? `${item.solveCount} solve` : <>{item.submissionCount} kiriman{item.lateCount ? ` · ${item.lateCount} terlambat` : ""}{item.submissionCount ? ` · ${item.reviewedCount} dinilai` : ""}</>}</span></div>
         <h3><Link href={assignmentPath(item)}>{item.title}</Link></h3><p className="dash-summary">{item.description.slice(0, 220)}</p>
-        <div className="app-record-bottom"><DueLabel dueAt={item.dueAt} now={now} open={item.status === "published"} /><span className="dash-card-actions"><CopyLinkButton path={assignmentPath(item)} /><Link className="text-button" href={assignmentPath(item)}>Kelola<Arrow /></Link></span></div>
+        <div className="app-record-bottom"><DueLabel dueAt={item.dueAt} now={now} open={item.status === "published"} /><span className="dash-card-actions"><CopyLinkButton path={assignmentPath(item)} /><Link className="text-button" href={assignmentPath(item)}>{manage ? "Kelola" : "Nilai"}<Arrow /></Link></span></div>
       </article>)}</div>}
     {list.status === "CanLoadMore" && <button className="button button-quiet app-load-more" onClick={() => list.loadMore(12)}>Muat tugas lainnya</button>}
     {list.status === "LoadingMore" && <p role="status">Memuat tugas…</p>}
@@ -260,7 +262,7 @@ export function NewAssignmentPage() {
   const router = useRouter();
   const create = useMutation(api.assignments.create);
   const [initial] = useState<AssignmentValues>(() => ({ title: "", slug: "", description: "", dueAt: toJakartaInput(defaultDue()), noDue: false, maxScore: String(defaultMaxScore), rubric: [], audience: defaultAudience, cohortId: null, cohortRoles: [] }));
-  if (!isStaff(viewer)) return <StaffOnly />;
+  if (!can(viewer, "assignments.manage")) return <NoAccess permission="assignments.manage" />;
   return <>
     <Link className="text-button app-back" href="/dashboard/tugas"><PixelIcon name="arrow-left" size={24} />Kelola tugas</Link>
     <div className="dash-intro"><p className="eyebrow">ADMIN · TUGAS BARU</p><h1>Buat tugas.</h1><p>Tulis instruksi yang bisa dikerjakan tanpa perlu bertanya lagi, lalu tentukan tenggatnya.</p></div>
@@ -275,10 +277,10 @@ export function NewAssignmentPage() {
 export function EditAssignmentPage({ id }: { id: string }) {
   const viewer = useDashboardViewer();
   const router = useRouter();
-  const data = useQuery(api.assignments.get, isStaff(viewer) ? { id } : "skip");
+  const data = useQuery(api.assignments.get, can(viewer, "assignments.manage") ? { id } : "skip");
   const slug = data?.assignment.slug;
   useEffect(() => { if (slug && slug !== id) router.replace(`/dashboard/tugas/${slug}/ubah`); }, [slug, id, router]);
-  if (!isStaff(viewer)) return <StaffOnly />;
+  if (!can(viewer, "assignments.manage")) return <NoAccess permission="assignments.manage" />;
   if (data === undefined) return <LoadingPanel label="Memuat tugas…" />;
   if (!data) return <MissingAssignment />;
   return <EditAssignment assignment={data.assignment} cohortRoles={data.cohort?.roles ?? []} flag={data.flag} />;
@@ -312,10 +314,6 @@ function EditAssignment({ assignment, cohortRoles, flag }: { assignment: Doc<"as
 function defaultDue() {
   const week = toJakartaInput(Date.now() + 7 * 24 * 60 * 60 * 1000);
   return Date.parse(`${week.slice(0, 10)}T23:59:00+07:00`);
-}
-
-export function StaffOnly() {
-  return <div className="app-panel"><h2>Khusus admin.</h2><p>Halaman ini hanya bisa dibuka oleh admin GDGoC IPB.</p><Link className="button button-blue" href="/dashboard/tugas">Ke daftar tugas</Link></div>;
 }
 
 export function MissingAssignment() {

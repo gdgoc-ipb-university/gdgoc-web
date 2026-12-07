@@ -6,7 +6,8 @@ import type { ReactNode } from "react";
 import { useQuery } from "convex/react";
 import { api } from "../../../../convex/_generated/api";
 import { relativeLabel, useNow } from "../shared";
-import { useDashboardViewer } from "../viewer";
+import { can, useDashboardViewer } from "../viewer";
+import { NoAccess } from "../no-access";
 
 /** The Gogo page's tabs, one route each (#405). */
 export const gogoTabs = [
@@ -32,9 +33,7 @@ function SyncStatus() {
 export function GogoFrame({ children }: { children: ReactNode }) {
   const viewer = useDashboardViewer();
   const pathname = usePathname();
-  if (!viewer.gogo) {
-    return <div className="app-empty"><h1>Khusus pengurus.</h1><p>Pengaturan Gogo, bot Discord GDGoC IPB, hanya bisa dibuka admin, pemilik, dan moderator Discord.</p></div>;
-  }
+  if (!can(viewer, "gogo.manage")) return <NoAccess permission="gogo.manage" />;
   return <>
     <div className="dash-intro"><p className="eyebrow">KELOLA · GOGO</p><h1>Gogo.</h1>
       <p>Ingatan komunitas yang dipelajari Gogo, siapa yang boleh mengajarinya, di channel mana ia membaca, dan seberapa banyak ia menjawab. Catatan Memori milik member tetap di Gogo dan tidak pernah tampil di sini.</p>

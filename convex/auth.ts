@@ -54,8 +54,7 @@ export function reviewsByTag(profile: ReviewerProfile) {
 
 /**
  * Apresiasi review: owners, active admins, active accounts an owner granted `appreciationReviewer`, and active members
- * with a confirmed Media & Creative Core Team or BoD tag. Since #699 only the parity preview and the sidebar use it;
- * review checks `appreciations.review`.
+ * with a confirmed Media & Creative Core Team or BoD tag. Since #699 and #700 only the parity preview uses it.
  */
 export function isReviewer(email: string, verified: boolean, profile: ReviewerProfile) {
   if (isOwner(email, verified)) return true;

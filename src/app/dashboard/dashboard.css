@@ -914,8 +914,6 @@ th[aria-sort="ascending"] .dash-sort, th[aria-sort="descending"] .dash-sort { co
 .dash-league-check p { margin: 0; }
 .dash-league-id { font-size: 12px; letter-spacing: 0; overflow-wrap: anywhere; }
 .dash-league-twice { color: #9b3024; }
-.dash-league-doc-filter { display: flex; flex-wrap: wrap; gap: 8px; margin: 14px 0; }
-.dash-league-doc-filter [aria-pressed="true"] { background: var(--ink); color: white; border-color: var(--ink); }
 .dash-league-docs { list-style: none; padding: 0; margin: 0; display: grid; gap: 12px; }
 .dash-league-doc { min-width: 0; }
 .dash-league-doc-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 12px; }
@@ -978,6 +976,25 @@ th[aria-sort="ascending"] .dash-sort, th[aria-sort="descending"] .dash-sort { co
   .dash-review-doc > .app-status { grid-row: 1; justify-self: start; }
   /* "Lihat" and "Terima" share a row; "Minta ulang" and "Unduh" go under them. */
   .dash-review-actions .button { flex: 1 1 calc(50% - 7px); }
+}
+
+/* The season's teams for document reviewers (#681). */
+.dash-review-toolbar { flex-wrap: wrap; }
+.dash-review-table { min-width: 760px; }
+.dash-review-table .dash-table-member a { font-weight: 600; }
+.dash-review-table .dash-table-stack { max-width: 300px; }
+
+/* A table that becomes one card per row on a phone: the header row hides and each cell carries its column's name. */
+@media (max-width: 640px) {
+  .dash-table-cards { min-width: 0; }
+  .dash-table-cards thead { display: none; }
+  .dash-table-cards tbody, .dash-table-cards tr { display: block; }
+  .dash-table-cards tr { padding: 12px 14px; border-bottom: 1px solid #e8ece4; }
+  .dash-table-cards tbody tr:last-child { border-bottom: 0; }
+  .dash-table-cards tr > * { display: flex; align-items: baseline; gap: 12px; padding: 4px 0; border: 0; }
+  .dash-table-cards .dash-table-member { position: static; display: block; min-width: 0; padding-bottom: 6px; }
+  .dash-table-cards td[data-label]::before { content: attr(data-label); flex: none; width: 96px; font: 500 11px/1.6 var(--font-mono), monospace; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
+  .dash-table-cards .dash-table-stack { min-width: 0; }
 }
 
 .dash-league-works { list-style: none; padding: 0; margin: 14px 0 0; display: grid; gap: 10px; }

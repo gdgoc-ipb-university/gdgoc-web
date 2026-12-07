@@ -663,6 +663,9 @@ a.dash-file:hover { text-decoration: underline; text-underline-offset: 3px; }
 .dash-chip button:hover { background: #d3e0f7; }
 .dash-chips-clear { font-size: 12px; padding-inline: 4px; }
 /* A list's main filter as toggle buttons, each with its count (`list-tools.tsx`); it scrolls sideways on a phone. */
+/* A list that couldn't load again keeps what it showed, and says so where the viewer is looking (`LoadedQueryScope`). */
+.dash-reload-failed { position: sticky; bottom: 16px; z-index: 2; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 20px; margin-top: 26px; }
+.dash-reload-failed .text-button { min-height: 32px; }
 .dash-state-tabs { display: flex; margin: 0 0 14px; overflow-x: auto; scrollbar-width: none; border-bottom: 1px solid var(--line); }
 .dash-state-tabs button { display: inline-flex; flex: none; align-items: center; gap: 8px; min-height: 44px; margin-bottom: -1px; padding: 0 14px; font-size: 13px; font-weight: 500; color: var(--muted); white-space: nowrap; background: none; border: 0; border-bottom: 3px solid transparent; cursor: pointer; }
 .dash-state-tabs button:hover { color: var(--ink); }

@@ -4,6 +4,7 @@ import { internal } from "./_generated/api";
 import type { Doc, Id } from "./_generated/dataModel";
 import { dashboardAccess, participantAccess, requireStaff } from "./access";
 import { logAccess } from "./accessLog";
+import { syncTeamRoles } from "./discordRoles";
 import { isLocked, myTeam, profileName, removeRow } from "./league";
 import { bucket, isRegistered } from "./leagueSubmissions";
 import { readBack } from "./leagueUploads";
@@ -226,7 +227,7 @@ export const staffList = query({
  * Staff's decision on a waiting request: "Konfirmasi", or "Tolak" with a reason the one who asked reads. Confirming a
  * member's request takes them out of the team as leaving does, so their registration documents are deleted and leave
  * the count (league.removeRow). Confirming a team's marks it withdrawn: it keeps its record and payment, can no longer
- * hand in works, and its members' own waiting requests are closed. Staff never decide on their own team's request.
+ * hand in works, its members' own waiting requests are closed, and they lose the league roles in Discord (#630). Staff never decide on their own team's request.
  * Every decision is logged. No money moves here.
  */
 export const decide = mutation({
@@ -253,6 +254,8 @@ export const decide = mutation({
     if (decision === "confirmed" && row.kind === "team") {
       await ctx.db.patch(team._id, { withdrawnAt: now, updatedAt: now });
       for (const other of await requestsOf(ctx, team._id)) if (other._id !== row._id && other.state === "waiting") await ctx.db.patch(other._id, { state: "cancelled", decidedAt: now });
+      // A withdrawn team's members lose the league roles in Discord (#630).
+      await syncTeamRoles(ctx, team._id);
     }
     await ctx.db.patch(withdrawalId, { state: decision, reason: why, decidedBy: user._id, decidedAt: now });
     await logAccess(ctx, { actorId: user._id, targetId: row.ownerId, change: "leagueWithdrawalDecision", from: label, to: why ? `refused: ${why}` : "confirmed" });

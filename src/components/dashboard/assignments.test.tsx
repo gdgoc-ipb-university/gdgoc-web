@@ -22,17 +22,22 @@ const richDoc = { type: "doc", content: [
 const richTask = { ...plainTask, description: "Langkah\nGabung Discord", descriptionDoc: JSON.stringify(richDoc) };
 let detail: object = {};
 let submissions: object[] = [];
+// One page of every submission, the same object for the same list, as Convex's cache gives.
+const pages = new WeakMap<object[], object>();
+function submissionPage() {
+  if (!pages.has(submissions)) pages.set(submissions, { rows: submissions, total: submissions.length, page: 1, pageSize: 25, pageCount: 1, counts: { all: submissions.length, waiting: 0, reviewed: 0, revision: 0 }, submitted: submissions.length, late: 0 });
+  return pages.get(submissions);
+}
 const create = vi.fn(async () => "a2");
 const update = vi.fn(async () => "landing-page");
 const review = vi.fn(async () => null);
 const requestRevision = vi.fn(async () => null);
 vi.mock("convex/react", () => ({
-  useQuery: (ref: FunctionReference<"query">, args: unknown) => args === "skip" ? undefined : ({ "assignments:get": detail, "assignments:slugPreview": "landing-page", "cohorts:list": [] } as Record<string, unknown>)[getFunctionName(ref)],
+  useQuery: (ref: FunctionReference<"query">, args: unknown) => args === "skip" ? undefined : ({ "assignments:get": detail, "assignments:slugPreview": "landing-page", "cohorts:list": [], "assignments:submissions": submissionPage() } as Record<string, unknown>)[getFunctionName(ref)],
   useMutation: (ref: FunctionReference<"mutation">) => ({ "assignments:create": create, "assignments:update": update, "assignments:review": review, "assignments:requestRevision": requestRevision } as Record<string, unknown>)[getFunctionName(ref)] ?? vi.fn(async () => null),
-  usePaginatedQuery: (ref: FunctionReference<"query">) => ({ results: getFunctionName(ref) === "assignments:submissions" ? submissions : [], status: "Exhausted", loadMore: vi.fn() }),
   useConvex: () => ({}),
 }));
-vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn(), replace: vi.fn() }) }));
+vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn(), replace: vi.fn() }), usePathname: () => "/dashboard/tugas/landing-page", useSearchParams: () => new URLSearchParams() }));
 vi.mock("./rich-text-editor", async () => ({ RichTextEditor: (await import("./rich-text-editor.stub")).RichTextEditorStub }));
 
 const viewer: DashboardViewer = { id: "me" as DashboardViewer["id"], name: "Saya", email: "me@example.com", role: "member", active: true, onboarded: true, permissions: keysFor("admin"), roles: ["Admin"], memberType: null, division: null, tagConfirmed: false, campus: "", studyProgram: "", instagram: "", doorHelper: false, photo: null, photoUploaded: false };

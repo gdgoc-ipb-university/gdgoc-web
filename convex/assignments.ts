@@ -11,7 +11,7 @@ import { enrolledRoles, mentoredRoles, mentors } from "./cohorts";
 import { storedFileInUse } from "./photos";
 import { inCohortRoles } from "../src/lib/cohort";
 import { parseRichDoc, richField, richLength, richText } from "../src/lib/rich-text";
-import { assignmentAudience, assignmentListFilters, assignmentLimits, assignmentMaxScore, cleanFileName, fileProblem, fromJakartaInput, inAudience, isLate, isStaleReview, matchesAssignment, maxSlugLength, maxSubmissionFiles, normalizeAssignment, parseRubric, pendingFileLifetime, reservedSlugs, slugify, validateAssignment, type RubricScore, type AssignmentListFilter } from "../src/lib/assignment";
+import { assignmentAudience, assignmentListFilters, assignmentLimits, assignmentMaxScore, cleanFileName, fileProblem, fromJakartaInput, inAudience, isLate, isStaleReview, matchesAssignment, maxSlugLength, maxSubmissionFiles, normalizeAssignment, parseRubric, pendingFileLifetime, reservedSlugs, slugify, submissionFilters, submissionState, validateAssignment, type RubricScore, type AssignmentListFilter, type SubmissionFilter } from "../src/lib/assignment";
 import { pageSlice } from "../src/lib/member-table";
 import { flagPointsOf, normalizeFlag, parseFlagPoints, validateFlag, type FlagInput } from "../src/lib/flag-task";
 import { checkFlag, flagOf, flagSummary, removeFlagRows, setFlag, solveOf, solvesOf, type FlagResult } from "./flags";
@@ -219,7 +219,7 @@ async function withCounts(ctx: QueryCtx, assignment: Doc<"assignments">) {
   return {
     ...assignment, cohort: await cohortOf(ctx, assignment), submissionCount: submissions.length,
     solveCount: assignment.kind === "flag" ? (await solvesOf(ctx, assignment._id)).length : 0, lateCount: submissions.filter((item) => isLate(item.submittedAt, assignment.dueAt)).length,
-    reviewedCount: submissions.filter((item) => item.reviewedAt !== undefined && !isStaleReview(item) && !item.revisionRequestedAt).length,
+    reviewedCount: submissions.filter((item) => submissionState(item) === "reviewed").length,
   };
 }
 
@@ -356,21 +356,34 @@ export const remove = mutation({
   },
 });
 
+/**
+ * A task's submissions (#685), newest first, a page at a time: by review state, with each tab's count after the search,
+ * which matches the member's name. They are read in one range, as the task's counts already are; names, files and the
+ * reviewer are read for the page only. Emails are for `assignments.review` only.
+ */
 export const submissions = query({
-  args: { id: v.id("assignments"), paginationOpts: paginationOptsValidator },
-  handler: async (ctx, { id, paginationOpts }) => {
+  args: { id: v.id("assignments"), search: v.string(), review: v.union(...submissionFilters.map((value) => v.literal(value))), page: v.number(), pageSize: v.number() },
+  handler: async (ctx, { id, search, review, page, pageSize }) => {
     const { assignment, staff } = await requireReviewer(ctx, id);
-    const result = await ctx.db.query("assignmentSubmissions").withIndex("by_assignment_submitted", (q) => q.eq("assignmentId", id)).order("desc").paginate(paginationOpts);
+    const all = await ctx.db.query("assignmentSubmissions").withIndex("by_assignment_submitted", (q) => q.eq("assignmentId", id)).order("desc").collect();
+    const term = search.trim().slice(0, 80);
+    const named = term ? new Set((await ctx.db.query("memberProfiles").withSearchIndex("search_name", (q) => q.search("fullName", term)).take(256)).map((profile) => profile.ownerId)) : null;
+    const found = named ? all.filter((submission) => named.has(submission.ownerId)) : all;
+    const counts: Record<SubmissionFilter, number> = { all: found.length, waiting: 0, reviewed: 0, revision: 0 };
+    for (const submission of found) counts[submissionState(submission)]++;
+    const matching = review === "all" ? found : found.filter((submission) => submissionState(submission) === review);
+    const slice = pageSlice(matching.length, page, pageSize);
     return {
-      ...result,
-      page: await Promise.all(result.page.map(async (submission) => {
-        const [who, files, review] = await Promise.all([nameOf(ctx, submission.ownerId), attachedFiles(ctx, submission._id), reviewView(ctx, submission)]);
+      rows: await Promise.all(matching.slice(slice.start, slice.end).map(async (submission) => {
+        const [who, files, reviewed] = await Promise.all([nameOf(ctx, submission.ownerId), attachedFiles(ctx, submission._id), reviewView(ctx, submission)]);
         return {
           _id: submission._id, revision: submission.revision, answer: submission.answer, answerDoc: submission.answerDoc ?? null, submittedAt: submission.submittedAt, late: isLate(submission.submittedAt, assignment.dueAt),
-          ...who, email: staff ? who.email : "", ...review,
+          ...who, email: staff ? who.email : "", ...reviewed,
           files: await Promise.all(files.map((file) => fileView(ctx, file))),
         };
       })),
+      total: matching.length, page: slice.page, pageSize: slice.pageSize, pageCount: slice.pageCount, counts,
+      submitted: all.length, late: all.filter((submission) => isLate(submission.submittedAt, assignment.dueAt)).length,
     };
   },
 });

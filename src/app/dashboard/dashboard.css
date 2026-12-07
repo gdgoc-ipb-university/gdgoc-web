@@ -657,6 +657,10 @@ a.dash-file:hover { text-decoration: underline; text-underline-offset: 3px; }
 .dash-state-tabs button:focus-visible { outline: 3px solid #2563eb; outline-offset: -3px; }
 .dash-state-count { min-width: 24px; padding: 2px 6px; font: 600 12px/1.3 var(--font-mono), monospace; text-align: center; color: var(--ink); background: #ecebe0; }
 .dash-state-tabs button[aria-pressed="true"] .dash-state-count { color: white; background: var(--blue); }
+/* An edge that hides tabs fades (StateTabs marks it), so a phone shows there are more. */
+.dash-state-tabs[data-more-start] { mask-image: linear-gradient(to right, transparent, #000 48px); }
+.dash-state-tabs[data-more-end] { mask-image: linear-gradient(to left, transparent, #000 48px); }
+.dash-state-tabs[data-more-start][data-more-end] { mask-image: linear-gradient(to right, transparent, #000 48px, #000 calc(100% - 48px), transparent); }
 
 /* Picking members to print (#159) */
 .dash-tool-button[data-primary] { color: white; background: var(--blue); border-color: var(--blue); }
@@ -997,19 +1001,30 @@ th[aria-sort="ascending"] .dash-sort, th[aria-sort="descending"] .dash-sort { co
 
 /* A table that becomes one card per row on a phone: the header row hides and each cell carries its column's name. */
 @media (max-width: 640px) {
-  .dash-table-cards { min-width: 0; }
+  /* Fixed, so a long unbroken line (an email) ellipsizes inside the card rather than widening it. */
+  .dash-table-cards { min-width: 0; table-layout: fixed; }
   .dash-table-cards thead { display: none; }
   .dash-table-cards tbody, .dash-table-cards tr { display: block; }
   .dash-table-cards tr { padding: 12px 14px; border-bottom: 1px solid #e8ece4; }
   .dash-table-cards tbody tr:last-child { border-bottom: 0; }
   .dash-table-cards tr > * { display: flex; align-items: baseline; gap: 12px; padding: 4px 0; border: 0; }
-  .dash-table-cards .dash-table-member { position: static; display: block; min-width: 0; padding-bottom: 6px; }
+  .dash-table-cards :is(.dash-table-member, tbody th[scope="row"]) { position: static; display: block; min-width: 0; padding-bottom: 6px; }
   .dash-table-cards td[data-label]::before { content: attr(data-label); flex: none; width: 96px; font: 500 11px/1.6 var(--font-mono), monospace; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
+  /* A value beside its label shrinks and wraps, a long id included. */
+  .dash-table-cards td > * { min-width: 0; }
   .dash-table-cards .dash-table-stack { min-width: 0; }
-  /* A row's menu sits in the card's top corner, clear of the name. */
+  .dash-table-cards tbody tr[data-picked] { background: #f3f7fe; }
+  /* A row's menu sits in the card's top corner, clear of the name; two actions need twice the room. */
   .dash-table-cards tr:has(.dash-table-actions) { position: relative; }
   .dash-table-cards tr:has(.dash-table-actions) .dash-table-member { padding-right: 44px; }
+  .dash-table-cards tr:has(.dash-row-actions > :nth-child(2)) .dash-table-member { padding-right: 88px; }
   .dash-table-cards .dash-table-actions { position: absolute; top: 8px; right: 8px; width: auto; padding: 0; background: none; box-shadow: none; }
+  /* Sortable columns stay reachable: their buttons in a bar above the cards. */
+  .dash-table-cards thead:has(.dash-sort) { display: block; }
+  .dash-table-cards thead:has(.dash-sort) tr { display: flex; flex-wrap: wrap; gap: 0 20px; padding: 0 14px; background: #f4f3ea; border-bottom: 1px solid var(--line); }
+  .dash-table-cards thead:has(.dash-sort) th { display: none; }
+  .dash-table-cards thead:has(.dash-sort) th:has(.dash-sort) { display: block; position: static; padding: 0; background: none; border: 0; }
+  .dash-table-cards thead .dash-sort { min-height: 44px; margin: 0; padding: 0 2px; }
 }
 
 .dash-league-works { list-style: none; padding: 0; margin: 14px 0 0; display: grid; gap: 10px; }
@@ -1090,11 +1105,17 @@ th[aria-sort="ascending"] .dash-sort, th[aria-sort="descending"] .dash-sort { co
   .dash-gogo-table:not(.dash-table-cards) thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
   .dash-gogo-table:not(.dash-table-cards), .dash-gogo-table:not(.dash-table-cards) :is(tbody, tr, td) { display: block; width: auto; min-width: 0; }
   .dash-gogo-table:not(.dash-table-cards) tr { padding: 14px 14px 10px; border-bottom: 1px solid var(--line); }
-  .dash-gogo-table:not(.dash-table-cards) td { padding: 0; border: 0; min-width: 0; }
+  .dash-gogo-table:not(.dash-table-cards) td { padding: 0; border: 0; min-width: 0; white-space: normal; }
   .dash-gogo-table:not(.dash-table-cards) td + td { margin-top: 8px; }
   .dash-gogo-table:not(.dash-table-cards) :is(td:nth-child(2), td:nth-child(3)) { font-size: 12px; color: var(--muted); }
   .dash-gogo-table td:last-child .app-inline-badges { justify-content: flex-start; }
   .dash-gogo-table.dash-table-cards td[data-label]::before { white-space: normal; }
+  /* Aktivitas: a card per day or channel, its numbers two to a line, each label beside its value. */
+  .dash-gogo-numbers.dash-table-cards tr { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 20px; }
+  .dash-gogo-numbers.dash-table-cards tr > * { justify-content: space-between; padding-inline: 0; }
+  .dash-gogo-numbers.dash-table-cards tbody th[scope="row"], .dash-gogo-numbers.dash-table-cards .dash-gogo-limit-cell { grid-column: 1 / -1; }
+  .dash-gogo-numbers.dash-table-cards td[data-label]::before { width: auto; }
+  .dash-gogo-numbers.dash-table-cards .dash-gogo-limit-cell { flex-direction: column; gap: 4px; padding-top: 8px; }
 }
 @media (forced-colors: active) { .dash-tab[aria-current="page"] { border-bottom-color: Highlight; } }
 

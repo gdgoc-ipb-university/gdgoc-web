@@ -64,18 +64,18 @@ export function LeaguePayments() {
     </div>}
     {!attempts.length ? <div className="app-empty"><h2>Belum ada pembayaran.</h2><p>Percobaan bayar muncul di sini begitu kapten menekan Bayar pendaftaran di Dashboard Peserta.</p></div>
       : <div className="dash-table-wrap" role="region" aria-labelledby="league-payments-caption" tabIndex={0}>
-        <table className="dash-table">
+        <table className="dash-table dash-table-cards">
           <caption id="league-payments-caption" className="sr-only">Pembayaran Tech League, terbaru dulu</caption>
           <thead><tr><th scope="col">Tim</th><th scope="col">Jumlah</th><th scope="col">Cara bayar</th><th scope="col">Status</th><th scope="col">Waktu</th><th scope="col">ID Ngonlenin</th></tr></thead>
           <tbody>{attempts.map((row) => <tr key={row._id}>
             <th scope="row"><span className="dash-table-stack">{row.team?.name ?? "Tim yang sudah dihapus"}{row.team && <small className="dash-league-code">{row.team.code}</small>}</span></th>
-            <td><span className="dash-table-stack">{priceLabel(row.price)}<small>{row.fee ? `+ biaya layanan ${priceLabel(row.fee)} · ` : ""}{waveOf(row.wave).label}</small></span></td>
-            <td><span className="dash-table-stack">{paymentMethodText(row)}<small className="dash-league-code dash-league-id">{row.reference}</small></span></td>
-            <td><span className="app-status dash-status" data-status={statusTone[row.status]}>{statusLabels[row.status]}</span>
+            <td data-label="Jumlah"><span className="dash-table-stack">{priceLabel(row.price)}<small>{row.fee ? `+ biaya layanan ${priceLabel(row.fee)} · ` : ""}{waveOf(row.wave).label}</small></span></td>
+            <td data-label="Cara bayar"><span className="dash-table-stack">{paymentMethodText(row)}<small className="dash-league-code dash-league-id">{row.reference}</small></span></td>
+            <td data-label="Status"><div><span className="app-status dash-status" data-status={statusTone[row.status]}>{statusLabels[row.status]}</span>
               {(row.confirmedVia || row.error) && <small className="dash-league-lock">{row.confirmedVia ? `Dikonfirmasi: ${confirmedText(row)}${row.reason ? `. ${row.reason}` : ""}` : row.error}</small>}
-              {row.status === "paid" && paidTwice(row.team) && <strong className="dash-league-lock dash-league-twice">Dibayar dua kali, perlu refund manual</strong>}</td>
-            <td><span className="dash-table-stack">{jakartaStamp(row.createdAt)}<small>{row.paidAt ? `lunas ${jakartaStamp(row.paidAt)}` : row.expiresAt ? `berlaku sampai ${jakartaStamp(row.expiresAt)}` : ""}</small></span></td>
-            <td>{row.paymentTransactionId ? <span className="dash-league-code dash-league-id">{row.paymentTransactionId}</span> : <span className="app-small">—</span>}</td>
+              {row.status === "paid" && paidTwice(row.team) && <strong className="dash-league-lock dash-league-twice">Dibayar dua kali, perlu refund manual</strong>}</div></td>
+            <td data-label="Waktu"><span className="dash-table-stack">{jakartaStamp(row.createdAt)}<small>{row.paidAt ? `lunas ${jakartaStamp(row.paidAt)}` : row.expiresAt ? `berlaku sampai ${jakartaStamp(row.expiresAt)}` : ""}</small></span></td>
+            <td data-label="ID Ngonlenin">{row.paymentTransactionId ? <span className="dash-league-code dash-league-id">{row.paymentTransactionId}</span> : <span className="app-small">—</span>}</td>
           </tr>)}</tbody>
         </table>
       </div>}

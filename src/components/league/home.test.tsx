@@ -44,6 +44,11 @@ const accessible = async (container: HTMLElement) => {
 beforeEach(() => { vi.useFakeTimers({ toFake: ["Date"] }); vi.setSystemTime(Date.parse("2026-12-07T14:30:00+07:00")); });
 afterEach(() => { cleanup(); vi.useRealTimers(); register.mockClear(); });
 
+// The tests set the guidebooks they need; each starts from none set, whatever the season's are.
+const seasonBooks = { ...techLeague.guidebooks };
+beforeEach(() => { Object.assign(techLeague.guidebooks, { general: null, software: null, uiux: null, business: null }); });
+afterEach(() => { Object.assign(techLeague.guidebooks, seasonBooks); });
+
 describe("league team home", () => {
   it("on 7 December asks the captain of a ready team to register in the early wave, and registers once the terms are ticked", async () => {
     const user = userEvent.setup();

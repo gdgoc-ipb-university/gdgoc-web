@@ -70,7 +70,8 @@ export const techLeague = {
    * line here. A Google Drive file's sharing link works as it is: "Lihat guidebook" opens it and "Unduh" downloads the
    * file (`guidebookDownload`), and so does a PDF in `public/`. The three categories' guidebooks are PDFs exported from
    * Program & Development's Figma file (Documents page) on 7 December 2026, in `public/league/guidebook/` by category
-   * slug; a new edition is a new export there. The keys are the tracks (`LeagueTrack`), spelled out since that type
+   * slug; a new edition is a new export there. Each is now the edition P&D shared in their guidebook folder later that day
+   * (#656), with its text and links kept and its images made smaller. The keys are the tracks (`LeagueTrack`), spelled out since that type
    * reads this file.
    */
   guidebooks: {

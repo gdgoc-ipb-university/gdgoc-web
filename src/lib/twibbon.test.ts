@@ -23,6 +23,17 @@ describe("placing a photo under the twibbon frame", () => {
   });
 });
 
+describe("another frame on the same engine (#512)", () => {
+  it("places the photo on that frame's own canvas", () => {
+    const league = { ...twibbon, width: 1080, height: 1350 };
+    // Landscape: the height decides, 1350 / 3000. Portrait: the width decides.
+    expect(photoRect(landscape, { zoom: 1, x: 0, y: 0 }, league)).toEqual({ left: -360, top: 0, width: 1800, height: 1350 });
+    expect(photoRect(portrait, { zoom: 1, x: 0, y: 0 }, league)).toEqual({ left: 0, top: -285, width: 1080, height: 1920 });
+    expect(clampPlacement(portrait, { zoom: 1, x: 0, y: -1000 }, league)).toEqual({ zoom: 1, x: 0, y: -285 });
+    expect(clampPlacement(landscape, { zoom: 9, x: 0, y: 0 }, { ...league, maxZoom: 2 }).zoom).toBe(2);
+  });
+});
+
 describe("zooming a photo out", () => {
   it("shrinks it inside the canvas and keeps it there", () => {
     // Landscape at zoom 0.5: 960 × 720, centred with white around it.

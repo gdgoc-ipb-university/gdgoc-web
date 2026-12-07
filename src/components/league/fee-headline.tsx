@@ -11,7 +11,7 @@ function subscribe(notify: () => void) {
 
 /**
  * The home's price screen heading (#512): what a team that registers now pays, and one line on when that price ends,
- * both from `feeBlock`. Like `LeaguePrices`, the server renders it at `renderedAt` and the browser then follows its own
+ * both from `feeBlock`, and that the payment service fee comes on top (#611). Like `LeaguePrices`, the server renders it at `renderedAt` and the browser then follows its own
  * clock. Once no wave has a price to show, the screen is about the dates alone.
  */
 export function FeeHeadline({ renderedAt, waves }: { renderedAt: number; waves: LeagueWaveFee[] }) {
@@ -21,6 +21,6 @@ export function FeeHeadline({ renderedAt, waves }: { renderedAt: number; waves: 
   if (!block || !now?.amount) return <h2 id="league-fees">Lima tanggal penting</h2>;
   return <>
     <h2 id="league-fees">{now.amount} per tim</h2>
-    <p className="league-story-line">{block.line}</p>
+    <p className="league-story-line">{block.line} Belum termasuk biaya layanan pembayaran.</p>
   </>;
 }

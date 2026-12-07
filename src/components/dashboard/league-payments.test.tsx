@@ -16,14 +16,14 @@ const team = (id: string, name: string, code: string, extra: object = {}) => ({
 });
 const teams = [team("t1", "Tim Hujan", "ABC234"), team("t2", "Tim Pelangi", "XYZ789", { paid: { amount: 150000, paidAt: at("2026-12-10T10:20:00+07:00") } })];
 const attempt = (extra: object) => ({
-  _id: "p1", team: { _id: "t2", name: "Tim Pelangi", code: "XYZ789" }, wave: "regular", amount: 150000, method: "qris", bank: null, status: "paid", reference: "TL23456789ABCDEFGHJK",
+  _id: "p1", team: { _id: "t2", name: "Tim Pelangi", code: "XYZ789" }, wave: "regular", price: 150000, fee: 4959, amount: 154959, method: "qris", bank: null, status: "paid", reference: "TL23456789ABCDEFGHJK",
   paymentTransactionId: "0193a1b2-0000-7000-8000-000000000001", createdAt: at("2026-12-10T10:15:00+07:00"), expiresAt: at("2026-12-10T11:15:00+07:00"),
   paidAt: at("2026-12-10T10:20:00+07:00"), confirmedVia: "webhook", confirmedBy: null, reason: null, error: null, ...extra,
 });
 const payments = {
   attempts: [
-    attempt({ _id: "p3", team: { _id: "t1", name: "Tim Hujan", code: "ABC234" }, method: "va", bank: "bca", status: "failed", paymentTransactionId: null, expiresAt: null, paidAt: null, confirmedVia: null, error: "API key tidak valid (HTTP 401)" }),
-    attempt({ _id: "p2", method: "transfer", paymentTransactionId: null, expiresAt: null, confirmedVia: "staff", confirmedBy: "Aldio Lisafron", reason: "Transfer BCA 10 Des" }),
+    attempt({ _id: "p3", team: { _id: "t1", name: "Tim Hujan", code: "ABC234" }, fee: 7436, amount: 157436, method: "va", bank: "bca", status: "failed", paymentTransactionId: null, expiresAt: null, paidAt: null, confirmedVia: null, error: "API key tidak valid (HTTP 401)" }),
+    attempt({ _id: "p2", fee: 0, amount: 150000, method: "transfer", paymentTransactionId: null, expiresAt: null, confirmedVia: "staff", confirmedBy: "Aldio Lisafron", reason: "Transfer BCA 10 Des" }),
     attempt({}),
   ],
   unmatched: [{ _id: "e1", paymentTransactionId: "tx-lost", receivedAt: at("2026-12-10T12:00:00+07:00"), outcome: "unmatched", amount: 150000, status: "paid", team: null, expected: null }],
@@ -48,7 +48,9 @@ describe("Tech League payments for staff", () => {
     expect(failed.textContent).toContain("GagalAPI key tidak valid (HTTP 401)");
     expect(transfer.textContent).toContain("Transfer bank (manual)");
     expect(transfer.textContent).toContain("Dikonfirmasi: Panitia (Aldio Lisafron). Transfer BCA 10 Des");
-    expect(qris.textContent).toContain("Tim PelangiXYZ789Rp150.000Gelombang reguler");
+    // The registration fee, with the service fee the team paid on top; the summary adds up registration fees.
+    expect(qris.textContent).toContain("Tim PelangiXYZ789Rp150.000+ biaya layanan Rp4.959 · Gelombang reguler");
+    expect(transfer.textContent).toContain("Rp150.000Gelombang reguler");
     expect(qris.textContent).toContain("LunasDikonfirmasi: Webhook");
     expect(qris.textContent).toContain("lunas 2026-12-10 10:20 WIB");
     const check = screen.getByText(/^Perlu dicek/).parentElement!;
@@ -94,13 +96,13 @@ describe("Tech League payments for staff", () => {
 });
 
 describe("the payments CSV", () => {
-  it("has one row per attempt with the method, status, times, Ngonlenin's id and who confirmed it", () => {
+  it("has one row per attempt with the registration fee, service fee and total, the method, status, times, Ngonlenin's id and who confirmed it", () => {
     const lines = paymentsCsv(payments.attempts as Parameters<typeof paymentsCsv>[0]).replace("﻿", "").trim().split("\r\n");
     expect(lines).toEqual([
-      "referensi,kode_tim,nama_tim,gelombang,jumlah,cara_bayar,status,dibuat,kedaluwarsa,lunas,id_ngonlenin,dikonfirmasi,alasan,catatan",
-      "TL23456789ABCDEFGHJK,ABC234,Tim Hujan,Gelombang reguler,150000,Virtual account BCA,Gagal,2026-12-10 10:15 WIB,,,,,,API key tidak valid (HTTP 401)",
-      "TL23456789ABCDEFGHJK,XYZ789,Tim Pelangi,Gelombang reguler,150000,Transfer bank (manual),Lunas,2026-12-10 10:15 WIB,,2026-12-10 10:20 WIB,,Panitia (Aldio Lisafron),Transfer BCA 10 Des,",
-      "TL23456789ABCDEFGHJK,XYZ789,Tim Pelangi,Gelombang reguler,150000,QRIS,Lunas,2026-12-10 10:15 WIB,2026-12-10 11:15 WIB,2026-12-10 10:20 WIB,0193a1b2-0000-7000-8000-000000000001,Webhook,,",
+      "referensi,kode_tim,nama_tim,gelombang,biaya_pendaftaran,biaya_layanan,jumlah,cara_bayar,status,dibuat,kedaluwarsa,lunas,id_ngonlenin,dikonfirmasi,alasan,catatan",
+      "TL23456789ABCDEFGHJK,ABC234,Tim Hujan,Gelombang reguler,150000,7436,157436,Virtual account BCA,Gagal,2026-12-10 10:15 WIB,,,,,,API key tidak valid (HTTP 401)",
+      "TL23456789ABCDEFGHJK,XYZ789,Tim Pelangi,Gelombang reguler,150000,0,150000,Transfer bank (manual),Lunas,2026-12-10 10:15 WIB,,2026-12-10 10:20 WIB,,Panitia (Aldio Lisafron),Transfer BCA 10 Des,",
+      "TL23456789ABCDEFGHJK,XYZ789,Tim Pelangi,Gelombang reguler,150000,4959,154959,QRIS,Lunas,2026-12-10 10:15 WIB,2026-12-10 11:15 WIB,2026-12-10 10:20 WIB,0193a1b2-0000-7000-8000-000000000001,Webhook,,",
     ]);
   });
 });

@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useSyncExternalStore } from "react";
+import { useEffect, useRef } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { BrandLogo } from "@/components/brand-logo";
@@ -11,6 +11,7 @@ import { PixelIcon } from "@/components/pixel-icons";
 import { leagueHref, mainHref } from "@/lib/league";
 import { leagueLogo } from "@/lib/league-logo";
 import { teamRegistrationState } from "@/lib/tech-league";
+import { useMinute } from "./clock";
 
 /** The partner and sponsor page (#550), a link of its own in the header from 760 px and in the menu on phones. */
 const PARTNER = { path: "/partner", label: "Partner & Sponsor", href: leagueHref("/partner") } as const;
@@ -26,16 +27,15 @@ const LINKS = [
 /**
  * The header's one button, which follows the visitor like the home's main button (#460): a guest registers, or signs
  * in once team registration has closed; someone signed in opens Dashboard Peserta. It goes by the session alone, so it
- * costs the page no query.
+ * costs the page no query. `window` is team registration on this browser's clock, null before hydration: until it
+ * opens, and before the page knows the time, a guest gets no button, since nobody signs in on the league before
+ * 14.00 WIB on the first day (Aldio, 7 December 2026); the hero says when it opens.
  */
-export function headerAction(signedIn: boolean, closed: boolean) {
+export function headerAction(signedIn: boolean, window: ReturnType<typeof teamRegistrationState> | null) {
   if (signedIn) return { label: "Dashboard Peserta", href: leagueHref("/peserta") };
-  return { label: closed ? "Masuk" : "Daftar", href: leagueHref("/daftar") };
+  if (window === null || window === "upcoming") return null;
+  return { label: window === "closed" ? "Masuk" : "Daftar", href: leagueHref("/daftar") };
 }
-
-/** Whether team registration has closed, on this browser's clock; the page itself is rendered as if it had not. */
-const noChange = () => () => {};
-const closedNow = () => teamRegistrationState(Date.now()) === "closed";
 
 /**
  * The league's header (#512): slim, with the chapter's logo and the Tech League wordmark side by side leading to the
@@ -51,7 +51,8 @@ const closedNow = () => teamRegistrationState(Date.now()) === "closed";
 export function LeagueHeader() {
   const pathname = usePathname();
   const viewer = useNavViewer();
-  const action = headerAction(Boolean(viewer), useSyncExternalStore(noChange, closedNow, () => false));
+  const now = useMinute(null);
+  const action = headerAction(Boolean(viewer), now === null ? null : teamRegistrationState(now));
   const menu = useRef<HTMLDetailsElement>(null);
   const close = () => { if (menu.current) menu.current.open = false; };
 
@@ -79,9 +80,9 @@ export function LeagueHeader() {
     </Link>
     <Link href={PARTNER.href} className="league-header-link" aria-current={pathname.replace(/\/$/, "").endsWith(PARTNER.path) ? "page" : undefined}>{PARTNER.label}</Link>
     {/* A narrow phone has room for the first word only; the link's name stays whole. */}
-    <Link href={action.href} className="button button-blue league-header-action" aria-label={viewer ? `Buka Dashboard Peserta, masuk sebagai ${viewer.firstName}` : undefined} aria-current={viewer && /\/peserta(\/|$)/.test(pathname) ? "page" : undefined}>
+    {action && <Link href={action.href} className="button button-blue league-header-action" aria-label={viewer ? `Buka Dashboard Peserta, masuk sebagai ${viewer.firstName}` : undefined} aria-current={viewer && /\/peserta(\/|$)/.test(pathname) ? "page" : undefined}>
       {viewer ? <span>Dashboard<span className="league-header-wide"> Peserta</span></span> : action.label} <Arrow />
-    </Link>
+    </Link>}
     <details ref={menu} className="league-menu">
       <summary aria-label="Menu"><PixelIcon name="menu" size={20} /><PixelIcon name="close" size={20} /></summary>
       <nav aria-label="Navigasi Tech League">

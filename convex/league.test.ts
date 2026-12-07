@@ -92,11 +92,11 @@ describe("league teams", () => {
     const off = await account(t, "nonaktif@example.com", { deactivated: true });
     const refused = (code: string) => ({ data: { code } });
 
-    expect(await t.query(api.league.mine, {})).toEqual({ eligible: false, reason: "signedOut" });
+    expect(await t.query(api.league.mine, {})).toEqual({ eligible: false, reason: "signedOut", openEarly: false });
     await expect(t.mutation(api.league.join, { code })).rejects.toMatchObject(refused("UNAUTHENTICATED"));
     await expect(t.mutation(api.league.saveProfile, profileValues)).rejects.toMatchObject(refused("UNAUTHENTICATED"));
 
-    expect(await fresh.query(api.league.mine, {})).toEqual({ eligible: false, reason: "profile", prefill: { fromMember: false, values: { fullName: "baru", campus: "", studyProgram: "" } }, teamName: null });
+    expect(await fresh.query(api.league.mine, {})).toEqual({ eligible: false, reason: "profile", openEarly: false, prefill: { fromMember: false, values: { fullName: "baru", campus: "", studyProgram: "" } }, teamName: null });
     for (const call of [fresh.mutation(api.league.create, { name: "Tim Lain", track: "uiux" }), fresh.mutation(api.league.join, { code }), fresh.query(api.league.invite, { code }), fresh.mutation(api.league.leave, {})]) {
       await expect(call).rejects.toMatchObject(refused("PROFILE"));
     }
@@ -112,8 +112,8 @@ describe("league teams", () => {
     expect(await member.query(api.league.mine, {})).toMatchObject({ eligible: true, member: true });
   });
 
-  it("saves a participant profile before teams open, without making the account a member", async () => {
-    at("2026-12-03T10:00:00+07:00");
+  it("saves a participant profile from the minute registration opens, without making the account a member", async () => {
+    at("2026-12-07T14:00:00+07:00");
     const t = setup();
     const fresh = await account(t, "baru@example.com", { member: false, participant: false });
     await expect(fresh.mutation(api.league.saveProfile, { fullName: " ", institutionKind: "school", campus: "", studyProgram: "IPA" }))
@@ -121,16 +121,13 @@ describe("league teams", () => {
     await fresh.mutation(api.league.saveProfile, { fullName: "  Rania   Putri ", institutionKind: "school", campus: "SMAN 1 Bogor", studyProgram: "IPA" });
     const profile = { fullName: "Rania Putri", institutionKind: "school", campus: "SMAN 1 Bogor", studyProgram: "IPA" } as const;
     expect(await fresh.query(api.league.mine, {})).toMatchObject({ eligible: true, member: false, profile, team: null });
-    // Teams still form only from 7 December (#456).
-    await expect(fresh.mutation(api.league.create, { name: "Tim Baru", track: "uiux" })).rejects.toMatchObject({ data: { code: "CLOSED" } });
-
-    at("2026-12-07T14:00:00+07:00");
     await fresh.mutation(api.league.create, { name: "Tim Baru", track: "uiux" });
     const [saved] = await t.run((ctx) => ctx.db.query("leagueParticipants").collect());
-    expect(saved).toMatchObject({ ...profile, ownerId: fresh.id, season: leagueSeason, completedAt: Date.parse("2026-12-03T10:00:00+07:00") });
+    expect(saved).toMatchObject({ ...profile, ownerId: fresh.id, season: leagueSeason, completedAt: Date.parse("2026-12-07T14:00:00+07:00") });
     // Editing keeps when it was completed.
+    at("2026-12-08T09:00:00+07:00");
     await fresh.mutation(api.league.saveProfile, { ...profile, studyProgram: "IPS" });
-    expect(await t.run((ctx) => ctx.db.get(saved._id))).toMatchObject({ studyProgram: "IPS", completedAt: saved.completedAt, updatedAt: Date.parse("2026-12-07T14:00:00+07:00") });
+    expect(await t.run((ctx) => ctx.db.get(saved._id))).toMatchObject({ studyProgram: "IPS", completedAt: saved.completedAt, updatedAt: Date.parse("2026-12-08T09:00:00+07:00") });
     // Nothing a member has: no member profile (so no roster entry or member count), no member card, no Discord link.
     for (const table of ["memberProfiles", "memberCards", "discordLinks"] as const) expect(await t.run((ctx) => ctx.db.query(table).collect())).toEqual([]);
   });
@@ -142,7 +139,7 @@ describe("league teams", () => {
     const before = await memberProfile();
     await expect(member.mutation(api.league.join, { code })).rejects.toMatchObject({ data: { code: "PROFILE" } });
     const prefill = { fullName: "Nama anggota", institutionKind: "campus", campus: "IPB University", studyProgram: "Ilmu Komputer" } as const;
-    expect(await member.query(api.league.mine, {})).toEqual({ eligible: false, reason: "profile", prefill: { fromMember: true, values: prefill }, teamName: null });
+    expect(await member.query(api.league.mine, {})).toEqual({ eligible: false, reason: "profile", openEarly: false, prefill: { fromMember: true, values: prefill }, teamName: null });
     await member.mutation(api.league.saveProfile, { ...prefill, fullName: "Anggota Lengkap" });
     expect(await memberProfile()).toEqual(before);
     await member.mutation(api.league.join, { code });
@@ -347,6 +344,28 @@ describe("league team registration window", () => {
     expect(await teamOf(early)).toMatchObject({ name: "Tim Hujan", standing: "complete" });
   });
 
+  it("refuses to save a participant profile before registration opens at 14.00 WIB, except where staging opens it early", async () => {
+    const t = setup();
+    const early = await account(t, "awal@example.com", { participant: false });
+    at("2026-12-07T13:59:59+07:00");
+    const refusal = { data: { code: "PROFILE_CLOSED", message: "Pendaftaran Tech League dibuka Senin, 7 Desember 2026, 14.00 WIB. Profil peserta bisa diisi mulai saat itu." } };
+    await expect(early.mutation(api.league.saveProfile, profileValues)).rejects.toMatchObject(refusal);
+    expect(await t.query(api.league.opensEarly, {})).toBe(false);
+    expect(await early.query(api.league.mine, {})).toMatchObject({ eligible: false, reason: "profile", openEarly: false });
+    vi.stubEnv("LEAGUE_TEAMS_OPEN", "true");
+    expect(await t.query(api.league.opensEarly, {})).toBe(true);
+    expect(await t.query(api.league.mine, {})).toEqual({ eligible: false, reason: "signedOut", openEarly: true });
+    await early.mutation(api.league.saveProfile, profileValues);
+    expect(await early.query(api.league.mine, {})).toMatchObject({ eligible: true, openEarly: true });
+    vi.unstubAllEnvs();
+    // At 14.00.00 anyone can.
+    const later = await account(t, "nanti@example.com", { participant: false });
+    await expect(later.mutation(api.league.saveProfile, profileValues)).rejects.toMatchObject(refusal);
+    at("2026-12-07T14:00:00+07:00");
+    await later.mutation(api.league.saveProfile, profileValues);
+    expect(await later.query(api.league.mine, {})).toMatchObject({ eligible: true, team: null });
+  });
+
   it("refuses to form or join a team once registration closes at the end of 4 January, WIB", async () => {
     at("2027-01-04T23:00:00+07:00");
     const { t, code } = await world();
@@ -426,17 +445,20 @@ describe("league registration, Daftar (#459)", () => {
     expect((await owner.query(api.league.staffTeams, {}))[0].lock).toMatchObject(lock);
   });
 
-  it("asks the captain to accept the guidebook too once its link is set, and keeps whether it was part of it", async () => {
+  it("asks the captain to accept their category's guidebook too once its link is set, and keeps whether it was part of it", async () => {
     const { t, captain, teamId } = await team("2026-12-07T15:00:00+07:00");
-    const url = techLeague.guidebookUrl;
+    const books = { ...techLeague.guidebooks };
     try {
-      Object.assign(techLeague, { guidebookUrl: null });
+      Object.assign(techLeague.guidebooks, { general: null, software: null, uiux: null, business: null });
       await expect(captain.mutation(api.league.register, { accepted: false })).rejects.toMatchObject({ data: { code: "VALIDATION", message: expect.not.stringMatching(/guidebook/) } });
-      Object.assign(techLeague, { guidebookUrl: "https://example.com/guidebook" });
+      // Another category's guidebook is not this Software Development team's (#512).
+      Object.assign(techLeague.guidebooks, { uiux: "https://example.com/uiux.pdf" });
+      await expect(captain.mutation(api.league.register, { accepted: false })).rejects.toMatchObject({ data: { code: "VALIDATION", message: expect.not.stringMatching(/guidebook/) } });
+      Object.assign(techLeague.guidebooks, { software: "https://example.com/software.pdf" });
       await expect(captain.mutation(api.league.register, { accepted: false })).rejects.toMatchObject({ data: { code: "VALIDATION", message: expect.stringMatching(/guidebook/) } });
       await captain.mutation(api.league.register, { accepted: true });
     } finally {
-      Object.assign(techLeague, { guidebookUrl: url });
+      Object.assign(techLeague.guidebooks, books);
     }
     expect(await t.run((ctx) => ctx.db.get(teamId))).toMatchObject({ registrationLock: { guidebookAccepted: true } });
     const owner = await account(t, "owner@example.com");

@@ -1,3 +1,15 @@
+/**
+ * A twibbon frame for `TwibbonMaker`: the size the frame is drawn at (and the saved picture's), the PNG whose transparent
+ * window the photo shows through, the saved file's name, an optional second slide to download beside it, the zoom range
+ * (1 just covers the canvas; below 1 the photo shrinks inside the frame) and what shows where the photo does not reach.
+ * The member maker (#203) and Tech League's (#512) are two of these on one engine.
+ */
+export type TwibbonFrame = {
+  width: number; height: number; frame: string; fileName: string;
+  slide?: string; slideFileName?: string;
+  minZoom: number; maxZoom: number; background: string;
+};
+
 // The member intake twibbon (#203): the frame, the carousel's second slide, where a photo sits under the frame, and the
 // caption. The frame and slide are exported from Figma (Feeds › Twibbon, "Member 1" and "Member 2"); see README.md.
 export const twibbon = {
@@ -17,7 +29,7 @@ export const twibbon = {
   background: "#ffffff",
   /** Every twibbon post must carry it (#205). */
   hashtag: "#OprecMemberGDGOCIPB2627",
-} as const;
+} as const satisfies TwibbonFrame & { path: string; hashtag: string };
 
 export type ImageSize = { width: number; height: number };
 /** The photo's zoom (1 fills the canvas) and the offset of its centre from the canvas centre, in canvas pixels. */
@@ -28,8 +40,8 @@ export const initialPlacement: Placement = { zoom: 1, x: 0, y: 0 };
 const clamp = (value: number, limit: number) => Math.min(Math.max(value, -limit), limit);
 
 /** The photo's size on the canvas: at zoom 1 it just covers the whole canvas, like `object-fit: cover`. */
-function drawnSize(photo: ImageSize, zoom: number) {
-  const scale = Math.max(twibbon.width / photo.width, twibbon.height / photo.height) * zoom;
+function drawnSize(photo: ImageSize, zoom: number, frame: TwibbonFrame) {
+  const scale = Math.max(frame.width / photo.width, frame.height / photo.height) * zoom;
   return { width: photo.width * scale, height: photo.height * scale };
 }
 
@@ -37,17 +49,17 @@ function drawnSize(photo: ImageSize, zoom: number) {
  * Keeps the zoom in range and the photo where it belongs: along an axis where it is larger than the canvas it never
  * leaves a gap at an edge; where it is smaller (zoomed out) it stays inside the canvas.
  */
-export function clampPlacement(photo: ImageSize, place: Placement): Placement {
-  const zoom = Math.min(Math.max(place.zoom, twibbon.minZoom), twibbon.maxZoom);
-  const { width, height } = drawnSize(photo, zoom);
-  return { zoom, x: clamp(place.x, Math.abs(width - twibbon.width) / 2), y: clamp(place.y, Math.abs(height - twibbon.height) / 2) };
+export function clampPlacement(photo: ImageSize, place: Placement, frame: TwibbonFrame = twibbon): Placement {
+  const zoom = Math.min(Math.max(place.zoom, frame.minZoom), frame.maxZoom);
+  const { width, height } = drawnSize(photo, zoom, frame);
+  return { zoom, x: clamp(place.x, Math.abs(width - frame.width) / 2), y: clamp(place.y, Math.abs(height - frame.height) / 2) };
 }
 
-/** Where to draw the photo on the canvas for a placement, which is clamped first. */
-export function photoRect(photo: ImageSize, place: Placement) {
-  const { zoom, x, y } = clampPlacement(photo, place);
-  const { width, height } = drawnSize(photo, zoom);
-  return { left: (twibbon.width - width) / 2 + x, top: (twibbon.height - height) / 2 + y, width, height };
+/** Where to draw the photo on the frame's canvas for a placement, which is clamped first. */
+export function photoRect(photo: ImageSize, place: Placement, frame: TwibbonFrame = twibbon) {
+  const { zoom, x, y } = clampPlacement(photo, place, frame);
+  const { width, height } = drawnSize(photo, zoom, frame);
+  return { left: (frame.width - width) / 2 + x, top: (frame.height - height) / 2 + y, width, height };
 }
 
 export type CaptionFields = { name: string; origin: string; friends: string };

@@ -6,9 +6,9 @@ import { documentsOf, leagueSubmissionsClosesAt, leagueSubmissionsOpenEarly, myT
 import {
   documentsFirst, duplicateFiles, duplicateProblem, leagueWorks, linkProblem, missingWorks, newReceipt, normalizeLink, sameWorks, submissionClosed, submissionLimits, submissionWindow, workField,
 } from "../src/lib/league-submission";
+import { guidebookFor } from "../src/lib/league-guidebook";
 import { leagueSeason, trackName, type LeagueTrack } from "../src/lib/league-team";
 import { bucketConfig } from "../src/lib/s3-sign";
-import { techLeague } from "../src/lib/tech-league";
 
 // What a Tech League team hands in (#180, PRD 8.6). The captain of a registered team fills the form and saves it whole:
 // one Convex transaction that reads the server's clock, so the window is the server's, and that replaces the team's
@@ -89,7 +89,7 @@ export const current = query({
     const legacy = final ? null : await legacyDraftOf(ctx, team._id);
     return {
       early: leagueSubmissionsOpenEarly(), uploadsReady: bucket() !== null, registered: await isRegistered(ctx, team), captain: team.captainId === access.user._id,
-      track: team.track, guidebook: techLeague.guidebookUrl !== null,
+      track: team.track, guidebook: guidebookFor(team.track) !== null,
       // How many registration documents are still not uploaded; "Kumpulkan" waits for all of them (#520).
       documentsMissing: (await documentsOf(ctx, team._id, await ctx.db.query("leagueTeamMembers").withIndex("by_team", (q) => q.eq("teamId", team._id)).collect())).missing,
       draft: legacy ? await worksOf(ctx, team.track, legacy) : null, final,
@@ -154,7 +154,7 @@ export const save = mutation({
     if (versions.filter((row) => row.submittedAt > now - submissionLimits.windowMs).length >= submissionLimits.submitsPerHour) fail("RATE_LIMITED", "Timmu terlalu sering menyimpan karya. Coba lagi sebentar lagi.");
     const version = {
       teamId: team._id, season: leagueSeason, track, version: (latest?.version ?? 0) + 1, draftRevision: 0, receipt: newReceipt(),
-      links, files, submittedAt: now, submittedBy: user._id, guidebookAccepted: techLeague.guidebookUrl !== null,
+      links, files, submittedAt: now, submittedBy: user._id, guidebookAccepted: guidebookFor(team.track) !== null,
     };
     await ctx.db.insert("leagueSubmissionVersions", version);
     await ctx.db.patch(team._id, { submittedAt: now, updatedAt: now });

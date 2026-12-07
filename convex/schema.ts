@@ -321,7 +321,7 @@ export default defineSchema({
   // captain's email matches: present means registered, `paid` whether the payment is confirmed.
   // `registrationLock` is "Daftar" on the league (#459, D22): the wave when the captain registered, its price in rupiah
   // (null while unset, paid at the wave's price once set), when the captain accepted the terms, whether the guidebook was
-  // part of it (`guidebookAccepted`: it joins once `techLeague.guidebookUrl` is set; absent on locks from before), and
+  // part of it (`guidebookAccepted`: it joins once the guidebook of the team's category is set, `guidebookFor`; absent on locks from before), and
   // `payBy`, the deadline to pay, stored only when payment was already open. A team that registered before payment opened
   // has none: its deadline is counted when read (`payByOf`), so it follows `techLeagueFees.payment` if that moves. The
   // lock lapses unpaid after the deadline, and Daftar then locks the wave of that day.
@@ -358,11 +358,13 @@ export default defineSchema({
   // no answer after `claimTimeoutMs` is unknown, and the next attempt marks it failed. A `pending` row becomes `paid` when
   // Ngonlenin's read says paid for `amount` (`confirmedVia` webhook or poll), or `expired` once a read after `expiresAt`
   // still says pending. Staff's "Tandai lunas" for a backup transfer is a `transfer` row, paid by staff, with `reason`.
-  // `reference` is ours, sent as `externalId`; `wave` and `amount` come from the lock; `startedBy` is the captain or the
-  // staff member; `checkedAt` is the last read. Kept with the season's records.
+  // `reference` is ours, sent as `externalId`; `wave` comes from the lock; `startedBy` is the captain or the staff member;
+  // `checkedAt` is the last read. `amount` is the total: what Ngonlenin is asked for and what its paid read must say.
+  // `price` is the registration fee, from the lock, and `fee` the payment service fee the team pays on top (#611); both
+  // are left out on attempts from before the fee, whose `amount` is the registration fee. Kept with the season's records.
   leaguePayments: defineTable({
     teamId: v.id("leagueTeams"), season: v.string(), reference: v.string(), status: leaguePaymentStatus, method: leaguePaymentMethod,
-    bank: v.optional(v.string()), amount: v.number(), wave: leagueWave, paymentTransactionId: v.optional(v.string()),
+    bank: v.optional(v.string()), amount: v.number(), price: v.optional(v.number()), fee: v.optional(v.number()), wave: leagueWave, paymentTransactionId: v.optional(v.string()),
     qrCode: v.optional(v.string()), vaNumber: v.optional(v.string()), paymentUrl: v.optional(v.string()), expiresAt: v.optional(v.number()),
     startedBy: v.string(), createdAt: v.number(), updatedAt: v.number(), checkedAt: v.optional(v.number()), error: v.optional(v.string()),
     paidAt: v.optional(v.number()), confirmedVia: v.optional(leaguePaymentVia), confirmedBy: v.optional(v.string()), reason: v.optional(v.string()),
@@ -443,6 +445,9 @@ export default defineSchema({
   // The role sync (#243, discordRoles.ts): `roles`, the managed roles the member held after the last sync, by key
   // (src/lib/discord-roles.ts); `rolesSyncedAt`, when a sync last finished; `roleError`, its last failure in Indonesian,
   // kept while retrying; `roleJobId`, the run scheduled or running; `roleRerun`, a change came in while it ran.
+  // How often an account starts linking Discord (#329): its token bucket, `discordLinkLimit` in src/lib/discord.ts.
+  // Deleted with the account.
+  discordLinkTries: defineTable({ ownerId: v.string(), tokens: v.number(), tokensAt: v.number() }).index("by_owner", ["ownerId"]),
   discordLinks: defineTable({
     ownerId: v.string(), discordId: v.string(), username: v.optional(v.string()), linkedAt: v.number(),
     joinStatus: discordJoinStatus, attempts: v.number(), lastSyncedAt: v.optional(v.number()), lastError: v.optional(v.string()),
@@ -539,7 +544,8 @@ export default defineSchema({
     .index("by_target", ["targetId", "at"]),
   // One row per deleted account: who deleted it, when, and how many rows of each kind went. No personal data.
   // The last post to the incident channel per path and status (#303); failures since then are counted in `suppressed`.
-  incidentAlerts: defineTable({ key: v.string(), lastPostedAt: v.number(), suppressed: v.number() }).index("by_key", ["key"]),
+  // `ips`: the distinct IPs of the failures held back since the last post, at most MAX_HELD_IPS (#621).
+  incidentAlerts: defineTable({ key: v.string(), lastPostedAt: v.number(), suppressed: v.number(), ips: v.optional(v.array(v.string())) }).index("by_key", ["key"]),
   accountDeletions: defineTable({
     deletedAt: v.number(), deletedBy: v.string(),
     counts: v.object({

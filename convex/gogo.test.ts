@@ -214,26 +214,6 @@ describe("trusted teachers", () => {
 });
 
 describe("Moderator Discord (#673)", () => {
-  const accessRows = (t: Test) => t.run((ctx) => ctx.db.query("accessLog").collect());
-
-  it("is granted and revoked by owners only, logged each time, and never for an owner or an inactive account", async () => {
-    const { t, owner, admin, member } = await gogoWorld();
-    await expect(admin.mutation(api.dashboard.setGogoModerator, { ownerId: member.id, moderator: true })).rejects.toThrow(/“Kelola peran”/);
-    await expect(owner.mutation(api.dashboard.setGogoModerator, { ownerId: owner.id, moderator: true })).rejects.toThrow(/Pemilik sudah/);
-    await owner.mutation(api.dashboard.setActive, { ownerId: member.id, active: false });
-    await expect(owner.mutation(api.dashboard.setGogoModerator, { ownerId: member.id, moderator: true })).rejects.toThrow(/Aktifkan kembali/);
-    await owner.mutation(api.dashboard.setActive, { ownerId: member.id, active: true });
-
-    await owner.mutation(api.dashboard.setGogoModerator, { ownerId: member.id, moderator: true });
-    await owner.mutation(api.dashboard.setGogoModerator, { ownerId: member.id, moderator: true });
-    expect(await member.query(api.dashboard.viewer, {})).toMatchObject({ role: "member", permissions: expect.arrayContaining(["gogo.manage"]) });
-    await owner.mutation(api.dashboard.setGogoModerator, { ownerId: member.id, moderator: false });
-    expect(await member.query(api.dashboard.viewer, {})).toMatchObject({ permissions: expect.not.arrayContaining(["gogo.manage"]) });
-    expect((await accessRows(t)).filter((row) => row.change === "gogoModerator").map((row) => [row.actorId, row.targetId, row.from, row.to])).toEqual([
-      [owner.id, member.id, "off", "on"], [owner.id, member.id, "on", "off"],
-    ]);
-  });
-
   it("manages the memory, channels and teachers, and loses it when revoked or deactivated", async () => {
     const { t, owner, member } = await gogoWorld();
     const moderator = member;

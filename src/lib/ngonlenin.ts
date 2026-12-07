@@ -17,7 +17,7 @@
  * and a message.
  */
 
-export const ngonleninDefaultUrl = "https://ngonlenin.id/api/v1";
+export const ngonleninDefaultUrl = "https://v0.ngonlenin.id/api/v1";
 
 /** How long a call may take. Ngonlenin gives the gateway 10 seconds, so this leaves room for its own work. */
 export const ngonleninTimeoutMs = 30_000;

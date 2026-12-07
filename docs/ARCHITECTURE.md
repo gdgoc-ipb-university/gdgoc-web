@@ -26,7 +26,7 @@ flowchart LR
   end
   voyage["Voyage AI<br/>voyage-4 embeddings"]
   r2[("Cloudflare R2<br/>exports")]
-  ngonlenin["Ngonlenin<br/>ngonlenin.id/api/v1, merchant gdgocipb"]
+  ngonlenin["Ngonlenin<br/>v0.ngonlenin.id/api/v1, merchant gdgocipb"]
 
   subgraph staging["Staging on Tsukuru, following main"]
     dev["next start on 127.0.0.1:3104"]

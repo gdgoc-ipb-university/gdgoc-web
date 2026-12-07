@@ -5,6 +5,7 @@ import type { Doc, Id } from "./_generated/dataModel";
 import { authComponent } from "./auth";
 import { requireMember, requireStaff, roleOf } from "./access";
 import { logAccess } from "./accessLog";
+import { patchProfile } from "./memberCounts";
 import { imageFacts, photoLimits, photoProblem } from "../src/lib/profile-photo";
 
 /**
@@ -26,7 +27,7 @@ export async function storedFileInUse(ctx: QueryCtx | MutationCtx, storageId: Id
 export async function clearPhoto(ctx: MutationCtx, profile: Doc<"memberProfiles">) {
   if (!profile.photoStorageId) return false;
   await ctx.storage.delete(profile.photoStorageId);
-  await ctx.db.patch(profile._id, { photoStorageId: undefined, photoUploadedAt: undefined });
+  await patchProfile(ctx, profile._id, { photoStorageId: undefined, photoUploadedAt: undefined });
   return true;
 }
 
@@ -66,7 +67,7 @@ export const attach = internalMutation({
     const problem = photoProblem(metadata.size, facts, metadata.contentType);
     if (problem) { await ctx.storage.delete(storageId); return { error: problem }; }
     await clearPhoto(ctx, profile);
-    await ctx.db.patch(profile._id, { photoStorageId: storageId, photoUploadedAt: Date.now() });
+    await patchProfile(ctx, profile._id, { photoStorageId: storageId, photoUploadedAt: Date.now() });
     return {};
   },
 });

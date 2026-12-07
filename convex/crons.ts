@@ -7,5 +7,6 @@ crons.daily("remove Bogor Run run records after 30 days", { hourUTC: 20, minuteU
 crons.daily("purge Gogo tombstones after 30 days and audit rows after a year", { hourUTC: 20, minuteUTC: 53 }, internal.gogo.purge); // 03:53 WIB
 crons.daily("embed Gogo facts still without a vector, and drop stray vectors", { hourUTC: 21, minuteUTC: 1 }, internal.gogoMemory.daily); // 04:01 WIB
 crons.daily("sync every linked member's Discord roles", { hourUTC: 21, minuteUTC: 7 }, internal.discordRoles.reconcile, {}); // 04:07 WIB
+crons.daily("recount the staff overview's member counts", { hourUTC: 21, minuteUTC: 13 }, internal.memberCounts.rebuild); // 04:13 WIB, #471
 crons.interval("read pending Tech League payments at Ngonlenin", { minutes: 1 }, internal.ngonlenin.poll); // #461, until each expires and once after
 export default crons;

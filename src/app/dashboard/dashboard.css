@@ -925,6 +925,61 @@ th[aria-sort="ascending"] .dash-sort, th[aria-sort="descending"] .dash-sort { co
 .dash-league-doc-ask { display: grid; gap: 6px; margin-top: 10px; }
 .dash-league-doc-ask label { font-weight: 700; font-size: 14px; }
 .dash-league-doc-ask textarea { width: 100%; min-width: 0; padding: 10px; border: 1px solid var(--control-line); font: inherit; }
+
+/* One team's documents for a reviewer (#681): a block per member, a row per document, a preview dialog. */
+.dash-review-heading { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: start; gap: 8px 20px; margin-bottom: 18px; }
+.dash-review-heading h1 { margin: 0; font: 600 clamp(32px, 4.2vw, 52px)/1.06 var(--font-pixel), monospace; letter-spacing: -.04em; overflow-wrap: anywhere; }
+.dash-review-next { grid-column: 2; grid-row: 1; }
+.dash-review-meta, .dash-review-standing { grid-column: 1 / -1; margin: 0; font-size: 14px; }
+.dash-review-standing { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; color: var(--muted); }
+.dash-review-privacy { margin: 0 0 6px; }
+.dash-review-keys { margin: 0 0 18px; }
+.dash-review-keys kbd { display: inline-block; min-width: 20px; padding: 1px 5px; font: 600 11px/1.4 var(--font-mono), monospace; text-align: center; color: var(--ink); background: white; border: 1px solid var(--control-line); box-shadow: 0 1px 0 var(--control-line); }
+/* Shortcuts need a keyboard: not on touch screens or phones. */
+@media (hover: none), (max-width: 640px) { .dash-review-keys { display: none; } }
+.dash-review-member { margin-bottom: 14px; padding: 20px 22px 10px; }
+.dash-review-member-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin-bottom: 8px; }
+.dash-review-member-head h2 { margin: 0; font-size: 19px; overflow-wrap: anywhere; }
+.dash-review-all { margin-left: auto; }
+.dash-review-member .button, .dash-review-end .button, .dash-review-next { min-height: 40px; padding: 8px 14px; gap: 8px; }
+.dash-review-docs { list-style: none; margin: 0 -12px; padding: 0; }
+.dash-review-doc { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px 16px; padding: 14px 12px; border-top: 1px solid var(--line); outline: none; scroll-margin-block: 90px; }
+.dash-review-doc[data-active] { background: #f6f8fc; }
+.dash-review-doc:focus-visible { outline: 3px solid #2563eb; outline-offset: -3px; }
+.dash-review-doc h3 { margin: 0 0 2px; font-size: 15px; }
+.dash-review-doc-main p { margin: 3px 0 0; }
+.dash-review-file { font-size: 14px; overflow-wrap: anywhere; }
+.dash-review-doc > .app-status { align-self: start; }
+.dash-review-actions { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; }
+.dash-review-ask { grid-column: 1 / -1; display: grid; gap: 8px; }
+.dash-review-ask label { font-size: 12px; font-weight: 500; }
+.dash-review-ask textarea { width: 100%; min-height: 84px; padding: 10px 12px; font: inherit; font-size: 14px; color: var(--ink); background: white; border: 1px solid var(--control-line); border-radius: 0; resize: vertical; }
+.dash-review-ask textarea:focus { border-color: var(--blue); outline: 2px solid #4285f43d; outline-offset: 2px; }
+.dash-review-ask textarea[aria-invalid="true"] { border-color: #c24032; }
+.dash-review-presets { display: flex; flex-wrap: wrap; gap: 6px; }
+.dash-review-preset { min-height: 36px; padding: 6px 10px; font-size: 13px; line-height: 1.4; text-align: left; color: var(--ink); background: #f4f3ea; border: 1px solid var(--line); cursor: pointer; }
+.dash-review-preset:hover { border-color: #8c9a92; }
+.dash-review-preset[aria-pressed="true"] { color: #1d4fb0; background: #e7eefa; border-color: #c3d4f4; }
+.dash-review-preset:focus-visible { outline: 3px solid #2563eb; outline-offset: 2px; }
+.dash-review-papers { margin-bottom: 14px; padding: 20px 22px; }
+.dash-review-papers h2 { margin: 0 0 4px; font-size: 19px; }
+.dash-review-papers ul { display: grid; gap: 8px; list-style: none; margin: 12px 0 0; padding: 0; }
+.dash-review-papers li { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; font-size: 14px; }
+.dash-review-end { display: flex; justify-content: flex-end; margin: 22px 0 8px; }
+.dash-review-preview { display: grid; place-items: center; min-height: 240px; margin-top: 10px; background: #f4f3ea; border: 1px solid var(--line); }
+.dash-review-preview img { display: block; max-width: 100%; max-height: min(70vh, 900px); object-fit: contain; }
+.dash-review-preview iframe { width: 100%; height: min(70vh, 900px); border: 0; background: white; }
+@media (max-width: 640px) {
+  .dash-review-heading { grid-template-columns: minmax(0, 1fr); }
+  .dash-review-next { grid-column: 1; grid-row: auto; justify-self: start; }
+  .dash-review-member { padding: 16px 16px 6px; }
+  .dash-review-all { width: 100%; margin-left: 0; }
+  .dash-review-doc { grid-template-columns: minmax(0, 1fr); }
+  .dash-review-doc > .app-status { grid-row: 1; justify-self: start; }
+  /* "Lihat" and "Terima" share a row; "Minta ulang" and "Unduh" go under them. */
+  .dash-review-actions .button { flex: 1 1 calc(50% - 7px); }
+}
+
 .dash-league-works { list-style: none; padding: 0; margin: 14px 0 0; display: grid; gap: 10px; }
 .dash-league-works summary { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; min-height: 44px; cursor: pointer; font-size: 14px; overflow-wrap: anywhere; }
 .dash-league-history { margin-top: 14px; padding-top: 6px; border-top: 1px solid var(--control-line); }

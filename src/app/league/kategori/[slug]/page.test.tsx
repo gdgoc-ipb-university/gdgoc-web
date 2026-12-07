@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { cleanup, render, screen, within } from "@testing-library/react";
-import { categoryHref, leagueCategories, whatsapp } from "@/lib/league-categories";
+import { categoryHref, leagueCategories, whatsapp, type LeagueJudging } from "@/lib/league-categories";
 import { guidebookFor } from "@/lib/league-guidebook";
 import { techLeague } from "@/lib/tech-league";
 import CategoryPage, { generateMetadata } from "./page";
@@ -44,5 +44,14 @@ describe("a category's page (#549)", () => {
     expect(within(theme).getAllByRole("listitem").map((item) => item.querySelector("strong")?.textContent)).toEqual(category.agentRules.map((rule) => rule.title));
     const book = guidebookFor(category.track);
     if (book) expect(screen.getByRole("link", { name: `Unduh guidebook ${category.name}` }).getAttribute("href")).toBe(book);
+  });
+
+  it.each(leagueCategories)("gives $name's final and each judging note as its guidebook words them (#656)", async (category) => {
+    const { container } = render(await CategoryPage(params(category.slug)));
+    const text = (id: string) => container.querySelector<HTMLElement>(`[aria-labelledby='${id}']`)!.textContent;
+    expect(text("league-category-work")).toContain(category.final);
+    const stages: LeagueJudging[] = [category.criteria.preliminary, category.criteria.final];
+    const notes = [...stages.map((stage) => stage.note), "note" in category.criteria ? category.criteria.note : undefined].filter(Boolean);
+    for (const note of notes) expect(text("league-category-judging")).toContain(note);
   });
 });

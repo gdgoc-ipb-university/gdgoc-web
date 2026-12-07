@@ -23,8 +23,9 @@ export const originalityTemplate = { label: "Template Surat Pernyataan Orisinali
 /**
  * The three categories (#549, #559). `summary` is the proposals' one line (Partnership, 5 December 2026), which the
  * partner page and the other categories' cards show. Everything else is Program & Development's guidebooks word for
- * word, as in the chapter's Figma file (Documents page, read on 7 December 2026), so the page and the guidebook a team
- * downloads say the same thing: `lead` is the first sentence of "Deskripsi Kegiatan", `background`, `description` and
+ * word, as in the chapter's Figma file (Documents page, read on 7 December 2026; Software Development's from the edition
+ * P&D shared in their berkas folder later that day, #656), so the page and the guidebook a team downloads say the same
+ * thing: `lead` is the first sentence of "Deskripsi Kegiatan", `background`, `description` and
  * `goals` are "Latar Belakang", "Deskripsi Kegiatan" and "Tujuan", `theme`, `agentHeading` and `agentRules` are "Tentang
  * Tema", `final` is from "Ketentuan Karya Tahap Final", `criteria` is "Kriteria Penilaian" in the guidebook's order with
  * each aspect's indicators as `detail`, and `contact` and `templates` are "Narahubung" and "Tautan Penting". What a team
@@ -47,7 +48,7 @@ export const leagueCategories = [
       "Mendorong lahirnya solusi digital yang teruji dari aspek stabilitas, skalabilitas, dan keamanan data.",
       "Menghasilkan artefak perangkat lunak yang layak dipublikasikan sebagai portofolio profesional peserta.",
     ],
-    final: "Pada tahap Final, 5 tim finalis melakukan pemaparan materi melalui pitch deck, mendemonstrasikan aplikasi secara langsung (live demo) di hadapan dewan juri, serta mengikuti sesi tanya jawab teknis. Penilaian berfokus pada keandalan eksekusi langsung agen AI, stabilitas aplikasi yang dapat dijalankan (working software), serta penguasaan arsitektur dan kepemilikan kode sumber (code ownership).",
+    final: "Pada Tahap Final, 5 tim finalis mengumpulkan Pitch Deck serta melakukan pemaparan materi dan demonstrasi langsung (live demo) di hadapan dewan juri. Karya yang dikumpulkan pada batas waktu Tahap Preliminary (6 Januari 2027 pukul 23.59 WIB) bersifat final dan dikunci, finalis hanya diperkenankan menyusun pitch deck tanpa mengubah arsitektur, kode program, maupun fitur inti aplikasi. Pitch deck diunggah melalui Dashboard Peserta sebelum 16 Januari 2027 pukul 23.59 WIB.",
     theme: "Dalam konteks kompetisi ini, solusi yang dirancang wajib mengintegrasikan agen AI dengan kriteria teknis sebagai berikut:",
     agentRules: [
       { title: "Bukan Sekadar Model/Chatbot Respons Teks (Beyond Text Generation)", text: "Sistem bukan sekadar antarmuka tanya-jawab (prompt-response wrapper) yang hanya mengembalikan teks tanpa memicu proses komputasi atau aksi sistem lanjutan." },
@@ -63,7 +64,7 @@ export const leagueCategories = [
         { aspect: "Arsitektur Sistem & Rekayasa Teknis", weight: 15, detail: "Kejelasan dan kelogisan arsitektur pada proposal teknis, ketepatan pemilihan tech stack, serta integrasi API atau model AI yang efisien" },
         { aspect: "Rancangan UI/UX & Visual Poster", weight: 10, detail: "Kemudahan penggunaan (usability), konsistensi desain antarmuka, kejelasan informasi dan estetika poster karya, serta kelengkapan QR code menuju preview karya" },
         { aspect: "Potensi Dampak & Keberlanjutan", weight: 10, detail: "Manfaat terukur bagi pengguna sasaran serta kejelasan peta jalan (roadmap) pengembangan produk pasca-kompetisi" },
-      ] }], note: "Evaluasi berbasis berkas: Proposal Teknis, Poster, Repositori, Live Deployment, dan Video." },
+      ] }], note: "Evaluasi berbasis berkas: Proposal, Tautan Repository, Link Project, Video Demonstrasi, Poster, dan Lembar Orisinalitas." },
       final: { parts: [{ items: [
         { aspect: "Demonstrasi Live & Eksekusi Agen AI", weight: 30, detail: "Keberhasilan live demo tanpa kendala, keandalan eksekusi tugas otonom agen AI, dan responsivitas kendali manusia (human-in-the-loop)" },
         { aspect: "Penguasaan Teknis & Tanya Jawab", weight: 25, detail: "Kedalaman pemahaman arsitektur dan algoritma, kepemilikan kode sumber (code ownership), serta ketepatan menjawab pertanyaan teknis dewan juri" },

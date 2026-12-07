@@ -17,11 +17,17 @@ vi.mock("convex/react", () => ({
   useMutation: (ref: FunctionReference<"mutation">) => call(ref),
   useAction: (ref: FunctionReference<"action">) => call(ref),
 }));
+// The page's lists load once (#471); here they read the same fake as `useQuery`, and `reloaded` records each reload.
+const { reloaded } = vi.hoisted(() => ({ reloaded: vi.fn() }));
+vi.mock("./loaded-query", async (importOriginal) => {
+  const { useQuery } = await import("convex/react");
+  return { ...await importOriginal<typeof import("./loaded-query")>(), useLoadedQuery: useQuery, useReloadLoaded: () => reloaded };
+});
 const accessible = async (container: HTMLElement) => {
   const result = await axe.run(container, { runOnly: { type: "tag", values: ["wcag2a", "wcag2aa", "wcag21aa", "wcag22aa"] }, rules: { "color-contrast": { enabled: false } } });
   expect(result.violations.map(({ id, nodes }) => ({ id, elements: nodes.map((node) => node.html) }))).toEqual([]);
 };
-afterEach(() => { cleanup(); calls.length = 0; vi.unstubAllGlobals(); });
+afterEach(() => { cleanup(); reloaded.mockClear(); calls.length = 0; vi.unstubAllGlobals(); });
 
 describe("Tech League withdrawals for staff", () => {
   it("says when nothing waits, and that no fee is returned", () => {
@@ -45,6 +51,7 @@ describe("Tech League withdrawals for staff", () => {
     expect(within(item).getByRole("group", { name: "Konfirmasi Anggota mengundurkan diri · Bima Sakti" }).textContent).toContain("Bima Sakti dikeluarkan dari Tim Hujan, dan dokumen pendaftarannya dihapus.");
     fireEvent.click(within(item).getByRole("button", { name: "Ya, konfirmasi" }));
     await waitFor(() => expect(calls).toEqual([["leagueWithdrawals:decide", { withdrawalId: "w1", decision: "confirmed" }]]));
+    await waitFor(() => expect(reloaded).toHaveBeenCalledTimes(1));
   });
 
   it("refuses only with a reason, and opens the statement through the signed link", async () => {

@@ -4,6 +4,9 @@ import { useConvex } from "convex/react";
 import { getFunctionName, makeFunctionReference, type FunctionArgs, type FunctionReference, type FunctionReturnType } from "convex/server";
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 
+/** How often a staff list that loads once loads again while its tab is in view, so new rows show within a minute. */
+export const STAFF_RELOAD_MS = 60_000;
+
 /** Returning to the tab within this long of the last load doesn't load again. */
 const QUIET_MS = 5000;
 

@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useMemo, useState } from "react";
-import { useMutation, useQuery } from "convex/react";
+import { useMutation } from "convex/react";
 import type { FunctionReturnType } from "convex/server";
 import { api } from "../../../convex/_generated/api";
 import { readableError } from "@/lib/draft-session";
@@ -21,6 +21,7 @@ import { withdrawnLabel } from "@/lib/league-withdrawal";
 import { LeagueWithdrawals } from "./league-withdrawals";
 import { LeagueWorks } from "./league-works";
 import { isStaff, useDashboardViewer } from "./viewer";
+import { LoadedQueryScope, STAFF_RELOAD_MS, useLoadedQuery, useReloadLoaded } from "./loaded-query";
 
 export const techLeaguePath = "/dashboard/tech-league";
 
@@ -33,8 +34,15 @@ const registrationTone: Record<RegistrationState, string> = { paid: "done", pend
  * then their payments (#461).
  */
 export function TechLeagueTeams() {
+  return <LoadedQueryScope><Teams /></LoadedQueryScope>;
+}
+
+// Every list on this page reads the whole season (all teams, payments, works and withdrawals), so they load once, every
+// minute while in view, and after a change made here, instead of re-running on every team's write (#471).
+function Teams() {
   const viewer = useDashboardViewer();
-  const teams = useQuery(api.league.staffTeams, isStaff(viewer) ? {} : "skip");
+  const teams = useLoadedQuery(api.league.staffTeams, isStaff(viewer) ? {} : "skip", { everyMs: STAFF_RELOAD_MS });
+  const reload = useReloadLoaded();
   const [search, setSearch] = useState("");
   const [track, setTrack] = useState("all");
   const [standing, setStanding] = useState<"all" | TeamStanding>("all");
@@ -92,10 +100,10 @@ export function TechLeagueTeams() {
     <LeagueWithdrawals />
 
     <DashboardDialog open={Boolean(marking)} onClose={() => setMarking(null)} title={`Tandai ${marking?.name ?? "tim"} lunas`}>
-      {marking && <MarkPaid team={marking} onDone={() => setMarking(null)} />}
+      {marking && <MarkPaid team={marking} onDone={() => { setMarking(null); reload(); }} />}
     </DashboardDialog>
     <DashboardDialog open={importing} onClose={() => setImporting(false)} title="Impor pendaftaran Tech League" wide>
-      <ImportRegistrations teams={teams} onDone={() => setImporting(false)} />
+      <ImportRegistrations teams={teams} onDone={() => { setImporting(false); reload(); }} />
     </DashboardDialog>
   </>;
 }

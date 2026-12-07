@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { useMutation, useQuery } from "convex/react";
+import { useMutation } from "convex/react";
 import type { FunctionReturnType } from "convex/server";
 import { api } from "../../../convex/_generated/api";
 import { readableError } from "@/lib/draft-session";
@@ -9,6 +9,7 @@ import { megabytes, signedUrlSeconds } from "@/lib/league-submission";
 import { jakartaStamp } from "@/lib/league-team";
 import { maxRefusalLength, withdrawalLabels } from "@/lib/league-withdrawal";
 import { StatementDownload } from "../league/withdrawal";
+import { STAFF_RELOAD_MS, useLoadedQuery, useReloadLoaded } from "./loaded-query";
 
 type Row = FunctionReturnType<typeof api.leagueWithdrawals.staffList>[number];
 const tone = { waiting: "submitted", confirmed: "done", refused: "missing" } as const;
@@ -20,7 +21,7 @@ const tone = { waiting: "submitted", confirmed: "done", refused: "missing" } as 
  * and "Tolak" needs a reason the one who asked reads. No refund is made here.
  */
 export function LeagueWithdrawals() {
-  const rows = useQuery(api.leagueWithdrawals.staffList, {});
+  const rows = useLoadedQuery(api.leagueWithdrawals.staffList, {}, { everyMs: STAFF_RELOAD_MS });
   if (rows === undefined) return null;
   const waiting = rows.filter((row) => row.state === "waiting").length;
   return <section aria-labelledby="league-withdrawals-title">
@@ -32,6 +33,7 @@ export function LeagueWithdrawals() {
 
 function Withdrawal({ row }: { row: Row }) {
   const decide = useMutation(api.leagueWithdrawals.decide);
+  const reload = useReloadLoaded();
   const [mode, setMode] = useState<"confirm" | "refuse" | null>(null);
   const [reason, setReason] = useState("");
   const [busy, setBusy] = useState(false);
@@ -42,7 +44,7 @@ function Withdrawal({ row }: { row: Row }) {
   async function send(decision: "confirmed" | "refused") {
     if (decision === "refused" && !reason.trim()) { setError("Tulis alasan supaya pengaju tahu kenapa ditolak."); return; }
     setBusy(true); setError("");
-    try { await decide({ withdrawalId: row._id, decision, ...(decision === "refused" ? { reason } : {}) }); setMode(null); setReason(""); } catch (cause) { setError(readableError(cause)); } finally { setBusy(false); }
+    try { await decide({ withdrawalId: row._id, decision, ...(decision === "refused" ? { reason } : {}) }); setMode(null); setReason(""); reload(); } catch (cause) { setError(readableError(cause)); } finally { setBusy(false); }
   }
 
   return <li className="app-panel dash-league-doc" aria-labelledby={id}>

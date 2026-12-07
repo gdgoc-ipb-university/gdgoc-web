@@ -34,11 +34,17 @@ vi.mock("convex/react", () => ({
   useQuery: (ref: FunctionReference<"query">) => ({ "league:staffTeams": teams, "leaguePayments:staffPayments": payments } as Record<string, unknown>)[getFunctionName(ref)],
   useMutation: (ref: FunctionReference<"mutation">) => ({ "leaguePayments:markPaid": markPaid, "leaguePayments:exportPayments": exportPayments } as Record<string, unknown>)[getFunctionName(ref)] ?? vi.fn(async () => null),
 }));
+// The page's lists load once (#471); here they read the same fake as `useQuery`, and `reloaded` records each reload.
+const { reloaded } = vi.hoisted(() => ({ reloaded: vi.fn() }));
+vi.mock("./loaded-query", async (importOriginal) => {
+  const { useQuery } = await import("convex/react");
+  return { ...await importOriginal<typeof import("./loaded-query")>(), useLoadedQuery: useQuery, useReloadLoaded: () => reloaded };
+});
 
 const viewer = { id: "me", name: "Saya", email: "me@example.com", role: "admin", active: true, onboarded: true, reviewer: true, memberType: null, division: null, tagConfirmed: false, campus: "", studyProgram: "", instagram: "", doorHelper: false, photo: null, photoUploaded: false, techSupportHandler: false } as unknown as DashboardViewer;
 const show = () => render(<ViewerContext.Provider value={viewer}><TechLeagueTeams /></ViewerContext.Provider>);
 
-afterEach(() => { cleanup(); markPaid.mockClear(); exportPayments.mockClear(); });
+afterEach(() => { cleanup(); reloaded.mockClear(); markPaid.mockClear(); exportPayments.mockClear(); });
 
 describe("Tech League payments for staff", () => {
   it("lists every attempt with its team, method, status and how it was confirmed, and the payments to check", async () => {
@@ -82,6 +88,7 @@ describe("Tech League payments for staff", () => {
     await user.click(within(dialog).getByRole("button", { name: "Tandai lunas" }));
     expect(markPaid).toHaveBeenCalledWith({ teamId: "t1", amount: 150000, reason: "Transfer BCA 10 Des" });
     expect(screen.queryByRole("dialog")).toBeNull();
+    expect(reloaded).toHaveBeenCalledTimes(1);
   });
 
   it("logs the CSV download, then saves every attempt", async () => {

@@ -187,4 +187,15 @@ export function isStaleReview(submission: { submittedAt: number; reviewedAt?: nu
 export function scoreLabel(score: number, maxScore: number) { return `${score}/${maxScore}`; }
 
 export const assignmentStatusLabels = { draft: "Draft", published: "Dibuka", closed: "Ditutup" } as const;
+
+/** The tabs of Kelola tugas (#685), "all" first as the default. */
+export const assignmentListFilters = ["all", "draft", "published", "closed"] as const;
+export type AssignmentListFilter = (typeof assignmentListFilters)[number];
+export const assignmentListFilterLabels: Record<AssignmentListFilter, string> = { all: "Semua", ...assignmentStatusLabels };
+
+/** Whether a task matches a staff search, in its title or slug, ignoring case. */
+export function matchesAssignment(assignment: { title: string; slug?: string }, search: string) {
+  const term = search.trim().toLowerCase();
+  return !term || assignment.title.toLowerCase().includes(term) || (assignment.slug ?? "").toLowerCase().includes(term);
+}
 export const roleLabels = { owner: "Pemilik", admin: "Admin", member: "Member" } as const;

@@ -175,6 +175,16 @@ describe("GET /bot/v1/discord/<id>/member", () => {
     expect(third).toMatchObject({ id: flag, kind: "flag", progress: { submittedAt: now - 500, reviewed: true } });
   });
 
+  it("gives a Core Team member the Core Team tasks they see on the site", async () => {
+    const { t, member } = await world();
+    await t.run(async (ctx) => {
+      const profile = await ctx.db.query("memberProfiles").withIndex("by_owner", (q) => q.eq("ownerId", member)).unique();
+      await ctx.db.patch(profile!._id, { memberType: "core", tagConfirmedAt: Date.now() });
+    });
+    const { member: data } = await (await get(t, `/bot/v1/discord/${ids.member}/member`)).json();
+    expect(data.tasks.map((task: { title: string }) => task.title)).toEqual(["Tugas hacker", "Untuk semua member", "Khusus Core Team"]);
+  });
+
   it("says a review is stale after the member handed in again, and that a revision was asked for", async () => {
     const { t, hacker, now } = await world();
     const [submission] = await t.run((ctx) => ctx.db.query("assignmentSubmissions").withIndex("by_assignment_submitted", (q) => q.eq("assignmentId", hacker)).collect());

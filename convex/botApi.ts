@@ -182,11 +182,12 @@ export const discordStatus = internalQuery({
 });
 
 /**
- * Whether a member sees the task on the site as a member: a cohort task for one of their active roles in it, or a task
- * for their community tag. Staff see more on the site, but this is the member's own list.
+ * Whether a member sees the published task on the site as a member, as `assignments.reaches` decides for the role
+ * "member": a cohort task for one of their active roles in it, or a task for their community tag, so a Core Team
+ * member's own list includes Core Team tasks. Staff see every task on the site, but this is the member's own list.
  */
 function reachesMember(task: Doc<"assignments">, memberType: string | undefined, enrolled: Map<Id<"cohorts">, string>) {
-  if (!shownToMembers(task)) return false;
+  if (task.status !== "published") return false;
   if (task.cohortId) { const role = enrolled.get(task.cohortId); return role !== undefined && inCohortRoles(task, role); }
   return inAudience(task, memberType);
 }

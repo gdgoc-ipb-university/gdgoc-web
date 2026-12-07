@@ -82,6 +82,8 @@ describe("Tech League payments for staff", () => {
     expect(transfer.textContent).toContain("Rp150.000Gelombang reguler");
     expect(qris.textContent).toContain("LunasDikonfirmasi: Webhook");
     expect(qris.textContent).toContain("lunas 2026-12-10 10:20 WIB");
+    // On a phone each attempt is a card, its cells named (#686).
+    expect([...qris.querySelectorAll("td")].map((cell) => cell.getAttribute("data-label"))).toEqual(["Jumlah", "Cara bayar", "Status", "Waktu", "ID Ngonlenin"]);
     const check = screen.getByText(/^Perlu dicek/).parentElement!;
     expect(check.textContent).toContain("Perlu dicek (2)");
     expect(check.textContent).toContain("tx-lost · Rp150.000 · diterima 2026-12-10 12:00 WIB · tanpa percobaan");

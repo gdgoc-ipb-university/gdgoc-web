@@ -197,6 +197,65 @@ function RoleHolders({ role, lacking }: { role: Detail; lacking: Permission[] })
   </section>;
 }
 
+/**
+ * The Peran section of a member's page (#701), for holders of `roles.manage`: the roles they hold, by hand or by tag,
+ * taking one back after asking, and giving one the viewer holds every key of.
+ */
+export function MemberRoles({ ownerId, name }: { ownerId: string; name: string }) {
+  const viewer = useDashboardViewer();
+  const data = useQuery(api.roles.memberRoles, can(viewer, "roles.manage") ? { ownerId } : "skip");
+  const assign = useMutation(api.roles.assign);
+  const unassign = useMutation(api.roles.unassign);
+  const [chosen, setChosen] = useState("");
+  const [taking, setTaking] = useState<{ id: Detail["id"]; name: string } | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const [takeError, setTakeError] = useState("");
+  const [done, setDone] = useState("");
+  if (!can(viewer, "roles.manage") || data === null) return null;
+  const holds = (keys: readonly Permission[]) => keys.every((key) => viewer.permissions.includes(key));
+  const held = data?.roles.filter((role) => role.held) ?? [];
+  const offered = data?.roles.filter((role) => !role.held && !role.tagDivision && holds(role.permissions)) ?? [];
+
+  async function give(event: FormEvent) {
+    event.preventDefault();
+    const role = offered.find((item) => item.id === chosen);
+    if (!role) { setError("Pilih peran yang akan diberikan."); return; }
+    setBusy(true); setError(""); setDone("");
+    try { await assign({ roleId: role.id, ownerId }); setDone(`${role.name} diberikan ke ${name}.`); setChosen(""); }
+    catch (caught) { setError(readableError(caught)); }
+    finally { setBusy(false); }
+  }
+  async function take() {
+    if (!taking) return;
+    setBusy(true); setTakeError(""); setDone("");
+    try { await unassign({ roleId: taking.id, ownerId }); setDone(`${taking.name} dicabut dari ${name}.`); setTaking(null); }
+    catch (caught) { setTakeError(readableError(caught)); }
+    finally { setBusy(false); }
+  }
+
+  return <section className="dash-member-roles" id="peran" aria-labelledby="member-roles">
+    <div className="app-section-heading"><h2 id="member-roles">Peran</h2><Link className="text-button" href="/dashboard/peran">Semua peran</Link></div>
+    {data === undefined ? <LoadingPanel label="Memuat peran…" /> : data.owner ? <p className="app-small">Pemilik memegang semua izin lewat konfigurasi server, jadi tidak diberi peran.</p> : <>
+      <p className="app-small">{!data.active ? "Akun ini nonaktif, jadi semua perannya ditangguhkan sampai diaktifkan kembali." : held.length ? `Memegang ${held.length} peran. Izinnya gabungan dari semuanya.` : "Belum memegang peran apa pun, jadi tidak membuka halaman pengurus."}</p>
+      {held.length > 0 && <ul className="dash-reviewer-list">{held.map((role) => <li key={role.id}>
+        <span className="dash-holder"><Link href={`/dashboard/peran/${role.id}`}>{role.name}</Link>
+          <small className="app-small">{role.held === "tag" ? `Otomatis lewat tag ${role.tagDivision}` : `Sejak ${since.format(role.since!)}`}{role.held === "hand" && !holds(role.permissions) && " · butuh izin yang tidak kamu pegang untuk mencabutnya"}</small></span>
+        {role.held === "hand" && holds(role.permissions) && <button type="button" className="text-button text-danger" disabled={busy} onClick={() => { setTaking({ id: role.id, name: role.name }); setTakeError(""); }} aria-label={`Cabut ${role.name}`}>Cabut</button>}
+      </li>)}</ul>}
+      {data.active && (offered.length ? <form className="dash-holder-add" onSubmit={give} noValidate>
+        <Select<string> id="member-role" label="Beri peran" value={chosen} placeholder="Pilih peran" error={error} disabled={busy}
+          onChange={(value) => { setChosen(value); setError(""); }} options={offered.map((role) => ({ value: role.id, label: role.name }))} />
+        <button className="button button-blue" type="submit" disabled={busy}>{busy && !taking ? "Memberi…" : "Beri peran"}</button>
+      </form> : <p className="app-small">Tidak ada peran lain yang bisa kamu berikan: peran otomatis datang dari tag, dan peran lain butuh semua izinnya.</p>)}
+    </>}
+    <p className="app-small" role="status">{done}</p>
+    <ConfirmDialog open={taking !== null} title="Cabut peran?" confirmLabel="Cabut peran" danger busy={busy} error={takeError}
+      message={taking ? `${name} langsung kehilangan izin dari “${taking.name}”. Peran ini bisa diberikan lagi kapan saja.` : ""}
+      onClose={() => { setTaking(null); setTakeError(""); }} onConfirm={() => void take()} />
+  </section>;
+}
+
 type KeyState = { checked: boolean; disabled: boolean; note: string; kind: "free" | "along" | "locked" };
 
 /**

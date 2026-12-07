@@ -6,20 +6,26 @@ import { participantAccess, requirePermission } from "./access";
 import { logAccess } from "./accessLog";
 import { authComponent } from "./auth";
 import { leaguePaymentTest, myTeam, profileName, requireNoMaintenance } from "./league";
-import { amountDue, chargeFor, chargeOf, defaultExpiryMs, isLive, isVaBank, newPaymentReference } from "../src/lib/league-payment";
+import { amountDue, chargeFor, chargeOf, defaultExpiryMs, isLive, isVaBank, maxAttemptsPerHour, newPaymentReference, qrisLifetimeMs, vaBanksFor } from "../src/lib/league-payment";
 import { jakartaStamp, leagueSeason } from "../src/lib/league-team";
-import { createPayment, ngonleninConfig } from "../src/lib/ngonlenin";
+import { wibLabel } from "../src/lib/league-time";
+import { createPayment, failureText, ngonleninConfig, paymentState, readPayment, retryable } from "../src/lib/ngonlenin";
 import { payByOf, paymentOpen } from "../src/lib/tech-league";
 
-// Paying a Tech League team's registration through Ngonlenin (#461, PRD 8.4, D20). Ngonlenin's create has no
+// Paying a Tech League team's registration through Ngonlenin (#461, PRD 8.4, D20). The old API's create has no
 // idempotency key, so the captain's "Bayar pendaftaran" first claims the team's one active attempt in a mutation (one
 // Convex transaction, so a double tap or a second device sees the first claim), and only then does an action call
-// Ngonlenin. The webhook and the polling that mark attempts paid are `ngonlenin.ts`; staff's view is at the end.
+// Ngonlenin. The merchant API's create is idempotent by our reference (#755), so there the action may send it again. The webhook and the polling that mark attempts paid are `ngonlenin.ts`; staff's view is at the end.
 
 function fail(code: string, message: string): never { throw new ConvexError({ code, message }); }
 
-/** The deployment's Ngonlenin settings from Convex env, or null without `NGONLENIN_API_KEY`: payment is then not open. */
-export const ngonlenin = () => ngonleninConfig({ NGONLENIN_API_KEY: process.env.NGONLENIN_API_KEY, NGONLENIN_API_URL: process.env.NGONLENIN_API_URL });
+/**
+ * The deployment's Ngonlenin settings from Convex env, or null without `NGONLENIN_API_KEY` (or, on the merchant API,
+ * `NGONLENIN_MERCHANT_ID`): payment is then not open.
+ */
+export const ngonlenin = () => ngonleninConfig({
+  NGONLENIN_API_KEY: process.env.NGONLENIN_API_KEY, NGONLENIN_API_URL: process.env.NGONLENIN_API_URL, NGONLENIN_MERCHANT_ID: process.env.NGONLENIN_MERCHANT_ID,
+});
 
 /** A team's attempts, newest first. */
 export function attemptsOf(ctx: QueryCtx | MutationCtx, teamId: Id<"leagueTeams">) {
@@ -31,7 +37,8 @@ export function attemptsOf(ctx: QueryCtx | MutationCtx, teamId: Id<"leagueTeams"
  * for the registration fee and the payment service fee on top (`chargeFor`, #611), so the chapter nets the fee.
  * A claim still waiting, or a payment that has not expired, is returned as it is, QR and all, whatever method this call
  * asks for, so a double tap or a second device never makes a second payment. A claim with no answer after
- * `claimTimeoutMs` is marked failed, and a new one is made. Payment needs an API key on the deployment, the day payment
+ * `claimTimeoutMs` is marked failed, and a new one is made. A team starts at most `maxAttemptsPerHour` payments in any
+ * hour (#675); the answer says when it may start the next. Payment needs an API key on the deployment, the day payment
  * opens, a lock from "Daftar" that has not lapsed, and a price. Staging's `LEAGUE_PAYMENT_TEST` opens it early, at
  * `testAmount` whatever the wave's price, with the service fee on top.
  */
@@ -43,16 +50,21 @@ export const pay = mutation({
     requireNoMaintenance("payment");
     const now = Date.now();
     const test = leaguePaymentTest();
-    if (!ngonlenin() || !paymentOpen(now, test)) fail("CLOSED", "Pembayaran pendaftaran belum dibuka.");
+    const config = ngonlenin();
+    if (!config || !paymentOpen(now, test)) fail("CLOSED", "Pembayaran pendaftaran belum dibuka.");
     const attempts = await attemptsOf(ctx, team._id);
     if (team.registration?.paid || attempts.some((attempt) => attempt.status === "paid")) fail("PAID", "Timmu sudah lunas.");
     const lock = team.registrationLock;
     if (!lock || now > payByOf(lock)) fail("NOT_REGISTERED", "Daftarkan timmu dulu di langkah Pendaftaran.");
     const live = attempts.find((attempt) => isLive(attempt, now));
     if (live) return live._id;
+    const lastHour = attempts.filter((attempt) => attempt.method !== "transfer" && attempt.createdAt > now - 3600_000);
+    if (lastHour.length >= maxAttemptsPerHour) {
+      fail("RATE_LIMITED", `Timmu sudah membuat ${maxAttemptsPerHour} pembayaran dalam satu jam terakhir. Buat lagi mulai ${wibLabel(lastHour[lastHour.length - 1].createdAt + 3600_000)}.`);
+    }
     const price = amountDue(lock, test);
     if (price === null) fail("NO_PRICE", "Harga gelombang timmu belum ditetapkan panitia.");
-    if (method === "va" ? !bank || !isVaBank(bank) : bank !== undefined) fail("VALIDATION", "Pilih bank untuk virtual account.");
+    if (method === "va" ? !bank || !isVaBank(bank, config.api) : bank !== undefined) fail("VALIDATION", "Pilih bank untuk virtual account.");
     for (const attempt of attempts) {
       if (attempt.status === "claimed") await ctx.db.patch(attempt._id, { status: "failed", error: "Tidak ada jawaban dari Ngonlenin; hasilnya tidak diketahui.", updatedAt: now });
     }
@@ -90,46 +102,96 @@ export const createRequest = internalQuery({
   },
 });
 
-/** Calls Ngonlenin for a claim, then stores the payment or releases the claim. */
-export const create = internalAction({
+/** How many times the merchant API's create is sent again, and how long after, while its claim holds (#755). */
+export const createRetries = 3;
+export const createRetryMs = 5_000;
+
+/**
+ * The team's earlier tries that might still turn out paid (#675): unpaid ones from the last day that Ngonlenin can
+ * read, by id or, on the merchant API, by reference. Newest first, at most five.
+ */
+export const earlier = internalQuery({
   args: { paymentId: v.id("leaguePayments") },
   handler: async (ctx, { paymentId }) => {
+    const row = await ctx.db.get(paymentId);
+    if (!row) return [];
+    const readable = ngonlenin()?.api === "merchant" ? () => true : (attempt: Doc<"leaguePayments">) => Boolean(attempt.paymentTransactionId);
+    return (await attemptsOf(ctx, row.teamId))
+      .filter((attempt) => attempt._id !== paymentId && attempt.method !== "transfer" && attempt.status !== "paid" && attempt.status !== "claimed")
+      .filter((attempt) => attempt.createdAt > row.createdAt - 86_400_000 && readable(attempt))
+      .slice(0, 5)
+      .map((attempt) => ({ _id: attempt._id, paymentTransactionId: attempt.paymentTransactionId ?? null, reference: attempt.reference }));
+  },
+});
+
+/**
+ * Calls Ngonlenin for a claim, then stores the payment or releases the claim with what Ngonlenin said. First, before
+ * any new code exists, it reads the team's earlier tries (`earlier`): one that reads paid settles the team, and no new
+ * code is made, so an old QR paid at the last moment is not followed by a second payment (#675). On the merchant
+ * API, whose create is idempotent by our reference, no answer, a 429 or a 5xx sends the same create again, and so does
+ * a payment still `processing` (no QR yet), `createRetries` times `createRetryMs` apart; a claim that has stopped
+ * waiting meanwhile ends the retries (`createRequest` is then null).
+ */
+export const create = internalAction({
+  args: { paymentId: v.id("leaguePayments"), tries: v.optional(v.number()) },
+  handler: async (ctx, { paymentId, tries = 0 }) => {
     const request = await ctx.runQuery(internal.leaguePayments.createRequest, { paymentId });
     const config = ngonlenin();
     if (!request || !config) {
       await ctx.runMutation(internal.leaguePayments.release, { paymentId, error: config ? "Data kapten tidak lengkap." : "Kunci API Ngonlenin belum dipasang." });
       return;
     }
+    if (!tries) {
+      for (const row of await ctx.runQuery(internal.leaguePayments.earlier, { paymentId })) {
+        const read = await readPayment(config, row);
+        if (!read.ok || paymentState(read.data.status) !== "paid") continue;
+        const { status, amount, paidAt } = read.data;
+        if (await ctx.runMutation(internal.ngonlenin.settle, { paymentId: row._id, read: { status, amount, paidAt }, final: false }) !== "paid") continue;
+        await ctx.runMutation(internal.leaguePayments.release, { paymentId, error: `Tidak dibuat: pembayaran ${row.reference} ternyata sudah lunas.` });
+        return;
+      }
+    }
     const result = await createPayment(config, request);
-    if (!result.ok) {
-      await ctx.runMutation(internal.leaguePayments.release, { paymentId, error: `${result.message}${result.status ? ` (HTTP ${result.status})` : ""}` });
+    const again = config.api === "merchant" && tries < createRetries && (result.ok ? paymentState(result.data.status) === "processing" : retryable(result));
+    if (again) {
+      await ctx.scheduler.runAfter(createRetryMs, internal.leaguePayments.create, { paymentId, tries: tries + 1 });
       return;
     }
-    const { paymentTransactionId, qrCode, vaNumber, paymentUrl, expiresAt } = result.data;
-    await ctx.runMutation(internal.leaguePayments.store, { paymentId, paymentTransactionId, qrCode, vaNumber, paymentUrl, expiresAt });
+    if (!result.ok) {
+      await ctx.runMutation(internal.leaguePayments.release, { paymentId, error: failureText(result) });
+      return;
+    }
+    const { paymentTransactionId, status, requestId, qrCode, vaNumber, paymentUrl, expiresAt } = result.data;
+    await ctx.runMutation(internal.leaguePayments.store, { paymentId, paymentTransactionId, status, requestId, qrCode, vaNumber, paymentUrl, expiresAt });
   },
 });
 
 const optionalText = v.union(v.string(), v.null());
 
 /**
- * Stores Ngonlenin's payment on its claim, which becomes pending until `expiresAt` (60 minutes when Ngonlenin leaves it
- * out). An answer with no QR string or VA number to show is failed. A claim already marked failed for taking too long
- * keeps that status but gets the transaction id, so a payment on it is still found.
+ * Stores Ngonlenin's payment on its claim, which becomes pending until `expiresAt`: when Ngonlenin leaves it out, as it
+ * does for every QRIS code, 150 seconds for QRIS (`qrisLifetimeMs`, #675) and 60 minutes for a virtual account. An answer with no QR string or VA number to show, or that Ngonlenin already calls failed, is failed with
+ * Ngonlenin's status and request id as the reason. A claim already marked failed for taking too long keeps that status
+ * but gets the transaction id, so a payment on it is still found.
  */
 export const store = internalMutation({
-  args: { paymentId: v.id("leaguePayments"), paymentTransactionId: v.string(), qrCode: optionalText, vaNumber: optionalText, paymentUrl: optionalText, expiresAt: v.union(v.number(), v.null()) },
-  handler: async (ctx, { paymentId, paymentTransactionId, qrCode, vaNumber, paymentUrl, expiresAt }) => {
+  args: {
+    paymentId: v.id("leaguePayments"), paymentTransactionId: v.string(), status: v.optional(v.string()), requestId: v.optional(optionalText),
+    qrCode: optionalText, vaNumber: optionalText, paymentUrl: optionalText, expiresAt: v.union(v.number(), v.null()),
+  },
+  handler: async (ctx, { paymentId, paymentTransactionId, status = "pending", requestId, qrCode, vaNumber, paymentUrl, expiresAt }) => {
     const row = await ctx.db.get(paymentId);
     if (!row) return;
     const now = Date.now();
     const shown = row.method === "qris" ? qrCode : vaNumber;
     const details = {
       paymentTransactionId, ...(qrCode ? { qrCode } : {}), ...(vaNumber ? { vaNumber } : {}), ...(paymentUrl ? { paymentUrl } : {}),
-      expiresAt: expiresAt ?? now + defaultExpiryMs, updatedAt: now,
+      expiresAt: expiresAt ?? now + (row.method === "qris" ? qrisLifetimeMs : defaultExpiryMs), updatedAt: now,
     };
+    const why = `status ${status}${requestId ? `, request ${requestId}` : ""}`;
     if (row.status !== "claimed") await ctx.db.patch(paymentId, details);
-    else if (!shown) await ctx.db.patch(paymentId, { ...details, status: "failed", error: "Ngonlenin tidak mengirim kode pembayaran." });
+    else if (paymentState(status) === "failed") await ctx.db.patch(paymentId, { ...details, status: "failed", error: `Ngonlenin gagal membuat pembayaran (${why}).` });
+    else if (!shown) await ctx.db.patch(paymentId, { ...details, status: "failed", error: `Ngonlenin tidak mengirim kode pembayaran (${why}).` });
     else await ctx.db.patch(paymentId, { ...details, status: "pending" });
   },
 });
@@ -141,6 +203,12 @@ export const release = internalMutation({
     const row = await ctx.db.get(paymentId);
     if (row?.status === "claimed") await ctx.db.patch(paymentId, { status: "failed", error: error.slice(0, 500), updatedAt: Date.now() });
   },
+});
+
+/** The virtual account banks the deployment's Ngonlenin API takes, for the captain's choice (#755). */
+export const banks = query({
+  args: {},
+  handler: async () => vaBanksFor(ngonlenin()?.api ?? "v1"),
 });
 
 /** An attempt as the captain's payment step shows it, `amount` being the total to pay. Ngonlenin's error text stays with staff. */

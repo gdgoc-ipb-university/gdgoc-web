@@ -3,6 +3,7 @@ import { convexTest } from "convex-test";
 import betterAuthTest from "@convex-dev/better-auth/test";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { api, components, internal } from "./_generated/api";
+import type { Doc } from "./_generated/dataModel";
 import schema from "./schema";
 import { giveRole, takeRole, withSeededRoles } from "./roles.testing";
 import { wibDay } from "../src/lib/gathering";
@@ -165,6 +166,29 @@ describe("the audit trail", () => {
       ["factAdded", "dashboard", "Admin Satu", null],
       ["factAdded", "dashboard", "Admin Satu", fact.text],
     ]);
+  });
+
+  it("keeps one area's changes, a page at a time, with an import in both memory and teachers (#685)", async () => {
+    const { t, admin } = await gogoWorld();
+    await t.run(async (ctx) => {
+      const row = (at: number, action: Doc<"gogoAudit">["action"], target = "x") => ctx.db.insert("gogoAudit", { at, via: "gogo", action, target });
+      await row(1, "imported");
+      for (let i = 0; i < 30; i++) await row(10 + i, "factAdded");
+      await row(50, "teacherAllowed", teacherId);
+      await row(60, "channelsReset", "all");
+      await row(70, "factDeleted");
+    });
+    const read = async (area: "all" | "memory" | "teachers" | "channels" | undefined, cursor: string | null = null) =>
+      admin.query(api.gogo.auditLog, { paginationOpts: { numItems: 25, cursor }, ...(area ? { area } : {}) });
+    expect((await read("channels")).page.map((row) => row.action)).toEqual(["channelsReset"]);
+    expect((await read("teachers")).page.map((row) => row.action)).toEqual(["teacherAllowed", "imported"]);
+    const memory = await read("memory");
+    expect(memory.page.map((row) => row.action)).toEqual(["factDeleted", ...Array(24).fill("factAdded")]);
+    const rest = await read("memory", memory.continueCursor);
+    expect([rest.page.length, rest.page.at(-1)?.action, rest.isDone]).toEqual([7, "imported", true]);
+    // Without an area, as from a tab opened before the tabs, every change.
+    expect((await read(undefined)).page.slice(0, 3).map((row) => row.action)).toEqual(["factDeleted", "channelsReset", "teacherAllowed"]);
+    expect((await read("all")).page).toHaveLength(25);
   });
 });
 

@@ -380,6 +380,7 @@ export default defineSchema({
   })
     .index("by_team", ["teamId", "createdAt"])
     .index("by_transaction", ["paymentTransactionId"])
+    .index("by_reference", ["reference"])
     .index("by_status", ["status", "expiresAt"])
     .index("by_season", ["season", "createdAt"]),
   // A `payment.paid` webhook from Ngonlenin (#461), one row per `paymentTransactionId`: the first is processed, and a

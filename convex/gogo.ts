@@ -7,7 +7,7 @@ import { linkOf } from "./discordLinks";
 import { gogoKind, gogoLiveliness } from "./schema";
 import { accountNames, audit, deleteFact, discordNames, gogoState, insertFact, knownNames, liveFacts, nextVersion, patchState, updateFact } from "./gogoStore";
 import { wibDay } from "../src/lib/gathering";
-import { ACTIVITY_MS, AUDIT_MS, checkFact, FACT_LIMIT, factFilters, inFactFilter, isSnowflake, matchesFact, recentDays, refusalLabels, TOMBSTONE_MS, validPauseEnd, type FactFilter, type FactInput } from "../src/lib/gogo";
+import { ACTIVITY_MS, AUDIT_MS, auditAreaActions, auditAreas, checkFact, FACT_LIMIT, factFilters, inFactFilter, isSnowflake, matchesFact, recentDays, refusalLabels, TOMBSTONE_MS, validPauseEnd, type FactFilter, type FactInput } from "../src/lib/gogo";
 import { pageSlice } from "../src/lib/member-table";
 
 // Gogo's staff page (#401, docs/GOGO.md): staff (owners and active admins) and Moderator Discord (#673) manage the memory
@@ -128,14 +128,17 @@ export const removeFact = mutation({
 
 /**
  * The audit trail, newest first, with names looked up as it is read. A fact's current text is shown while it exists;
- * the log itself never kept it.
+ * the log itself never kept it. `area` keeps the changes to one part of Gogo (#685); without it, every change. The log
+ * keeps a year, and a page that has to read far for a rare area is split by Convex and continued by the page.
  */
 export const auditLog = query({
-  args: { paginationOpts: paginationOptsValidator },
-  handler: async (ctx, { paginationOpts }) => {
+  args: { paginationOpts: paginationOptsValidator, area: v.optional(v.union(...auditAreas.map((value) => v.literal(value)))) },
+  handler: async (ctx, { paginationOpts, area = "all" }) => {
     await requirePermission(ctx, "gogo.manage");
     const discordName = discordNames(ctx), accountName = accountNames(ctx);
-    const result = await ctx.db.query("gogoAudit").withIndex("by_at").order("desc").paginate(paginationOpts);
+    const rows = ctx.db.query("gogoAudit").withIndex("by_at").order("desc");
+    const actions = area === "all" ? null : auditAreaActions[area];
+    const result = await (actions ? rows.filter((q) => q.or(...actions.map((action) => q.eq(q.field("action"), action)))) : rows).paginate(paginationOpts);
     return {
       ...result,
       page: await Promise.all(result.page.map(async (row) => {

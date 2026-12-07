@@ -11,8 +11,9 @@ export type PaymentStatus = "claimed" | "pending" | "paid" | "expired" | "failed
 export type PaymentVia = "webhook" | "poll" | "staff";
 
 /**
- * The virtual account banks offered. Ngonlenin lists bjb and BSI as well, but its gateway, AsteriPay, has no virtual
- * account channel for either, so a payment with them would fail.
+ * The virtual account banks offered on Ngonlenin's old API. Ngonlenin lists bjb and BSI as well, but its gateway,
+ * AsteriPay, has no virtual account channel for either, so a payment with them would fail. The merchant API takes
+ * only `merchantApiBanks` (#755).
  */
 export const vaBanks = [
   { code: "bca", label: "BCA" },
@@ -24,7 +25,10 @@ export const vaBanks = [
 ] as const;
 export type VaBank = (typeof vaBanks)[number]["code"];
 
-export const isVaBank = (code: string): code is VaBank => vaBanks.some((bank) => bank.code === code);
+export const merchantApiBanks: readonly VaBank[] = ["bni", "bri", "mandiri", "permata"];
+/** The banks Ngonlenin's API takes: all of `vaBanks` on the old API, `merchantApiBanks` on the merchant API. */
+export const vaBanksFor = (api: "v1" | "merchant"): readonly VaBank[] => api === "merchant" ? merchantApiBanks : vaBanks.map((bank) => bank.code);
+export const isVaBank = (code: string, api: "v1" | "merchant" = "v1"): code is VaBank => (vaBanksFor(api) as readonly string[]).includes(code);
 export const bankLabel = (code: string | null | undefined) => vaBanks.find((bank) => bank.code === code)?.label ?? code?.toUpperCase() ?? "";
 
 export const methodLabels: Record<AttemptMethod, string> = { qris: "QRIS", va: "Virtual account", transfer: "Transfer bank (manual)" };
@@ -36,13 +40,21 @@ export const viaLabels: Record<PaymentVia, string> = { webhook: "Webhook", poll:
  * after this means the action died, so its outcome is unknown. It blocks a new attempt only this long.
  */
 export const claimTimeoutMs = 2 * 60_000;
-/** Ngonlenin's default expiry, for an answer that leaves `expiresAt` out. */
+/** Ngonlenin's default expiry, for a virtual account whose answer leaves `expiresAt` out. */
 export const defaultExpiryMs = 60 * 60_000;
 /**
- * After a payment expires, it is read once more this much later, so a payment the gateway confirms a little after the
- * QR or VA expired still counts.
+ * How long a QRIS code can be paid (#675). Neither of Ngonlenin's APIs says: both read AsteriPay's
+ * `TransactionExpiryDate`, which QRIS lacks. AsteriPay's QRIS code lives 2.5 minutes (Aldio, 7 December 2026), so the
+ * team home counts down from Ngonlenin's answer; an expiry Ngonlenin does send wins.
  */
-export const finalCheckAfterMs = 2 * 60_000;
+export const qrisLifetimeMs = 150_000;
+/**
+ * After a payment expires it is still read each minute for this long, then marked expired, so a payment the gateway
+ * confirms late, after the captain already has a new code, still counts (#675).
+ */
+export const lateReadsMs = 10 * 60_000;
+/** The most Ngonlenin payments a team may start in any hour, a new code included (#675). */
+export const maxAttemptsPerHour = 8;
 
 /**
  * Every team's registration fee on staging, with `LEAGUE_PAYMENT_TEST` set on the development deployment, so payments

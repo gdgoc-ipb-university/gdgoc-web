@@ -11,11 +11,14 @@ import { divisions } from "@/lib/onboarding";
 import { normalizePermissions, permissionCatalog, permissionEntry, permissionGroups, permissions, permissionsIn, roleLimits, type Permission } from "@/lib/permissions";
 import { LoadingPanel } from "../appreciation/shared";
 import { PixelIcon } from "../pixel-icons";
+import { SearchableSelect, type SearchOption } from "../searchable-select";
 import { Select } from "../select";
+import { ConfirmDialog } from "./data-table";
 import { NoAccess } from "./no-access";
 import { can, useDashboardViewer } from "./viewer";
 
 type Role = FunctionReturnType<typeof api.roles.list>[number];
+type Detail = NonNullable<FunctionReturnType<typeof api.roles.get>>;
 type RoleValues = { name: string; description: string; permissions: Permission[]; tagDivision: string | null };
 
 const isPrivate = (key: Permission) => Boolean(permissionEntry(key).personalData);
@@ -88,27 +91,110 @@ export function NewRolePage() {
   </>;
 }
 
-/** One role: its editor now, its members beside it later in #701. */
+/** One role: who holds it, its form, and deleting it. */
 export function RolePage({ id }: { id: string }) {
   const viewer = useDashboardViewer();
   const router = useRouter();
   const role = useQuery(api.roles.get, can(viewer, "roles.manage") ? { id } : "skip");
   const update = useMutation(api.roles.update);
+  const remove = useMutation(api.roles.remove);
   const [saved, setSaved] = useState(false);
+  const [deleting, setDeleting] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
   const back = <Link className="text-button app-back" href="/dashboard/peran"><PixelIcon name="arrow-left" size={24} />Semua peran</Link>;
   if (!can(viewer, "roles.manage")) return <NoAccess permission="roles.manage" />;
   if (role === undefined) return <LoadingPanel label="Memuat peran…" />;
   if (role === null) return <>{back}<div className="app-empty"><h1>Peran tidak ditemukan.</h1><p>Peran ini mungkin sudah dihapus. Kembali ke daftar untuk melihat peran yang ada.</p></div></>;
   const initial: RoleValues = { name: role.name, description: role.description, permissions: role.permissions, tagDivision: role.tagDivision };
+  // The server gives, takes or deletes a role only for a caller who holds every key it carries.
+  const lacking = role.permissions.filter((key) => !viewer.permissions.includes(key));
+  async function erase() {
+    setBusy(true); setError("");
+    try { await remove({ id: role!.id }); router.push("/dashboard/peran"); }
+    catch (caught) { setError(readableError(caught)); setBusy(false); }
+  }
   return <>
     {back}
     <div className="dash-intro"><h1>{role.name}</h1>
       <p>{role.system ? "Peran bawaan, dibuat untuk meniru akses sebelum ada peran. Namanya, deskripsinya, dan izinnya bisa diubah, tetapi peran ini tidak bisa dihapus." : "Perubahan langsung berlaku untuk semua pemegang peran ini."}</p>
       <RoleBadges role={role} /></div>
+    <RoleHolders role={role} lacking={lacking} />
     <RoleForm key={role.id} initial={initial} given={role.members.length} submitLabel="Simpan perubahan" onCancel={() => router.push("/dashboard/peran")}
       saved={saved} onChange={() => setSaved(false)}
       onSave={async (values) => { await update({ id: role.id, ...values }); setSaved(true); }} />
+    {!role.system && <section className="dash-delete-account" aria-labelledby="delete-role-title">
+      <h2 id="delete-role-title">Hapus peran</h2>
+      <p className="app-small">{role.members.length ? `${role.members.length} anggota langsung kehilangan izin dari peran ini.` : role.tagDivision ? `Core Team dan BoD ${role.tagDivision} langsung kehilangan izin dari peran ini.` : "Peran ini belum diberikan ke siapa pun."} Riwayat akses tetap mencatat peran ini dan siapa saja yang pernah memegangnya.</p>
+      {lacking.length ? <p className="app-small dash-holders-locked"><PixelIcon name="lock" size={14} />Butuh semua izin peran ini, dan kamu tidak memegang {lacking.map(label).join(", ")}.</p>
+        : <button type="button" className="text-button text-danger" onClick={() => setDeleting(true)}>Hapus peran {role.name}</button>}
+    </section>}
+    <ConfirmDialog open={deleting} title={`Hapus peran “${role.name}”?`} confirmLabel="Hapus peran" danger busy={busy} error={error}
+      message={role.members.length ? `${role.members.length} anggota langsung kehilangan izinnya. Tindakan ini tidak bisa dibatalkan.` : "Tindakan ini tidak bisa dibatalkan."}
+      onClose={() => { setDeleting(false); setError(""); }} onConfirm={() => void erase()} />
   </>;
+}
+
+const since = new Intl.DateTimeFormat("id-ID", { day: "numeric", month: "short", year: "numeric", timeZone: "Asia/Jakarta" });
+
+/** Who holds a role: by tag, listed apart and changed on the members' pages; by hand, given and taken here. */
+function RoleHolders({ role, lacking }: { role: Detail; lacking: Permission[] }) {
+  const viewer = useDashboardViewer();
+  const assign = useMutation(api.roles.assign);
+  const unassign = useMutation(api.roles.unassign);
+  const [search, setSearch] = useState("");
+  const [picked, setPicked] = useState<SearchOption | null>(null);
+  const [taking, setTaking] = useState<Detail["members"][number] | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const [takeError, setTakeError] = useState("");
+  const [done, setDone] = useState("");
+  const term = search.trim();
+  const open = !role.tagDivision && !lacking.length;
+  const found = useQuery(api.roles.candidates, open && term.length >= 2 ? { roleId: role.id, search: term } : "skip");
+  const options = found?.map((row) => ({ id: row.ownerId, label: row.name, detail: row.tag }));
+  const name = (holder: { ownerId: string; name: string }) => can(viewer, "members.view") ? <Link href={`/dashboard/anggota/${holder.ownerId}`}>{holder.name}</Link> : holder.name;
+
+  async function give(event: FormEvent) {
+    event.preventDefault();
+    if (!picked) { setError("Cari lalu pilih anggota yang akan diberi peran ini."); return; }
+    setBusy(true); setError(""); setDone("");
+    try { await assign({ roleId: role.id, ownerId: picked.id }); setDone(`Peran diberikan ke ${picked.label}.`); setPicked(null); setSearch(""); }
+    catch (caught) { setError(readableError(caught)); }
+    finally { setBusy(false); }
+  }
+  async function take() {
+    if (!taking) return;
+    setBusy(true); setTakeError(""); setDone("");
+    try { await unassign({ roleId: role.id, ownerId: taking.ownerId }); setDone(`Peran dicabut dari ${taking.name}.`); setTaking(null); }
+    catch (caught) { setTakeError(readableError(caught)); }
+    finally { setBusy(false); }
+  }
+
+  return <section className="dash-reviewers dash-holders" aria-labelledby="holders-title">
+    <h2 id="holders-title">Pemegang</h2>
+    {role.tagDivision ? <>
+      <p className="app-small">Otomatis untuk Core Team dan BoD {role.tagDivision} yang tagnya sudah dikonfirmasi pengurus, {role.byTag.length ? `${role.byTag.length} anggota sekarang` : "belum ada sekarang"}. Tag diatur di halaman anggota, jadi peran ini tidak diberikan satu per satu.</p>
+      {role.byTag.length > 0 && <ul className="dash-holder-names">{role.byTag.map((holder) => <li key={holder.ownerId}>{name(holder)}</li>)}</ul>}
+    </> : <>
+      <p className="app-small">{role.members.length ? `${role.members.length} anggota memegang peran ini.` : "Belum diberikan ke siapa pun."} Izinnya berlaku begitu diberikan dan hilang begitu dicabut.</p>
+      {role.members.length > 0 && <ul className="dash-reviewer-list">{role.members.map((holder) => <li key={holder.ownerId}>
+        <span className="dash-holder">{name(holder)}<small className="app-small">Sejak {since.format(holder.since)}{!holder.active && " · akun nonaktif"}</small></span>
+        {!lacking.length && <button type="button" className="text-button text-danger" disabled={busy} onClick={() => { setTaking(holder); setTakeError(""); }} aria-label={`Cabut peran dari ${holder.name}`}>Cabut</button>}
+      </li>)}</ul>}
+      {lacking.length > 0 ? <p className="app-small dash-holders-locked"><PixelIcon name="lock" size={14} />Memberi atau mencabut peran ini butuh semua izinnya, dan kamu tidak memegang {lacking.map(label).join(", ")}.</p>
+        : <form className="dash-holder-add" onSubmit={give} noValidate>
+          <SearchableSelect id="holder-search" label="Beri ke anggota" search={search} onSearchChange={(text) => { setSearch(text); setError(""); }}
+            options={options} value={picked} onChange={(option) => { setPicked(option); setError(""); }} minSearch={2} placeholder="Cari nama anggota" error={error}
+            emptyText="Tidak ada anggota aktif dengan nama itu yang belum memegang peran ini." disabled={busy} />
+          <button className="button button-blue" type="submit" disabled={busy}>{busy && !taking ? "Memberi…" : "Beri peran"}</button>
+        </form>}
+    </>}
+    <p className="app-small" role="status">{done}</p>
+    <ConfirmDialog open={taking !== null} title="Cabut peran?" confirmLabel="Cabut peran" danger busy={busy} error={takeError}
+      message={taking ? `${taking.name} langsung kehilangan izin dari “${role.name}”. Peran ini bisa diberikan lagi kapan saja.` : ""}
+      onClose={() => { setTaking(null); setTakeError(""); }} onConfirm={() => void take()} />
+  </section>;
 }
 
 type KeyState = { checked: boolean; disabled: boolean; note: string; kind: "free" | "along" | "locked" };

@@ -1098,6 +1098,8 @@ th[aria-sort="ascending"] .dash-sort, th[aria-sort="descending"] .dash-sort { co
 .dash-gogo-id { font: 500 12px/1.4 var(--font-mono), monospace; font-variant-numeric: tabular-nums; }
 .dash-gogo-allow { display: grid; gap: 14px; margin-bottom: 18px; max-width: 760px; }
 .dash-gogo-allow h2 { margin: 0; font-size: 16px; }
+/* The teachers' heading (#685) parts the list and its search from the allow form above. */
+.dash-gogo-list-title { margin: 28px 0 12px; font-size: 16px; }
 .dash-gogo-allow-fields { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin: 0; padding: 0; border: 0; min-width: 0; }
 .dash-gogo-allow .button { justify-self: start; }
 .dash-gogo-mode { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px 20px; margin-bottom: 14px; }

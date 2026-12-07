@@ -11,7 +11,8 @@ import { enrolledRoles, mentoredRoles, mentors } from "./cohorts";
 import { storedFileInUse } from "./photos";
 import { inCohortRoles } from "../src/lib/cohort";
 import { parseRichDoc, richField, richLength, richText } from "../src/lib/rich-text";
-import { assignmentAudience, assignmentLimits, assignmentMaxScore, cleanFileName, fileProblem, fromJakartaInput, inAudience, isLate, isStaleReview, maxSlugLength, maxSubmissionFiles, normalizeAssignment, parseRubric, pendingFileLifetime, reservedSlugs, slugify, validateAssignment, type RubricScore } from "../src/lib/assignment";
+import { assignmentAudience, assignmentListFilters, assignmentLimits, assignmentMaxScore, cleanFileName, fileProblem, fromJakartaInput, inAudience, isLate, isStaleReview, matchesAssignment, maxSlugLength, maxSubmissionFiles, normalizeAssignment, parseRubric, pendingFileLifetime, reservedSlugs, slugify, validateAssignment, type RubricScore, type AssignmentListFilter } from "../src/lib/assignment";
+import { pageSlice } from "../src/lib/member-table";
 import { flagPointsOf, normalizeFlag, parseFlagPoints, validateFlag, type FlagInput } from "../src/lib/flag-task";
 import { checkFlag, flagOf, flagSummary, removeFlagRows, setFlag, solveOf, solvesOf, type FlagResult } from "./flags";
 
@@ -212,6 +213,17 @@ async function removeFiles(ctx: MutationCtx, files: Doc<"submissionFiles">[]) {
 
 // ——— Administrators ———
 
+/** A task as staff list it: its cohort, and how many submitted, came late, were reviewed, or solved a flag task. */
+async function withCounts(ctx: QueryCtx, assignment: Doc<"assignments">) {
+  const submissions = await submissionsOf(ctx, assignment._id);
+  return {
+    ...assignment, cohort: await cohortOf(ctx, assignment), submissionCount: submissions.length,
+    solveCount: assignment.kind === "flag" ? (await solvesOf(ctx, assignment._id)).length : 0, lateCount: submissions.filter((item) => isLate(item.submittedAt, assignment.dueAt)).length,
+    reviewedCount: submissions.filter((item) => item.reviewedAt !== undefined && !isStaleReview(item) && !item.revisionRequestedAt).length,
+  };
+}
+
+/** The most recently changed tasks, a cursor page at a time, for the overview's recent tasks. */
 export const adminList = query({
   args: { paginationOpts: paginationOptsValidator },
   handler: async (ctx, { paginationOpts }) => {
@@ -219,17 +231,35 @@ export const adminList = query({
     const access = await requireMemberPermissions(ctx);
     if (!seesEveryTask(access)) throw forbidden("assignments.manage");
     const result = await ctx.db.query("assignments").withIndex("by_updated").order("desc").paginate(paginationOpts);
-    return {
-      ...result,
-      page: await Promise.all(result.page.map(async (assignment) => {
-        const submissions = await submissionsOf(ctx, assignment._id);
-        return {
-          ...assignment, cohort: await cohortOf(ctx, assignment), submissionCount: submissions.length,
-          solveCount: assignment.kind === "flag" ? (await solvesOf(ctx, assignment._id)).length : 0, lateCount: submissions.filter((item) => isLate(item.submittedAt, assignment.dueAt)).length,
-          reviewedCount: submissions.filter((item) => item.reviewedAt !== undefined && !isStaleReview(item) && !item.revisionRequestedAt).length,
-        };
-      })),
-    };
+    return { ...result, page: await Promise.all(result.page.map((assignment) => withCounts(ctx, assignment))) };
+  },
+});
+
+/**
+ * Kelola tugas (#685): one page of every task, most recently changed first, by status with each tab's count after the
+ * search, which matches the title or slug. Tasks number in the hundreds at most, so they are read in one range and
+ * filtered here; counts are read for the page's tasks only, and each row carries the start of its instructions, not
+ * the whole document. The same keys as `adminList`.
+ */
+export const staffList = query({
+  args: { search: v.string(), status: v.union(...assignmentListFilters.map((value) => v.literal(value))), page: v.number(), pageSize: v.number() },
+  handler: async (ctx, { search, status, page, pageSize }) => {
+    const access = await requireMemberPermissions(ctx);
+    if (!seesEveryTask(access)) throw forbidden("assignments.manage");
+    const all = await ctx.db.query("assignments").withIndex("by_updated").order("desc").collect();
+    const found = all.filter((assignment) => matchesAssignment(assignment, search.slice(0, 80)));
+    const counts = Object.fromEntries(assignmentListFilters.map((value) => [value, found.filter((assignment) => value === "all" || assignment.status === value).length])) as Record<AssignmentListFilter, number>;
+    const matching = found.filter((assignment) => status === "all" || assignment.status === status);
+    const slice = pageSlice(matching.length, page, pageSize);
+    const rows = await Promise.all(matching.slice(slice.start, slice.end).map(async (assignment) => {
+      const row = await withCounts(ctx, assignment);
+      return {
+        _id: row._id, slug: row.slug, title: row.title, summary: row.description.slice(0, 220), status: row.status, kind: row.kind, audience: row.audience,
+        cohort: row.cohort, cohortRoles: row.cohortRoles, dueAt: row.dueAt, submissionCount: row.submissionCount, solveCount: row.solveCount,
+        lateCount: row.lateCount, reviewedCount: row.reviewedCount,
+      };
+    }));
+    return { rows, total: matching.length, page: slice.page, pageSize: slice.pageSize, pageCount: slice.pageCount, counts };
   },
 });
 

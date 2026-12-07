@@ -216,23 +216,9 @@ export const remove = mutation({
 });
 
 /**
- * Until #702 removes the old grants, the field each system grant role reproduces. Giving or taking one writes it too, as
- * the old setters write the role, so the member list, its filters and the parity preview stay right.
+ * Gives a role to an active, onboarded member who is not an owner. Tag roles come with the tag, never by hand. The
+ * member page's "Perubahan akses terakhir" names the actor.
  */
-const grantFields: Record<string, (held: boolean) => Partial<Doc<"memberProfiles">>> = {
-  admin: (held) => ({ role: held ? "admin" : undefined }),
-  appreciationReviewer: (held) => ({ appreciationReviewer: held ? true : undefined }),
-  techSupportHandler: (held) => ({ techSupportHandler: held ? true : undefined }),
-  leagueDocumentReviewer: (held) => ({ leagueDocumentReviewer: held ? true : undefined }),
-  gogoModerator: (held) => ({ gogoModerator: held ? true : undefined }),
-};
-
-async function mirrorOldGrant(ctx: MutationCtx, profile: Doc<"memberProfiles"> | null, role: Doc<"roles">, held: boolean, actorId: string) {
-  const field = role.system ? grantFields[role.system] : undefined;
-  if (field && profile) await patchProfile(ctx, profile._id, { ...field(held), accessUpdatedBy: actorId });
-}
-
-/** Gives a role to an active, onboarded member who is not an owner. Tag roles come with the tag, never by hand. */
 export const assign = mutation({
   args: { roleId: v.id("roles"), ownerId: v.string() },
   handler: async (ctx, { roleId, ownerId }) => {
@@ -249,7 +235,7 @@ export const assign = mutation({
     if (profile.deactivatedAt) throw new ConvexError("Aktifkan kembali akun ini sebelum memberinya peran.");
     if (await ctx.db.query("roleAssignments").withIndex("by_owner", (q) => q.eq("ownerId", ownerId).eq("roleId", roleId)).first()) return;
     await ctx.db.insert("roleAssignments", { ownerId, roleId, assignedBy: actor.user._id, assignedAt: Date.now() });
-    await mirrorOldGrant(ctx, profile, role, true, actor.user._id);
+    await patchProfile(ctx, profile._id, { accessUpdatedBy: actor.user._id });
     await logAccess(ctx, { actorId: actor.user._id, targetId: ownerId, change: "roleAssigned", from: "", to: role.name, roleId });
   },
 });
@@ -267,7 +253,7 @@ export const unassign = mutation({
     if (ownerId === actor.user._id) await requireKeepsManaging(ctx, actor, roleId, role, true);
     for (const row of rows) await ctx.db.delete(row._id);
     const profile = await ctx.db.query("memberProfiles").withIndex("by_owner", (q) => q.eq("ownerId", ownerId)).unique();
-    await mirrorOldGrant(ctx, profile, role, false, actor.user._id);
+    if (profile) await patchProfile(ctx, profile._id, { accessUpdatedBy: actor.user._id });
     await logAccess(ctx, { actorId: actor.user._id, targetId: ownerId, change: "roleRemoved", from: role.name, to: "", roleId });
   },
 });

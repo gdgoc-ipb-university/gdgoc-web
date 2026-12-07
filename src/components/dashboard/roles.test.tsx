@@ -1,0 +1,207 @@
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { cleanup, render, screen, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import axe from "axe-core";
+import { ConvexError } from "convex/values";
+import { getFunctionName, type FunctionReference } from "convex/server";
+import { permissions, roleLimits, type Permission } from "@/lib/permissions";
+import { NewRolePage, RolePage, RolesPage } from "./roles";
+import { ViewerContext, type DashboardViewer } from "./viewer";
+import { keysFor } from "./viewer.testing";
+
+// The Peran pages (#701) against a fake Convex.
+const roleRow = (id: string, name: string, extra: Partial<{ description: string; permissions: Permission[]; tagDivision: string | null; system: boolean; members: number }> = {}) =>
+  ({ id, name, description: "", permissions: [] as Permission[], tagDivision: null as string | null, system: false, members: 0, updatedAt: 1, ...extra });
+const listed = [
+  roleRow("r1", "Admin", { description: "Semua halaman pengurus.", permissions: keysFor("admin"), system: true, members: 3 }),
+  roleRow("r2", "Humas Tech League", { permissions: ["league.view", "league.manage"] }),
+  roleRow("r3", "Tim Teknis", { permissions: ["gogo.manage"], tagDivision: "Technical", members: 4 }),
+];
+const editing = {
+  ...roleRow("r2", "Humas Tech League", { description: "Kontak sekolah.", permissions: ["league.view", "league.manage"] }),
+  members: [{ ownerId: "u1", name: "Rania Putri", active: true, since: 1 }, { ownerId: "u2", name: "Bima Sakti", active: true, since: 2 }],
+  byTag: [],
+};
+const data: Record<string, unknown> = { "roles:list": listed, "roles:get": editing };
+const mutations: Record<string, ReturnType<typeof vi.fn>> = {
+  "roles:create": vi.fn(async () => "r9"),
+  "roles:update": vi.fn(async () => null),
+};
+const push = vi.fn();
+vi.mock("convex/react", () => ({
+  useQuery: (ref: FunctionReference<"query">, args: unknown) => args === "skip" ? undefined : data[getFunctionName(ref)],
+  useMutation: (ref: FunctionReference<"mutation">) => mutations[getFunctionName(ref)] ?? vi.fn(async () => null),
+}));
+vi.mock("next/navigation", () => ({ useRouter: () => ({ push }) }));
+
+const owner: DashboardViewer = {
+  id: "me" as DashboardViewer["id"], name: "Saya", email: "me@example.com", role: "owner", active: true, onboarded: true, permissions: keysFor("owner"), roles: [],
+  memberType: null, division: null, tagConfirmed: false, campus: "", studyProgram: "", instagram: "", doorHelper: false, photo: null, photoUploaded: false,
+};
+/** A member whose roles give Admin's keys and `roles.manage`, so the keys Admin lacks stay locked. */
+const manager: Partial<DashboardViewer> = { role: "member", permissions: keysFor("admin", ["roles.manage"]) };
+const show = (node: React.ReactNode, extra: Partial<DashboardViewer> = {}) => render(<ViewerContext.Provider value={{ ...owner, ...extra }}>{node}</ViewerContext.Provider>);
+const accessible = async (container: HTMLElement) => {
+  const result = await axe.run(container, { runOnly: { type: "tag", values: ["wcag2a", "wcag2aa", "wcag21aa", "wcag22aa"] }, rules: { "color-contrast": { enabled: false } } });
+  expect(result.violations.map(({ id, nodes }) => ({ id, elements: nodes.map((node) => node.html) }))).toEqual([]);
+};
+const key = (name: string) => screen.getByRole("checkbox", { name: new RegExp(`^${name}`) }) as HTMLInputElement;
+const summary = () => screen.getByText(/izin dipilih|Belum ada izin/).textContent;
+
+afterEach(() => {
+  cleanup(); push.mockClear(); Object.values(mutations).forEach((fn) => fn.mockClear());
+  data["roles:list"] = listed; data["roles:get"] = editing;
+});
+
+describe("the roles list", () => {
+  it("shows owners first, then each role with what it opens and who holds it", async () => {
+    const { container } = show(<RolesPage />);
+    const rows = within(screen.getByRole("list")).getAllByRole("listitem");
+    expect(rows.map((row) => within(row).getByRole("heading").textContent)).toEqual(["Pemilik", "Admin", "Humas Tech League", "Tim Teknis"]);
+    expect(rows[0].textContent).toContain(`Semua ${permissions.length} izin`);
+    expect(within(rows[0]).queryByRole("link")).toBeNull();
+    expect(rows[1].textContent).toContain("Bawaan");
+    expect(rows[1].textContent).toContain("Semua halaman pengurus.");
+    expect(rows[1].textContent).toContain(`${keysFor("admin").length} izin`);
+    expect(rows[1].textContent).toContain("3 anggota");
+    expect(rows[2].textContent).toContain("2 izin1 membuka data pribadiBelum diberikan");
+    expect(rows[3].textContent).toContain("Otomatis · Technical");
+    expect(rows[3].textContent).toContain("4 anggota lewat tag");
+    expect(screen.getByRole("link", { name: "Humas Tech League" }).getAttribute("href")).toBe("/dashboard/peran/r2");
+    expect(screen.getByRole("link", { name: "Buat peran" }).getAttribute("href")).toBe("/dashboard/peran/baru");
+    await accessible(container);
+  });
+
+  it("stops offering a new role at the limit", () => {
+    data["roles:list"] = Array.from({ length: roleLimits.roles }, (_, index) => roleRow(`r${index}`, `Peran ${index}`));
+    show(<RolesPage />);
+    expect(screen.queryByRole("link", { name: "Buat peran" })).toBeNull();
+    expect(screen.getByRole("status").textContent).toContain(`Sudah ada ${roleLimits.roles} peran`);
+  });
+
+  it("explains how to seed the system roles when there are none", () => {
+    data["roles:list"] = [];
+    show(<RolesPage />);
+    expect(screen.getByRole("heading", { name: "Peran bawaan belum dibuat." })).toBeTruthy();
+    expect(screen.getByText("npx convex run access:seedRoles")).toBeTruthy();
+  });
+});
+
+describe("a new role", () => {
+  it("ticks the keys a chosen key needs along with it, counts what opens personal data, and creates the role", async () => {
+    const { container } = show(<NewRolePage />);
+    expect(summary()).toBe("Belum ada izin: peran ini tidak membuka halaman pengurus mana pun.");
+    await userEvent.click(key("Kelola anggota"));
+    expect(key("Lihat anggota").checked).toBe(true);
+    expect(key("Lihat anggota").disabled).toBe(true);
+    expect(key("Lihat anggota").closest("label")?.textContent).toContain("Ikut dengan “Kelola anggota”.");
+    expect(summary()).toBe("2 izin dipilih, 1 membuka data pribadi.");
+    expect(screen.getByRole("group", { name: /^Anggota/ }).querySelector("legend span")?.textContent).toBe("2 dari 5");
+
+    await userEvent.click(key("Kelola anggota"));
+    expect(key("Lihat anggota").checked).toBe(false);
+    expect(key("Lihat anggota").disabled).toBe(false);
+    await userEvent.click(key("Kelola anggota"));
+
+    await userEvent.type(screen.getByLabelText(/Nama peran/), "Pendamping anggota");
+    await userEvent.type(screen.getByLabelText(/Deskripsi/), "Membantu data anggota.");
+    await accessible(container);
+    await userEvent.click(screen.getByRole("button", { name: "Buat peran" }));
+    expect(mutations["roles:create"]).toHaveBeenCalledWith({ name: "Pendamping anggota", description: "Membantu data anggota.", permissions: ["members.view", "members.manage"], tagDivision: null });
+    expect(push).toHaveBeenCalledWith("/dashboard/peran/r9");
+  });
+
+  it("asks for a name before saving", async () => {
+    show(<NewRolePage />);
+    await userEvent.click(screen.getByRole("button", { name: "Buat peran" }));
+    expect(screen.getByText("Isi nama peran.")).toBeTruthy();
+    expect(document.activeElement).toBe(screen.getByLabelText(/Nama peran/));
+    expect(mutations["roles:create"]).not.toHaveBeenCalled();
+  });
+
+  it("locks the keys the viewer does not hold", () => {
+    show(<NewRolePage />, manager);
+    expect(key("Unduh data pribadi").disabled).toBe(true);
+    expect(key("Unduh data pribadi").closest("label")?.getAttribute("data-kind")).toBe("locked");
+    expect(key("Unduh data pribadi").closest("label")?.textContent).toContain("Kamu tidak memegang izin ini");
+    expect(key("Kelola peran").disabled).toBe(false);
+    expect(key("Kelola anggota").disabled).toBe(false);
+  });
+
+  it("toggles a key from the keyboard", async () => {
+    show(<NewRolePage />);
+    key("Kelola Gogo").focus();
+    await userEvent.keyboard(" ");
+    expect(key("Kelola Gogo").checked).toBe(true);
+    await userEvent.keyboard(" ");
+    expect(key("Kelola Gogo").checked).toBe(false);
+  });
+
+  it("makes a role given by tag", async () => {
+    show(<NewRolePage />);
+    await userEvent.type(screen.getByLabelText(/Nama peran/), "Tim Teknis");
+    await userEvent.click(key("Kelola Gogo"));
+    await userEvent.click(screen.getByRole("button", { name: /Otomatis untuk tag/ }));
+    await userEvent.click(await screen.findByRole("option", { name: "Core Team & BoD Technical" }));
+    await userEvent.click(screen.getByRole("button", { name: "Buat peran" }));
+    expect(mutations["roles:create"]).toHaveBeenCalledWith({ name: "Tim Teknis", description: "", permissions: ["gogo.manage"], tagDivision: "Technical" });
+  });
+});
+
+describe("a role's page", () => {
+  it("edits the role and says the change is live", async () => {
+    const { container } = show(<RolePage id="r2" />);
+    expect(screen.getByRole("heading", { level: 1, name: "Humas Tech League" })).toBeTruthy();
+    expect((screen.getByLabelText(/Nama peran/) as HTMLInputElement).value).toBe("Humas Tech League");
+    expect(key("Kelola Tech League").checked).toBe(true);
+    expect(key("Lihat Tech League").disabled).toBe(true);
+    await accessible(container);
+
+    await userEvent.clear(screen.getByLabelText(/Nama peran/));
+    await userEvent.type(screen.getByLabelText(/Nama peran/), "Humas TL");
+    await userEvent.click(key("Periksa dokumen Tech League"));
+    await userEvent.click(screen.getByRole("button", { name: "Simpan perubahan" }));
+    expect(mutations["roles:update"]).toHaveBeenCalledWith({
+      id: "r2", name: "Humas TL", description: "Kontak sekolah.", permissions: ["league.view", "league.manage", "league.documents.review"], tagDivision: null,
+    });
+    // Said in the bar by the button, where the eye is after saving a long form.
+    expect(await screen.findByText("Tersimpan dan sudah berlaku.")).toBeTruthy();
+    expect(screen.getByRole("status").textContent).toBe("Tersimpan dan sudah berlaku.3 izin dipilih, 2 membuka data pribadi.");
+    await userEvent.type(screen.getByLabelText(/Deskripsi/), "!");
+    expect(screen.queryByText("Tersimpan dan sudah berlaku.")).toBeNull();
+  });
+
+  it("keeps a role given by hand off the tag rule", () => {
+    show(<RolePage id="r2" />);
+    const trigger = screen.getByRole("button", { name: /Otomatis untuk tag/ });
+    expect(trigger.hasAttribute("disabled") || trigger.getAttribute("data-disabled") === "true").toBe(true);
+    expect(screen.getByText(/sudah diberikan langsung ke 2 anggota/)).toBeTruthy();
+  });
+
+  it("locks the tag rule when the role carries a key the viewer lacks", () => {
+    data["roles:get"] = { ...editing, permissions: ["members.view", "members.export"], members: [] };
+    show(<RolePage id="r2" />, manager);
+    const trigger = screen.getByRole("button", { name: /Otomatis untuk tag/ });
+    expect(trigger.hasAttribute("disabled") || trigger.getAttribute("data-disabled") === "true").toBe(true);
+    expect(screen.getByText(/butuh semua izin peran ini/)).toBeTruthy();
+    expect(key("Unduh data pribadi").checked).toBe(true);
+    expect(key("Unduh data pribadi").disabled).toBe(true);
+  });
+
+  it("shows what the server refused", async () => {
+    mutations["roles:update"].mockRejectedValueOnce(new ConvexError("Sudah ada peran bernama “Admin”."));
+    show(<RolePage id="r2" />);
+    await userEvent.click(screen.getByRole("button", { name: "Simpan perubahan" }));
+    const alert = await screen.findByRole("alert");
+    expect(alert.textContent).toBe("Sudah ada peran bernama “Admin”.");
+    expect(alert.closest(".dash-role-savebar")).toBeTruthy();
+    expect(screen.queryByText("Tersimpan dan sudah berlaku.")).toBeNull();
+  });
+
+  it("says when the role is gone", () => {
+    data["roles:get"] = null;
+    show(<RolePage id="r404" />);
+    expect(screen.getByRole("heading", { name: "Peran tidak ditemukan." })).toBeTruthy();
+    expect(screen.getByRole("link", { name: "Semua peran" }).getAttribute("href")).toBe("/dashboard/peran");
+  });
+});

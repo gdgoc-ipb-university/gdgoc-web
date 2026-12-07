@@ -3,9 +3,11 @@ import { ConvexError, v } from "convex/values";
 import { mutation, query, type MutationCtx, type QueryCtx } from "./_generated/server";
 import { components } from "./_generated/api";
 import type { Doc } from "./_generated/dataModel";
-import { authComponent, isOwner, isReviewer, reviewsByTag } from "./auth";
+import { authComponent, isReviewer, reviewsByTag } from "./auth";
 import { logAccess, tagValue } from "./accessLog";
-import { dashboardAccess, handlesLeagueDocuments, handlesTechSupport, handlesTechSupportByTag, isActive, managesGogo, requireMember, requireStaff, roleOf } from "./access";
+import { dashboardAccess, handlesLeagueDocuments, handlesTechSupport, handlesTechSupportByTag, isActive, managesGogo, mirrorGrant, ownerIds, requireMember, requireStaff, roleOf } from "./access";
+
+export { ownerIds };
 import { memberType } from "./schema";
 import { syncBoardVisibility } from "./bogorRun";
 import { clearPhoto, photoUrl } from "./photos";
@@ -84,17 +86,6 @@ async function memberRow(ctx: QueryCtx | MutationCtx, profile: Doc<"memberProfil
       roles: discord.roles ?? null, rolesSyncedAt: discord.rolesSyncedAt ?? null, roleError: discord.roleError ?? null,
     } : null,
   };
-}
-
-/**
- * Account IDs of the owners, from the APPRECIATION_ADMIN_EMAILS allowlist (one or two addresses), so filtering by
- * access does not look up every member's sign-in account.
- */
-export async function ownerIds(ctx: QueryCtx) {
-  // Better Auth stores emails lowercased.
-  const emails = (process.env.APPRECIATION_ADMIN_EMAILS ?? "").split(",").map((email) => email.trim().toLowerCase()).filter(Boolean);
-  const users = await Promise.all(emails.map((email) => ctx.runQuery(components.betterAuth.adapter.findOne, { model: "user", where: [{ field: "email", operator: "eq", value: email }] })));
-  return new Set(users.filter((user) => user && isOwner(String(user.email), Boolean(user.emailVerified))).map((user) => String(user!._id)));
 }
 
 /** The filter facts of one onboarded profile; `access` treats an owner's profile as owner whatever its stored role. */
@@ -263,7 +254,7 @@ export const accessLog = query({
         // An enrolment change for someone who has not signed in yet has no account: the oprec name stands in while the row exists.
         const enrolment = !row.targetId && row.enrolmentId ? await ctx.db.get(row.enrolmentId) : null;
         return {
-          _id: row._id, at: row.at, change: row.change, from: row.from, to: row.to, actorId: row.actorId, targetId: row.targetId,
+          _id: row._id, at: row.at, change: row.change, from: row.from, to: row.to, detail: row.detail ?? null, actorId: row.actorId, targetId: row.targetId,
           actor: await nameOf(row.actorId), target: row.targetId ? await nameOf(row.targetId) : enrolment?.name ?? null,
           cohort: row.cohortId ? { name: cohort?.name ?? null, slug: cohort?.slug ?? null, roles: cohort?.roles ?? [] } : null,
           gathering: row.gatheringId ? { _id: row.gatheringId, title: gathering?.title ?? null } : null,
@@ -291,7 +282,7 @@ async function deleteAuthRows(ctx: MutationCtx, model: "session" | "account", us
 
 /**
  * Owners delete a member's account on request (`/privasi`): profile, Apresiasi, assignment submissions with their files
- * and review rows, pending uploads, Bogor Run rows, reviewer grants, the member card, check-ins and door helper grants,
+ * and review rows, pending uploads, Bogor Run rows, reviewer grants, role assignments, the member card, check-ins and door helper grants,
  * Tech Support requests, Tech League teams and participant profiles (#458), the uploaded photo and its file, flag task
  * solves and wrong-try counts, the Discord link (#242), and the sign-in accounts (Google's and Discord's) and sessions.
  * Other people's records keep the bare account ID they referenced (who reviewed, who changed access), which then
@@ -308,7 +299,7 @@ export const deleteAccount = mutation({
     if (row.role === "owner") throw new ConvexError("Akun pemilik diatur lewat konfigurasi server dan tidak bisa dihapus dari sini.");
     if (confirmName.trim() !== profile.fullName.trim()) throw new ConvexError({ code: "VALIDATION", message: "Ketik nama anggota persis seperti tertulis untuk konfirmasi." });
 
-    const counts = { appreciations: 0, appreciationReviews: 0, submissions: 0, submissionReviews: 0, files: 0, gameRuns: 0, gameBests: 0, reviewerGrants: 0, sessions: 0, accounts: 0, enrolments: 0, mentorGrants: 0, cards: 0, checkIns: 0, helperGrants: 0, techSupportRequests: 0, photos: 0, leagueTeams: 0, flagSolves: 0, flagAttempts: 0, discordLinks: 0, leagueParticipants: 0 };
+    const counts = { appreciations: 0, appreciationReviews: 0, submissions: 0, submissionReviews: 0, files: 0, gameRuns: 0, gameBests: 0, reviewerGrants: 0, sessions: 0, accounts: 0, enrolments: 0, mentorGrants: 0, cards: 0, checkIns: 0, helperGrants: 0, techSupportRequests: 0, photos: 0, leagueTeams: 0, flagSolves: 0, flagAttempts: 0, discordLinks: 0, leagueParticipants: 0, roleAssignments: 0 };
     for (const doc of await ctx.db.query("appreciations").withIndex("by_owner_updated", (q) => q.eq("ownerId", ownerId)).collect()) {
       for (const review of await ctx.db.query("appreciationReviews").withIndex("by_appreciation", (q) => q.eq("appreciationId", doc._id)).collect()) { await ctx.db.delete(review._id); counts.appreciationReviews++; }
       await ctx.db.delete(doc._id); counts.appreciations++;
@@ -351,6 +342,7 @@ export const deleteAccount = mutation({
     }
     for (const participant of await ctx.db.query("leagueParticipants").withIndex("by_owner", (q) => q.eq("ownerId", ownerId)).collect()) { await ctx.db.delete(participant._id); counts.leagueParticipants++; }
     if (await clearPhoto(ctx, profile)) counts.photos++;
+    for (const assignment of await ctx.db.query("roleAssignments").withIndex("by_owner", (q) => q.eq("ownerId", ownerId)).collect()) { await ctx.db.delete(assignment._id); counts.roleAssignments++; }
     Object.assign(counts, await deleteFlagRows(ctx, ownerId));
     // The member stays in the Discord server without the roles the site manages; the site's link goes, and the Discord
     // account row with the others below.
@@ -415,6 +407,7 @@ export const setRole = mutation({
     if (row.role === args.role) return;
     if (args.role === "admin" && !row.active) throw new ConvexError("Aktifkan kembali akun ini sebelum menjadikannya admin.");
     await patchProfile(ctx, profile._id, { role: args.role === "admin" ? "admin" : undefined, accessUpdatedBy: actor.user._id });
+    await mirrorGrant(ctx, args.ownerId, "admin", args.role === "admin", actor.user._id);
     await logAccess(ctx, { actorId: actor.user._id, targetId: args.ownerId, change: "role", from: row.role, to: args.role });
   },
 });
@@ -431,6 +424,7 @@ export const setReviewer = mutation({
     if (row.reviewer === args.reviewer) return;
     if (args.reviewer && !row.active) throw new ConvexError("Aktifkan kembali akun ini sebelum menjadikannya peninjau.");
     await patchProfile(ctx, profile._id, { appreciationReviewer: args.reviewer ? true : undefined, accessUpdatedBy: actor.user._id });
+    await mirrorGrant(ctx, args.ownerId, "appreciationReviewer", args.reviewer, actor.user._id);
     await logAccess(ctx, { actorId: actor.user._id, targetId: args.ownerId, change: "reviewer", from: args.reviewer ? "off" : "on", to: args.reviewer ? "on" : "off" });
   },
 });
@@ -449,6 +443,7 @@ export const setTechSupportHandler = mutation({
     if (row.techSupportHandler === args.handler) return;
     if (args.handler && !row.active) throw new ConvexError("Aktifkan kembali akun ini sebelum menjadikannya pengelola Tech Support.");
     await patchProfile(ctx, profile._id, { techSupportHandler: args.handler ? true : undefined, accessUpdatedBy: actor.user._id });
+    await mirrorGrant(ctx, args.ownerId, "techSupportHandler", args.handler, actor.user._id);
     await logAccess(ctx, { actorId: actor.user._id, targetId: args.ownerId, change: "techSupportHandler", from: args.handler ? "off" : "on", to: args.handler ? "on" : "off" });
   },
 });
@@ -467,6 +462,7 @@ export const setLeagueDocumentReviewer = mutation({
     if (row.leagueDocumentReviewer === args.reviewer) return;
     if (args.reviewer && !row.active) throw new ConvexError("Aktifkan kembali akun ini sebelum menjadikannya pemeriksa dokumen.");
     await patchProfile(ctx, profile._id, { leagueDocumentReviewer: args.reviewer ? true : undefined, accessUpdatedBy: actor.user._id });
+    await mirrorGrant(ctx, args.ownerId, "leagueDocumentReviewer", args.reviewer, actor.user._id);
     await logAccess(ctx, { actorId: actor.user._id, targetId: args.ownerId, change: "leagueDocumentReviewer", from: args.reviewer ? "off" : "on", to: args.reviewer ? "on" : "off" });
   },
 });
@@ -485,6 +481,7 @@ export const setGogoModerator = mutation({
     if (row.gogoModerator === args.moderator) return;
     if (args.moderator && !row.active) throw new ConvexError("Aktifkan kembali akun ini sebelum menjadikannya moderator Discord.");
     await patchProfile(ctx, profile._id, { gogoModerator: args.moderator ? true : undefined, accessUpdatedBy: actor.user._id });
+    await mirrorGrant(ctx, args.ownerId, "gogoModerator", args.moderator, actor.user._id);
     await logAccess(ctx, { actorId: actor.user._id, targetId: args.ownerId, change: "gogoModerator", from: args.moderator ? "off" : "on", to: args.moderator ? "on" : "off" });
   },
 });

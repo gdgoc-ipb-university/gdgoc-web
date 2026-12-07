@@ -15,7 +15,7 @@ import { dayLabel } from "@/lib/schedule";
 import { windowLabels } from "@/lib/league-time";
 import { techLeague, type teamRegistrationState } from "@/lib/tech-league";
 import { gogoMoods, PesertaArt } from "./peserta-art";
-import { LeagueWithdrawal } from "./withdrawal";
+import { LeagueRemovals, LeagueWithdrawal, type Removing } from "./withdrawal";
 
 type Mine = FunctionReturnType<typeof api.league.mine>;
 type Team = NonNullable<Extract<Mine, { eligible: true }>["team"]>;
@@ -185,6 +185,12 @@ function TeamPanel({ team }: { team: Team }) {
   const [removed, setRemoved] = useState<string | null>(null);
   // Locked once "Daftar" is pressed (and not lapsed) or paid, or withdrawn: the server refuses leaving and removal then.
   const locked = teamLocked(team, useNow()) || Boolean(team.withdrawnAt);
+  // Then the captain asks the committee instead (#672, D28): "Keluarkan" opens that request, and a waiting one marks the member.
+  const asks = team.captain && locked && !team.withdrawnAt && team.members.length > 1;
+  const withdrawals = useQuery(api.leagueWithdrawals.current, asks ? {} : "skip");
+  const [removing, setRemoving] = useState<Removing | null>(null);
+  const asked = (memberId: string) => withdrawals?.removals.some((removal) => removal.memberId === memberId && removal.state === "waiting");
+  const closeRemoval = () => { const id = removing?.id; setRemoving(null); requestAnimationFrame(() => document.getElementById(`league-remove-${id}`)?.focus()); };
   return <section className="app-panel league-team" aria-labelledby="league-team-title">
     <p className="eyebrow">TIMMU</p>
     <h2 id="league-team-title">{team.name}</h2>
@@ -199,14 +205,15 @@ function TeamPanel({ team }: { team: Team }) {
       <span className="league-member-name">{member.name}{member.you && <small> (kamu)</small>}</span>
       {member.captain && <span className="app-status" data-status="submitted">Kapten</span>}
       {!member.profile && <span className="app-status" data-status="revision">Profil peserta belum lengkap</span>}
+      {asks && asked(member._id) && <span className="app-status" data-status="submitted">Diajukan keluar</span>}
       {team.captain && !member.you && <span className="league-member-actions">
         <Confirm label="Jadikan kapten" question={`${member.name} jadi kapten?`} confirm="Ya, serahkan" busy={action.busy} onConfirm={() => void action.run(() => handOver({ memberId: member._id }))} />
-        {!locked && <Confirm label="Keluarkan" question={`Keluarkan ${member.name}? Dokumen pendaftarannya ikut terhapus dan kode undangan diganti.`} confirm="Ya, keluarkan" danger busy={action.busy}
-          onConfirm={() => void action.run(async () => { setRemoved(null); await remove({ memberId: member._id }); setRemoved(member.name); })} />}
+        {!locked ? <Confirm label="Keluarkan" question={`Keluarkan ${member.name}? Dokumen pendaftarannya ikut terhapus dan kode undangan diganti.`} confirm="Ya, keluarkan" danger busy={action.busy}
+          onConfirm={() => void action.run(async () => { setRemoved(null); await remove({ memberId: member._id }); setRemoved(member.name); })} />
+          : asks && withdrawals && !asked(member._id) && removing?.id !== member._id && <button type="button" id={`league-remove-${member._id}`} className="text-button" onClick={() => setRemoving({ id: member._id, name: member.name })}>Keluarkan</button>}
       </span>}
     </li>)}</ol>
-    {/* Once registered, a member leaves only by their own withdrawal statement (D25), so the captain has no "Keluarkan". */}
-    {team.captain && locked && !team.withdrawnAt && team.members.length > 1 && <p className="field-hint">Timmu sudah terdaftar, jadi kapten tidak bisa mengeluarkan anggota. Anggota yang mundur mengajukan pengunduran diri sendiri dengan surat pernyataan.</p>}
+    {asks && <LeagueRemovals current={withdrawals} teamName={team.name} removing={removing} onClose={closeRemoval} />}
     {removed && <p className="app-notice" role="status"><strong>{removed} dikeluarkan dari tim.</strong> Kode undangan sudah diganti, jadi kirim kode baru di bawah ke anggota yang belum bergabung.</p>}
     {action.errorLine}
 

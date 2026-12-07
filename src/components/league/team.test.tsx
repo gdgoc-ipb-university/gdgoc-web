@@ -63,21 +63,6 @@ describe("league team area", () => {
     expect(screen.getByText("Bima Sakti dikeluarkan dari tim.").closest("[role=status]")?.textContent).toContain("Kode undangan sudah diganti");
   });
 
-  it("gives the captain of a registered team no Keluarkan, and says how a member leaves instead (D25)", () => {
-    const lock = { wave: "early", price: null, payBy: Date.now() + 86_400_000, lockedAt: Date.now() };
-    queries["league:mine"] = { eligible: true, team: { ...team, lock, registration: null, paid: null } };
-    render(<LeagueTeamArea invite={null} onInvite={() => {}} registration="open" />);
-    const panel = screen.getByRole("region", { name: "Tim Hujan" });
-    expect(within(panel).queryByRole("button", { name: "Keluarkan" })).toBeNull();
-    expect(within(panel).getByRole("button", { name: "Jadikan kapten" })).toBeTruthy();
-    expect(panel.textContent).toContain("Timmu sudah terdaftar, jadi kapten tidak bisa mengeluarkan anggota. Anggota yang mundur mengajukan pengunduran diri sendiri dengan surat pernyataan.");
-    cleanup();
-    // A teammate never sees it.
-    queries["league:mine"] = { eligible: true, team: { ...team, lock, registration: null, paid: null, captain: false } };
-    render(<LeagueTeamArea invite={null} onInvite={() => {}} registration="open" />);
-    expect(screen.queryByText(/kapten tidak bisa mengeluarkan/)).toBeNull();
-  });
-
   it("gives the captain the invite code and link to copy, and replaces both after a second click", async () => {
     const user = userEvent.setup();
     queries["league:mine"] = { eligible: true, team };

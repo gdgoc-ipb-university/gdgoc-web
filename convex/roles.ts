@@ -10,12 +10,12 @@
 import { ConvexError, v } from "convex/values";
 import { mutation, query, type MutationCtx, type QueryCtx } from "./_generated/server";
 import type { Doc, Id } from "./_generated/dataModel";
-import { authComponent } from "./auth";
+import { authComponent, isOwner } from "./auth";
 import { combinePermissions, requireHolds, requirePermission, roleOf, rolesOf, tagDivisionOf } from "./access";
 import { logAccess } from "./accessLog";
 import { patchProfile } from "./memberCounts";
 import { isPermission, normalizePermissions, roleLimits } from "../src/lib/permissions";
-import { divisions } from "../src/lib/onboarding";
+import { divisions, memberTagLabel, type MemberType } from "../src/lib/onboarding";
 
 type Actor = Awaited<ReturnType<typeof requirePermission>>;
 
@@ -67,6 +67,57 @@ export const get = query({
     }));
     const byTag = role.tagDivision ? (await tagHolders(ctx, role.tagDivision)).map((profile) => ({ ownerId: profile.ownerId, name: profile.fullName })) : [];
     return { ...roleView(role), members: members.sort(byName), byTag: byTag.sort(byName) };
+  },
+});
+
+/**
+ * Members a role can be given to, found by name for the picker on its page: active and onboarded, not owners, and not
+ * holding it yet; at most 10. One search index read of 25 at most. Names and community tags only, as `get` shows.
+ */
+export const candidates = query({
+  args: { roleId: v.id("roles"), search: v.string() },
+  handler: async (ctx, { roleId, search }) => {
+    await requirePermission(ctx, "roles.manage");
+    const term = search.trim();
+    if (term.length < 2) return [];
+    const found = await ctx.db.query("memberProfiles").withSearchIndex("search_name", (q) => q.search("fullName", term)).take(25);
+    const picked: { ownerId: string; name: string; tag: string }[] = [];
+    for (const profile of found) {
+      if (!profile.completedAt || profile.deactivatedAt) continue;
+      if (await ctx.db.query("roleAssignments").withIndex("by_owner", (q) => q.eq("ownerId", profile.ownerId).eq("roleId", roleId)).first()) continue;
+      const user = await authComponent.getAnyUserById(ctx, profile.ownerId);
+      if (!user || isOwner(user.email, user.emailVerified)) continue;
+      picked.push({ ownerId: profile.ownerId, name: profile.fullName, tag: memberTagLabel(profile.memberType as MemberType, profile.division) });
+      if (picked.length === 10) break;
+    }
+    return picked;
+  },
+});
+
+/**
+ * One member's roles, for the Peran section of their page: every role (at most 50) with whether they hold it by hand,
+ * since when, or by their confirmed tag. `null` for an account that is not an onboarded member.
+ */
+export const memberRoles = query({
+  args: { ownerId: v.string() },
+  handler: async (ctx, { ownerId }) => {
+    await requirePermission(ctx, "roles.manage");
+    const [profile, user] = await Promise.all([
+      ctx.db.query("memberProfiles").withIndex("by_owner", (q) => q.eq("ownerId", ownerId)).unique(), authComponent.getAnyUserById(ctx, ownerId),
+    ]);
+    if (!profile?.completedAt || !user) return null;
+    const [roles, rows] = await Promise.all([
+      ctx.db.query("roles").collect(), ctx.db.query("roleAssignments").withIndex("by_owner", (q) => q.eq("ownerId", ownerId)).collect(),
+    ]);
+    const given = new Map(rows.map((row) => [row.roleId, row.assignedAt]));
+    const division = tagDivisionOf(profile);
+    return {
+      owner: isOwner(user.email, user.emailVerified), active: !profile.deactivatedAt,
+      roles: roles.map((role) => ({
+        ...roleView(role), since: given.get(role._id) ?? null,
+        held: given.has(role._id) ? "hand" as const : role.tagDivision && role.tagDivision === division ? "tag" as const : null,
+      })).sort(byName),
+    };
   },
 });
 

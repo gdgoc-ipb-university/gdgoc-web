@@ -1133,3 +1133,25 @@ html:has(.dash-role-savebar) { scroll-padding-bottom: 140px; }
   .dash-role-savebar .dash-form-actions { flex-direction: row; align-items: center; justify-content: space-between; }
   .dash-role-savebar .dash-form-actions .text-button { margin: 0; }
 }
+/* Who holds a role (#701): given by hand, with the picker; by tag, names only. */
+/* Set apart from the role form below it by a rule, as a part of the page of its own. */
+.dash-holders { margin-block: 30px 34px; padding-bottom: 30px; border-bottom: 1px solid var(--line); }
+.dash-holders > h2, .dash-role-form + .dash-delete-account h2 { font-size: 26px; letter-spacing: -.04em; margin-bottom: 8px; }
+.dash-holder { display: grid; gap: 2px; min-width: 0; }
+.dash-holder-names { list-style: none; padding: 0; margin: 0 0 14px; columns: 3 200px; column-gap: 28px; font-size: 14px; }
+.dash-holder-names li { padding: 7px 0; border-bottom: 1px solid #e8ece4; break-inside: avoid; }
+.dash-holder a, .dash-holder-names a { color: var(--ink); text-decoration: underline; text-decoration-thickness: 1px; text-decoration-color: #aebbb9; text-underline-offset: 3px; }
+.dash-holder a:hover, .dash-holder-names a:hover { text-decoration-color: currentColor; }
+.dash-holders-locked { display: flex; align-items: flex-start; gap: 6px; }
+.dash-holders-locked > svg { flex: none; margin-top: 3px; }
+.dash-holder-add { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 12px; max-width: 560px; }
+.dash-holder-add .search-select { flex: 1 1 280px; margin: 0; }
+/* Level with the field below its label. */
+.dash-holder-add > .button { margin-top: 27px; }
+.dash-holders > p[role="status"]:empty, .dash-member-roles > p[role="status"]:empty { margin: 0; }
+.dash-member-roles .app-section-heading { margin-block: 34px 10px; }
+.dash-member-roles > p { margin-bottom: 14px; }
+.dash-member-roles .dash-holder-add .select-field { flex: 1 1 280px; margin: 0; }
+@media (max-width: 760px) {
+  .dash-holder-add > .button { margin-top: 0; }
+}

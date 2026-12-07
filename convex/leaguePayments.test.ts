@@ -224,8 +224,9 @@ describe("paying a team's registration", () => {
     await expect(captain.mutation(api.leaguePayments.pay, { method: "qris" })).rejects.toMatchObject(refused("NOT_REGISTERED"));
   });
 
-  it("is closed before payment opens, even for a team registered in the early wave", async () => {
-    at("2026-12-08T10:00:00+07:00");
+  it("is closed before payment opens, even for a team registered early where the deployment opens teams early", async () => {
+    vi.stubEnv("LEAGUE_TEAMS_OPEN", "true");
+    at("2026-12-06T10:00:00+07:00");
     const { captain } = await world();
     await expect(captain.mutation(api.leaguePayments.pay, { method: "qris" })).rejects.toMatchObject(refused("CLOSED"));
   });

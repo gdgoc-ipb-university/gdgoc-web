@@ -1,4 +1,5 @@
 import { leagueHome } from "./league";
+import { endOfDay } from "./league-time";
 import { dayLabel, opensAtTime, startOfDay, windowState } from "./schedule";
 import { organizationId, siteUrl } from "./site";
 import type { TwibbonFrame } from "./twibbon";
@@ -161,13 +162,13 @@ export const waveOpensAt = (wave: LeagueWaveFee) => opensAtTime({ opensAt: wave.
  * A wave's price may be null until Program & Development sets it: "Daftar" locks the wave either way, and a team that
  * locked a null price pays that wave's price once it is set here. The extension is kept out (see `techLeague`).
  *
- * WORKING VALUES, not yet Program & Development's (PRD section 13, question 3), chosen by Web Tech on 1 December 2026 so
- * that registration can open: `payment.opensAt`, the day payment opens on the league (M1b, #461), and
- * `payment.windowDays`, how long a team has to pay. The window counts WIB days from the day the team registers, or from
- * the day payment opens for a team that registered before it, and ends at 23.59 WIB on its last day: a team that
- * registers on 7 December pays by 12 December, 23.59 WIB. A team that registers once payment is open keeps the deadline
- * it was given. One that registered before has none stored (`payByOf`): its deadline follows these values as they are
- * now, so if payment opens later than planned, its deadline moves with it.
+ * WORKING VALUES, not yet Program & Development's (PRD section 13, question 3), chosen by Web Tech so that registration
+ * can open: `payment.opensAt`, the day payment opens on the league (M1b, #461), and `payment.windowDays`, how long a team
+ * has to pay. The window counts WIB days from the day the team registers and ends at 23.59 WIB on its last day: a team
+ * that registers on 8 December pays by 10 December, 23.59 WIB, and keeps that deadline, stored with its lock.
+ * Payment was planned for 10 December; Aldio (Web Tech) opened it on 7 December instead. Teams that registered before
+ * that change, from 14.00 WIB on 7 December, have no deadline stored, and keep the one they were shown then,
+ * `payment.payByBeforeOpen` (23.59 WIB on 12 December), instead of a shorter one counted from the new opening day.
  */
 export const techLeagueFees = {
   per: "team" as const,
@@ -175,7 +176,7 @@ export const techLeagueFees = {
     { key: "early", label: "Gelombang awal", start: "2026-12-07", opensTime: techLeague.registration.opensTime, end: "2026-12-09", price: 69_000 },
     { key: "regular", label: "Gelombang reguler", start: "2026-12-10", end: "2027-01-04", price: 79_000 },
   ] as LeagueWaveFee[],
-  payment: { opensAt: "2026-12-10", windowDays: 3 },
+  payment: { opensAt: "2026-12-07", windowDays: 3, payByBeforeOpen: "2026-12-12" },
   /**
    * The payment service fee, which the team pays on top of the registration fee (#611). Ngonlenin takes two fees out of
    * every payment before it reaches the chapter: its platform fee, `platformPercent` of the total, and the gateway's,
@@ -216,17 +217,16 @@ export function paymentOpen(now: number, early = false) {
 
 /** The deadline to pay for a team that registers at `now`: 23.59.59 WIB on the last day of the payment window. */
 export function payByFor(now: number) {
-  const start = Math.max(now, startOfDay(techLeagueFees.payment.opensAt));
-  const day = new Date(start + 7 * 3600000).toISOString().slice(0, 10);
+  const day = new Date(now + 7 * 3600000).toISOString().slice(0, 10);
   return startOfDay(day) + techLeagueFees.payment.windowDays * 86400000 - 1;
 }
 
 /**
- * A registered team's deadline to pay: the one stored when it registered once payment was open, else counted now from
- * when it registered, which is from the day payment opens under the current `techLeagueFees.payment`.
+ * A registered team's deadline to pay: the one stored when it registered, else, for a team that registered before
+ * payment opened, the end of `payment.payByBeforeOpen`, WIB.
  */
-export function payByOf(lock: { lockedAt: number; payBy?: number }) {
-  return lock.payBy ?? payByFor(lock.lockedAt);
+export function payByOf(lock: { payBy?: number }) {
+  return lock.payBy ?? endOfDay(techLeagueFees.payment.payByBeforeOpen);
 }
 
 /** The competition as one `Event`, from registration opening to the awarding, the last timeline item. */

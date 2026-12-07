@@ -69,12 +69,13 @@ describe("the league landing's main button (#460)", () => {
 
   it("tells a registered team its wave and price are locked until payment opens, then asks it to pay by its deadline", async () => {
     viewer = { firstName: "Rania", initial: "R" };
-    const lock = { wave: "early", price: null, payBy: at("2026-12-12T23:59:59.999+07:00"), lockedAt: at("2026-12-08T09:30:00+07:00") };
+    // Registered where the deployment opens teams early, before payment opened on 7 December.
+    const lock = { wave: "early", price: null, payBy: at("2026-12-12T23:59:59.999+07:00"), lockedAt: at("2026-12-06T09:30:00+07:00") };
     mine = participant({ team: { ...team, lock } });
-    vi.setSystemTime(at("2026-12-08T10:00:00+07:00"));
+    vi.setSystemTime(at("2026-12-06T10:00:00+07:00"));
     const { container } = renderActions();
     expect(await button("Buka Dashboard Peserta")).toBe(main());
-    expect(screen.getByText(/mulai Kamis, 10 Desember 2026, 00\.00 WIB/)).toBeTruthy();
+    expect(screen.getByText(/mulai Senin, 7 Desember 2026, 00\.00 WIB/)).toBeTruthy();
     const result = await axe.run(container, { runOnly: { type: "tag", values: ["wcag2a", "wcag2aa", "wcag21aa", "wcag22aa"] }, rules: { "color-contrast": { enabled: false } } });
     expect(result.violations).toEqual([]);
     cleanup();

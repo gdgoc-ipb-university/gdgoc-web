@@ -2329,3 +2329,22 @@ body:has(.osd) .footer-bottom {
 .league-action-soon:hover { background: var(--paper); }
 .league-daftar-soon .league-countdown { justify-items: start; margin: 18px 0 6px; }
 .league-daftar-soon .league-actions { flex-wrap: wrap; align-items: center; }
+
+/*
+ * The league's maintenance popup: a sign on paper in the league's pixel world, ink border and the hard ink shadow its
+ * countdown units carry, over a dimmed page. It rises once into place; with motion off it simply appears.
+ */
+.league-maintenance { width: min(440px, calc(100vw - 32px)); max-height: calc(100svh - 32px); margin: auto; padding: 28px 24px 24px; overflow: auto; border: 2px solid var(--ink); background: var(--paper) var(--paper-grid); background-size: 20px 20px; color: var(--ink); box-shadow: 6px 6px 0 var(--ink); text-align: center; }
+.league-maintenance::backdrop { background: #172d43a6; }
+.league-maintenance[open] { animation: league-maintenance-in .32s cubic-bezier(.16, 1, .3, 1) both; }
+@keyframes league-maintenance-in { from { opacity: 0; transform: translateY(12px); } }
+[data-motion="off"] .league-maintenance[open] { animation: none; }
+@media (prefers-reduced-motion: reduce) { .league-maintenance[open] { animation: none; } }
+.league-maintenance-sign { display: grid; place-items: center; width: 56px; height: 56px; margin: 0 auto 18px; border: 2px solid var(--ink); background: #fbbc04; color: var(--ink); box-shadow: 3px 3px 0 var(--ink); }
+.league-maintenance h2 { margin: 0 0 10px; font: 400 clamp(22px, 6vw, 28px)/1.1 var(--font-vcr), var(--font-pixel), monospace; letter-spacing: .02em; text-transform: uppercase; text-wrap: balance; }
+.league-maintenance p { margin: 0 auto; max-width: 36ch; color: #34475a; line-height: 1.55; text-wrap: pretty; }
+.league-maintenance-until { display: grid; justify-items: center; gap: 6px; margin: 20px 0 22px; padding: 14px 12px; border: 2px solid var(--ink); background: #fff; }
+.league-maintenance-until span { color: var(--muted); font: 400 11px/1 var(--font-vcr), var(--font-pixel), monospace; letter-spacing: .08em; text-transform: uppercase; }
+.league-maintenance-until strong { font-weight: 600; font-variant-numeric: tabular-nums; }
+.league-maintenance-until small { color: var(--blue); font: 400 13px/1 var(--font-vcr), var(--font-pixel), monospace; text-transform: uppercase; }
+.league-maintenance .button { width: 100%; justify-content: center; }

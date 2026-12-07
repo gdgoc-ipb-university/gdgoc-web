@@ -2,6 +2,7 @@
 
 import { useCallback, useRef, type ReactNode, type Ref } from "react";
 import { Button, ComboBox, FieldError, Input, Label, ListBox, ListBoxItem, Popover, Text } from "react-aria-components/ComboBox";
+import { Group } from "react-aria-components/Group";
 import { PixelIcon, type PixelIconName } from "./pixel-icons";
 
 /**
@@ -114,14 +115,15 @@ export function SearchableSelect({
     isRequired={required} isDisabled={disabled} isInvalid={Boolean(error)} validationBehavior="aria"
   >
     <Label className={hideLabel ? "sr-only" : undefined}>{label}{required && look.mark}</Label>
-    <div className={look.control}>
+    {/* A Group, so the list lines up with the whole field, search icon included, rather than with the input. */}
+    <Group className={look.control} role="presentation">
       {look.search && <PixelIcon name="search" size={18} className="search-select-icon" />}
       <Input id={id} ref={attach} placeholder={placeholder} autoComplete="off" spellCheck={false}
         enterKeyHint={enterKeyHint} maxLength={maxLength} autoCapitalize={autoCapitalize} />
       {(search || value) && !disabled && <button type="button" className={look.clear} aria-label="Kosongkan pencarian"
         onMouseDown={(event) => event.preventDefault()} onClick={clear}><PixelIcon name="close" size={look.icon} /></button>}
       <Button className={look.toggle} aria-label="Tampilkan pilihan"><PixelIcon name="chevron-down" size={look.icon} /></Button>
-    </div>
+    </Group>
     {hint && <Text slot="description" className={look.hint}>{hint}</Text>}
     <FieldError className={look.error}>{error}</FieldError>
     <Popover className={look.popover} offset={6} data-lenis-prevent>

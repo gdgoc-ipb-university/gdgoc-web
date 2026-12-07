@@ -105,6 +105,8 @@ describe("gatherings", () => {
     expect(door).toMatchObject({ staff: false, helpers: [] });
     await sekben.mutation(api.gatherings.checkIn, { id: gathering, ownerId: member.id, allowOutside: true });
     expect((await sekben.query(api.gatherings.list, {})).map((row) => row.checkIns)).toEqual([2]);
+    expect((await sekben.query(api.gatherings.absent, { id: gathering, search: "Citra" })).rows).toEqual([]);
+    await expect(sekben.query(api.gatherings.exportCheckIns, { id: gathering })).rejects.toThrow();
     // Managing stays with staff.
     for (const call of [
       sekben.mutation(api.gatherings.setStatus, { id: gathering, status: "closed" }),
@@ -173,5 +175,35 @@ describe("gatherings", () => {
     expect(await owner.mutation(api.dashboard.deleteAccount, { ownerId: sekben.id, confirmName: "Sari Sekben" })).toMatchObject({ checkIns: 0, helperGrants: 1 });
     expect(await t.run((ctx) => ctx.db.query("checkIns").collect())).toEqual([]);
     expect((await t.run((ctx) => ctx.db.get(gathering)))!.helpers).toEqual([]);
+  });
+
+  it("finds members still to come by name, for checking in by hand (#685)", async () => {
+    const { t, owner, member } = await world();
+    const meetup = await owner.mutation(api.gatherings.create, { values: values("Kumpul member", ["member"]) });
+    await owner.mutation(api.gatherings.setStatus, { id: meetup, status: "open" });
+    const [rina, rini] = await Promise.all(["Rina Anggota", "Rini Anggota"].map((name, index) => account(t, `r${index}@example.com`, name)));
+    await owner.mutation(api.dashboard.setActive, { ownerId: rini.id, active: false });
+    await owner.mutation(api.gatherings.checkIn, { id: meetup, ownerId: member.id });
+    expect(await owner.query(api.gatherings.absent, { id: meetup, search: "r" })).toEqual({ rows: [], more: false });
+    expect(await owner.query(api.gatherings.absent, { id: meetup, search: "anggota" })).toEqual({
+      rows: [{ ownerId: rina.id, name: "Rina Anggota", campus: "IPB University", memberType: "member", division: null }], more: false,
+    });
+    // Neither someone who came nor someone outside the audience.
+    for (const search of ["rania", "citra"]) expect((await owner.query(api.gatherings.absent, { id: meetup, search })).rows).toEqual([]);
+    await expect(member.query(api.gatherings.absent, { id: meetup, search: "rina" })).rejects.toThrow(/hanya untuk/);
+  });
+
+  it("exports every check-in for staff, oldest first, with campus and study programme (#685)", async () => {
+    const { t, owner, core, member, gathering } = await world();
+    await owner.mutation(api.gatherings.setStatus, { id: gathering, status: "open" });
+    await owner.mutation(api.gatherings.checkIn, { id: gathering, ownerId: member.id, allowOutside: true });
+    await owner.mutation(api.gatherings.checkIn, { id: gathering, ownerId: core.id });
+    // Rania came first.
+    await t.run(async (ctx) => {
+      for (const row of await ctx.db.query("checkIns").collect()) await ctx.db.patch(row._id, { checkedInAt: row.ownerId === member.id ? 1000 : 2000 });
+    });
+    const rows = await owner.query(api.gatherings.exportCheckIns, { id: gathering });
+    expect(rows.map((row) => row.name)).toEqual(["Rania Member", "Citra Core"]);
+    expect(rows[1]).toMatchObject({ campus: "IPB University", studyProgram: "Ilmu Komputer", memberType: "core", division: "Technical", method: "manual", by: "Pemilik", outsideAudience: false });
   });
 });

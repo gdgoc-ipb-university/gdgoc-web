@@ -6,7 +6,7 @@ import { api, components, internal } from "./_generated/api";
 import schema from "./schema";
 import { withSeededRoles } from "./roles.testing";
 import { ownerIds, scanStats } from "./dashboard";
-import { countedStats, deleteProfile, insertProfile, patchProfile } from "./memberCounts";
+import { audienceCounts, countedStats, deleteProfile, insertProfile, patchProfile } from "./memberCounts";
 
 const modules = import.meta.glob("./**/*.ts");
 const values = { fullName: "Teman Pengujian", campus: "IPB University", studyProgram: "Ilmu Komputer", instagram: "teman.uji" };
@@ -145,6 +145,34 @@ describe("member counts (#471)", () => {
     expect(warn).toHaveBeenCalledWith(expect.stringContaining("admins"));
     warn.mockRestore();
     await expectAgree(t);
+  });
+
+  it("counts each community tag's active members for gathering audiences, from the first rebuild that adds them (#685)", async () => {
+    const t = setup();
+    await account(t, "owner@example.com");
+    const member = await account(t, "member@example.com");
+    await account(t, "other@example.com");
+    await t.mutation(internal.memberCounts.rebuild, {});
+    expect(await t.run((ctx) => audienceCounts(ctx))).toEqual({ member: 3, core: 0, bod: 0 });
+
+    // A row stored before these counts: writes leave them out until the rebuild adds them whole.
+    await t.run(async (ctx) => {
+      const row = (await ctx.db.query("memberStats").first())!;
+      await ctx.db.patch(row._id, { counts: row.counts.filter(({ key }) => !key.startsWith("audience:")) });
+    });
+    expect(await t.run((ctx) => audienceCounts(ctx))).toBeNull();
+    const profile = (await profileOf(t, member.id))!;
+    await t.run((ctx) => patchProfile(ctx, profile._id, { deactivatedAt: 1 }));
+    expect(await t.run((ctx) => audienceCounts(ctx))).toBeNull();
+    expect((await expectAgree(t)).deactivated).toBe(1);
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    expect((await t.mutation(internal.memberCounts.rebuild, {})).drift).toEqual(["audience:member"]);
+    warn.mockRestore();
+    expect(await t.run((ctx) => audienceCounts(ctx))).toEqual({ member: 2, core: 0, bod: 0 });
+
+    await t.run((ctx) => patchProfile(ctx, profile._id, { deactivatedAt: undefined, memberType: "core", division: "Technical" }));
+    expect(await t.run((ctx) => audienceCounts(ctx))).toEqual({ member: 2, core: 1, bod: 0 });
+    expect(await t.mutation(internal.memberCounts.rebuild, {})).toEqual({ members: 3, drift: [] });
   });
 });
 

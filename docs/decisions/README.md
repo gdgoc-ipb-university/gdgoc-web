@@ -42,3 +42,4 @@ Records are not edited after they are accepted, except to mark them superseded. 
 | [0019](0019-gogo-memory-searched-by-meaning-with-voyage.md) | Gogo's community memory is searched by meaning, with Voyage AI embeddings kept in Convex | 2026-12-04 |
 | [0020](0020-league-payments-through-ngonlenin.md) | Tech League registration payments go through Ngonlenin: merchant `gdgocipb` in production, `gdgocipbstaging` on staging; who pays the fees superseded by [0021](0021-participants-pay-the-payment-service-fee.md) | 2026-12-05 |
 | [0021](0021-participants-pay-the-payment-service-fee.md) | Participants pay the payment service fee: the league asks Ngonlenin for the total that nets the registration fee | 2026-12-07 |
+| [0022](0022-discord-roles-for-league-participants.md) | Discord roles follow Tech League teams for members and participants alike: Verified with Member, Tech League and the category role while in a team | 2026-12-07 |

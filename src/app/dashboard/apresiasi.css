@@ -103,7 +103,7 @@
 .field-optional { font-size: 10px; color: var(--muted); font-weight: 400; margin-left: 4px; }
 .app-field input, .app-field select, .app-field textarea { display: block; width: 100%; border: 1px solid var(--control-line); border-radius: 0; background: white; color: var(--ink); padding: 11px 13px; min-height: var(--control-h); font-size: 14px; line-height: 1.6; }
 .app-field input:not([type="checkbox"], [type="radio"], [type="file"]) { height: var(--control-h); }
-.app-field input::placeholder, .app-field textarea::placeholder { color: #76847e; font-size: 12px; opacity: 1; }
+.app-field input::placeholder, .app-field textarea::placeholder { color: #61706b; font-size: 12px; opacity: 1; }
 .app-field textarea { resize: vertical; min-height: 100px; }
 .app-field input:focus, .app-field select:focus, .app-field textarea:focus { border-color: var(--blue); outline: 2px solid #4285f43d; outline-offset: 2px; }
 .app-field [aria-invalid="true"] { border-color: #c24032; }
@@ -118,7 +118,7 @@
 .select-field[data-invalid] .select-trigger { border-color: #c24032; }
 .select-field[data-disabled] .select-trigger { color: var(--muted); background: #f2f3ee; cursor: not-allowed; }
 .select-value { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.select-value[data-placeholder] { color: #76847e; font-size: 13px; }
+.select-value[data-placeholder] { color: #61706b; font-size: 13px; }
 .select-chevron { flex-shrink: 0; color: var(--muted); }
 .select-field[data-open] .select-chevron { color: var(--blue); }
 .select-field .field-error { display: block; }
@@ -135,6 +135,26 @@
 .select-option[data-selected] { font-weight: 500; }
 .select-option svg { flex-shrink: 0; color: var(--blue); }
 @media (forced-colors: active) { .select-option[data-focused] { outline: 2px solid Highlight; } }
+/* The searchable select (`searchable-select.tsx`): a field like `.select-trigger` that takes typing, the same list. */
+.search-select-control { display: flex; align-items: stretch; height: var(--control-h); background: white; border: 1px solid var(--control-line); }
+.search-select-control:hover { border-color: #8c9a92; }
+.search-select-control:focus-within { border-color: var(--blue); outline: 2px solid #4285f43d; outline-offset: 2px; }
+.search-select[data-invalid] .search-select-control { border-color: #c24032; }
+.search-select[data-disabled] .search-select-control { color: var(--muted); background: #f2f3ee; }
+.search-select-icon { flex: none; align-self: center; margin-left: 12px; color: var(--muted); }
+.app-field .search-select-control input { flex: 1; min-width: 0; height: 100%; min-height: 0; padding: 0 6px 0 10px; border: 0; outline: 0; background: transparent; }
+.app-field .search-select-control input:focus { outline: 0; }
+.search-select-clear, .search-select-toggle { flex: none; display: grid; place-items: center; width: 42px; padding: 0; color: var(--muted); background: transparent; border: 0; border-radius: 0; cursor: pointer; }
+.search-select-clear:hover, .search-select-toggle:hover { color: var(--ink); background: #f2f3ee; }
+.search-select-clear:focus-visible, .search-select-toggle[data-focus-visible] { outline: 2px solid var(--blue); outline-offset: -2px; }
+.search-select[data-open] .search-select-toggle { color: var(--blue); }
+.search-select .field-error { display: block; }
+.search-select-popover { width: var(--trigger-width); }
+.search-select-text { display: grid; gap: 1px; min-width: 0; overflow-wrap: anywhere; }
+.search-select-text small { font-size: 12px; line-height: 1.5; font-weight: 400; color: var(--muted); }
+.select-option[data-focused] .search-select-text small { color: #3a5f9e; }
+.search-select-note { display: flex; align-items: center; margin: 0; padding: 10px; font-size: 13px; line-height: 1.6; color: var(--muted); }
+@media (pointer: coarse) { .select-option { min-height: 44px; } }
 .app-field-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 0 20px; }
 .app-field-grid > .app-field { margin-bottom: 22px; }
 .app-team-fields { border-left: 3px solid #f1c94d; padding-left: 20px; margin-bottom: 24px; }

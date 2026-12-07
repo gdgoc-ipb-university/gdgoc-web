@@ -250,6 +250,20 @@ describe("Tech League roles in Discord", () => {
   });
 });
 
+describe("Hubungkan Discord for a participant who isn't a member", () => {
+  it("lets them link and joins them to the server, and says whether the site gives the league roles", async () => {
+    const t = setup();
+    fakeDiscord();
+    const participant = await account(t, "peserta@example.com", { member: false });
+    expect(await t.query(internal.discord.linkProblem, { userId: participant.id })).toBeNull();
+    expect(await participant.query(api.discord.mine, {})).toMatchObject({ configured: true, leagueRoles: true, link: null });
+    await linked(t, participant, "111");
+    expect(await participant.query(api.discord.mine, {})).toMatchObject({ link: { username: "user111", joinStatus: "joined" } });
+    vi.stubEnv("DISCORD_ROLE_IDS", `member=${ids.member}`);
+    expect(await participant.query(api.discord.mine, {})).toMatchObject({ leagueRoles: false });
+  });
+});
+
 describe("before a key is turned on", () => {
   it("lists the linked accounts in the server that hold the role but wouldn't keep it, and changes nothing", async () => {
     vi.stubEnv("DISCORD_ROLE_IDS", "");

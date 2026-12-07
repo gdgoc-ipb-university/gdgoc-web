@@ -7,6 +7,7 @@ import { api } from "../../convex/_generated/api";
 import { authClient } from "@/lib/auth-client";
 import { readableError } from "@/lib/draft-session";
 import { discordLinkError, discordReturnUrls, linkRetryWait } from "@/lib/discord";
+import { leagueUrl } from "@/lib/league";
 import { Arrow } from "./icons";
 import { PixelIcon, type PixelIconName } from "./pixel-icons";
 
@@ -67,7 +68,9 @@ export function useDiscord() {
     for (let attempt = 0; ; attempt++) {
       let result: Awaited<ReturnType<typeof authClient.linkSocial>>;
       try {
-        result = await authClient.linkSocial({ provider: "discord", ...discordReturnUrls(`${window.location.pathname}${window.location.search}`) });
+        // On the league host, Discord sends the participant back there rather than to the main host (#630).
+        const origin = leagueUrl && window.location.origin === leagueUrl ? leagueUrl : "";
+        result = await authClient.linkSocial({ provider: "discord", ...discordReturnUrls(`${window.location.pathname}${window.location.search}`, origin) });
       } catch { setError("Belum bisa membuka Discord. Periksa koneksi, lalu coba lagi."); setWaiting(false); setBusy(null); return; }
       if (!result.error) return;
       const wait = linkRetryWait(result.error.status, (result.error as { retryAfter?: unknown }).retryAfter, attempt);

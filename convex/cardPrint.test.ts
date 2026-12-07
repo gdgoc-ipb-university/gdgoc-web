@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { FunctionReturnType } from "convex/server";
 import { api, components } from "./_generated/api";
 import schema from "./schema";
-import { withSeededRoles } from "./roles.testing";
+import { giveRole, withSeededRoles } from "./roles.testing";
 import { cardTokenPattern } from "../src/lib/member-card";
 import { noFilters } from "../src/lib/member-table";
 
@@ -35,7 +35,7 @@ async function world() {
   const rania = await account(t, "rania@example.com", "Rania Putri");
   const bima = await account(t, "bima@example.com", "Bima Sakti", { image: false });
   const citra = await account(t, "citra@example.com", "Citra Lestari");
-  await owner.mutation(api.dashboard.setRole, { ownerId: admin.id, role: "admin" });
+  await giveRole(t, owner, admin.id, "admin");
   await owner.mutation(api.dashboard.setMemberType, { ownerId: rania.id, memberType: "core", division: "Technical" });
   return { t, owner, admin, rania, bima, citra };
 }

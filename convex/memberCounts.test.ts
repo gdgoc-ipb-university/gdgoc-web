@@ -4,7 +4,7 @@ import betterAuthTest from "@convex-dev/better-auth/test";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { api, components, internal } from "./_generated/api";
 import schema from "./schema";
-import { withSeededRoles } from "./roles.testing";
+import { giveRole, takeRole, withSeededRoles } from "./roles.testing";
 import { ownerIds, scanStats } from "./dashboard";
 import { audienceCounts, countedStats, deleteProfile, insertProfile, patchProfile } from "./memberCounts";
 
@@ -82,8 +82,8 @@ describe("member counts (#471)", () => {
     }
 
     // Roles are counted from their assignments when read (#702), so giving one changes no stored count.
-    await owner.mutation(api.dashboard.setRole, { ownerId: admin.id, role: "admin" });
-    await owner.mutation(api.dashboard.setReviewer, { ownerId: member.id, reviewer: true });
+    await giveRole(t, owner, admin.id, "admin");
+    await giveRole(t, owner, member.id, "appreciationReviewer");
     await expectAgree(t);
     const held = (name: string) => expect.objectContaining({ name, members: 1 });
     expect(await owner.query(api.dashboard.stats)).toMatchObject({ withRoles: 2, roles: expect.arrayContaining([held("Admin"), held("Peninjau Apresiasi")]) });
@@ -95,7 +95,7 @@ describe("member counts (#471)", () => {
     expect(await expectAgree(t)).toMatchObject({ core: 1, unconfirmed: 0, divisions: expect.objectContaining({ "Media & Creative": 1 }) });
     await admin.mutation(api.dashboard.setMemberType, { ownerId: member.id, memberType: "bod", division: "Technical" });
     expect(await expectAgree(t)).toMatchObject({ core: 0, bod: 1, divisions: expect.objectContaining({ "Media & Creative": 0, Technical: 1 }) });
-    await owner.mutation(api.dashboard.setRole, { ownerId: admin.id, role: "member" });
+    await takeRole(t, owner, admin.id, "admin");
     expect(await owner.query(api.dashboard.stats)).toMatchObject({ withRoles: 1 });
 
     await owner.mutation(api.dashboard.deleteAccount, { ownerId: leaver.id, confirmName: "leaver" });

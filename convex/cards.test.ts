@@ -4,7 +4,7 @@ import betterAuthTest from "@convex-dev/better-auth/test";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { api, components } from "./_generated/api";
 import schema from "./schema";
-import { withSeededRoles } from "./roles.testing";
+import { giveRole, withSeededRoles } from "./roles.testing";
 import { cardTokenPattern } from "../src/lib/member-card";
 
 const modules = import.meta.glob("./**/*.ts");
@@ -32,7 +32,7 @@ async function world() {
   const admin = await account(t, "admin@example.com", "Admin");
   const member = await account(t, "member@example.com", "Rania Putri");
   const other = await account(t, "other@example.com", "Bima Sakti");
-  await owner.mutation(api.dashboard.setRole, { ownerId: admin.id, role: "admin" });
+  await giveRole(t, owner, admin.id, "admin");
   return { t, owner, admin, member, other };
 }
 type Caller = Awaited<ReturnType<typeof account>>;
@@ -142,7 +142,7 @@ describe("member cards", () => {
   it("refuses admins acting on another admin's card", async () => {
     const { t, owner, admin } = await world();
     const second = await account(t, "admin2@example.com", "Admin Dua");
-    await owner.mutation(api.dashboard.setRole, { ownerId: second.id, role: "admin" });
+    await giveRole(t, owner, second.id, "admin");
     await open(second);
     await expect(admin.mutation(api.cards.setRevoked, { ownerId: second.id, revoked: true })).rejects.toThrow(/Hanya pemilik/);
   });

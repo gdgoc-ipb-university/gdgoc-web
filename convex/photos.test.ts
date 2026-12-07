@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { api, components, internal } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
 import schema from "./schema";
-import { withSeededRoles } from "./roles.testing";
+import { giveRole, withSeededRoles } from "./roles.testing";
 import { photoLimits } from "../src/lib/profile-photo";
 
 const modules = import.meta.glob("./**/*.ts");
@@ -35,8 +35,8 @@ async function world() {
   const admin = await account(t, "admin@example.com", "Admin");
   const other = await account(t, "other@example.com", "Admin Lain");
   const member = await account(t, "member@example.com", "Rania Putri");
-  await owner.mutation(api.dashboard.setRole, { ownerId: admin.id, role: "admin" });
-  await owner.mutation(api.dashboard.setRole, { ownerId: other.id, role: "admin" });
+  await giveRole(t, owner, admin.id, "admin");
+  await giveRole(t, owner, other.id, "admin");
   return { t, owner, admin, other, member };
 }
 

@@ -4,16 +4,13 @@ import betterAuthTest from "@convex-dev/better-auth/test";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { api, components } from "./_generated/api";
 import schema from "./schema";
-import { withSeededRoles } from "./roles.testing";
+import { giveRole, systemRoleId, withSeededRoles } from "./roles.testing";
 
 const modules = import.meta.glob("./**/*.ts");
 const page = { numItems: 20, cursor: null };
 const everyone = { search: "", filters: {}, page: 1, pageSize: 20 };
 
 function setup() { const t = convexTest(schema, modules); betterAuthTest.register(t); return withSeededRoles(t); }
-/** A seeded system role, once a call has seeded them. */
-const systemRole = async (t: ReturnType<typeof setup>, system: string) =>
-  (await t.run((ctx) => ctx.db.query("roles").withIndex("by_system", (q) => q.eq("system", system)).unique()))!;
 async function account(t: ReturnType<typeof setup>, email: string, { onboarded = true, name = email.split("@")[0] } = {}) {
   const user = await t.mutation(components.betterAuth.adapter.create, {
     input: { model: "user", data: { name, email, emailVerified: true, createdAt: Date.now(), updatedAt: Date.now() } },
@@ -53,7 +50,7 @@ describe("dashboard roles and member management", () => {
     await expect(member.mutation(api.dashboard.setRole, { ownerId: other.id, role: "admin" })).rejects.toThrow("“Kelola peran”");
     await expect(owner.mutation(api.dashboard.setRole, { ownerId: owner.id, role: "member" })).rejects.toThrow("konfigurasi server");
     // The Peran facet (#702): a role given by hand, owners, or members without a role.
-    const adminRole = (await systemRole(t, "admin"))._id;
+    const adminRole = await systemRoleId(t, "admin");
     const emails = async (roles: string[]) => (await member.query(api.dashboard.members, { ...everyone, filters: { roles } })).rows.map((row) => row.email).sort();
     expect(await emails([adminRole])).toEqual(["member@example.com"]);
     expect(await emails(["owner"])).toEqual(["owner@example.com"]);
@@ -89,7 +86,7 @@ describe("dashboard roles and member management", () => {
     const admin = await account(t, "admin@example.com", { name: "Admin" });
     const member = await account(t, "member@example.com", { name: "Anggota" });
     await account(t, "fresh@example.com", { onboarded: false });
-    await owner.mutation(api.dashboard.setRole, { ownerId: admin.id, role: "admin" });
+    await giveRole(t, owner, admin.id, "admin");
     await expect(admin.query(api.dashboard.exportMembers, { paginationOpts: page })).rejects.toThrow("“Unduh data pribadi”");
     await expect(member.query(api.dashboard.exportMembers, { paginationOpts: page })).rejects.toThrow("“Unduh data pribadi”");
     const first = await owner.query(api.dashboard.exportMembers, { paginationOpts: { numItems: 2, cursor: null } });
@@ -103,7 +100,7 @@ describe("dashboard roles and member management", () => {
     const owner = await account(t, "owner@example.com", { name: "Pemilik" });
     const admin = await account(t, "admin@example.com", { name: "Admin" });
     const member = await account(t, "member@example.com", { name: "Anggota" });
-    await owner.mutation(api.dashboard.setRole, { ownerId: admin.id, role: "admin" });
+    await giveRole(t, owner, admin.id, "admin");
     const row = async () => (await admin.query(api.dashboard.members, everyone)).rows.find((item) => item.ownerId === member.id)!;
     expect(await row()).toMatchObject({ instagramChangedAt: null });
     const values = { fullName: "Anggota", institutionKind: "campus" as const, campus: "IPB University", studyProgram: "Ilmu Komputer", instagram: "anggota.baru" };
@@ -156,7 +153,7 @@ describe("dashboard roles and member management", () => {
     const media = await account(t, "media@example.com", { name: "Mira Media" });
     const tech = await account(t, "tech@example.com", { name: "Teguh Teknis" });
     const board = await account(t, "board@example.com", { name: "Bima BoD" });
-    await owner.mutation(api.dashboard.setRole, { ownerId: admin.id, role: "admin" });
+    await giveRole(t, owner, admin.id, "admin");
     // Self-declared during onboarding: no review yet.
     await t.run(async (ctx) => {
       for (const [id, division] of [[media.id, "Media & Creative"], [tech.id, "Technical"]]) {
@@ -246,7 +243,7 @@ describe("dashboard roles and member management", () => {
     const admin = await account(t, "admin@example.com", { name: "Admin" });
     const member = await account(t, "member@example.com", { name: "Anggota Hapus" });
     const keeper = await account(t, "keeper@example.com", { name: "Anggota Lain" });
-    await owner.mutation(api.dashboard.setRole, { ownerId: admin.id, role: "admin" });
+    await giveRole(t, owner, admin.id, "admin");
     const due = new Date(Date.now() + 55 * 3600000).toISOString().slice(0, 16);
     const id = await owner.mutation(api.assignments.create, { values: { title: "Tugas", description: "Kerjakan.", dueAt: due }, publish: true });
     const other = await owner.mutation(api.assignments.create, { values: { title: "Tugas mentor", description: "Nilai.", dueAt: due }, publish: true });
@@ -319,7 +316,7 @@ describe("dashboard roles and member management", () => {
     expect(await member.query(api.dashboard.viewer)).toMatchObject({ role: "member", permissions: expect.arrayContaining(["appreciations.review"]) });
     expect(await member.query(api.auth.viewer)).toMatchObject({ isAdmin: true });
     expect((await member.query(api.appreciations.queue, queue)).page).toEqual([]);
-    const reviewerRole = (await systemRole(t, "appreciationReviewer"))._id;
+    const reviewerRole = await systemRoleId(t, "appreciationReviewer");
     expect((await owner.query(api.dashboard.members, { ...everyone, filters: { roles: [reviewerRole] } })).rows.map((row) => [row.email, row.roles])).toEqual([["member@example.com", ["Peninjau Apresiasi"]]]);
     const held = (name: string) => expect.objectContaining({ name, members: 1 });
     expect(await owner.query(api.dashboard.stats)).toMatchObject({ withRoles: 2, roles: expect.arrayContaining([held("Admin"), held("Peninjau Apresiasi")]) });
@@ -349,13 +346,13 @@ describe("dashboard roles and member management", () => {
     const owner = await account(t, "owner@example.com");
     const admin = await account(t, "admin@example.com");
     const member = await account(t, "member@example.com");
-    await owner.mutation(api.dashboard.setRole, { ownerId: admin.id, role: "admin" });
+    await giveRole(t, owner, admin.id, "admin");
     await expect(member.mutation(api.dashboard.setActive, { ownerId: admin.id, active: false })).rejects.toThrow("hanya untuk pemegang izin");
     await expect(admin.mutation(api.dashboard.setActive, { ownerId: owner.id, active: false })).rejects.toThrow("pemilik tidak bisa");
     await expect(admin.mutation(api.dashboard.setActive, { ownerId: admin.id, active: false })).rejects.toThrow("akunmu sendiri");
     // Admins change other people's access, so only owners manage their accounts (ADR 0023).
     const peer = await account(t, "peer@example.com");
-    await owner.mutation(api.dashboard.setRole, { ownerId: peer.id, role: "admin" });
+    await giveRole(t, owner, peer.id, "admin");
     await expect(admin.mutation(api.dashboard.setActive, { ownerId: peer.id, active: false })).rejects.toThrow("Hanya pemilik yang bisa mengelola akun yang mengatur akses");
     // An owner deactivates an admin without removing the role first; it holds nothing until reactivated.
     await owner.mutation(api.dashboard.setActive, { ownerId: peer.id, active: false });
@@ -390,7 +387,7 @@ describe("dashboard roles and member management", () => {
     const tech = await account(t, "tech@example.com", { name: "Tekno" });
     const media = await account(t, "media@example.com", { name: "Media" });
     const gone = await account(t, "gone@example.com", { name: "Pergi" });
-    await owner.mutation(api.dashboard.setRole, { ownerId: admin.id, role: "admin" });
+    await giveRole(t, owner, admin.id, "admin");
     await owner.mutation(api.dashboard.setMemberType, { ownerId: media.id, memberType: "core", division: "Media & Creative" });
     await owner.mutation(api.dashboard.setActive, { ownerId: gone.id, active: false });
     // A self-declared tag: Core Team Technical, not yet confirmed by staff.
@@ -399,7 +396,7 @@ describe("dashboard roles and member management", () => {
       await ctx.db.patch(profile!._id, { memberType: "core", division: "Technical" });
     });
     const names = async (filters: object) => (await owner.query(api.dashboard.members, { ...everyone, filters, sort: "name-asc" as const })).rows.map((row) => row.fullName);
-    const adminRole = (await systemRole(t, "admin"))._id;
+    const adminRole = await systemRoleId(t, "admin");
     expect(await names({ roles: ["owner"] })).toEqual(["Pemilik"]);
     expect(await names({ roles: ["owner", adminRole] })).toEqual(["Admin", "Pemilik"]);
     expect(await names({ roles: ["none"] })).toEqual(["Media", "Pergi", "Tekno"]);
@@ -440,7 +437,7 @@ describe("dashboard roles and member management", () => {
     const owner = await account(t, "owner@example.com");
     const admin = await account(t, "admin@example.com");
     const member = await account(t, "member@example.com");
-    await owner.mutation(api.dashboard.setRole, { ownerId: admin.id, role: "admin" });
+    await giveRole(t, owner, admin.id, "admin");
     for (const ownerId of [owner.id, member.id]) {
       await expect(member.mutation(api.dashboard.setMemberType, { ownerId, memberType: "core", division: "Technical" })).rejects.toThrow("hanya untuk pemegang izin");
     }
@@ -485,7 +482,7 @@ describe("staff correcting a member's profile (#235)", () => {
     const other = await account(t, "other-admin@example.com", { name: "Admin Dua" });
     const member = await account(t, "member@example.com", { name: "Rania" });
     const fresh = await account(t, "fresh@example.com", { onboarded: false });
-    for (const id of [admin.id, other.id]) await owner.mutation(api.dashboard.setRole, { ownerId: id, role: "admin" });
+    for (const id of [admin.id, other.id]) await giveRole(t, owner, id, "admin");
     return { t, owner, admin, other, member, fresh };
   }
 

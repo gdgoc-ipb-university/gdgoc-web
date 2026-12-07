@@ -4,7 +4,7 @@ import betterAuthTest from "@convex-dev/better-auth/test";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { api, components, internal } from "./_generated/api";
 import schema from "./schema";
-import { withSeededRoles } from "./roles.testing";
+import { giveRole, takeRole, withSeededRoles } from "./roles.testing";
 import { wibDay } from "../src/lib/gathering";
 
 const modules = import.meta.glob("./**/*.ts");
@@ -32,7 +32,7 @@ async function gogoWorld() {
   const owner = await account(t, "owner@example.com", "Pemilik");
   const admin = await account(t, "admin@example.com", "Admin Satu");
   const member = await account(t, "member@example.com", "Rania Member");
-  await owner.mutation(api.dashboard.setRole, { ownerId: admin.id, role: "admin" });
+  await giveRole(t, owner, admin.id, "admin");
   return { t, owner, admin, member };
 }
 
@@ -238,7 +238,7 @@ describe("Moderator Discord (#673)", () => {
     const { t, owner, member } = await gogoWorld();
     const moderator = member;
     await expect(moderator.query(api.gogo.overview, {})).rejects.toThrow(/“Kelola Gogo”/);
-    await owner.mutation(api.dashboard.setGogoModerator, { ownerId: moderator.id, moderator: true });
+    await giveRole(t, owner, moderator.id, "gogoModerator");
 
     expect(await moderator.query(api.gogo.overview, {})).toMatchObject({ canManageTeachers: true });
     const id = await moderator.mutation(api.gogo.addFact, fact);
@@ -260,14 +260,14 @@ describe("Moderator Discord (#673)", () => {
     await expect(moderator.query(api.gogo.facts, {})).rejects.toThrow(/dinonaktifkan/);
     await owner.mutation(api.dashboard.setActive, { ownerId: moderator.id, active: true });
     expect(await moderator.query(api.gogo.facts, {})).toHaveLength(1);
-    await owner.mutation(api.dashboard.setGogoModerator, { ownerId: moderator.id, moderator: false });
+    await takeRole(t, owner, moderator.id, "gogoModerator");
     await expect(moderator.mutation(api.gogo.removeTeacher, { discordId: teacherId })).rejects.toThrow(/“Kelola pengajar Gogo”/);
   });
 
   it("gives an admin the teachers, which the admin role alone does not", async () => {
-    const { owner, admin } = await gogoWorld();
+    const { t, owner, admin } = await gogoWorld();
     await expect(admin.mutation(api.gogo.allowTeacher, { discordId: teacherId })).rejects.toThrow(/“Kelola pengajar Gogo”/);
-    await owner.mutation(api.dashboard.setGogoModerator, { ownerId: admin.id, moderator: true });
+    await giveRole(t, owner, admin.id, "gogoModerator");
     expect(await admin.query(api.gogo.overview, {})).toMatchObject({ canManageTeachers: true });
     await admin.mutation(api.gogo.allowTeacher, { discordId: teacherId });
     expect((await admin.query(api.gogo.teachers, {})).teachers).toHaveLength(1);

@@ -1,14 +1,16 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { useEffect, useReducer } from "react";
 import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import axe from "axe-core";
 import { getFunctionName, type FunctionReference } from "convex/server";
 import { catalystCohort } from "@/lib/cohort";
+import { pageSlice } from "@/lib/member-table";
 import { ProgramRoster } from "./program";
 import { ViewerContext, type DashboardViewer } from "./viewer";
 import { keysFor } from "./viewer.testing";
 
-// The roster and its import against a fake Convex that serves one Catalyst cohort.
+// The roster and its import against a fake Convex that serves one Catalyst cohort, its participants a page at a time.
 const cohort = { _id: "c1", slug: "catalyst-2026", name: "GDGoC Catalyst 2026/27", status: "setup", roles: catalystCohort.roles };
 const row = (id: string, email: string, name: string, role: string, extra: object = {}) =>
   ({ _id: id, email, name, role, status: "active", ownerId: null, claimedAt: null, teamId: null, importedAt: Date.UTC(2026, 10, 27), fullName: null, campus: null, ...extra });
@@ -20,7 +22,29 @@ const rows = [
 ];
 const mentors = [{ _id: "m1", ownerId: "u9", role: "hacker", name: "Raka Mentor", active: true }];
 const teams = [{ _id: "t1", name: "Tim Kopi" }, { _id: "t2", name: "Tim Teh" }];
-const roster = { cohort, rows, mentors, teams };
+const active = rows.filter((row) => row.status === "active");
+const roster = {
+  cohort, mentors, teams, counts: { participants: rows.length, active: active.length, claimed: active.filter((row) => row.ownerId).length },
+  members: active.map((row) => ({ _id: row._id, name: row.fullName ?? row.name, role: row.role, teamId: row.teamId })),
+};
+// The same arguments give the same object, as Convex's cache does.
+const results = new Map<string, unknown>();
+function participants(args: Record<string, unknown>) {
+  const key = JSON.stringify(args);
+  if (!results.has(key)) {
+    const term = String(args.search).toLowerCase();
+    const statusOf = (row: (typeof rows)[number]) => row.status === "withdrawn" ? "withdrawn" : row.ownerId ? "claimed" : "unclaimed";
+    const found = rows.filter((row) => (args.status === "all" || statusOf(row) === args.status) && (args.team === "all" || (row.status === "active" && !row.teamId))
+      && (!term || [row.fullName ?? "", row.name, row.email].some((value) => value.toLowerCase().includes(term))));
+    const counts: Record<string, number> = { all: found.length, hacker: 0, hipster: 0, hustler: 0 };
+    for (const row of found) counts[row.role] += 1;
+    const shown = (args.role === "all" ? found : found.filter((row) => row.role === args.role)).sort((a, b) => a.name.localeCompare(b.name, "id"));
+    const slice = pageSlice(shown.length, Number(args.page), Number(args.pageSize));
+    results.set(key, { rows: shown.slice(slice.start, slice.end), counts, total: shown.length, page: slice.page, pageSize: slice.pageSize, pageCount: slice.pageCount });
+  }
+  return results.get(key);
+}
+const importRoster = rows.map(({ email, name, role }) => ({ email, name, role }));
 const members = { rows: [
   { ownerId: "u9", fullName: "Raka Mentor", campus: "IPB University", role: "member", active: true },
   { ownerId: "u8", fullName: "Rani Mentor", campus: "IPB University", role: "member", active: true },
@@ -31,17 +55,35 @@ const setMentor = vi.fn(async () => null);
 const setTeam = vi.fn(async () => null);
 const deleteTeam = vi.fn(async () => null);
 vi.mock("convex/react", () => ({
-  useQuery: (ref: FunctionReference<"query">, args: unknown) => args === "skip" ? undefined : ({ "cohorts:roster": roster, "dashboard:members": members } as Record<string, unknown>)[getFunctionName(ref)],
+  useQuery: (ref: FunctionReference<"query">, args: Record<string, unknown> | "skip") => args === "skip" ? undefined
+    : getFunctionName(ref) === "cohorts:participants" ? participants(args)
+    : ({ "cohorts:roster": roster, "cohorts:importRoster": importRoster, "dashboard:members": members } as Record<string, unknown>)[getFunctionName(ref)],
   useMutation: (ref: FunctionReference<"mutation">) => ({ "cohorts:importEnrolments": importEnrolments, "cohorts:setMentor": setMentor, "cohorts:setTeam": setTeam, "cohorts:deleteTeam": deleteTeam } as Record<string, unknown>)[getFunctionName(ref)] ?? vi.fn(async () => null),
   useConvex: () => ({ query: exportBevy }),
 }));
 const exportBevy = vi.fn(async () => [{ email: "budi@gmail.com", name: "Budi Santoso" }, { email: "citra@gmail.com", name: "Citra" }]);
+// Next updates `useSearchParams` after pushState and replaceState; the fake does the same with an event.
+vi.mock("next/navigation", () => ({
+  usePathname: () => window.location.pathname,
+  useSearchParams: () => {
+    const [, rerender] = useReducer((count: number) => count + 1, 0);
+    useEffect(() => { window.addEventListener("test:url", rerender); return () => window.removeEventListener("test:url", rerender); }, []);
+    return new URLSearchParams(window.location.search);
+  },
+}));
 
 const viewer: DashboardViewer = { id: "me" as DashboardViewer["id"], name: "Saya", email: "me@example.com", role: "admin", active: true, onboarded: true, permissions: keysFor("admin"), roles: ["Admin"], memberType: null, division: null, tagConfirmed: false, campus: "", studyProgram: "", instagram: "", doorHelper: false, photo: null, photoUploaded: false };
 const show = (role: DashboardViewer["role"] = "admin") => render(<ViewerContext.Provider value={{ ...viewer, role, permissions: keysFor(role) }}><ProgramRoster slug="catalyst-2026" /></ViewerContext.Provider>);
 const bodyRows = () => within(screen.getByRole("table")).getAllByRole("row").slice(1);
 
-afterEach(() => { cleanup(); importEnrolments.mockClear(); setMentor.mockClear(); setTeam.mockClear(); deleteTeam.mockClear(); });
+beforeEach(() => {
+  window.history.replaceState(null, "", "/dashboard/program/catalyst-2026");
+  for (const method of ["pushState", "replaceState"] as const) {
+    const original = window.history[method].bind(window.history);
+    vi.spyOn(window.history, method).mockImplementation((...args) => { original(...args); window.dispatchEvent(new Event("test:url")); });
+  }
+});
+afterEach(() => { cleanup(); vi.restoreAllMocks(); results.clear(); importEnrolments.mockClear(); setMentor.mockClear(); setTeam.mockClear(); deleteTeam.mockClear(); });
 
 describe("program roster", () => {
   it("lists participants with role and sign-in status as an accessible table, and searches by name or email", async () => {
@@ -57,7 +99,27 @@ describe("program roster", () => {
     const result = await axe.run(container, { runOnly: { type: "tag", values: ["wcag2a", "wcag2aa", "wcag21aa", "wcag22aa"] }, rules: { "color-contrast": { enabled: false } } });
     expect(result.violations.map(({ id, nodes }) => ({ id, elements: nodes.map((node) => node.html) }))).toEqual([]);
     await userEvent.type(screen.getByRole("searchbox", { name: "Cari nama atau email peserta" }), "citra@");
+    await waitFor(() => expect(bodyRows()).toHaveLength(1));
+    expect(window.location.search).toBe("?q=citra%40");
+  });
+
+  it("filters by role tab, status and team from the URL, with each role's count, and offers a way back (#685)", async () => {
+    window.history.replaceState(null, "", "/dashboard/program/catalyst-2026?role=hustler");
+    show();
+    const tabs = screen.getByRole("group", { name: "Peran" });
+    expect(within(tabs).getAllByRole("button").map((tab) => tab.textContent)).toEqual(["Semua 4", "Hacker 1", "Hipster 1", "Hustler 2"]);
+    expect(bodyRows().map((tr) => tr.querySelector("th")?.textContent)).toEqual([expect.stringContaining("Dina"), expect.stringContaining("Fina")]);
+    await userEvent.click(within(tabs).getByRole("button", { name: /Hacker/ }));
+    expect(window.location.search).toBe("?role=hacker");
     expect(bodyRows()).toHaveLength(1);
+    window.history.pushState(null, "", "/dashboard/program/catalyst-2026?team=none");
+    expect(await screen.findByText("Fina")).toBeTruthy();
+    expect(bodyRows().map((tr) => tr.querySelector("th")?.textContent)).toEqual([expect.stringContaining("Budi Santoso"), expect.stringContaining("Fina")]);
+    window.history.pushState(null, "", "/dashboard/program/catalyst-2026?role=hipster&status=withdrawn");
+    expect(await screen.findByText("Tidak ada peserta yang cocok.")).toBeTruthy();
+    await userEvent.click(screen.getByRole("button", { name: "Hapus pencarian dan filter" }));
+    expect(window.location.search).toBe("");
+    expect(bodyRows()).toHaveLength(4);
   });
 
   it("shows teams with their role mix and who has no team, adds and removes members, and deletes a team after asking", async () => {
@@ -66,11 +128,10 @@ describe("program roster", () => {
     expect(section.textContent).toContain("2 tim · 1 dari 3 peserta aktif sudah punya tim");
     const kopi = within(section).getByRole("heading", { name: "Tim Kopi" }).closest("li")!;
     expect(kopi.textContent).toContain("Hipster 1");
-    // The withdrawn participant is in no list; the two active ones without a team are.
+    // The two active participants without a team are counted, and listed in the table through a link (#685).
     const unassigned = within(section).getByRole("heading", { name: /Belum punya tim/ }).parentElement!;
-    expect(unassigned.textContent).toContain("Budi Santoso");
-    expect(unassigned.textContent).toContain("Fina");
-    expect(unassigned.textContent).not.toContain("Dina");
+    expect(unassigned.textContent).toContain("(2)");
+    expect(within(unassigned).getByRole("link", { name: "Lihat 2 peserta tanpa tim" }).getAttribute("href")).toBe("/dashboard/program/catalyst-2026?team=none#peserta");
     await userEvent.click(within(kopi as HTMLElement).getByRole("button", { name: "Keluarkan Citra dari Tim Kopi" }));
     expect(setTeam).toHaveBeenCalledWith({ id: "e2", teamId: null });
     const teh = within(section).getByRole("heading", { name: "Tim Teh" }).closest("li")!;

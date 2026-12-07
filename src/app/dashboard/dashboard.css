@@ -996,6 +996,10 @@ th[aria-sort="ascending"] .dash-sort, th[aria-sort="descending"] .dash-sort { co
   .dash-table-cards .dash-table-member { position: static; display: block; min-width: 0; padding-bottom: 6px; }
   .dash-table-cards td[data-label]::before { content: attr(data-label); flex: none; width: 96px; font: 500 11px/1.6 var(--font-mono), monospace; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
   .dash-table-cards .dash-table-stack { min-width: 0; }
+  /* A row's menu sits in the card's top corner, clear of the name. */
+  .dash-table-cards tr:has(.dash-table-actions) { position: relative; }
+  .dash-table-cards tr:has(.dash-table-actions) .dash-table-member { padding-right: 44px; }
+  .dash-table-cards .dash-table-actions { position: absolute; top: 8px; right: 8px; width: auto; padding: 0; background: none; box-shadow: none; }
 }
 
 .dash-league-works { list-style: none; padding: 0; margin: 14px 0 0; display: grid; gap: 10px; }

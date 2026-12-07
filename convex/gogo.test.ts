@@ -179,6 +179,26 @@ describe("trusted teachers", () => {
     expect((await auditRows(t)).map((row) => [row.action, row.target])).toEqual([["teacherAllowed", teacherId], ["teacherRemoved", teacherId], ["teacherAllowed", teacherId]]);
   });
 
+  it("finds members by Discord username as well as by name, once each, up to 10 (#673)", async () => {
+    const { t, owner, member, admin } = await gogoWorld();
+    const link = (ownerId: string, discordId: string, username: string, joinStatus: "joined" | "pending" = "joined") =>
+      t.run((ctx) => ctx.db.insert("discordLinks", { ownerId, discordId, username, linkedAt: 1, joinStatus, attempts: 1 }));
+    await link(member.id, teacherId, "rania_kopi");
+    await link(admin.id, "223456789012345678", "rania.admin", "pending");
+    const candidate = { discordId: teacherId, name: "Rania Member", username: "rania_kopi" };
+    expect(await owner.query(api.gogo.teacherCandidates, { search: "rania_ko" })).toEqual([candidate]);
+    // Rania matches by name and by username, and comes back once; the admin's link hasn't joined the server.
+    expect(await owner.query(api.gogo.teacherCandidates, { search: "Rania" })).toEqual([candidate]);
+    await owner.mutation(api.gogo.allowTeacher, { discordId: teacherId });
+    expect(await owner.query(api.gogo.teacherCandidates, { search: "rania_ko" })).toEqual([]);
+
+    for (let i = 0; i < 12; i++) {
+      const extra = await account(t, `nadia${i}@example.com`, `Peserta ${i}`);
+      await link(extra.id, `3${String(i).padStart(2, "0")}456789012345678`, `nadia${i}`);
+    }
+    expect(await owner.query(api.gogo.teacherCandidates, { search: "nadia" })).toHaveLength(10);
+  });
+
   it("names an Administrator who allowed a teacher in Discord", async () => {
     const { t, admin } = await gogoWorld();
     await t.run(async (ctx) => {

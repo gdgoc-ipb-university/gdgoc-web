@@ -8,6 +8,7 @@ import { readableError } from "@/lib/draft-session";
 import { isSnowflake } from "@/lib/gogo";
 import { dateLabel, LoadingPanel } from "../../appreciation/shared";
 import { ConfirmDialog, IconButton } from "../data-table";
+import { PixelIcon } from "../../pixel-icons";
 
 type Teacher = FunctionReturnType<typeof api.gogo.teachers>["teachers"][number];
 
@@ -16,7 +17,10 @@ function allowedByLine(teacher: Teacher) {
   return `di dashboard${teacher.allowedBy.name ? ` oleh ${teacher.allowedBy.name}` : ""}`;
 }
 
-/** Owners and moderators: allow a member found by name who linked Discord and joined the server, or anyone by their Discord id. */
+/**
+ * Owners and moderators: allow a member found by name or Discord username who linked Discord and joined the server, or
+ * anyone by their Discord id. Each match shows its Discord username, as the members list does, to tell namesakes apart.
+ */
 function AllowForm() {
   const allow = useMutation(api.gogo.allowTeacher);
   const [search, setSearch] = useState("");
@@ -37,12 +41,12 @@ function AllowForm() {
     <h2>Izinkan pengajar</h2>
     <fieldset disabled={busy} className="dash-gogo-allow-fields">
       <div className="app-field"><label htmlFor="gogo-teacher-search">Cari anggota</label>
-        <input id="gogo-teacher-search" type="search" value={search} onChange={(event) => { setSearch(event.target.value); setPicked(""); }} placeholder="Nama anggota" autoComplete="off" aria-describedby="gogo-teacher-search-hint" />
-        <p className="field-hint" id="gogo-teacher-search-hint">Anggota yang sudah menautkan Discord dan bergabung ke server.</p>
+        <input id="gogo-teacher-search" type="search" value={search} onChange={(event) => { setSearch(event.target.value); setPicked(""); }} placeholder="Nama atau username Discord" autoComplete="off" aria-describedby="gogo-teacher-search-hint" />
+        <p className="field-hint" id="gogo-teacher-search-hint">Cari dengan nama atau username Discord. Hanya anggota yang sudah menautkan Discord dan bergabung ke server.</p>
         {candidates !== undefined && <fieldset className="dash-gogo-candidates"><legend className="sr-only">Hasil pencarian</legend>
           {candidates.length ? candidates.map((candidate) => <label key={candidate.discordId} className="dash-gogo-check">
             <input type="radio" name="gogo-teacher" checked={picked === candidate.discordId} onChange={() => { setPicked(candidate.discordId); setTyped(""); }} />
-            {candidate.name}{candidate.username && <span className="app-small"> · {candidate.username}</span>}
+            <span className="dash-gogo-candidate">{candidate.name}{candidate.username && <>{" "}<small className="dash-discord-handle"><PixelIcon name="discord" size={12} /><span className="sr-only">Discord:</span>{" "}{candidate.username}</small></>}</span>
           </label>) : <p className="app-small" role="status">Tidak ada anggota yang cocok.</p>}
         </fieldset>}</div>
       <div className="app-field"><label htmlFor="gogo-teacher-id">Atau ID Discord</label>

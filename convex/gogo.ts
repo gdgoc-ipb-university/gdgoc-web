@@ -1,8 +1,9 @@
 import { ConvexError, v } from "convex/values";
 import { paginationOptsValidator } from "convex/server";
 import { internalMutation, mutation, query, type MutationCtx } from "./_generated/server";
-import type { Id } from "./_generated/dataModel";
+import type { Doc, Id } from "./_generated/dataModel";
 import { managesGogoTeachers, requireGogoManager, requireGogoTeacherManager } from "./access";
+import { linkOf } from "./discordLinks";
 import { gogoKind, gogoLiveliness } from "./schema";
 import { accountNames, audit, deleteFact, discordNames, gogoState, insertFact, knownNames, liveFacts, nextVersion, patchState, updateFact } from "./gogoStore";
 import { wibDay } from "../src/lib/gathering";
@@ -163,8 +164,9 @@ export const teachers = query({
 });
 
 /**
- * Owners and moderators: members found by name who linked Discord, joined the server and aren't teachers yet, at most 10, for the
- * allow form. A search of a few profiles rather than every Discord link.
+ * Owners and moderators: members found by their name or their Discord username (#673) who linked Discord, joined the
+ * server and aren't teachers yet, at most 10, for the allow form. Two search index reads of 25 at most, name matches
+ * first, rather than every Discord link.
  */
 export const teacherCandidates = query({
   args: { search: v.string() },
@@ -172,16 +174,23 @@ export const teacherCandidates = query({
     await requireGogoTeacherManager(ctx);
     const term = search.trim();
     if (term.length < 2) return [];
-    const found: { discordId: string; name: string; username: string | null }[] = [];
-    for (const profile of await ctx.db.query("memberProfiles").withSearchIndex("search_name", (q) => q.search("fullName", term)).take(25)) {
-      const link = await ctx.db.query("discordLinks").withIndex("by_owner", (q) => q.eq("ownerId", profile.ownerId)).first();
-      if (!link || link.joinStatus !== "joined") continue;
+    const [byName, byUsername] = await Promise.all([
+      ctx.db.query("memberProfiles").withSearchIndex("search_name", (q) => q.search("fullName", term)).take(25),
+      ctx.db.query("discordLinks").withSearchIndex("search_username", (q) => q.search("username", term)).take(25),
+    ]);
+    const pairs: { profile: Doc<"memberProfiles"> | null; link: Doc<"discordLinks"> | null }[] = [
+      ...await Promise.all(byName.map(async (profile) => ({ profile, link: await linkOf(ctx, profile.ownerId) }))),
+      ...await Promise.all(byUsername.map(async (link) => ({ link, profile: await ctx.db.query("memberProfiles").withIndex("by_owner", (q) => q.eq("ownerId", link.ownerId)).unique() }))),
+    ];
+    const found = new Map<string, { discordId: string; name: string; username: string | null }>();
+    for (const { profile, link } of pairs) {
+      if (!profile || !link || link.joinStatus !== "joined" || found.has(link.discordId)) continue;
       const teacher = await ctx.db.query("gogoTeachers").withIndex("by_discord", (q) => q.eq("discordId", link.discordId)).first();
       if (teacher && teacher.removedAt === undefined) continue;
-      found.push({ discordId: link.discordId, name: profile.fullName, username: link.username ?? null });
-      if (found.length === 10) break;
+      found.set(link.discordId, { discordId: link.discordId, name: profile.fullName, username: link.username ?? null });
+      if (found.size === 10) break;
     }
-    return found;
+    return [...found.values()];
   },
 });
 

@@ -49,12 +49,14 @@ describe("Pengajar", () => {
     await accessible(container);
   });
 
-  it("lets owners search members who linked Discord and allow one", async () => {
+  it("lets owners search members who linked Discord by name or Discord username and allow one", async () => {
     results = { ...manages, "gogo:teachers": teachers, "gogo:teacherCandidates": [{ discordId: "323456789012345678", name: "Sari Lestari", username: "sari.dev" }] };
     show(<GogoTeachers />);
     expect(screen.queryByRole("radio")).toBeNull();
-    await userEvent.type(screen.getByRole("searchbox", { name: "Cari anggota" }), "Sari");
-    await userEvent.click(screen.getByRole("radio", { name: /Sari Lestari/ }));
+    expect(screen.getByRole("searchbox", { name: "Cari anggota" }).getAttribute("placeholder")).toBe("Nama atau username Discord");
+    await userEvent.type(screen.getByRole("searchbox", { name: "Cari anggota" }), "sari.d");
+    // The Discord username tells namesakes apart (#673), named for screen readers.
+    await userEvent.click(screen.getByRole("radio", { name: "Sari Lestari Discord: sari.dev" }));
     await userEvent.click(screen.getByRole("button", { name: "Izinkan" }));
     expect(mutations["gogo:allowTeacher"]).toHaveBeenCalledWith({ discordId: "323456789012345678" });
   });

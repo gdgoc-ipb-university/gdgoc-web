@@ -37,7 +37,7 @@ async function account(t: T, email: string, { member = true, onboarded = true, d
 }
 
 /** A team of this season (or `season`) with these accounts in it. */
-function team(t: T, track: LeagueTrack, owners: string[], { season = leagueSeason, withdrawn = false } = {}) {
+function team(t: T, track: LeagueTrack, owners: string[], { season = leagueSeason as string, withdrawn = false } = {}) {
   return t.run(async (ctx): Promise<Id<"leagueTeams">> => {
     const teamId = await ctx.db.insert("leagueTeams", {
       season, name: `Tim ${track}`, track, code: "ABCDEF", inviteToken: "GHJKMN", captainId: owners[0], createdBy: owners[0], createdAt: Date.now(), updatedAt: Date.now(),

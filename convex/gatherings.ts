@@ -5,10 +5,11 @@ import { authComponent, isOwner } from "./auth";
 import { can, holdsByRole, isActive, requireMember, requireMemberPermissions, requirePermission, roleOf } from "./access";
 import { logAccess } from "./accessLog";
 import { cardStatus, profileOf } from "./cards";
+import { audienceCounts } from "./memberCounts";
 import { gatheringStatus, memberType } from "./schema";
 import { cardTokenPattern } from "../src/lib/member-card";
 import { maxHelpers, normalizeGathering, validateGathering, type GatheringValues } from "../src/lib/gathering";
-import { fromJakartaInput } from "../src/lib/assignment";
+import { fromJakartaInput, type AudienceGroup } from "../src/lib/assignment";
 
 // Gatherings and check-in by member card (E10, #117). Staff manage gatherings; door helpers check people in at the
 // gatherings they help with, by scanning a card (`/k/<token>`) or from the list of who has not come yet.
@@ -51,11 +52,39 @@ async function activeMembers(ctx: QueryCtx) {
 const inAudience = (gathering: Pick<Doc<"gatherings">, "audience">, profile: Pick<Doc<"memberProfiles">, "memberType">) =>
   Boolean(profile.memberType && gathering.audience.includes(profile.memberType));
 
+/**
+ * How many active, onboarded members each community tag holds: the stored counts, or, before a rebuild has stored them,
+ * a count of every profile.
+ */
+async function audienceSizes(ctx: QueryCtx): Promise<Record<AudienceGroup, number>> {
+  const stored = await audienceCounts(ctx);
+  if (stored) return stored;
+  const sizes = { member: 0, core: 0, bod: 0 };
+  for await (const profile of ctx.db.query("memberProfiles").withIndex("by_completed", (q) => q.gt("completedAt", 0))) {
+    if (profile.memberType && !profile.deactivatedAt) sizes[profile.memberType] += 1;
+  }
+  return sizes;
+}
+const audienceSize = (gathering: Doc<"gatherings">, sizes: Record<AudienceGroup, number>) => gathering.audience.reduce((sum, group) => sum + sizes[group], 0);
+
+const checkInsOf = (ctx: QueryCtx, id: Id<"gatherings">) => ctx.db.query("checkIns").withIndex("by_gathering_owner", (q) => q.eq("gatheringId", id)).collect();
+
 async function namesOf(ctx: QueryCtx, ids: string[]) {
   const names = new Map<string, string | null>();
   for (const id of new Set(ids)) names.set(id, (await profileOf(ctx, id))?.fullName || (await authComponent.getAnyUserById(ctx, id))?.name || null);
   return names;
 }
+
+/** A check-in with its member's name and community tag, and who recorded it. */
+const checkInRow = (row: Doc<"checkIns">, profile: Doc<"memberProfiles"> | null, names: Map<string, string | null>) => ({
+  _id: row._id, ownerId: row.ownerId, name: profile?.fullName ?? "Anggota yang akunnya sudah dihapus",
+  memberType: profile?.memberType ?? null, division: profile?.division ?? null,
+  checkedInAt: row.checkedInAt, method: row.method, by: names.get(row.checkedInBy) ?? null, outsideAudience: row.outsideAudience,
+});
+
+/** Profiles whose name matches a search, by the search index; as many as a page of results could need. */
+const searchProfiles = (ctx: QueryCtx, term: string, limit: number) =>
+  ctx.db.query("memberProfiles").withSearchIndex("search_name", (q) => q.search("fullName", term)).take(limit);
 
 /** Gatherings, newest first, with how many came out of how many in the audience. `gatherings.manage` sees all; helpers their own. */
 export const list = query({
@@ -66,12 +95,11 @@ export const list = query({
     const all = await ctx.db.query("gatherings").withIndex("by_starts").order("desc").collect();
     const rows = staff ? all : all.filter((gathering) => gathering.helpers.includes(access.user._id));
     if (!staff && !rows.length) throw new ConvexError({ code: "FORBIDDEN", message: "Akses ini hanya untuk pengelola kegiatan dan penjaga pintu kegiatan." });
-    const members = await activeMembers(ctx);
+    const sizes = await audienceSizes(ctx);
     return Promise.all(rows.map(async (gathering) => ({
       _id: gathering._id, title: gathering.title, startsAt: gathering.startsAt, endsAt: gathering.endsAt, venue: gathering.venue,
       audience: gathering.audience, status: gathering.status,
-      checkIns: (await ctx.db.query("checkIns").withIndex("by_gathering_owner", (q) => q.eq("gatheringId", gathering._id)).collect()).length,
-      audienceSize: members.filter((profile) => inAudience(gathering, profile)).length,
+      checkIns: (await checkInsOf(ctx, gathering._id)).length, audienceSize: audienceSize(gathering, sizes),
     })));
   },
 });
@@ -105,6 +133,43 @@ export const get = query({
       helpers: staff ? gathering.helpers.map((ownerId) => ({ ownerId, name: names.get(ownerId) ?? "Anggota" })) : [],
       checkIns: checkIns.sort((a, b) => b.checkedInAt - a.checkedInAt), absent,
     };
+  },
+});
+
+const absentShown = 20;
+
+/**
+ * Active members of the audience who have not come yet and whose name matches the search, for the door to check in by
+ * hand: up to 20, and `more` when a fuller name would find others.
+ */
+export const absent = query({
+  args: { id: v.id("gatherings"), search: v.string() },
+  handler: async (ctx, { id, search }) => {
+    const gathering = await gatheringFor(ctx, id);
+    await requireDoor(ctx, gathering);
+    const term = search.trim().slice(0, 80);
+    if (term.length < 2) return { rows: [], more: false };
+    const [profiles, came] = await Promise.all([searchProfiles(ctx, term, 128), checkInsOf(ctx, id)]);
+    const cameIds = new Set(came.map((row) => row.ownerId));
+    const matching = profiles.filter((profile) => profile.completedAt && !profile.deactivatedAt && inAudience(gathering, profile) && !cameIds.has(profile.ownerId));
+    return {
+      rows: matching.slice(0, absentShown).map((profile) => ({ ownerId: profile.ownerId, name: profile.fullName, campus: profile.campus, memberType: profile.memberType ?? null, division: profile.division ?? null })),
+      more: matching.length > absentShown || profiles.length === 128,
+    };
+  },
+});
+
+/** Every check-in of a gathering, oldest first, for the staff CSV. */
+export const exportCheckIns = query({
+  args: { id: v.id("gatherings") },
+  handler: async (ctx, { id }) => {
+    await requirePermission(ctx, "gatherings.manage");
+    const rows = (await checkInsOf(ctx, id)).sort((a, b) => a.checkedInAt - b.checkedInAt);
+    const names = await namesOf(ctx, rows.map((row) => row.checkedInBy));
+    return Promise.all(rows.map(async (row) => {
+      const profile = await profileOf(ctx, row.ownerId);
+      return { ...checkInRow(row, profile, names), campus: profile?.campus ?? "", studyProgram: profile?.studyProgram ?? "" };
+    }));
   },
 });
 

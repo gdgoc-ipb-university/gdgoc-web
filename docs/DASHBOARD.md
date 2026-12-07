@@ -107,8 +107,8 @@ A member's page has a **Peran** section for holders of `roles.manage`, from `rol
 | `assignments.review` (Admin) | `flags.solves` |
 | `programs.view` (Admin) | `cohorts.list`, `roster` |
 | `programs.manage` (Admin) | `cohorts.create`, `update`, `importEnrolments`, `setRole`, `setStatus`, `setEmail`, `setMentor`, `createTeam`, `renameTeam`, `deleteTeam`, `setTeam` |
-| `gatherings.manage` (Admin) | `gatherings.create`, `update`, `setStatus`, `remove`, `setHelper`, `removeCheckIn` |
-| `gatherings.manage`, and door helpers of that gathering | `gatherings.list` (helpers: their gatherings), `get`, `checkIn` |
+| `gatherings.manage` (Admin) | `gatherings.create`, `update`, `setStatus`, `remove`, `setHelper`, `removeCheckIn`, `exportCheckIns` |
+| `gatherings.manage`, and door helpers of that gathering | `gatherings.list` (helpers: their gatherings), `get`, `absent`, `checkIn` |
 | `cards.manage` (Admin) | `cards.setRevoked`, `printSelection`, `printCards`, `issueFor` |
 | `games.moderate` (Admin) | `bogorRun.setHidden` |
 | `assignments.review`, that assignment's reviewers, and its cohort roles' mentors | `assignments.submissions`, `exportPage`, `missing`, `review`, `requestRevision`, `cancelRevision` |
@@ -148,6 +148,7 @@ Owners come from the `APPRECIATION_ADMIN_EMAILS` environment variable on the Con
 
 - **New writes:** write `memberProfiles` only through those helpers. A direct `ctx.db.patch` still works but leaves the counts behind until the next recount.
 - **Recount:** `memberCounts:rebuild` counts every onboarded profile in one transaction. Run it once after deploying the table (`pnpm exec convex run memberCounts:rebuild`); until then `stats` counts the profiles as before. A daily cron (04:13 WIB) repeats it and logs any count it corrected.
+- **Audiences:** the row also counts active members per community tag (`audience:member`, `audience:core`, `audience:bod`) for the size of a gathering's audience (#685). A row from before those keys gets them whole from the next rebuild, and writes leave them alone until then, so `audienceCounts` returns null and the Kehadiran pages count the profiles instead.
 
 ## Assignments
 
@@ -346,6 +347,7 @@ The chapter's own in-person gatherings, such as Core Team meetings and member me
 - **Door helpers.** Staff add up to 10 active members who are not staff as door helpers of one gathering (`gatherings.setHelper`, decision 7), like assignment reviewers, so Sekben can check people in without admin rights. Each change goes to the access log as `gatheringHelper`. Helpers see "Kehadiran" in the sidebar while they help with a gathering that is not closed (`doorHelper` on `dashboard.viewer`), and only the gatherings they help with; they get the lists and manual check-in, not the controls, the helper list or the CSV.
 - **At the door.** Staff or a helper scans a card with the phone's camera app. On `/k/<token>` they see the whole card and **Catat hadir** for each open gathering running today (WIB) that they may check people into, with the only one preselected (`cards.verify` returns them). A repeat scan shows when the member was already recorded. Someone outside the audience is checked in only after a warning, and the list marks them "di luar sasaran". `gatherings.checkIn` takes a card token, which must be valid, or an account for manual check-in, and works only while the gathering is open. Staff can undo a mistaken check-in while it is open (`removeCheckIn`).
 - **The gathering page** (`/dashboard/kehadiran/<id>`, `gatherings.get`) lists who came, newest first, with community tag, time, scan or manual, and who recorded it, and who in the audience has not come, searchable, with **Catat hadir** for someone without their phone. Staff download the list as CSV (name, campus, study program, community tag, time in WIB, method, recorded by, outside the audience; no emails), with the encoding of the other exports (`src/lib/gathering.ts`).
+- **Server pages (#685).** `gatherings.list` takes each gathering's audience size from the stored member counts (see [Member counts](#member-counts)), or from every profile until a rebuild has stored them. `gatherings.absent` finds who in the audience has not come by name (at least two letters, up to 20 at a time), and `gatherings.exportCheckIns` gives staff every check-in for the CSV; the gathering page moves to them with its server pages.
 - **Members** see their own check-ins under "Riwayat kehadiran" on `/dashboard/kartu` (`gatherings.mine`). There is no attendance rate yet (decision 8); it waits for one check-in model shared with Catalyst sessions (#109), which are online and so take attendance from the roster.
 - **Deletion.** Deleting an account deletes its check-ins and removes it from every gathering's helpers, counted as `checkIns` and `helperGrants` in `accountDeletions`.
 

@@ -176,6 +176,8 @@ const queries: [string, Any, Role[], (ids: Ids) => object][] = [
   ["leagueDocuments.reviewTeam", api.leagueDocuments.reviewTeam, STAFF, () => ({ code: "K7M2Q9XA" })],
   ["leagueWithdrawals.staffList", api.leagueWithdrawals.staffList, STAFF, () => ({})],
   ["gatherings.get", api.gatherings.get, STAFF, (ids) => ({ id: ids.gathering })],
+  ["gatherings.absent", api.gatherings.absent, STAFF, (ids) => ({ id: ids.gathering, search: "Anggota" })],
+  ["gatherings.exportCheckIns", api.gatherings.exportCheckIns, STAFF, (ids) => ({ id: ids.gathering })],
   ["discordRoles.health", api.discordRoles.health, STAFF, () => ({})],
   ["gogo.overview", api.gogo.overview, GOGO, () => ({})],
   ["gogo.facts", api.gogo.facts, GOGO, () => ({})],
@@ -272,7 +274,7 @@ const mutations: [string, Any, Role[], (ids: Ids) => object][] = [
   ["roles.unassign", api.roles.unassign, OWNER, (ids) => ({ roleId: ids.role, ownerId: ids.member })],
 ];
 
-// Door helpers of one gathering also use gatherings.list, get and checkIn; gatherings.test.ts covers them.
+// Door helpers of one gathering also use gatherings.list, get, absent and checkIn; gatherings.test.ts covers them.
 
 /**
  * The key each staff function checks (#699), then any other key the narrowest working call in the matrix needs: giving
@@ -295,7 +297,7 @@ const KEYS: Record<string, [Permission, ...Permission[]]> = {
   "cohorts.list": ["programs.view"], "cohorts.roster": ["programs.view"],
   ...Object.fromEntries(["create", "update", "importEnrolments", "setRole", "setStatus", "setEmail", "setMentor", "createTeam", "renameTeam", "deleteTeam", "setTeam"]
     .map((name) => [`cohorts.${name}`, ["programs.manage"]])),
-  ...Object.fromEntries(["get", "create", "update", "setStatus", "remove", "setHelper", "removeCheckIn"].map((name) => [`gatherings.${name}`, ["gatherings.manage"]])),
+  ...Object.fromEntries(["get", "exportCheckIns", "create", "update", "setStatus", "remove", "setHelper", "removeCheckIn"].map((name) => [`gatherings.${name}`, ["gatherings.manage"]])),
   "bogorRun.setHidden": ["games.moderate"],
   "leagueStaff.teams": ["league.view"], "leagueStaff.summary": ["league.view"], "leagueStaff.exportTeams": ["league.view"],
   "leaguePayments.staffPayments": ["league.view"], "leagueSubmissions.staffSubmissions": ["league.view"],
@@ -388,7 +390,7 @@ describe("access matrix", () => {
   it("keys every function it opens to staff and grant holders only (#699)", () => {
     const staffOnly = [OWNER, STAFF, APRESIASI, HANDLERS, GOGO, GOGO_TEACHERS];
     // Door helpers of one gathering use these too: they check `gatherings.manage` with `can`, beside the gathering's helpers.
-    const perObject = ["gatherings.list", "gatherings.checkIn"];
+    const perObject = ["gatherings.list", "gatherings.absent", "gatherings.checkIn"];
     const unkeyed = [...queries, ...mutations].filter(([name, , allowed]) => staffOnly.includes(allowed) && !perObject.includes(name) && !(name in KEYS));
     expect(unkeyed.map(([name]) => name)).toEqual([]);
   });

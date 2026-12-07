@@ -12,6 +12,7 @@ import { internalMutation, type MutationCtx, type QueryCtx } from "./_generated/
 import type { Doc, Id } from "./_generated/dataModel";
 import { reviewsByTag } from "./auth";
 import { divisions } from "../src/lib/onboarding";
+import { audienceGroups, type AudienceGroup } from "../src/lib/assignment";
 
 type Profile = Doc<"memberProfiles">;
 type NewProfile = WithoutSystemFields<Profile>;
@@ -32,6 +33,8 @@ export function countKeys(profile: NewProfile | null): string[] {
     ...(tagged && !profile.tagConfirmedAt ? ["unconfirmed"] : []),
     ...(profile.joinedVia === "league" ? ["league"] : []),
     ...(profile.division ? [`division:${profile.division}`] : []),
+    // The active members a gathering's audience counts, by community tag (gatherings.ts, #685).
+    ...(profile.memberType && !profile.deactivatedAt ? [`audience:${profile.memberType}`] : []),
   ];
 }
 
@@ -46,8 +49,12 @@ async function adjust(ctx: MutationCtx, before: NewProfile | null, after: NewPro
   // Before the first rebuild there is nothing to adjust: the rebuild counts this profile as it then stands.
   const row = await ctx.db.query("memberStats").first();
   if (!row) return;
+  // A row from before the audience counts gets them whole from the next rebuild; until then readers count profiles.
+  const audiences = row.counts.some(({ key }) => key.startsWith("audience:"));
+  const apply = changed.filter(([key]) => audiences || !key.startsWith("audience:"));
+  if (!apply.length) return;
   const counts = new Map(row.counts.map(({ key, count }) => [key, count]));
-  for (const [key, by] of changed) counts.set(key, (counts.get(key) ?? 0) + by);
+  for (const [key, by] of apply) counts.set(key, (counts.get(key) ?? 0) + by);
   await ctx.db.patch(row._id, { counts: toRows(counts) });
 }
 
@@ -73,6 +80,17 @@ export async function deleteProfile(ctx: MutationCtx, id: Id<"memberProfiles">) 
 export async function memberTotal(ctx: QueryCtx) {
   const row = await ctx.db.query("memberStats").first();
   return row ? row.counts.find(({ key }) => key === "members")?.count ?? 0 : null;
+}
+
+/**
+ * Active, onboarded members per community tag, which a gathering's audience counts. Null until a rebuild has stored
+ * them: the keys came after the table (#685), so a row from before has none.
+ */
+export async function audienceCounts(ctx: QueryCtx): Promise<Record<AudienceGroup, number> | null> {
+  const row = await ctx.db.query("memberStats").first();
+  if (!row?.counts.some(({ key }) => key.startsWith("audience:"))) return null;
+  const counts = new Map(row.counts.map(({ key, count }) => [key, count]));
+  return Object.fromEntries(audienceGroups.map((group) => [group, counts.get(`audience:${group}`) ?? 0])) as Record<AudienceGroup, number>;
 }
 
 export type MemberStats = {

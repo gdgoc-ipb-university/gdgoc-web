@@ -619,3 +619,31 @@ describe("assignment submission", () => {
     expect(await t.run((ctx) => ctx.db.get(kept))).not.toBeNull();
   });
 });
+
+describe("Kelola tugas a page at a time (#685)", () => {
+  it("counts each status after the search, matches the title or slug, and pages", async () => {
+    const { owner, member } = await world();
+    const landing = await owner.mutation(api.assignments.create, { values: values(), publish: true });
+    const poster = await owner.mutation(api.assignments.create, { values: { ...values(), title: "Desain poster acara" }, publish: true });
+    await owner.mutation(api.assignments.setStatus, { id: poster, revision: 0, status: "closed" });
+    const draft = await owner.mutation(api.assignments.create, { values: { ...values(), title: "Wawancara pengguna", slug: "riset-ux" }, publish: false });
+    const list = (args: { search?: string; status?: "all" | "draft" | "published" | "closed"; page?: number; pageSize?: number }) =>
+      owner.query(api.assignments.staffList, { search: "", status: "all", page: 1, pageSize: 25, ...args });
+
+    const all = await list({});
+    expect(all).toMatchObject({ total: 3, counts: { all: 3, draft: 1, published: 1, closed: 1 } });
+    expect(new Set(all.rows.map((row) => row._id))).toEqual(new Set([landing, poster, draft]));
+    // Rows carry the start of the instructions, not the whole task.
+    expect(all.rows[0]).toMatchObject({ summary: "Buat landing page responsif untuk komunitas.", submissionCount: 0 });
+    expect(all.rows[0]).not.toHaveProperty("description");
+    expect(all.rows[0]).not.toHaveProperty("descriptionDoc");
+
+    expect((await list({ status: "closed" })).rows.map((row) => row._id)).toEqual([poster]);
+    expect(await list({ search: "POSTER" })).toMatchObject({ rows: [{ _id: poster }], counts: { all: 1, draft: 0, published: 0, closed: 1 } });
+    expect((await list({ search: "riset" })).rows.map((row) => row._id)).toEqual([draft]);
+    expect(await list({ search: "poster", status: "draft" })).toMatchObject({ rows: [], total: 0, counts: { all: 1, closed: 1 } });
+    expect(await list({ pageSize: 1, page: 2 })).toMatchObject({ total: 3, page: 2, pageCount: 3, rows: [expect.anything()] });
+    expect(await list({ pageSize: 1, page: 9 })).toMatchObject({ page: 3 });
+    await expect(member.query(api.assignments.staffList, { search: "", status: "all", page: 1, pageSize: 25 })).rejects.toThrow("hanya untuk pemegang izin");
+  });
+});

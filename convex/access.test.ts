@@ -162,6 +162,7 @@ const queries: [string, Any, Role[], (ids: Ids) => object][] = [
   ["cards.printSelection", api.cards.printSelection, STAFF, () => ({ selection: { kind: "filters", search: "", filters: {} }, paginationOpts: page })],
   ["cards.printCards", api.cards.printCards, STAFF, (ids) => ({ ownerIds: [ids.member] })],
   ["assignments.adminList", api.assignments.adminList, STAFF, () => ({ paginationOpts: page })],
+  ["assignments.staffList", api.assignments.staffList, STAFF, () => ({ search: "", status: "all" as const, page: 1, pageSize: 25 })],
   ["flags.solves", api.flags.solves, STAFF, (ids) => ({ id: ids.flagTask, search: "", page: 1, pageSize: 25 })],
   ["cohorts.list", api.cohorts.list, STAFF, () => ({})],
   ["cohorts.roster", api.cohorts.roster, STAFF, () => ({ slug: "catalyst-2026" })],
@@ -293,7 +294,7 @@ const KEYS: Record<string, [Permission, ...Permission[]]> = {
   "dashboard.setLeagueDocumentReviewer": ["roles.manage", "league.documents.review"], "dashboard.setGogoModerator": ["roles.manage", "gogo.teachers.manage"],
   "memberOprec.panel": ["members.oprec"], "memberOprec.set": ["members.oprec"], "discordRoles.resync": ["discord.resync"],
   "cards.printSelection": ["cards.manage"], "cards.printCards": ["cards.manage"], "cards.issueFor": ["cards.manage"], "cards.setRevoked": ["cards.manage"],
-  "assignments.adminList": ["assignments.manage"], "assignments.slugPreview": ["assignments.manage"], "assignments.create": ["assignments.manage"],
+  "assignments.adminList": ["assignments.manage"], "assignments.staffList": ["assignments.manage"], "assignments.slugPreview": ["assignments.manage"], "assignments.create": ["assignments.manage"],
   "assignments.update": ["assignments.manage"], "assignments.setStatus": ["assignments.manage"], "assignments.remove": ["assignments.manage"],
   "assignments.setReviewer": ["assignments.manage"], "flags.solves": ["assignments.review"],
   "cohorts.list": ["programs.view"], "cohorts.roster": ["programs.view"], "cohorts.participants": ["programs.view"], "cohorts.importRoster": ["programs.manage"],
@@ -315,7 +316,7 @@ const KEYS: Record<string, [Permission, ...Permission[]]> = {
 };
 
 /** Other keys that open the same function, left out of the role holding "every other key". */
-const ALSO: Record<string, Permission[]> = { "assignments.adminList": ["assignments.review"] };
+const ALSO: Record<string, Permission[]> = { "assignments.adminList": ["assignments.review"], "assignments.staffList": ["assignments.review"] };
 
 /** An account holding one custom role with exactly these keys, stored as given (not normalised). */
 async function customRole(t: Test, email: string, keys: string[]) {
@@ -514,6 +515,7 @@ describe("what the dashboard offers (#700)", () => {
     const { t } = await fixture();
     const reviewer = await customRole(t, "review@example.com", ["assignments.review"]);
     expect((await reviewer.query(api.assignments.adminList, { paginationOpts: page })).page.length).toBeGreaterThan(0);
+    expect((await reviewer.query(api.assignments.staffList, { search: "", status: "all", page: 1, pageSize: 25 })).rows.length).toBeGreaterThan(0);
     // Creating and changing tasks stays with assignments.manage: the keyed tests above refuse every other key.
   });
 });

@@ -58,6 +58,11 @@ const choose = (label: RegExp, file: File) => fireEvent.change(screen.getByLabel
 beforeEach(() => { vi.useFakeTimers({ toFake: ["Date"] }); at("2026-12-22T10:00:00+07:00"); });
 afterEach(() => { cleanup(); vi.useRealTimers(); calls.length = 0; puts.length = 0; for (const key of Object.keys(answers)) delete answers[key]; for (const key of Object.keys(queries)) delete queries[key]; });
 
+// The tests set the guidebooks they need; each starts from none set, whatever the season's are.
+const seasonBooks = { ...techLeague.guidebooks };
+beforeEach(() => { Object.assign(techLeague.guidebooks, { general: null, software: null, uiux: null, business: null }); });
+afterEach(() => { Object.assign(techLeague.guidebooks, seasonBooks); });
+
 describe("Karya before a team can hand in", () => {
   it("says when it opens and closes from the season's settings, with a countdown", async () => {
     at("2026-12-07T09:30:00+07:00");

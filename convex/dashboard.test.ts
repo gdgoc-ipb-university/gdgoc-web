@@ -230,6 +230,17 @@ describe("dashboard roles and member management", () => {
     const mine = await owner.query(api.dashboard.accessLog, { ownerId: member.id, paginationOpts: { numItems: 3, cursor: null } });
     expect(mine.page.map((entry) => entry.change)).toEqual(["assignmentReviewer", "assignmentReviewer", "memberType"]);
     expect(mine.isDone).toBe(false);
+    // Riwayat akses by area (#685): each keeps only its own changes, newest first, a page at a time; no area is all.
+    const area = async (name: "access" | "members" | "programs" | "league", numItems = 20) =>
+      (await owner.query(api.dashboard.accessLog, { area: name, paginationOpts: { numItems, cursor: null } }));
+    expect((await area("access")).page.map((entry) => entry.change)).toEqual(["roleRemoved", "assignmentReviewer", "assignmentReviewer", "roleAssigned", "roleAssigned"]);
+    expect((await area("members")).page.map((entry) => entry.change)).toEqual(["deleted", "memberType", "active", "active"]);
+    expect((await area("programs")).page).toEqual([]);
+    const first = await area("members", 2);
+    expect(first.page.map((entry) => entry.change)).toEqual(["deleted", "memberType"]);
+    const rest = await owner.query(api.dashboard.accessLog, { area: "members", paginationOpts: { numItems: 2, cursor: first.continueCursor } });
+    expect(rest.page.map((entry) => entry.change)).toEqual(["active", "active"]);
+    expect((await owner.query(api.dashboard.accessLog, { area: "all", paginationOpts: page })).page).toHaveLength(all.page.length);
     // An assignment deleted later keeps its log rows, without a title.
     await t.run((ctx) => ctx.db.delete(assignment));
     expect((await owner.query(api.dashboard.accessLog, { ownerId: member.id, paginationOpts: page })).page[0].assignment).toEqual({ _id: assignment, slug: undefined, title: null });

@@ -23,6 +23,7 @@ import { editProfile, profileValues } from "./members";
 import { countedStats, deleteProfile, memberTotal, patchProfile, type MemberStats } from "./memberCounts";
 import { divisions, validateStaffRole } from "../src/lib/onboarding";
 import { normalizeEmail } from "../src/lib/cohort";
+import { accessAreaChanges, accessAreas } from "../src/lib/access-log";
 import { assignmentMaxScore, isLate, isStaleReview } from "../src/lib/assignment";
 import { activeFilterCount, compareMembers, DEFAULT_SORT, matchesFilters, noFilters, pageSlice, type MemberFilters } from "../src/lib/member-table";
 
@@ -245,13 +246,16 @@ export const member = query({
  * account; a deleted account has neither and comes back as null.
  */
 export const accessLog = query({
-  args: { ownerId: v.optional(v.string()), paginationOpts: paginationOptsValidator },
-  handler: async (ctx, { ownerId, paginationOpts }) => {
+  args: { ownerId: v.optional(v.string()), area: v.optional(v.union(...accessAreas.map((value) => v.literal(value)))), paginationOpts: paginationOptsValidator },
+  handler: async (ctx, { ownerId, area = "all", paginationOpts }) => {
     await requirePermission(ctx, "accessLog.view");
-    const rows = ownerId
+    const rows = (ownerId
       ? ctx.db.query("accessLog").withIndex("by_target", (q) => q.eq("targetId", ownerId))
-      : ctx.db.query("accessLog").withIndex("by_at");
-    const result = await rows.order("desc").paginate(paginationOpts);
+      : ctx.db.query("accessLog").withIndex("by_at")).order("desc");
+    // An area (#685) keeps reading newest first and filters inside the page, as Gogo's Riwayat does: a page that has to
+    // read far for a rare area is split by Convex, and `usePaginatedQuery` continues it.
+    const changes = area === "all" ? null : accessAreaChanges[area];
+    const result = await (changes ? rows.filter((q) => q.or(...changes.map((change) => q.eq(q.field("change"), change)))) : rows).paginate(paginationOpts);
     const names = new Map<string, Promise<string | null>>();
     const nameOf = (id: string) => {
       if (!names.has(id)) names.set(id, (async () => {

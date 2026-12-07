@@ -1,7 +1,7 @@
 import { ConvexError, v } from "convex/values";
 import { mutation, query, type MutationCtx, type QueryCtx } from "./_generated/server";
 import type { Doc, Id } from "./_generated/dataModel";
-import { participantAccess, requireStaff } from "./access";
+import { participantAccess, requirePermission } from "./access";
 import { documentsOf, leagueSubmissionsClosesAt, leagueSubmissionsOpenEarly, myTeam, paidAttempt, profileName } from "./league";
 import {
   documentsFirst, duplicateFiles, duplicateProblem, leagueWorks, linkProblem, missingWorks, newReceipt, normalizeLink, sameWorks, submissionClosed, submissionLimits, submissionWindow, workField,
@@ -170,7 +170,7 @@ export const save = mutation({
 export const staffSubmissions = query({
   args: {},
   handler: async (ctx) => {
-    await requireStaff(ctx);
+    await requirePermission(ctx, "league.view");
     const teams = await ctx.db.query("leagueTeams").withIndex("by_season", (q) => q.eq("season", leagueSeason)).collect();
     const rows = [];
     for (const team of teams) {

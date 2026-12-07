@@ -2,7 +2,7 @@ import { ConvexError, v } from "convex/values";
 import { paginationOptsValidator } from "convex/server";
 import { internalMutation, mutation, query, type MutationCtx } from "./_generated/server";
 import type { Doc, Id } from "./_generated/dataModel";
-import { managesGogoTeachers, requireGogoManager, requireGogoTeacherManager } from "./access";
+import { can, requirePermission } from "./access";
 import { linkOf } from "./discordLinks";
 import { gogoKind, gogoLiveliness } from "./schema";
 import { accountNames, audit, deleteFact, discordNames, gogoState, insertFact, knownNames, liveFacts, nextVersion, patchState, updateFact } from "./gogoStore";
@@ -17,12 +17,12 @@ import { ACTIVITY_MS, AUDIT_MS, checkFact, FACT_LIMIT, isSnowflake, recentDays, 
 export const overview = query({
   args: {},
   handler: async (ctx) => {
-    const access = await requireGogoManager(ctx);
+    const access = await requirePermission(ctx, "gogo.manage");
     const [state, requests, facts] = await Promise.all([gogoState(ctx), ctx.db.query("gogoRequests").first(), liveFacts(ctx)]);
     return {
       lastSeenAt: requests?.lastSeenAt ?? null, importedAt: state.importedAt ?? null, channelsConfigured: state.channelsConfigured,
       facts: facts.filter((fact) => fact.kind === "fact").length, rules: facts.filter((fact) => fact.kind === "rule").length, limit: FACT_LIMIT,
-      canManageTeachers: managesGogoTeachers(access.role, access.profile),
+      canManageTeachers: can(access, "gogo.teachers.manage"),
     };
   },
 });
@@ -31,7 +31,7 @@ export const overview = query({
 export const facts = query({
   args: {},
   handler: async (ctx) => {
-    await requireGogoManager(ctx);
+    await requirePermission(ctx, "gogo.manage");
     const discordName = discordNames(ctx), accountName = accountNames(ctx);
     const rows = (await liveFacts(ctx)).sort((a, b) => Number(b.pinned) - Number(a.pinned) || b.lastUsedAt - a.lastUsedAt);
     return Promise.all(rows.map(async (fact) => ({
@@ -64,7 +64,7 @@ const factFields = { kind: gogoKind, text: v.string(), topic: v.string(), trigge
 export const addFact = mutation({
   args: { ...factFields, pinned: v.boolean() },
   handler: async (ctx, { kind, text, topic, triggers, pinned }) => {
-    const actor = await requireGogoManager(ctx);
+    const actor = await requirePermission(ctx, "gogo.manage");
     const fact = await checked(ctx, { kind, text, topic, triggers, source: "staff", teacherId: null });
     if ((await liveFacts(ctx)).length >= FACT_LIMIT) throw invalid(refusalLabels.full);
     const now = Date.now();
@@ -82,7 +82,7 @@ export const addFact = mutation({
 export const editFact = mutation({
   args: { id: v.id("gogoFacts"), version: v.number(), ...factFields },
   handler: async (ctx, { id, version, kind, text, topic, triggers }) => {
-    const actor = await requireGogoManager(ctx);
+    const actor = await requirePermission(ctx, "gogo.manage");
     const row = await liveFact(ctx, id);
     if (row.version !== version) throw new ConvexError({ code: "CHANGED", message: "Ingatan ini berubah sejak dibuka. Tutup, lalu buka lagi untuk melihat isinya sekarang." });
     // A rule keeps who taught it; one edited into a plain fact has no teacher, as the bot keeps it.
@@ -96,7 +96,7 @@ export const editFact = mutation({
 export const pinFact = mutation({
   args: { id: v.id("gogoFacts"), pinned: v.boolean() },
   handler: async (ctx, { id, pinned }) => {
-    const actor = await requireGogoManager(ctx);
+    const actor = await requirePermission(ctx, "gogo.manage");
     const row = await liveFact(ctx, id);
     const { kind, text, topic, source, triggers } = row;
     if (!(await updateFact(ctx, row, { kind, text, topic, source, triggers, teacherId: row.teacherId ?? null }, pinned))) return;
@@ -108,7 +108,7 @@ export const pinFact = mutation({
 export const removeFact = mutation({
   args: { id: v.id("gogoFacts") },
   handler: async (ctx, { id }) => {
-    const actor = await requireGogoManager(ctx);
+    const actor = await requirePermission(ctx, "gogo.manage");
     await deleteFact(ctx, await liveFact(ctx, id), Date.now());
     await audit(ctx, { via: "dashboard", actorId: actor.user._id, action: "factDeleted", target: id });
   },
@@ -121,7 +121,7 @@ export const removeFact = mutation({
 export const auditLog = query({
   args: { paginationOpts: paginationOptsValidator },
   handler: async (ctx, { paginationOpts }) => {
-    await requireGogoManager(ctx);
+    await requirePermission(ctx, "gogo.manage");
     const discordName = discordNames(ctx), accountName = accountNames(ctx);
     const result = await ctx.db.query("gogoAudit").withIndex("by_at").order("desc").paginate(paginationOpts);
     return {
@@ -148,7 +148,7 @@ export const auditLog = query({
 export const teachers = query({
   args: {},
   handler: async (ctx) => {
-    await requireGogoManager(ctx);
+    await requirePermission(ctx, "gogo.manage");
     const discordName = discordNames(ctx), accountName = accountNames(ctx);
     const rows = (await ctx.db.query("gogoTeachers").withIndex("by_removed", (q) => q.eq("removedAt", undefined)).collect()).sort((a, b) => b.allowedAt - a.allowedAt);
     const teachers = await Promise.all(rows.map(async (row) => {
@@ -171,7 +171,7 @@ export const teachers = query({
 export const teacherCandidates = query({
   args: { search: v.string() },
   handler: async (ctx, { search }) => {
-    await requireGogoTeacherManager(ctx);
+    await requirePermission(ctx, "gogo.teachers.manage");
     const term = search.trim();
     if (term.length < 2) return [];
     const [byName, byUsername] = await Promise.all([
@@ -198,7 +198,7 @@ export const teacherCandidates = query({
 export const allowTeacher = mutation({
   args: { discordId: v.string() },
   handler: async (ctx, args) => {
-    const actor = await requireGogoTeacherManager(ctx);
+    const actor = await requirePermission(ctx, "gogo.teachers.manage");
     const discordId = args.discordId.trim();
     if (!isSnowflake(discordId)) throw invalid("Itu bukan ID Discord: 17 sampai 20 angka.");
     const row = await ctx.db.query("gogoTeachers").withIndex("by_discord", (q) => q.eq("discordId", discordId)).first();
@@ -214,7 +214,7 @@ export const allowTeacher = mutation({
 export const removeTeacher = mutation({
   args: { discordId: v.string() },
   handler: async (ctx, { discordId }) => {
-    const actor = await requireGogoTeacherManager(ctx);
+    const actor = await requirePermission(ctx, "gogo.teachers.manage");
     const row = await ctx.db.query("gogoTeachers").withIndex("by_discord", (q) => q.eq("discordId", discordId)).first();
     if (!row || row.removedAt !== undefined) throw new ConvexError({ code: "NOT_FOUND", message: "Pengajar ini sudah tidak ada." });
     await ctx.db.patch(row._id, { removedAt: Date.now(), version: await nextVersion(ctx) });
@@ -226,7 +226,7 @@ export const removeTeacher = mutation({
 export const channels = query({
   args: {},
   handler: async (ctx) => {
-    await requireGogoManager(ctx);
+    await requirePermission(ctx, "gogo.manage");
     const state = await gogoState(ctx);
     const rows = (await ctx.db.query("gogoChannels").collect()).filter((row) => !row.gone)
       .sort((a, b) => (a.category ?? "").localeCompare(b.category ?? "", "id") || a.position - b.position);
@@ -249,7 +249,7 @@ const onOff = (value: boolean) => (value ? "on" : "off");
 export const saveChannel = mutation({
   args: { channelId: v.string(), reads: v.boolean(), chimes: v.boolean(), liveliness: gogoLiveliness, paused: v.boolean(), pausedUntil: v.union(v.number(), v.null()) },
   handler: async (ctx, { channelId, reads, chimes, liveliness, paused, pausedUntil }) => {
-    const actor = await requireGogoManager(ctx);
+    const actor = await requirePermission(ctx, "gogo.manage");
     const row = await ctx.db.query("gogoChannels").withIndex("by_channel", (q) => q.eq("channelId", channelId)).first();
     if (!row || row.gone) throw new ConvexError({ code: "NOT_FOUND", message: "Channel ini belum dilaporkan Gogo." });
     const now = Date.now(), until = paused ? pausedUntil : null;
@@ -274,7 +274,7 @@ export const saveChannel = mutation({
 export const resetChannels = mutation({
   args: {},
   handler: async (ctx) => {
-    const actor = await requireGogoManager(ctx);
+    const actor = await requirePermission(ctx, "gogo.manage");
     if (!(await gogoState(ctx)).channelsConfigured) return;
     await patchState(ctx, { channelsConfigured: false });
     for (const row of await ctx.db.query("gogoChannels").collect()) {
@@ -288,7 +288,7 @@ export const resetChannels = mutation({
 export const activity = query({
   args: { days: v.union(v.literal(7), v.literal(14), v.literal(30)) },
   handler: async (ctx, { days }) => {
-    await requireGogoManager(ctx);
+    await requirePermission(ctx, "gogo.manage");
     const list = recentDays(Date.now(), days);
     const [rows, limits] = await Promise.all([
       Promise.all(list.map((day) => ctx.db.query("gogoActivity").withIndex("by_day", (q) => q.eq("day", day)).collect())),

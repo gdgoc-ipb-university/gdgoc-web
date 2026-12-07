@@ -2,7 +2,7 @@ import { ConvexError, v } from "convex/values";
 import { action, internalMutation, internalQuery } from "./_generated/server";
 import { internal } from "./_generated/api";
 import type { Doc, Id } from "./_generated/dataModel";
-import { dashboardAccess } from "./access";
+import { dashboardAccess, permissionsOf } from "./access";
 import { logAccess } from "./accessLog";
 import { myTeam } from "./league";
 import { bucket, writer } from "./leagueSubmissions";
@@ -149,7 +149,7 @@ export const access = internalMutation({
     if (!caller || !upload || !team || upload.status !== "stored") fail("NOT_FOUND", "Berkas ini tidak ditemukan.");
     const member = await ctx.db.query("leagueTeamMembers").withIndex("by_owner", (q) => q.eq("ownerId", caller.user._id).eq("season", team.season)).first();
     if (member?.teamId === team._id && caller.active) return { key: upload.key, name: upload.name };
-    if (caller.role === "member" || !caller.active) fail("NOT_FOUND", "Berkas ini tidak ditemukan.");
+    if (!(await permissionsOf(ctx, caller)).has("league.view")) fail("NOT_FOUND", "Berkas ini tidak ditemukan.");
     const name = storedFileName(team.code, team.track, upload.field, upload.format as FileFormat);
     await logAccess(ctx, { actorId: caller.user._id, targetId: team.captainId ?? "", change: "leagueFileDownload", from: team.name, to: name });
     return { key: upload.key, name };

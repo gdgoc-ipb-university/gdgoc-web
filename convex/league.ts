@@ -2,7 +2,7 @@ import { ConvexError, v } from "convex/values";
 import { internalMutation, mutation, query, type MutationCtx, type QueryCtx } from "./_generated/server";
 import { internal } from "./_generated/api";
 import type { Doc, Id } from "./_generated/dataModel";
-import { participantAccess, requireLeagueAccount, requireParticipant, requireStaff } from "./access";
+import { participantAccess, requireLeagueAccount, requireParticipant, requirePermission } from "./access";
 import { authComponent } from "./auth";
 import { syncRolesOf, syncTeamRoles } from "./discordRoles";
 import { institutionKind, leagueTrack } from "./schema";
@@ -543,7 +543,7 @@ export const changeTrack = mutation({
 export const staffTeams = query({
   args: {},
   handler: async (ctx) => {
-    await requireStaff(ctx);
+    await requirePermission(ctx, "league.view");
     const teams = await ctx.db.query("leagueTeams").withIndex("by_season", (q) => q.eq("season", leagueSeason)).collect();
     return Promise.all(teams.map(async (team) => {
       const rows = await membersOf(ctx, team._id);
@@ -582,7 +582,7 @@ async function pendingRemovalsOf(ctx: QueryCtx, teamId: Id<"leagueTeams">) {
 export const importRegistrations = mutation({
   args: { rows: v.array(v.object({ email: v.string(), paid: v.optional(v.boolean()) })) },
   handler: async (ctx, { rows }) => {
-    const { user } = await requireStaff(ctx);
+    const { user } = await requirePermission(ctx, "league.manage");
     if (rows.length > registrationBatch) fail("VALIDATION", `Maksimal ${registrationBatch} baris sekali kirim.`);
     const teams = await ctx.db.query("leagueTeams").withIndex("by_season", (q) => q.eq("season", leagueSeason)).collect();
     const byEmail = new Map<string, Doc<"leagueTeams">>();

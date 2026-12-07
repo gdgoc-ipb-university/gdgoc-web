@@ -2,7 +2,7 @@ import { ConvexError, v } from "convex/values";
 import { action, internalAction, internalMutation, internalQuery, mutation, query, type MutationCtx } from "./_generated/server";
 import { internal } from "./_generated/api";
 import type { Doc, Id } from "./_generated/dataModel";
-import { dashboardAccess, handlesLeagueDocuments, participantAccess, requireLeagueDocumentReviewer } from "./access";
+import { can, dashboardAccess, participantAccess, permissionsOf, requirePermission } from "./access";
 import { logAccess } from "./accessLog";
 import { documentsOf, leagueDocumentsClosesAt, leagueTeamsOpenEarly, myTeam, profileName, storedDocuments } from "./league";
 import { bucket, isRegistered } from "./leagueSubmissions";
@@ -210,7 +210,7 @@ export const access = internalMutation({
     if (!caller?.active || !document || !team || document.status !== "stored") fail("NOT_FOUND", gone);
     const member = await ctx.db.query("leagueTeamMembers").withIndex("by_owner", (q) => q.eq("ownerId", caller.user._id).eq("season", team.season)).first();
     if (member?.teamId === team._id && (document.ownerId === caller.user._id || team.captainId === caller.user._id)) return { key: document.key, name: document.name };
-    if (!handlesLeagueDocuments(caller.role, caller.profile)) fail("NOT_FOUND", gone);
+    if (!(await permissionsOf(ctx, caller)).has("league.documents.review")) fail("NOT_FOUND", gone);
     const name = documentFileName(team.code, document.kind, await profileName(ctx, document.ownerId), document.format as FileFormat);
     await logAccess(ctx, { actorId: caller.user._id, targetId: document.ownerId, change: "leagueDocumentDownload", from: await documentLabel(ctx, document, team), to: name });
     return { key: document.key, name };
@@ -234,7 +234,7 @@ export const download = action({
 // ——— Review (#520) ———
 
 /**
- * The season's teams for reviewers (`handlesLeagueDocuments`), one row per team: its documents in numbers, where they
+ * The season's teams for holders of `league.documents.review`, one row per team: its documents in numbers, where they
  * stand (`reviewStateOf`), since when the oldest waiting one has waited, and whether the team is paid and "Diterima".
  * One page of the teams in `state` (or all), in `track`, whose name, code or a member's name holds `search`; what waits
  * longest first. `counts` gives each state's number of teams for the filter, after the search and track.
@@ -248,7 +248,7 @@ export const reviewTeams = query({
     page: v.number(), pageSize: v.number(),
   },
   handler: async (ctx, { search, state, track, page, pageSize }) => {
-    await requireLeagueDocumentReviewer(ctx);
+    await requirePermission(ctx, "league.documents.review");
     const term = search.trim().slice(0, 80);
     const [teams, members, payments, ...stored] = await Promise.all([
       ctx.db.query("leagueTeams").withIndex("by_season", (q) => q.eq("season", leagueSeason)).collect(),
@@ -297,7 +297,8 @@ export const reviewTeams = query({
 export const reviewTeam = query({
   args: { code: v.string() },
   handler: async (ctx, { code }) => {
-    const { user, role } = await requireLeagueDocumentReviewer(ctx);
+    const access = await requirePermission(ctx, "league.documents.review");
+    const { user } = access;
     const team = await ctx.db.query("leagueTeams").withIndex("by_code", (q) => q.eq("code", code.trim().toUpperCase())).first();
     if (!team || team.season !== leagueSeason) return null;
     const [rows, stored, withdrawals, paid, waiting] = await Promise.all([
@@ -312,7 +313,7 @@ export const reviewTeam = query({
     const members = await Promise.all(rows.map(async (row) => ({
       _id: row._id, ownerId: row.ownerId, name: await nameOf(row.ownerId), captain: row.ownerId === team.captainId, you: row.ownerId === user._id,
       // Staff open a member's page; a reviewer who is not staff cannot.
-      memberPage: role !== "member" && Boolean((await ctx.db.query("memberProfiles").withIndex("by_owner", (q) => q.eq("ownerId", row.ownerId)).unique())?.completedAt),
+      memberPage: can(access, "members.view") && Boolean((await ctx.db.query("memberProfiles").withIndex("by_owner", (q) => q.eq("ownerId", row.ownerId)).unique())?.completedAt),
       documents: await Promise.all(leagueDocuments.kinds.map(async (kind) => {
         const document = stored.find((entry) => entry.ownerId === row.ownerId && entry.kind === kind.key);
         return {
@@ -347,7 +348,7 @@ export const reviewTeam = query({
 export const decide = mutation({
   args: { documentId: v.id("leagueDocuments"), decision: v.union(v.literal("accepted"), v.literal("again")), reason: v.optional(v.string()) },
   handler: async (ctx, { documentId, decision, reason }) => {
-    const { user } = await requireLeagueDocumentReviewer(ctx);
+    const { user } = await requirePermission(ctx, "league.documents.review");
     const document = await ctx.db.get(documentId);
     const team = document && await ctx.db.get(document.teamId);
     if (!document || !team || document.status !== "stored") fail("NOT_FOUND", "Dokumen ini sudah diganti atau dihapus. Muat ulang antrean.");
@@ -370,7 +371,7 @@ export const decide = mutation({
 export const acceptMember = mutation({
   args: { teamId: v.id("leagueTeams"), ownerId: v.string() },
   handler: async (ctx, { teamId, ownerId }) => {
-    const { user } = await requireLeagueDocumentReviewer(ctx);
+    const { user } = await requirePermission(ctx, "league.documents.review");
     const team = await ctx.db.get(teamId);
     const member = team && await ctx.db.query("leagueTeamMembers").withIndex("by_owner", (q) => q.eq("ownerId", ownerId).eq("season", team.season)).first();
     if (!team || member?.teamId !== teamId) fail("NOT_FOUND", "Anggota ini sudah tidak ada di tim. Muat ulang halaman.");

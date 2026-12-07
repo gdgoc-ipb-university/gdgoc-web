@@ -29,7 +29,7 @@ export async function dashboardAccess(ctx: QueryCtx | MutationCtx) {
   return { user, profile, role, active: isActive(role, profile) };
 }
 
-const unauthenticated = () => new ConvexError({ code: "UNAUTHENTICATED", message: "Masuk kembali dengan akun Google untuk melanjutkan." });
+export const unauthenticated = () => new ConvexError({ code: "UNAUTHENTICATED", message: "Masuk kembali dengan akun Google untuk melanjutkan." });
 const deactivated = () => new ConvexError({ code: "DEACTIVATED", message: "Akun ini sedang dinonaktifkan. Hubungi admin GDGoC IPB." });
 
 export async function requireMember(ctx: QueryCtx | MutationCtx) {
@@ -62,18 +62,12 @@ export async function requireLeagueAccount(ctx: QueryCtx | MutationCtx) {
 /**
  * Every Tech League function's check in place of `requireMember` (#458, PRD 8.2, D19): signed in with a verified email,
  * not a member account that staff deactivated, and a participant profile this season. Members and non-members alike;
- * staff functions keep `requireStaff`.
+ * staff functions check a permission (`requirePermission`).
  */
 export async function requireParticipant(ctx: QueryCtx | MutationCtx) {
   const access = await requireLeagueAccount(ctx);
   if (!access.participant) throw new ConvexError({ code: "PROFILE", message: "Lengkapi profil peserta Tech League terlebih dahulu." });
   return { ...access, participant: access.participant };
-}
-
-export async function requireStaff(ctx: QueryCtx | MutationCtx) {
-  const access = await requireMember(ctx);
-  if (access.role === "member") throw new ConvexError({ code: "FORBIDDEN", message: "Akses ini hanya untuk admin GDGoC IPB." });
-  return access;
 }
 
 /** The division that supplies Tech Support's mentors; its Core Team and BoD handle the queue by tag, as Media & Creative review Apresiasi. */
@@ -87,7 +81,8 @@ export function handlesTechSupportByTag(profile: Doc<"memberProfiles"> | null) {
 /**
  * The Tech Support queue (#92): owners, and active accounts that are admins, hold a confirmed Technical Core Team or BoD
  * tag, or were granted `techSupportHandler` by an owner (anyone else, such as Community & External staff). Leaving
- * Technical or being deactivated ends it. The one check the queue, the viewer and the sidebar use.
+ * Technical or being deactivated ends it. Since #699 only the parity preview and the sidebar use it; the queue checks
+ * `techSupport.handle`.
  */
 export function handlesTechSupport(role: DashboardRole, profile: Doc<"memberProfiles"> | null) {
   if (role === "owner") return true;
@@ -95,15 +90,10 @@ export function handlesTechSupport(role: DashboardRole, profile: Doc<"memberProf
   return role === "admin" || Boolean(profile.techSupportHandler) || handlesTechSupportByTag(profile);
 }
 
-export async function requireTechSupportHandler(ctx: QueryCtx | MutationCtx) {
-  const access = await requireMember(ctx);
-  if (!handlesTechSupport(access.role, access.profile)) throw new ConvexError({ code: "FORBIDDEN", message: "Akses ini hanya untuk pengelola Tech Support." });
-  return access;
-}
-
 /**
  * Review of Tech League registration documents (#520): owners, and active accounts that are admins or were granted
- * `leagueDocumentReviewer` by an owner. The one check the queue, the viewer and the sidebar use.
+ * `leagueDocumentReviewer` by an owner. Since #699 only the parity preview and the sidebar use it; review checks
+ * `league.documents.review`.
  */
 export function handlesLeagueDocuments(role: DashboardRole, profile: Doc<"memberProfiles"> | null) {
   if (role === "owner") return true;
@@ -111,15 +101,9 @@ export function handlesLeagueDocuments(role: DashboardRole, profile: Doc<"member
   return role === "admin" || Boolean(profile.leagueDocumentReviewer);
 }
 
-export async function requireLeagueDocumentReviewer(ctx: QueryCtx | MutationCtx) {
-  const access = await requireMember(ctx);
-  if (!handlesLeagueDocuments(access.role, access.profile)) throw new ConvexError({ code: "FORBIDDEN", message: "Akses ini hanya untuk pemeriksa dokumen Tech League." });
-  return access;
-}
-
 /**
  * The Gogo page (#405, #673): owners, and active accounts that are admins or were granted `gogoModerator` (Moderator
- * Discord) by an owner. The grant opens this page and nothing else; every other staff check stays `requireStaff`.
+ * Discord) by an owner. Since #699 it only feeds the parity preview and the sidebar; Gogo's functions check `gogo.manage`.
  */
 export function managesGogo(role: DashboardRole, profile: Doc<"memberProfiles"> | null) {
   if (role === "owner") return true;
@@ -131,18 +115,6 @@ export function managesGogo(role: DashboardRole, profile: Doc<"memberProfiles"> 
 export function managesGogoTeachers(role: DashboardRole, profile: Doc<"memberProfiles"> | null) {
   if (role === "owner") return true;
   return Boolean(profile?.gogoModerator) && !profile?.deactivatedAt;
-}
-
-export async function requireGogoManager(ctx: QueryCtx | MutationCtx) {
-  const access = await requireMember(ctx);
-  if (!managesGogo(access.role, access.profile)) throw new ConvexError({ code: "FORBIDDEN", message: "Akses ini hanya untuk pengurus dan moderator Discord." });
-  return access;
-}
-
-export async function requireGogoTeacherManager(ctx: QueryCtx | MutationCtx) {
-  const access = await requireGogoManager(ctx);
-  if (!managesGogoTeachers(access.role, access.profile)) throw new ConvexError({ code: "FORBIDDEN", message: "Hanya pemilik dan moderator Discord yang bisa mengubah pengajar Gogo." });
-  return access;
 }
 
 /** Who can ask for a Tech Support mentor: any active, onboarded member, with no community tag required (#92). Narrow it here. */
@@ -201,7 +173,7 @@ export async function permissionsOf(ctx: QueryCtx | MutationCtx, access: Holder 
   return combinePermissions(access, await rolesOf(ctx, access.user._id, access.profile));
 }
 
-const forbidden = (permission: Permission) =>
+export const forbidden = (permission: Permission) =>
   new ConvexError({ code: "FORBIDDEN", message: `Akses ini hanya untuk pemegang izin “${permissionCatalog[permission].label}”.`, permission });
 
 /** An active, onboarded member with their permissions, for pages that show staff more (`can`) without needing a key. */

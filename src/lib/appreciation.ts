@@ -109,7 +109,10 @@ export function validateAppreciation(values: AppreciationValues, now = new Date(
   return errors;
 }
 
-/** Review-queue filters. `search` matches the achievement or the sender (the submitted name or the account name); `campus` is a substring; empty fields match everything. */
+/**
+ * Review-queue filters. `search` matches the achievement, the sender (the submitted name or the account name) or the
+ * campus; `campus` is a substring, kept for a tab opened before the queue's one search box (#685); empty fields match everything.
+ */
 export type QueueFilter = { search: string; level: string; campus: string };
 export const queueSearchLimits = { scanned: 500, results: 50 } as const;
 
@@ -124,7 +127,7 @@ export function matchesQueueFilter(record: { ownerName: string; values: { achiev
   const campus = folded(filter.campus);
   if (filter.level && record.values.level !== filter.level) return false;
   if (campus && !folded(record.values.campus).includes(campus)) return false;
-  if (search && ![record.values.achievement, record.values.fullName, record.ownerName].some((value) => folded(value).includes(search))) return false;
+  if (search && ![record.values.achievement, record.values.fullName, record.ownerName, record.values.campus].some((value) => folded(value).includes(search))) return false;
   return true;
 }
 

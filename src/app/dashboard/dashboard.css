@@ -45,6 +45,7 @@
 .dash-role[data-role="member"] { text-transform: none; letter-spacing: 0; font-size: 11px; }
 .dash-role[data-role="support"] { background: #e2f1f3; color: #1d5b66; text-transform: none; letter-spacing: 0; font-size: 11px; }
 .dash-role[data-role="league"] { background: #fdeccd; color: #7a4510; text-transform: none; letter-spacing: 0; font-size: 11px; }
+.dash-role[data-role="moderator"] { background: #e4e6fb; color: #3940a0; text-transform: none; letter-spacing: 0; font-size: 11px; }
 /* The member oprec (#464): the owners' switch on Anggota, and the admins' line. */
 .dash-oprec-panel { padding: 24px 28px; margin-block: 0 24px; }
 .dash-oprec-head { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }

@@ -10,7 +10,7 @@ import { MembersPage } from "./members";
 import { ViewerContext, type DashboardViewer } from "./viewer";
 
 // The members page against a fake Convex: the list is cut and sorted the way `dashboard.members` does it.
-type Row = { ownerId: string; fullName: string; email: string; campus: string; studyProgram: string; role: "owner" | "admin" | "member"; active: boolean; joinedAt: number; memberType: "member" | "core" | "bod" | null; division: string | null; reviewer: boolean; techSupportHandler?: boolean; techSupportByTag?: boolean; tagConfirmed: boolean; reviewsByTag: boolean; card?: { number: string; revoked: boolean } | null; photo?: string | null; photoUploaded?: boolean; instagramChangedAt?: number | null; discord?: { username: string | null; linkedAt: number; joinStatus: "pending" | "joined" | "failed"; lastError: string | null } | null; joinedVia?: "league" | null };
+type Row = { ownerId: string; fullName: string; email: string; campus: string; studyProgram: string; role: "owner" | "admin" | "member"; active: boolean; joinedAt: number; memberType: "member" | "core" | "bod" | null; division: string | null; reviewer: boolean; techSupportHandler?: boolean; gogoModerator?: boolean; techSupportByTag?: boolean; tagConfirmed: boolean; reviewsByTag: boolean; card?: { number: string; revoked: boolean } | null; photo?: string | null; photoUploaded?: boolean; instagramChangedAt?: number | null; discord?: { username: string | null; linkedAt: number; joinStatus: "pending" | "joined" | "failed"; lastError: string | null } | null; joinedVia?: "league" | null };
 const names = ["Adi", "Bima", "Citra", "Dewi", "Eka", "Fajar", "Gita", "Hana", "Indra", "Joko", "Kiki", "Lina", "Mira", "Nadia", "Oki", "Putri", "Qori", "Rania", "Sari", "Tono", "Umar", "Vina", "Wati", "Xena", "Yusuf", "Zahra", "Agus", "Bayu", "Cahya", "Dina"];
 const rows: Row[] = names.map((fullName, index) => ({
   ownerId: `u${index}`, fullName, email: `${fullName.toLowerCase()}@example.com`, campus: "IPB University", studyProgram: "Ilmu Komputer",
@@ -24,13 +24,15 @@ const instagramChangedAt = Date.UTC(2026, 10, 12, 3);
 rows[27] = { ...rows[27], instagramChangedAt };
 rows[26] = { ...rows[26], discord: { username: "agus.dev", linkedAt: instagramChangedAt, joinStatus: "joined", lastError: null } };
 rows[25] = { ...rows[25], joinedVia: "league" };
+rows[22] = { ...rows[22], gogoModerator: true };
 
 const setActive = vi.fn(async () => null);
 const setCardRevoked = vi.fn(async () => null);
 const setTechSupportHandler = vi.fn(async () => null);
 const removePhoto = vi.fn(async () => null);
 const setOprec = vi.fn(async () => null);
-const mutations: Record<string, ReturnType<typeof vi.fn>> = { "dashboard:setActive": setActive, "cards:setRevoked": setCardRevoked, "dashboard:setTechSupportHandler": setTechSupportHandler, "photos:removeFor": removePhoto, "memberOprec:set": setOprec };
+const setGogoModerator = vi.fn(async () => null);
+const mutations: Record<string, ReturnType<typeof vi.fn>> = { "dashboard:setActive": setActive, "cards:setRevoked": setCardRevoked, "dashboard:setTechSupportHandler": setTechSupportHandler, "photos:removeFor": removePhoto, "memberOprec:set": setOprec, "dashboard:setGogoModerator": setGogoModerator };
 // Like Convex, the same arguments return the same object, so results can be compared by reference.
 const results = new Map<string, unknown>();
 // Filtered and name-sorted views load once through the client rather than subscribing (#471); `loads` counts those reads.
@@ -74,7 +76,7 @@ vi.mock("next/navigation", () => ({
   },
 }));
 
-const viewer = (role: DashboardViewer["role"]): DashboardViewer => ({ id: "me" as DashboardViewer["id"], name: "Saya", email: "me@example.com", role, active: true, onboarded: true, reviewer: true, memberType: null, division: null, tagConfirmed: false, campus: "", studyProgram: "", instagram: "", doorHelper: false, photo: null, photoUploaded: false, techSupportHandler: false, leagueDocumentReviewer: false });
+const viewer = (role: DashboardViewer["role"]): DashboardViewer => ({ id: "me" as DashboardViewer["id"], name: "Saya", email: "me@example.com", role, active: true, onboarded: true, reviewer: true, memberType: null, division: null, tagConfirmed: false, campus: "", studyProgram: "", instagram: "", doorHelper: false, photo: null, photoUploaded: false, techSupportHandler: false, leagueDocumentReviewer: false, gogo: role !== "member" });
 function show(role: DashboardViewer["role"] = "owner") {
   return render(<ViewerContext.Provider value={viewer(role)}><MembersPage /></ViewerContext.Provider>);
 }
@@ -192,7 +194,7 @@ describe("members table", () => {
     show("owner");
     await user.click(screen.getByRole("button", { name: "Kelola Dina" }));
     const menu = screen.getByRole("menu", { name: "Kelola Dina" });
-    expect(within(within(menu).getByRole("group", { name: "Akses" })).getAllByRole("menuitem").map((item) => item.textContent)).toEqual(["Jadikan admin", "Jadikan peninjau apresiasi", "Jadikan pengelola Tech Support", "Jadikan pemeriksa dokumen Tech League"]);
+    expect(within(within(menu).getByRole("group", { name: "Akses" })).getAllByRole("menuitem").map((item) => item.textContent)).toEqual(["Jadikan admin", "Jadikan peninjau apresiasi", "Jadikan pengelola Tech Support", "Jadikan pemeriksa dokumen Tech League", "Jadikan moderator Discord"]);
     await user.click(within(within(menu).getByRole("group", { name: "Status" })).getByRole("menuitem", { name: "Nonaktifkan" }));
     const dialog = await screen.findByRole("alertdialog", { name: "Nonaktifkan?" });
     expect(dialog.textContent).toContain("Nonaktifkan Dina?");
@@ -212,6 +214,21 @@ describe("members table", () => {
     expect(setTechSupportHandler).toHaveBeenCalledWith({ ownerId: "u29", handler: true });
   });
 
+  it("lets owners make a member Moderator Discord, after asking, and badges one (#673)", async () => {
+    const user = userEvent.setup();
+    show("owner");
+    expect(within(screen.getByRole("row", { name: /Wati/ })).getByText("Moderator Discord")).toBeTruthy();
+    await user.click(screen.getByRole("button", { name: "Kelola Dina" }));
+    await user.click(screen.getByRole("menuitem", { name: "Jadikan moderator Discord" }));
+    const dialog = await screen.findByRole("alertdialog");
+    expect(dialog.textContent).toContain("Jadikan Dina moderator Discord?");
+    expect(dialog.textContent).toContain("tidak mendapat akses pengurus lain");
+    await user.click(within(dialog).getByRole("button", { name: "Ya, jadikan moderator Discord" }));
+    expect(setGogoModerator).toHaveBeenCalledWith({ ownerId: "u29", moderator: true });
+    await user.click(screen.getByRole("button", { name: "Kelola Wati" }));
+    expect(screen.getByRole("menuitem", { name: "Cabut moderator Discord" })).toBeTruthy();
+  });
+
   it("shows confirmed Technical members handling Tech Support by division, without offering the grant", async () => {
     // Yusuf's Technical Core Team tag is confirmed by staff, so he handles it by tag; Xena chose hers and is not yet confirmed.
     const [yusuf, xena] = [rows[24], rows[23]];
@@ -225,7 +242,7 @@ describe("members table", () => {
       expect(within(row("Xena")).queryByText(/Tech Support/)).toBeNull();
       await user.click(screen.getByRole("button", { name: "Kelola Yusuf" }));
       const menu = screen.getByRole("menu", { name: "Kelola Yusuf" });
-      expect(within(within(menu).getByRole("group", { name: "Akses" })).getAllByRole("menuitem").map((item) => item.textContent)).toEqual(["Jadikan admin", "Jadikan peninjau apresiasi", "Jadikan pemeriksa dokumen Tech League"]);
+      expect(within(within(menu).getByRole("group", { name: "Akses" })).getAllByRole("menuitem").map((item) => item.textContent)).toEqual(["Jadikan admin", "Jadikan peninjau apresiasi", "Jadikan pemeriksa dokumen Tech League", "Jadikan moderator Discord"]);
       await user.keyboard("{Escape}");
       // Confirming a self-declared Technical tag says what it opens.
       await user.click(screen.getByRole("button", { name: "Kelola Xena" }));

@@ -4,7 +4,7 @@ import { DashboardShell } from "./shell";
 import type { DashboardViewer } from "./viewer";
 
 // An owner with every Kelola permission, the longest sidebar there is.
-const viewer: DashboardViewer = { id: "me" as DashboardViewer["id"], name: "Saya", email: "me@example.com", role: "owner", active: true, onboarded: true, reviewer: true, memberType: "core", division: "Technical", tagConfirmed: false, campus: "", studyProgram: "", instagram: "", doorHelper: true, photo: null, photoUploaded: false, techSupportHandler: true, leagueDocumentReviewer: false };
+const viewer: DashboardViewer = { id: "me" as DashboardViewer["id"], name: "Saya", email: "me@example.com", role: "owner", active: true, onboarded: true, reviewer: true, memberType: "core", division: "Technical", tagConfirmed: false, campus: "", studyProgram: "", instagram: "", doorHelper: true, photo: null, photoUploaded: false, techSupportHandler: true, leagueDocumentReviewer: false, gogo: true };
 
 vi.mock("convex/react", () => ({
   useConvexAuth: () => ({ isLoading: false, isAuthenticated: true }),
@@ -29,6 +29,13 @@ describe("dashboard sidebar", () => {
     expect(nav.contains(signOut)).toBe(false);
     expect(nav.contains(within(sidebar).getByRole("link", { name: "Ke beranda situs" }))).toBe(false);
     expect(nav.contains(within(sidebar).getByText("me@example.com"))).toBe(false);
+  });
+
+  it("shows a Moderator Discord who isn't staff only Gogo under Kelola (#673)", () => {
+    current = { ...viewer, role: "member", reviewer: false, doorHelper: false, techSupportHandler: false, gogo: true };
+    render(<DashboardShell><h1>Profil</h1></DashboardShell>);
+    const nav = screen.getByRole("navigation", { name: "Navigasi dashboard" });
+    expect(within(within(nav).getByRole("list", { name: "Kelola" })).getAllByRole("link").map((link) => link.textContent)).toEqual(["Gogo"]);
   });
 
   it("shows the member's photo in the account block, and the initial without one", () => {

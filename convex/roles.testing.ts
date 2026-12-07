@@ -2,8 +2,7 @@
  * Role helpers for test fixtures. The two dots in the name keep them out of the deployed functions.
  *
  * `giveRole` and `takeRole` give and take a system role through `roles.assign` and `roles.unassign`, as staff do from
- * a member's page. `withSeededRoles` is for fixtures while the old grants live beside roles (#698–#702) and goes with
- * them in #702.
+ * a member's page. `withSeededRoles` makes sure the system roles exist, as `access:seedRoles` did on every deployment.
  */
 import type { TestConvex, TestConvexForDataModel } from "convex-test";
 import type { DataModelFromSchemaDefinition } from "convex/server";
@@ -15,8 +14,8 @@ import type { systemRoles } from "../src/lib/permissions";
 const calls = new Set(["query", "mutation", "action"]);
 
 /**
- * A convex-test instance that runs `access:seedRoles` before every function call, as if the migration had just run
- * over whatever the fixture wrote, so a profile written with `role: "admin"` or a grant holds its system role.
+ * A convex-test instance that runs `access:seedRoles` before every function call, so the system roles exist whatever
+ * the fixture wrote, and a confirmed Core Team or BoD tag holds its tag role.
  */
 export function withSeededRoles<T extends object>(t: T): T {
   const seed = (target: object) => (target as { mutation: (ref: unknown, args: object) => Promise<unknown> }).mutation(internal.access.seedRoles, {});

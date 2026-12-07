@@ -1,13 +1,11 @@
-import { ConvexError, v } from "convex/values";
-import { internalAction, internalMutation, internalQuery, type MutationCtx, type QueryCtx } from "./_generated/server";
-import { components, internal } from "./_generated/api";
-import type { Doc, Id } from "./_generated/dataModel";
-import { authComponent, confirmedInDivision, isOwner, isReviewer } from "./auth";
+import { ConvexError } from "convex/values";
+import { internalMutation, type MutationCtx, type QueryCtx } from "./_generated/server";
+import { components } from "./_generated/api";
+import type { Doc } from "./_generated/dataModel";
+import { authComponent, isOwner } from "./auth";
+import { patchProfile } from "./memberCounts";
 import { leagueSeason } from "../src/lib/league-team";
-import {
-  adminPermissions, isPermission, permissionCatalog, permissions as everyPermission, protectedPermissions, systemRoles, type Permission,
-  type SystemRole,
-} from "../src/lib/permissions";
+import { isPermission, permissionCatalog, permissions as everyPermission, protectedPermissions, systemRoles, type Permission } from "../src/lib/permissions";
 
 export type DashboardRole = "owner" | "member";
 
@@ -67,58 +65,6 @@ export async function requireParticipant(ctx: QueryCtx | MutationCtx) {
   const access = await requireLeagueAccount(ctx);
   if (!access.participant) throw new ConvexError({ code: "PROFILE", message: "Lengkapi profil peserta Tech League terlebih dahulu." });
   return { ...access, participant: access.participant };
-}
-
-/** The role the old rules knew: owners, the admins `memberProfiles.role` marks, and everyone else. Only the parity preview uses it. */
-type LegacyRole = "owner" | "admin" | "member";
-
-export function legacyRoleOf(role: DashboardRole, profile: Doc<"memberProfiles"> | null): LegacyRole {
-  return role === "member" && profile?.role === "admin" ? "admin" : role;
-}
-
-/** The division that supplies Tech Support's mentors; its Core Team and BoD handle the queue by tag, as Media & Creative review Apresiasi. */
-export const TECH_SUPPORT_DIVISION = "Technical";
-
-/** A Technical Core Team or BoD tag that staff set or confirmed. Self-declared tags never count. */
-export function handlesTechSupportByTag(profile: Doc<"memberProfiles"> | null) {
-  return confirmedInDivision(profile, TECH_SUPPORT_DIVISION);
-}
-
-/**
- * The Tech Support queue (#92): owners, and active accounts that are admins, hold a confirmed Technical Core Team or BoD
- * tag, or were granted `techSupportHandler` by an owner (anyone else, such as Community & External staff). Leaving
- * Technical or being deactivated ends it. Since #699 and #700 only the parity preview uses it.
- */
-export function handlesTechSupport(role: LegacyRole, profile: Doc<"memberProfiles"> | null) {
-  if (role === "owner") return true;
-  if (!profile || profile.deactivatedAt) return false;
-  return role === "admin" || Boolean(profile.techSupportHandler) || handlesTechSupportByTag(profile);
-}
-
-/**
- * Review of Tech League registration documents (#520): owners, and active accounts that are admins or were granted
- * `leagueDocumentReviewer` by an owner. Since #699 and #700 only the parity preview uses it.
- */
-export function handlesLeagueDocuments(role: LegacyRole, profile: Doc<"memberProfiles"> | null) {
-  if (role === "owner") return true;
-  if (!profile || profile.deactivatedAt) return false;
-  return role === "admin" || Boolean(profile.leagueDocumentReviewer);
-}
-
-/**
- * The Gogo page (#405, #673): owners, and active accounts that are admins or were granted `gogoModerator` (Moderator
- * Discord) by an owner. Since #699 and #700 only the parity preview uses it.
- */
-export function managesGogo(role: LegacyRole, profile: Doc<"memberProfiles"> | null) {
-  if (role === "owner") return true;
-  if (!profile || profile.deactivatedAt) return false;
-  return role === "admin" || Boolean(profile.gogoModerator);
-}
-
-/** Gogo's trusted teachers: owners and active moderators. Admins see the list without the grant. */
-export function managesGogoTeachers(role: LegacyRole, profile: Doc<"memberProfiles"> | null) {
-  if (role === "owner") return true;
-  return Boolean(profile?.gogoModerator) && !profile?.deactivatedAt;
 }
 
 /** Who can ask for a Tech Support mentor: any active, onboarded member, with no community tag required (#92). Narrow it here. */
@@ -261,124 +207,45 @@ export async function holdsByRole(ctx: QueryCtx | MutationCtx, ownerId: string, 
   return (await rolesOf(ctx, ownerId, profile)).some((role) => role.permissions.includes(permission));
 }
 
-// ── Moving from the old grants (#698); this section goes in #702 ───────────────────────────────────────────────────────
-
-/** Each old grant and the system role that reproduces it. */
-const grantRoles = {
-  admin: (profile) => profile.role === "admin",
-  appreciationReviewer: (profile) => Boolean(profile.appreciationReviewer),
-  techSupportHandler: (profile) => Boolean(profile.techSupportHandler),
-  leagueDocumentReviewer: (profile) => Boolean(profile.leagueDocumentReviewer),
-  gogoModerator: (profile) => Boolean(profile.gogoModerator),
-} satisfies Partial<Record<SystemRole, (profile: Doc<"memberProfiles">) => boolean>>;
+// ── System roles and the old grants (#698, #702) ───────────────────────────────────────────────────────────────────
 
 /**
- * Access as the rules before roles gave it, from the same helpers the checks use today: the oracle `previewRoles` and
- * the parity tests compare `permissionsOf` against.
- */
-export function legacyPermissions(role: LegacyRole, profile: Doc<"memberProfiles"> | null): Set<Permission> {
-  if (role === "owner") return new Set(everyPermission);
-  if (!profile?.completedAt || profile.deactivatedAt) return new Set();
-  const held: Permission[] = role === "admin" ? [...adminPermissions] : [];
-  // isReviewer with an email that is no owner's: the rule for every verified account that is not an owner.
-  if (isReviewer("", true, profile)) held.push("appreciations.review");
-  if (handlesTechSupport(role, profile)) held.push("techSupport.handle");
-  if (handlesLeagueDocuments(role, profile)) held.push("league.documents.review");
-  if (managesGogo(role, profile)) held.push("gogo.manage");
-  if (managesGogoTeachers(role, profile)) held.push("gogo.teachers.manage");
-  return new Set(held);
-}
-
-/**
- * Creates the system roles that are missing, and makes the assignments of the grant roles match the old grants exactly:
- * every profile with the grant holds the role once, and nobody else. Safe to run again. Changes no one's access, so it
- * writes no log lines; the grants it maps are in the log already.
+ * Creates the system roles that are missing: Admin, Peninjau Apresiasi, Pengelola Tech Support, Peninjau Dokumen Tech
+ * League, Moderator Discord, and the Media & Creative and Technical tag roles. A role edited since keeps its edits, and
+ * none is ever deleted. Safe to run again.
  * `npx convex run access:seedRoles`
  */
 export const seedRoles = internalMutation({
   args: {},
   handler: async (ctx) => {
-    const now = Date.now(), created: string[] = [], ids = new Map<string, Id<"roles">>();
+    const now = Date.now(), created: string[] = [];
     for (const role of systemRoles) {
-      const existing = await ctx.db.query("roles").withIndex("by_system", (q) => q.eq("system", role.system)).unique();
-      if (existing) { ids.set(role.system, existing._id); continue; }
+      if (await ctx.db.query("roles").withIndex("by_system", (q) => q.eq("system", role.system)).unique()) continue;
       const { system, name, description, permissions } = role;
-      ids.set(system, await ctx.db.insert("roles", {
+      await ctx.db.insert("roles", {
         name, description, permissions: [...permissions], ...("tagDivision" in role ? { tagDivision: role.tagDivision } : {}), system, updatedAt: now, updatedBy: "",
-      }));
+      });
       created.push(system);
     }
-    const profiles = await ctx.db.query("memberProfiles").collect();
-    let added = 0, removed = 0;
-    for (const [system, holds] of Object.entries(grantRoles)) {
-      const roleId = ids.get(system)!;
-      const wanted = new Set(profiles.filter(holds).map((profile) => profile.ownerId));
-      for (const row of await ctx.db.query("roleAssignments").withIndex("by_role", (q) => q.eq("roleId", roleId)).collect()) {
-        // Kept once for each holder; a second row for the same member, or a row for someone without the grant, goes.
-        if (wanted.delete(row.ownerId)) continue;
-        await ctx.db.delete(row._id); removed++;
-      }
-      for (const ownerId of wanted) { await ctx.db.insert("roleAssignments", { ownerId, roleId, assignedBy: "", assignedAt: now }); added++; }
-    }
-    return { created, added, removed };
+    return { created };
   },
 });
 
-/** One page of the preview: each profile's permissions under the old rules and from roles, for `previewRoles`. */
-export const previewPage = internalQuery({
-  args: { cursor: v.union(v.string(), v.null()), numItems: v.number() },
-  handler: async (ctx, { cursor, numItems }) => {
-    const [owners, roles, assignments] = await Promise.all([
-      ownerIds(ctx), ctx.db.query("roles").collect(), ctx.db.query("roleAssignments").collect(),
-    ]);
-    const byId = new Map(roles.map((role) => [role._id as string, role]));
-    const held = new Map<string, Doc<"roles">[]>();
-    for (const row of assignments) held.set(row.ownerId, [...held.get(row.ownerId) ?? [], ...[byId.get(row.roleId)].filter((role) => role !== undefined)]);
-    const result = await ctx.db.query("memberProfiles").paginate({ cursor, numItems });
-    return {
-      isDone: result.isDone, continueCursor: result.continueCursor,
-      seeded: systemRoles.filter((role) => roles.some((row) => row.system === role.system)).map((role) => role.system),
-      accounts: result.page.map((profile) => {
-        const role: DashboardRole = owners.has(profile.ownerId) ? "owner" : "member";
-        const division = tagDivisionOf(profile);
-        const tagged = division ? roles.filter((row) => row.tagDivision === division) : [];
-        return {
-          ownerId: profile.ownerId, owner: role === "owner",
-          before: [...legacyPermissions(legacyRoleOf(role, profile), profile)],
-          after: [...combinePermissions({ role, active: isActive(role, profile), profile }, [...held.get(profile.ownerId) ?? [], ...tagged])],
-        };
-      }),
-    };
-  },
-});
+/** Where a profile kept the old grants before roles (#702). Nothing reads them; `unsetOldGrants` clears them. */
+const oldGrantFields = ["role", "appreciationReviewer", "techSupportHandler", "leagueDocumentReviewer", "gogoModerator"] as const;
 
 /**
- * The read-only preview before the checks switch (#698): for every profile, owners included, today's permissions
- * against those its roles give. Reports how many accounts hold each key both ways and, per difference, the account ID
- * and the keys lost or gained, without names. It must report no differences.
- * `npx convex run access:previewRoles`
+ * Clears the old grant fields from every profile that still has one (#702), so the schema can drop them. Changes no
+ * one's access: roles have given it since #699. Returns how many profiles it read and cleared; once it clears none, the
+ * schema change can deploy. Safe to run again.
+ * `npx convex run access:unsetOldGrants`
  */
-export const previewRoles = internalAction({
-  args: { pageSize: v.optional(v.number()) },
-  handler: async (ctx, { pageSize }) => {
-    const keys = Object.fromEntries(everyPermission.map((key) => [key, { before: 0, after: 0 }]));
-    const differences: { ownerId: string; lost: string[]; gained: string[] }[] = [];
-    let cursor: string | null = null, accounts = 0, owners = 0, seeded: string[] = [];
-    for (;;) {
-      const page: { isDone: boolean; continueCursor: string; seeded: string[]; accounts: { ownerId: string; owner: boolean; before: string[]; after: string[] }[] } =
-        await ctx.runQuery(internal.access.previewPage, { cursor, numItems: pageSize ?? 500 });
-      seeded = page.seeded;
-      for (const account of page.accounts) {
-        accounts++; if (account.owner) owners++;
-        for (const key of account.before) keys[key].before++;
-        for (const key of account.after) keys[key].after++;
-        const lost = account.before.filter((key) => !account.after.includes(key)), gained = account.after.filter((key) => !account.before.includes(key));
-        if (lost.length || gained.length) differences.push({ ownerId: account.ownerId, lost, gained });
-      }
-      if (page.isDone) break;
-      cursor = page.continueCursor;
-    }
-    const missing = systemRoles.map((role) => role.system).filter((system) => !seeded.includes(system));
-    return { accounts, owners, missingSystemRoles: missing, differences: differences.length, keys, accountsWithDifferences: differences };
+export const unsetOldGrants = internalMutation({
+  args: {},
+  handler: async (ctx) => {
+    const profiles = await ctx.db.query("memberProfiles").collect();
+    const holding = profiles.filter((profile) => oldGrantFields.some((field) => profile[field] !== undefined));
+    for (const profile of holding) await patchProfile(ctx, profile._id, Object.fromEntries(oldGrantFields.map((field) => [field, undefined])));
+    return { checked: profiles.length, cleared: holding.length };
   },
 });

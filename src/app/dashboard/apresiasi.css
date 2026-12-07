@@ -70,14 +70,14 @@
 .app-record-top { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 /* Badges group on the left; the counts, level, or date at the end of the row sit on the right. */
 .app-record-top > :is(.app-small, .eyebrow, .app-inline-badges):last-child:not(:first-child) { margin-left: auto; }
-.app-status { font-size: 10px; font-weight: 500; letter-spacing: .02em; display: inline-flex; align-items: center; padding: 4px 10px; background: #ecefe9; color: #506044; white-space: nowrap; }
+.app-status { font-size: 11px; font-weight: 500; letter-spacing: .02em; display: inline-flex; align-items: center; padding: 4px 10px; background: #ecefe9; color: #506044; white-space: nowrap; }
 .app-status[data-status="submitted"], .app-status[data-status="reviewing"] { background: #e7eefa; color: #2457b8; }
 .app-status[data-status="revision"] { background: #fff0c5; color: #785511; }
 .app-status[data-status="published"] { background: #dfeedd; color: #2e692e; }
 .app-record h3 { margin-block: 26px 10px; font-size: 25px; line-height: 1.2; overflow-wrap: anywhere; }
 .app-record > p { color: var(--muted); font-size: 13px; }
 .app-record-bottom { display: flex; align-items: end; justify-content: space-between; gap: 18px; padding-top: 28px; margin-top: auto; }
-.app-record-bottom > span { font-size: 10px; color: var(--muted); max-width: 180px; }
+.app-record-bottom > span { font-size: 11px; color: var(--muted); max-width: 180px; }
 .app-record-bottom button { flex-shrink: 0; }
 .app-load-more { margin-top: 28px; }
 .app-loading { margin-block: 28px; padding-block: 50px; text-align: center; font-size: 13px; }
@@ -100,7 +100,7 @@
 .app-field:last-child { margin-bottom: 0; }
 .app-field label { display: block; font-size: 12px; font-weight: 500; margin-bottom: 8px; }
 .field-required { color: #ad392f; padding-left: 2px; }
-.field-optional { font-size: 10px; color: var(--muted); font-weight: 400; margin-left: 4px; }
+.field-optional { font-size: 11px; color: var(--muted); font-weight: 400; margin-left: 4px; }
 .app-field input, .app-field select, .app-field textarea { display: block; width: 100%; border: 1px solid var(--control-line); border-radius: 0; background: white; color: var(--ink); padding: 11px 13px; min-height: var(--control-h); font-size: 14px; line-height: 1.6; }
 .app-field input:not([type="checkbox"], [type="radio"], [type="file"]) { height: var(--control-h); }
 .app-field input::placeholder, .app-field textarea::placeholder { color: #61706b; font-size: 12px; opacity: 1; }

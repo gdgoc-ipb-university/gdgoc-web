@@ -42,6 +42,8 @@ Icons are [Pixelarticons](https://pixelarticons.com) (MIT) path data copied into
 
 On a phone (below 640 px) every staff table is one card per row, each value after its column's name (`.dash-table-cards` and `data-label`, #686): Anggota, the Tech League teams and payments, Gogo's Ingatan and Aktivitas, Kehadiran, the program roster, the Tech Support queue and the document review; Gogo's Pengajar and Channel stack their cells without names. The status tabs above a list scroll sideways there, and an edge that hides tabs fades (`StateTabs`).
 
+Small type on the dashboard is at least 11 px: table headers, status badges, role chips, the sidebar's group headings, menu headings, tab hints and filter counts (#686). The sidebar's group headings use `--muted`, 5.2:1 on the sidebar.
+
 ## Roles
 
 - **Owner:** a verified Google email in the Convex `APPRECIATION_ADMIN_EMAILS` allowlist. Owners are permanent: they cannot be demoted or deactivated from the dashboard, and they always review Apresiasi. Owners hold `roles.manage`, which gives and takes every role, Admin included, on the Peran page or in a member's Peran section (see [Editing roles](#editing-roles-701)).

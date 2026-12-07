@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import axe from "axe-core";
@@ -73,6 +73,59 @@ describe("participant profile form", () => {
 describe("Daftar", () => {
   const viewer = { id: "u1", name: "Rania Putri", email: "rania@example.com", memberType: null, isAdmin: false, owner: false };
   const eligible = { eligible: true, openEarly: false, member: false, profile: member, team: null };
+  const withoutProfile = { eligible: false, reason: "profile", openEarly: false, prefill: { fromMember: false, values: { fullName: "Rania Putri", campus: "", studyProgram: "" } }, teamName: null };
+  // Registration is open unless a test moves the clock; production does not open early.
+  beforeEach(() => { vi.useFakeTimers({ now: Date.parse("2026-12-08T10:00:00+07:00"), toFake: ["Date"] }); queries["league:opensEarly"] = false; });
+  afterEach(() => { vi.useRealTimers(); });
+
+  describe("before registration opens at 14.00 WIB on 7 December (Aldio, 7 December 2026)", () => {
+    const opening = () => screen.getByRole("heading", { level: 1, name: "Pendaftaran dibuka Senin, 7 Desember 2026, 14.00 WIB." });
+    beforeEach(() => { vi.setSystemTime(Date.parse("2026-12-07T13:59:59+07:00")); });
+
+    it("offers a signed-out visitor no sign-in, only when it opens, the countdown and the pages already open", async () => {
+      queries["auth:viewer"] = null;
+      queries["league:mine"] = { eligible: false, reason: "signedOut", openEarly: false };
+      const { container } = render(<LeagueRegistration />);
+      expect(opening()).toBeTruthy();
+      expect(screen.queryByRole("button")).toBeNull();
+      expect(document.body.textContent).not.toMatch(/Lanjutkan dengan Google/);
+      expect(container.querySelector(".league-countdown")).toBeTruthy();
+      expect(screen.getByRole("link", { name: /^Buat twibbon/ }).getAttribute("href")).toBe("/league/twibbon");
+      expect(screen.getByRole("link", { name: /^Lihat jadwal/ }).getAttribute("href")).toBe("/league/jadwal");
+      await accessible(container);
+    });
+
+    it("shows a visitor already signed in the same, with Keluar, and no profile form or way to the dashboard", () => {
+      for (const mine of [withoutProfile, eligible]) {
+        queries["auth:viewer"] = viewer;
+        queries["league:mine"] = mine;
+        render(<LeagueRegistration />);
+        expect(opening()).toBeTruthy();
+        expect(screen.getAllByRole("button").map((button) => button.textContent)).toEqual(["Keluar"]);
+        expect(screen.queryByLabelText(/^Nama lengkap/)).toBeNull();
+        expect(replace).not.toHaveBeenCalled();
+        cleanup();
+      }
+    });
+
+    it("opens at 14.00.00 on the page's own clock, without a reload", async () => {
+      queries["auth:viewer"] = null;
+      queries["league:mine"] = { eligible: false, reason: "signedOut", openEarly: false };
+      render(<LeagueRegistration />);
+      expect(opening()).toBeTruthy();
+      vi.setSystemTime(Date.parse("2026-12-07T14:00:00+07:00"));
+      await vi.waitFor(() => expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("Masuk untuk ikut Tech League."), { timeout: 2500 });
+      expect(screen.getByRole("button", { name: /Lanjutkan dengan Google/ })).toBeTruthy();
+    });
+
+    it("opens early where staging sets LEAGUE_TEAMS_OPEN", () => {
+      queries["league:opensEarly"] = true;
+      queries["auth:viewer"] = null;
+      queries["league:mine"] = { eligible: false, reason: "signedOut", openEarly: true };
+      render(<LeagueRegistration />);
+      expect(screen.getByRole("heading", { level: 1 }).textContent).toMatch(/^Masuk/);
+    });
+  });
 
   it("asks for the participant profile on the league, never sending anyone to member onboarding", async () => {
     queries["auth:viewer"] = viewer;

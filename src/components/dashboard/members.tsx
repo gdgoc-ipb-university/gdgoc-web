@@ -103,7 +103,7 @@ function Members({ viewer }: { viewer: DashboardViewer }) {
   const direction = (column: "name" | "joined") => state.sort.startsWith(column) ? (state.sort.endsWith("asc") ? "ascending" as const : "descending" as const) : undefined;
 
   return <>
-    <div className="dash-intro dash-intro-action"><div><p className="eyebrow">ADMIN · ANGGOTA</p><h1>Anggota.</h1>
+    <div className="dash-intro dash-intro-action"><div><h1>Anggota.</h1>
       <p>Member yang sudah menyelesaikan perkenalan. {can(viewer, "roles.manage") ? "Atur peran tiap member dari halamannya." : "Pemegang izin Kelola peran mengatur peran tiap member."} Member nonaktif tidak bisa membuka tugas. Pemilik diatur lewat konfigurasi server.</p></div>
       {(can(viewer, "accessLog.view") || can(viewer, "members.export")) && <OwnerTools log={can(viewer, "accessLog.view")} csv={can(viewer, "members.export")} />}
     </div>

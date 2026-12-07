@@ -20,6 +20,7 @@ import { ConfirmDialog, CopyIconButton, DashboardDialog, DialogContent, DialogFo
 import { ListEmpty, ListSearch, StateTabs, useListParams, useServerPage } from "./list-tools";
 import { MemberPicker, memberSearchMin } from "./member-picker";
 import { can, useDashboardViewer } from "./viewer";
+import { Breadcrumbs } from "./breadcrumbs";
 
 type Roster = NonNullable<FunctionReturnType<typeof api.cohorts.roster>>;
 type Row = FunctionReturnType<typeof api.cohorts.participants>["rows"][number];
@@ -40,7 +41,7 @@ export function ProgramsPage() {
   const cohorts = useQuery(api.cohorts.list, can(viewer, "programs.view") ? {} : "skip");
   if (!can(viewer, "programs.view")) return <NoAccess permission="programs.view" />;
   return <>
-    <div className="dash-intro"><p className="eyebrow">ADMIN · PROGRAM</p><h1>Program.</h1>
+    <div className="dash-intro"><h1>Program.</h1>
       <p>Peserta program dengan pendaftaran sendiri, seperti GDGoC Catalyst. Impor daftar peserta yang diterima dari hasil oprec; peserta terhubung ke akunnya saat masuk dengan email yang sama.</p></div>
     {cohorts === undefined ? <LoadingPanel label="Memuat program…" />
       : !cohorts.length ? <div className="app-empty"><h2>Belum ada program.</h2><p>Program dibuat lewat konfigurasi server, misalnya <code>npx convex run cohorts:seedCatalyst</code>.</p></div>
@@ -59,15 +60,15 @@ export function ProgramRoster({ slug }: { slug: string }) {
   const data = useQuery(api.cohorts.roster, can(viewer, "programs.view") ? { slug } : "skip");
   const [importing, setImporting] = useState(false);
   const [exporting, setExporting] = useState(false);
-  const back = <Link className="text-button app-back" href="/dashboard/program"><PixelIcon name="arrow-left" size={24} />Semua program</Link>;
+  const back = (page?: string) => <Breadcrumbs trail={[{ label: "Program", href: "/dashboard/program" }, ...(page ? [{ label: page }] : [])]} />;
   if (!can(viewer, "programs.view")) return <NoAccess permission="programs.view" />;
   if (data === undefined) return <LoadingPanel label="Memuat peserta…" />;
-  if (data === null) return <>{back}<div className="app-empty"><h1>Program tidak ditemukan.</h1><p>Periksa kembali link-nya.</p></div></>;
+  if (data === null) return <>{back()}<div className="app-empty"><h1>Program tidak ditemukan.</h1><p>Periksa kembali link-nya.</p></div></>;
   const { cohort, mentors, teams, members, counts } = data;
 
   return <>
-    {back}
-    <div className="dash-intro dash-intro-action"><div><p className="eyebrow">ADMIN · PROGRAM</p><h1>{cohort.name}</h1>
+    {back(cohort.name)}
+    <div className="dash-intro dash-intro-action"><div><h1>{cohort.name}</h1>
       <p>{counts.active} peserta aktif, {counts.claimed} sudah masuk ke dashboard. Peserta yang belum masuk terhubung otomatis saat masuk dengan email Google yang terdaftar.</p></div>
       <div className="dash-roster-actions">
         {can(viewer, "members.export") && <button type="button" className="button button-quiet" disabled={!counts.active} onClick={() => setExporting(true)}><PixelIcon name="download" size={18} />CSV untuk Bevy</button>}

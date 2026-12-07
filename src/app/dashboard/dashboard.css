@@ -63,6 +63,15 @@
 .dash-oprec-line { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-block: 0 20px; font-size: 13px; color: var(--muted); }
 
 .dash-intro { margin-bottom: 34px; }
+/* Where a sub-page sits (#686), in the back link's place: the parents as links, then the page. */
+.dash-crumbs { margin-block: 28px; font-size: 13px; line-height: 1.5; }
+.dash-crumbs ol { display: flex; flex-wrap: wrap; align-items: center; gap: 0 4px; margin: 0; padding: 0; list-style: none; }
+.dash-crumbs li { display: inline-flex; align-items: center; gap: 4px; min-width: 0; }
+.dash-crumbs a { display: inline-flex; align-items: center; min-height: 32px; color: var(--blue); text-decoration: underline; text-decoration-color: #b9c9ee; text-underline-offset: 4px; }
+.dash-crumbs a:hover { text-decoration-color: currentColor; }
+.dash-crumbs a:focus-visible { outline: 3px solid #2563eb; outline-offset: 2px; }
+.dash-crumbs [aria-current="page"] { color: var(--muted); overflow-wrap: anywhere; }
+.dash-crumbs-sep { flex: none; color: var(--muted); }
 .dash-intro h1, .dash-blocked h1, .dash-assignment h1 { font: 600 clamp(40px, 5vw, 64px)/1.06 var(--font-pixel), monospace; letter-spacing: -.04em; margin-block: 16px 18px; overflow-wrap: anywhere; }
 .dash-intro p:not(.eyebrow) { color: var(--muted); max-width: 680px; }
 .dash-intro-action { display: flex; align-items: end; justify-content: space-between; gap: 28px; }

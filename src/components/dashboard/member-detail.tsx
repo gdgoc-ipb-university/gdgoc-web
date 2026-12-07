@@ -23,6 +23,7 @@ import { AssignmentStatusBadge, ScoreBadge, SubmissionBadge } from "./shared";
 import { CopyIconButton } from "./data-table";
 import { ProfileForm } from "./profile-form";
 import { can, useDashboardViewer } from "./viewer";
+import { Breadcrumbs } from "./breadcrumbs";
 
 /** One member's profile and activity for staff: submissions, Apresiasi, assignments they review, and the last access change. */
 export function MemberDetail({ ownerId }: { ownerId: string }) {
@@ -30,14 +31,14 @@ export function MemberDetail({ ownerId }: { ownerId: string }) {
   const member = useQuery(api.dashboard.member, can(viewer, "members.view") ? { ownerId } : "skip");
   const listHref = useMembersListHref();
   if (!can(viewer, "members.view")) return <NoAccess permission="members.view" />;
-  const back = <Link className="text-button app-back" href={listHref}><PixelIcon name="arrow-left" size={24} />Semua anggota</Link>;
-  if (member === undefined) return <>{back}<LoadingPanel label="Memuat anggota…" /></>;
-  if (!member) return <>{back}<div className="app-empty"><h1>Anggota tidak ditemukan.</h1><p>Akun ini belum menyelesaikan perkenalan atau sudah dihapus.</p></div></>;
+  const back = (page?: string) => <Breadcrumbs trail={[{ label: "Anggota", href: listHref }, ...(page ? [{ label: page }] : [])]} />;
+  if (member === undefined) return <>{back()}<LoadingPanel label="Memuat anggota…" /></>;
+  if (!member) return <>{back()}<div className="app-empty"><h1>Anggota tidak ditemukan.</h1><p>Akun ini belum menyelesaikan perkenalan atau sudah dihapus.</p></div></>;
   return <>
-    {back}
+    {back(member.fullName)}
     <header className="dash-member-header">
       <MemberAvatar name={member.fullName} photo={member.photo} size={64} className="dash-member-avatar" />
-      <div className="dash-member-heading"><p className="eyebrow">ADMIN · ANGGOTA</p><h1>{member.fullName}{member.ownerId === viewer.id && <span className="app-small"> (kamu)</span>}</h1>
+      <div className="dash-member-heading"><h1>{member.fullName}{member.ownerId === viewer.id && <span className="app-small"> (kamu)</span>}</h1>
         <div className="dash-badges"><AccessBadges row={member} /><ActiveBadge active={member.active} /></div></div>
       <div className="dash-member-header-actions"><MemberActions row={member} viewer={viewer} labelled /></div>
     </header>

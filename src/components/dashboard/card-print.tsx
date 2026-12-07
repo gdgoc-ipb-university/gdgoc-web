@@ -21,6 +21,7 @@ import { useMembersListHref } from "./members";
 import { usePickedMembers } from "./picked-members";
 import { can, useDashboardViewer } from "./viewer";
 import { NoAccess } from "./no-access";
+import { Breadcrumbs } from "./breadcrumbs";
 
 type Selection = { kind: "filters"; search: string; filters: MemberFilters } | { kind: "picked"; ownerIds: string[] };
 
@@ -38,7 +39,7 @@ async function loadSelection(convex: ReturnType<typeof useConvex>, selection: Se
 
 export function CardPrintPage() {
   const viewer = useDashboardViewer();
-  const back = <Link className="text-button app-back" href={useMembersListHref()}><PixelIcon name="arrow-left" size={24} />Semua anggota</Link>;
+  const back = <Breadcrumbs trail={[{ label: "Anggota", href: useMembersListHref() }, { label: "Cetak kartu" }]} />;
   if (!can(viewer, "cards.manage")) return <>{back}<NoAccess permission="cards.manage" /></>;
   return <>{back}<CardPrint /></>;
 }
@@ -65,7 +66,7 @@ function CardPrint() {
   const rows = loaded?.key === key ? loaded.rows : null;
 
   return <>
-    <div className="dash-intro"><p className="eyebrow">ADMIN · ANGGOTA</p><h1>Cetak kartu.</h1>
+    <div className="dash-intro"><h1>Cetak kartu.</h1>
       <p>Satu PDF A4 berisi kartu anggota siap cetak bolak-balik, sembilan kartu per lembar, dan manifes CSV untuk mencocokkan kartu dengan anggotanya.</p></div>
     <p className="card-print-source"><strong>Yang dicetak:</strong> {source} <Link className="text-button" href={useMembersListHref()}>Ubah pilihan</Link></p>
     {error ? <p className="field-error" role="alert">{error}</p>

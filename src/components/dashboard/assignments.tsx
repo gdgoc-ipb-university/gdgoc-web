@@ -22,6 +22,7 @@ import { FlagBadge, FlagFields, KindSwitch, SolveBadge, flagFields } from "./fla
 import { PixelIcon } from "../pixel-icons";
 import { Select } from "../select";
 import { RichTextEditor } from "./rich-text-editor";
+import { Breadcrumbs } from "./breadcrumbs";
 
 export function AssignmentsPage() {
   const viewer = useDashboardViewer();
@@ -75,7 +76,7 @@ function MemberAssignments() {
     { key: "closed", title: "Sudah ditutup", empty: "" },
   ] as const;
   return <>
-    <div className="dash-intro"><p className="eyebrow">TUGAS MEMBER</p><h1>Tugas.</h1><p>Buka tugas untuk membaca instruksi, menulis jawaban, dan melampirkan file hasil kerjamu.</p></div>
+    <div className="dash-intro"><h1>Tugas.</h1><p>Buka tugas untuk membaca instruksi, menulis jawaban, dan melampirkan file hasil kerjamu.</p></div>
     <MyTeams />
     <ReviewingAssignments />
     <MentoredParticipants />
@@ -113,7 +114,7 @@ function StaffAssignments({ manage }: { manage: boolean }) {
   const top = useRef<HTMLDivElement>(null);
   const none = data && !data.counts.all && !search;
   return <>
-    <div className="dash-intro dash-intro-action"><div><p className="eyebrow">ADMIN · TUGAS</p><h1>Kelola tugas.</h1><p>Draft hanya terlihat oleh admin. Tugas yang dibuka bisa dikerjakan member aktif dari kelompok sasarannya.</p></div>{manage && <Link className="button button-blue" href="/dashboard/tugas/baru">Buat tugas <PixelIcon name="plus" size={18} /></Link>}</div>
+    <div className="dash-intro dash-intro-action"><div><h1>Kelola tugas.</h1><p>Draft hanya terlihat oleh admin. Tugas yang dibuka bisa dikerjakan member aktif dari kelompok sasarannya.</p></div>{manage && <Link className="button button-blue" href="/dashboard/tugas/baru">Buat tugas <PixelIcon name="plus" size={18} /></Link>}</div>
     {data === undefined ? <LoadingPanel label="Memuat tugas…" /> : none ? <div className="app-empty"><PixelSpark /><h2>Belum ada tugas.</h2><p>Mulai dari judul, instruksi, dan tenggat. Kamu bisa menyimpannya sebagai draft sebelum dibuka.</p>{manage && <Link className="text-button" href="/dashboard/tugas/baru">Buat tugas pertama <Arrow /></Link>}</div> : <>
       <div className="dash-toolbar dash-review-toolbar" role="search" aria-label="Cari tugas">
         <ListSearch id="task-search" label="Cari judul atau slug tugas" value={list.input} onChange={list.setInput} />
@@ -293,8 +294,8 @@ export function NewAssignmentPage() {
   const [initial] = useState<AssignmentValues>(() => ({ title: "", slug: "", description: "", dueAt: toJakartaInput(defaultDue()), noDue: false, maxScore: String(defaultMaxScore), rubric: [], audience: defaultAudience, cohortId: null, cohortRoles: [] }));
   if (!can(viewer, "assignments.manage")) return <NoAccess permission="assignments.manage" />;
   return <>
-    <Link className="text-button app-back" href="/dashboard/tugas"><PixelIcon name="arrow-left" size={24} />Kelola tugas</Link>
-    <div className="dash-intro"><p className="eyebrow">ADMIN · TUGAS BARU</p><h1>Buat tugas.</h1><p>Tulis instruksi yang bisa dikerjakan tanpa perlu bertanya lagi, lalu tentukan tenggatnya.</p></div>
+    <Breadcrumbs trail={[{ label: "Kelola tugas", href: "/dashboard/tugas" }, { label: "Buat tugas" }]} />
+    <div className="dash-intro"><h1>Buat tugas.</h1><p>Tulis instruksi yang bisa dikerjakan tanpa perlu bertanya lagi, lalu tentukan tenggatnya.</p></div>
     <AssignmentForm creating initial={initial} onCancel={() => router.push("/dashboard/tugas")} onSave={async (values, publish) => {
       // The detail page swaps the ID for the saved slug.
       const id = await create({ values: assignmentInput(values), publish });
@@ -330,8 +331,8 @@ function EditAssignment({ assignment, cohortRoles, flag }: { assignment: Doc<"as
   }));
   const back = assignmentPath(assignment);
   return <>
-    <Link className="text-button app-back" href={back}><PixelIcon name="arrow-left" size={24} />Kembali ke tugas</Link>
-    <div className="dash-intro"><p className="eyebrow">ADMIN · UBAH TUGAS</p><h1>Ubah tugas.</h1><p>Perubahan langsung terlihat oleh member. Mengubah tenggat juga memperbarui tanda terlambat pada kiriman. Member yang dikeluarkan dari sasaran tidak lagi melihat tugas ini, tetapi kirimannya tetap tersimpan.</p></div>
+    <Breadcrumbs trail={[{ label: "Kelola tugas", href: "/dashboard/tugas" }, { label: assignment.title, href: back }, { label: "Ubah tugas" }]} />
+    <div className="dash-intro"><h1>Ubah tugas.</h1><p>Perubahan langsung terlihat oleh member. Mengubah tenggat juga memperbarui tanda terlambat pada kiriman. Member yang dikeluarkan dari sasaran tidak lagi melihat tugas ini, tetapi kirimannya tetap tersimpan.</p></div>
     <AssignmentForm creating={false} assignmentId={assignment._id} initial={initial} onCancel={() => router.push(back)} onSave={async (values) => {
       const slug = await update({ id: assignment._id, revision: assignment.revision, values: assignmentInput(values) });
       router.push(`/dashboard/tugas/${slug ?? values.slug}`);

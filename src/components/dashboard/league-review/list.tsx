@@ -58,7 +58,7 @@ function ReviewList() {
   const narrowed = Boolean(search) || filters.track !== "all";
   const tabs = reviewFilters.map((value) => ({ value, label: reviewFilterLabels[value], count: data && (value === "all" ? data.all : data.counts[value]) }));
   return <>
-    <div className="dash-intro"><p className="eyebrow">TECH LEAGUE · DOKUMEN</p><h1>Dokumen pendaftaran.</h1>
+    <div className="dash-intro"><h1>Dokumen Tech League.</h1>
       <p>Dokumen diperiksa per tim. Tim yang dokumennya paling lama menunggu ada di atas; buka tim untuk memeriksa ketiga dokumen setiap anggotanya.</p></div>
     <div className="dash-toolbar dash-review-toolbar" role="search" aria-label="Cari dan saring tim">
       <ListSearch id="review-search" label="Cari tim, kode, atau nama anggota" value={list.input} onChange={list.setInput} />

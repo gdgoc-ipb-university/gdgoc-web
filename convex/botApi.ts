@@ -14,6 +14,7 @@ import {
   bearerKey, botRateLimit, changesOverlapMs, eventContent, eventView, keyMatches, parseSince, programEvents, programViews, requestsAvailable, siteLinks,
   type SiteLinks,
 } from "../src/lib/bot-api";
+import { leagueCache, leagueCategoryGuide, leagueGuide } from "../src/lib/bot-league";
 
 // The chapter bot's read-only API (#259, docs/BOT_API.md): GET /bot/v1/<endpoint> with `Authorization: Bearer
 // <BOT_READ_KEY>`. Responses are built field by field; nothing here returns a submission or a flag, and a member only
@@ -276,11 +277,18 @@ export const read = httpAction(async (ctx, request) => {
     if (kind === "member") return reply(200, { member: await ctx.runQuery(internal.botApi.discordMember, { discordId }), serverTime });
     return reply(200, { status: await ctx.runQuery(internal.botApi.discordStatus, { discordId }), serverTime });
   }
+  // Tech League's guidebooks, fees and FAQ (#674), from the site's own files: no database.
+  const category = /^league\/categories\/([^/]+)$/.exec(path);
+  if (category) {
+    const guide = leagueCategoryGuide(category[1], links());
+    return guide ? reply(200, { category: guide, serverTime }, leagueCache) : reply(404, { error: "not_found" });
+  }
   switch (path) {
     case "programs": return reply(200, { programs: programViews(links()), serverTime }, listCache);
     case "events": return reply(200, { events: await ctx.runQuery(internal.botApi.events, {}), serverTime }, listCache);
     case "tasks": return reply(200, { tasks: await ctx.runQuery(internal.botApi.tasks, {}), serverTime }, listCache);
     case "cohorts": return reply(200, { cohorts: await ctx.runQuery(internal.botApi.cohorts, {}), serverTime }, listCache);
+    case "league": return reply(200, { league: leagueGuide(links()), serverTime }, leagueCache);
     case "member-oprec": return reply(200, { memberOprec: await ctx.runQuery(internal.botApi.memberOprec, {}), serverTime }, listCache);
     case "changes": {
       const since = parseSince(url.searchParams.get("since"));

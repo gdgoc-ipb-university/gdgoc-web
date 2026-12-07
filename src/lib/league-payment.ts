@@ -11,8 +11,9 @@ export type PaymentStatus = "claimed" | "pending" | "paid" | "expired" | "failed
 export type PaymentVia = "webhook" | "poll" | "staff";
 
 /**
- * The virtual account banks offered. Ngonlenin lists bjb and BSI as well, but its gateway, AsteriPay, has no virtual
- * account channel for either, so a payment with them would fail.
+ * The virtual account banks offered on Ngonlenin's old API. Ngonlenin lists bjb and BSI as well, but its gateway,
+ * AsteriPay, has no virtual account channel for either, so a payment with them would fail. The merchant API takes
+ * only `merchantApiBanks` (#755).
  */
 export const vaBanks = [
   { code: "bca", label: "BCA" },
@@ -24,7 +25,10 @@ export const vaBanks = [
 ] as const;
 export type VaBank = (typeof vaBanks)[number]["code"];
 
-export const isVaBank = (code: string): code is VaBank => vaBanks.some((bank) => bank.code === code);
+export const merchantApiBanks: readonly VaBank[] = ["bni", "bri", "mandiri", "permata"];
+/** The banks Ngonlenin's API takes: all of `vaBanks` on the old API, `merchantApiBanks` on the merchant API. */
+export const vaBanksFor = (api: "v1" | "merchant"): readonly VaBank[] => api === "merchant" ? merchantApiBanks : vaBanks.map((bank) => bank.code);
+export const isVaBank = (code: string, api: "v1" | "merchant" = "v1"): code is VaBank => (vaBanksFor(api) as readonly string[]).includes(code);
 export const bankLabel = (code: string | null | undefined) => vaBanks.find((bank) => bank.code === code)?.label ?? code?.toUpperCase() ?? "";
 
 export const methodLabels: Record<AttemptMethod, string> = { qris: "QRIS", va: "Virtual account", transfer: "Transfer bank (manual)" };

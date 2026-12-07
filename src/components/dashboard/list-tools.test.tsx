@@ -1,5 +1,5 @@
 import { useEffect, useReducer } from "react";
-import { cleanup, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import axe from "axe-core";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -76,6 +76,21 @@ describe("staff list tools", () => {
     expect(state().search).toBe("");
     await waitFor(() => expect(window.location.search).toBe("?q=kopi"));
     expect(window.history.pushState).not.toHaveBeenCalled();
+  });
+
+  it("fades the edge that hides tabs, on either side as the row scrolls (#686)", () => {
+    let left = 0;
+    vi.spyOn(Element.prototype, "scrollWidth", "get").mockReturnValue(500);
+    vi.spyOn(Element.prototype, "clientWidth", "get").mockReturnValue(300);
+    vi.spyOn(Element.prototype, "scrollLeft", "get").mockImplementation(() => left);
+    render(<Fake />);
+    const row = screen.getByRole("group", { name: "Status" });
+    const edges = () => [row.hasAttribute("data-more-start"), row.hasAttribute("data-more-end")];
+    expect(edges()).toEqual([false, true]);
+    left = 100; fireEvent.scroll(row);
+    expect(edges()).toEqual([true, true]);
+    left = 200; fireEvent.scroll(row);
+    expect(edges()).toEqual([true, false]);
   });
 
   it("follows a page the server pulled back, and clears search and filters from the empty state", async () => {

@@ -77,6 +77,20 @@ export function StateTabs<K extends string>({ label, tabs, value, onChange }: { 
     if (inner.right > outer.right) bar.scrollLeft += inner.right - outer.right + 16;
     else if (inner.left < outer.left) bar.scrollLeft -= outer.left - inner.left + 16;
   }, [value, counts]);
+  // The edge that hides tabs fades (`data-more-start`, `data-more-end`), so a phone shows there are more.
+  useEffect(() => {
+    const bar = row.current;
+    if (!bar) return;
+    const mark = () => {
+      bar.toggleAttribute("data-more-start", bar.scrollLeft > 1);
+      bar.toggleAttribute("data-more-end", bar.scrollLeft + bar.clientWidth < bar.scrollWidth - 1);
+    };
+    mark();
+    bar.addEventListener("scroll", mark, { passive: true });
+    const resized = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(mark);
+    resized?.observe(bar);
+    return () => { bar.removeEventListener("scroll", mark); resized?.disconnect(); };
+  }, [counts]);
   return <div ref={row} className="dash-state-tabs" role="group" aria-label={label}>
     {tabs.map((tab) => <button key={tab.value} type="button" aria-pressed={tab.value === value} onClick={() => onChange(tab.value)}>
       {tab.label}{tab.count !== undefined && <> <span className="dash-state-count">{count.format(tab.count)}</span></>}

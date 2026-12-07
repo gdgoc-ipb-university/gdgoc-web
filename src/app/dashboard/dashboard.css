@@ -657,6 +657,10 @@ a.dash-file:hover { text-decoration: underline; text-underline-offset: 3px; }
 .dash-state-tabs button:focus-visible { outline: 3px solid #2563eb; outline-offset: -3px; }
 .dash-state-count { min-width: 24px; padding: 2px 6px; font: 600 12px/1.3 var(--font-mono), monospace; text-align: center; color: var(--ink); background: #ecebe0; }
 .dash-state-tabs button[aria-pressed="true"] .dash-state-count { color: white; background: var(--blue); }
+/* An edge that hides tabs fades (StateTabs marks it), so a phone shows there are more. */
+.dash-state-tabs[data-more-start] { mask-image: linear-gradient(to right, transparent, #000 48px); }
+.dash-state-tabs[data-more-end] { mask-image: linear-gradient(to left, transparent, #000 48px); }
+.dash-state-tabs[data-more-start][data-more-end] { mask-image: linear-gradient(to right, transparent, #000 48px, #000 calc(100% - 48px), transparent); }
 
 /* Picking members to print (#159) */
 .dash-tool-button[data-primary] { color: white; background: var(--blue); border-color: var(--blue); }

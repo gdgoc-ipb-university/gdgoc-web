@@ -49,12 +49,15 @@ function serve(name: string, args: Record<string, unknown>) {
       return { ...gathering, checkIns: { rows: matching.slice(slice.start, slice.end), total: matching.length, page: slice.page, pageSize: slice.pageSize, pageCount: slice.pageCount } };
     },
     "gatherings:absent": () => absent,
+    // The members the server would add as door helpers (#683).
+    "gatherings:helperOptions": () => [{ ownerId: "u5", name: "Dewi Lestari", campus: "IPB University" }],
   } as Record<string, () => unknown>)[name]());
   return results.get(key);
 }
 const mutations: Record<string, ReturnType<typeof vi.fn>> = {
   "gatherings:checkIn": vi.fn(async () => ({ result: "checkedIn", name: "Bima Sakti", checkedInAt: 1 })),
   "gatherings:setStatus": vi.fn(async () => null),
+  "gatherings:setHelper": vi.fn(async () => null),
 };
 vi.mock("convex/react", () => ({
   useQuery: (ref: FunctionReference<"query">, args: Record<string, unknown> | "skip") => args === "skip" ? undefined : serve(getFunctionName(ref), args),
@@ -132,11 +135,28 @@ describe("gatherings", () => {
     await userEvent.type(screen.getByRole("searchbox", { name: "Cari nama" }), "bima");
     await userEvent.click(screen.getByRole("button", { name: "Catat hadir" }));
     expect(mutations["gatherings:checkIn"]).toHaveBeenCalledWith({ id: "g1", ownerId: "u3" });
-    expect((await screen.findByRole("status")).textContent).toBe("Bima Sakti tercatat hadir.");
+    expect((await screen.findByText("Bima Sakti tercatat hadir.")).getAttribute("role")).toBe("status");
     expect(screen.getByRole("heading", { name: "Penjaga pintu" })).toBeTruthy();
     await userEvent.click(screen.getByRole("button", { name: "Tutup check-in" }));
     expect(mutations["gatherings:setStatus"]).toHaveBeenCalledWith({ id: "g1", status: "closed" });
     await accessible(container);
+  });
+
+  it("adds a member the server offers as a door helper, by name, and removes one (#683)", async () => {
+    vi.stubGlobal("ResizeObserver", class { observe() {} unobserve() {} disconnect() {} });
+    Element.prototype.scrollIntoView = vi.fn();
+    window.history.replaceState(null, "", "/dashboard/kehadiran/g1");
+    const user = userEvent.setup();
+    show(<GatheringDetail id="g1" />);
+    const section = screen.getByRole("region", { name: "Penjaga pintu" });
+    await user.type(within(section).getByRole("combobox", { name: "Tambah penjaga pintu" }), "de");
+    await user.click(await screen.findByRole("option", { name: "Dewi Lestari" }));
+    await user.click(within(section).getByRole("button", { name: "Jadikan Dewi Lestari penjaga pintu" }));
+    expect(mutations["gatherings:setHelper"]).toHaveBeenCalledWith({ id: "g1", ownerId: "u5", helper: true });
+    expect(within(section).getByRole("status").textContent).toBe("Dewi Lestari ditambahkan sebagai penjaga pintu.");
+    await user.click(within(section).getByRole("button", { name: "Hapus Sari Sekben dari penjaga pintu" }));
+    expect(mutations["gatherings:setHelper"]).toHaveBeenLastCalledWith({ id: "g1", ownerId: "h1", helper: false });
+    vi.unstubAllGlobals();
   });
 
   it("searches who came, keeping the search in the URL (#685)", async () => {

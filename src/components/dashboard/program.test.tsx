@@ -45,12 +45,8 @@ function participants(args: Record<string, unknown>) {
   return results.get(key);
 }
 const importRoster = rows.map(({ email, name, role }) => ({ email, name, role }));
-const members = { rows: [
-  { ownerId: "u9", fullName: "Raka Mentor", campus: "IPB University", role: "member", active: true, permissions: [] },
-  { ownerId: "u8", fullName: "Rani Mentor", campus: "IPB University", role: "member", active: true, permissions: [] },
-  // Reviews every assignment through a role already, so is not offered as a mentor.
-  { ownerId: "u7", fullName: "Rafi Admin", campus: "IPB University", role: "member", active: true, permissions: ["assignments.review"] },
-] };
+// The server leaves out Hacker's mentors, the cohort's participants and those who review every task by role (#683).
+const mentorOptions: Record<string, unknown> = { hacker: [{ ownerId: "u8", name: "Rani Putri", campus: "IPB University" }], hipster: [], hustler: [] };
 const importEnrolments = vi.fn(async (args: { rows: unknown[] }) => ({ added: args.rows.length - 1, updated: 1, unchanged: 0, linked: 0 }));
 const setMentor = vi.fn(async () => null);
 const setTeam = vi.fn(async () => null);
@@ -58,7 +54,8 @@ const deleteTeam = vi.fn(async () => null);
 vi.mock("convex/react", () => ({
   useQuery: (ref: FunctionReference<"query">, args: Record<string, unknown> | "skip") => args === "skip" ? undefined
     : getFunctionName(ref) === "cohorts:participants" ? participants(args)
-    : ({ "cohorts:roster": roster, "cohorts:importRoster": importRoster, "dashboard:members": members } as Record<string, unknown>)[getFunctionName(ref)],
+    : getFunctionName(ref) === "cohorts:mentorOptions" ? mentorOptions[String(args.role)]
+    : ({ "cohorts:roster": roster, "cohorts:importRoster": importRoster } as Record<string, unknown>)[getFunctionName(ref)],
   useMutation: (ref: FunctionReference<"mutation">) => ({ "cohorts:importEnrolments": importEnrolments, "cohorts:setMentor": setMentor, "cohorts:setTeam": setTeam, "cohorts:deleteTeam": deleteTeam } as Record<string, unknown>)[getFunctionName(ref)] ?? vi.fn(async () => null),
   useConvex: () => ({ query: exportBevy }),
 }));
@@ -144,19 +141,27 @@ describe("program roster", () => {
     expect(deleteTeam).toHaveBeenCalledWith({ id: "t2" });
   });
 
-  it("lists each role's mentors, adds an active member as a mentor of the chosen role, and removes one", async () => {
+  it("lists each role's mentors, adds a member the server offers as a mentor of the chosen role, and removes one", async () => {
+    const user = userEvent.setup();
     show();
     const section = screen.getByRole("region", { name: "Mentor per peran" });
     expect(within(section).getByRole("heading", { name: "Hacker" }).parentElement!.textContent).toContain("Raka Mentor");
     expect(within(section).getAllByText("Belum ada mentor.")).toHaveLength(2);
-    await userEvent.type(within(section).getByRole("searchbox", { name: "Tambah mentor" }), "Ra");
-    // Raka already mentors Hacker and admins review everything, so only Rani is offered.
-    const offered = within(section).getAllByRole("button", { name: "Jadikan mentor Hacker" });
-    expect(offered).toHaveLength(1);
-    await userEvent.click(offered[0]);
+    await user.type(within(section).getByRole("combobox", { name: "Tambah mentor" }), "Ra");
+    await user.click(await screen.findByRole("option", { name: "Rani Putri" }));
+    await user.click(within(section).getByRole("button", { name: "Jadikan Rani Putri mentor Hacker" }));
     expect(setMentor).toHaveBeenCalledWith({ cohortId: "c1", ownerId: "u8", role: "hacker", mentor: true });
-    await userEvent.click(within(section).getByRole("button", { name: "Hapus Raka Mentor dari mentor Hacker" }));
+    expect(within(section).getByRole("status").textContent).toBe("Rani Putri ditambahkan sebagai mentor Hacker.");
+    await user.click(within(section).getByRole("button", { name: "Hapus Raka Mentor dari mentor Hacker" }));
     expect(setMentor).toHaveBeenLastCalledWith({ cohortId: "c1", ownerId: "u9", role: "hacker", mentor: false });
+  });
+
+  it("leaves adding and removing mentors to those who manage programs", () => {
+    render(<ViewerContext.Provider value={{ ...viewer, permissions: keysFor("member", ["programs.view"]), roles: ["Pengamat Program"] }}><ProgramRoster slug="catalyst-2026" /></ViewerContext.Provider>);
+    const section = screen.getByRole("region", { name: "Mentor per peran" });
+    expect(within(section).getByRole("heading", { name: "Hacker" }).parentElement!.textContent).toContain("Raka Mentor");
+    expect(within(section).queryByRole("combobox")).toBeNull();
+    expect(within(section).queryByRole("button")).toBeNull();
   });
 
   it("imports pasted cells: guesses the columns and roles, shows what changes and what is skipped, then sends only the changes", async () => {

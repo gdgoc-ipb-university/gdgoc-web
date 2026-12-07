@@ -585,8 +585,14 @@ a.dash-file:hover { text-decoration: underline; text-underline-offset: 3px; }
 .dash-mentors { margin-top: 40px; }
 .dash-mentor-roles { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 6px 18px; margin-bottom: 18px; }
 .dash-mentor-roles h3 { font-size: 14px; margin: 0 0 8px; }
-.dash-mentor-add { display: grid; grid-template-columns: 200px minmax(0, 1fr); gap: 12px; align-items: end; max-width: 560px; }
-@media (max-width: 640px) { .dash-mentor-add { grid-template-columns: 1fr; } }
+/* The member pickers (#683): the search, with the mentor's role beside it, then the button that names who is picked. */
+.dash-member-pick { display: grid; justify-items: start; gap: 14px; max-width: 560px; }
+.dash-member-pick-fields { display: grid; grid-template-columns: minmax(0, 1fr); align-items: start; gap: 12px; width: 100%; }
+.dash-member-pick-fields:has(> .select-field) { grid-template-columns: 200px minmax(0, 1fr); }
+.dash-member-pick-fields > .app-field { margin: 0; }
+.dash-member-pick-done { margin: 14px 0 0; }
+.dash-member-pick-done:empty { margin: 0; }
+@media (max-width: 640px) { .dash-member-pick-fields:has(> .select-field) { grid-template-columns: 1fr; } }
 .dash-target-options { display: flex; flex-wrap: wrap; gap: 4px 24px; padding-bottom: 6px; border-bottom: 1px dashed var(--line); margin-bottom: 4px; }
 .dash-mentees { margin-bottom: 10px; }
 .dash-mentees summary { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; cursor: pointer; font-size: 14px; }

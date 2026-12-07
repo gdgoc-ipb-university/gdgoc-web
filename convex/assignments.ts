@@ -9,6 +9,7 @@ import { memberType } from "./schema";
 import { logAccess } from "./accessLog";
 import { enrolledRoles, mentoredRoles, mentors } from "./cohorts";
 import { storedFileInUse } from "./photos";
+import { memberOptions } from "./memberOptions";
 import { inCohortRoles } from "../src/lib/cohort";
 import { parseRichDoc, richField, richLength, richText } from "../src/lib/rich-text";
 import { assignmentAudience, assignmentListFilters, assignmentLimits, assignmentMaxScore, cleanFileName, fileProblem, fromJakartaInput, inAudience, isLate, isStaleReview, matchesAssignment, maxSlugLength, maxSubmissionFiles, normalizeAssignment, parseRubric, pendingFileLifetime, reservedSlugs, slugify, submissionFilters, submissionState, validateAssignment, type RubricScore, type AssignmentListFilter, type SubmissionFilter } from "../src/lib/assignment";
@@ -586,6 +587,22 @@ export const setReviewer = mutation({
     if (current.length >= maxReviewers) throw new ConvexError(`Maksimal ${maxReviewers} penilai per tugas.`);
     await ctx.db.patch(assignment._id, { reviewers: [...current, args.ownerId], updatedAt: Date.now() });
     await log("off", "on");
+  },
+});
+
+/**
+ * The members whose name matches `search` that `setReviewer` would add to this task (#683): active, not an owner, not
+ * holding `assignments.review` by a role, and not a reviewer of it already. None for a flag task.
+ */
+export const reviewerOptions = query({
+  args: { id: v.id("assignments"), search: v.string() },
+  handler: async (ctx, { id, search }) => {
+    const viewer = await requirePermission(ctx, "assignments.manage");
+    const assignment = await ctx.db.get(id);
+    if (!assignment) notFound();
+    if (assignment.kind === "flag") return [];
+    const picked = new Set(assignment.reviewers ?? []);
+    return memberOptions(ctx, viewer, search, { holds: "assignments.review", skip: (profile) => picked.has(profile.ownerId) });
   },
 });
 

@@ -16,6 +16,7 @@ import { LoadingPanel } from "../appreciation/shared";
 import { NoAccess } from "./no-access";
 import { ConfirmDialog, DashboardDialog, DialogContent, Pagination, useKeptResult } from "./data-table";
 import { ListEmpty, ListSearch, StateTabs, useListParams, useServerPage } from "./list-tools";
+import { MemberPicker, memberSearchMin } from "./member-picker";
 import { AudienceBadge } from "./shared";
 import { can, useDashboardViewer } from "./viewer";
 
@@ -170,22 +171,21 @@ function DoorHelpers({ gathering }: { gathering: Detail }) {
   const setHelper = useMutation(api.gatherings.setHelper);
   const [search, setSearch] = useState("");
   const term = search.trim();
-  const found = useQuery(api.dashboard.members, term.length >= 2 ? { search: term, filters: {}, page: 1, pageSize: 6 } : "skip");
+  const found = useQuery(api.gatherings.helperOptions, term.length >= memberSearchMin ? { id: gathering._id, search: term } : "skip");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  async function change(ownerId: string, helper: boolean) {
+  async function remove(ownerId: string) {
     setBusy(true); setError("");
-    try { await setHelper({ id: gathering._id, ownerId, helper }); if (helper) setSearch(""); } catch (cause) { setError(readableError(cause)); } finally { setBusy(false); }
+    try { await setHelper({ id: gathering._id, ownerId, helper: false }); } catch (cause) { setError(readableError(cause)); } finally { setBusy(false); }
   }
-  const candidates = (found?.rows ?? []).filter((row) => row.active && !row.permissions.includes("gatherings.manage") && !gathering.helpers.some((helper) => helper.ownerId === row.ownerId));
   return <section className="dash-reviewers" aria-labelledby="helpers-title">
     <div className="app-section-heading"><div><p className="eyebrow">PENJAGA PINTU</p><h2 id="helpers-title">Penjaga pintu</h2></div><span className="app-small">Admin dan pemilik selalu bisa mencatat kehadiran.</span></div>
     <p className="app-small">Penjaga pintu bisa memindai kartu dan mencatat kehadiran untuk kegiatan ini saja, tanpa akses admin. Maksimal {maxHelpers} orang.</p>
-    {gathering.helpers.length > 0 && <ul className="dash-reviewer-list">{gathering.helpers.map((helper) => <li key={helper.ownerId}><span>{helper.name}</span><button type="button" className="text-button text-danger" disabled={busy} onClick={() => void change(helper.ownerId, false)} aria-label={`Hapus ${helper.name} dari penjaga pintu`}>Hapus</button></li>)}</ul>}
-    <div className="app-field"><label htmlFor="helper-search">Tambah penjaga pintu</label><input id="helper-search" type="search" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Cari nama member" /></div>
-    {term.length >= 2 && (found === undefined ? <p className="app-small" role="status">Mencari…</p> : !candidates.length ? <p className="app-small">Tidak ada member aktif yang cocok.</p>
-      : <ul className="dash-reviewer-list">{candidates.map((row) => <li key={row.ownerId}><span>{row.fullName}<small className="app-small"> · {row.campus}</small></span><button type="button" className="text-button" disabled={busy} onClick={() => void change(row.ownerId, true)}>Tambahkan</button></li>)}</ul>)}
+    {gathering.helpers.length > 0 && <ul className="dash-reviewer-list">{gathering.helpers.map((helper) => <li key={helper.ownerId}><span>{helper.name}</span><button type="button" className="text-button text-danger" disabled={busy} onClick={() => void remove(helper.ownerId)} aria-label={`Hapus ${helper.name} dari penjaga pintu`}>Hapus</button></li>)}</ul>}
     {error && <p className="field-error" role="alert">{error}</p>}
+    <MemberPicker id="helper-search" label="Tambah penjaga pintu" noun="penjaga pintu" search={search} onSearchChange={setSearch} found={found}
+      onAdd={(ownerId) => setHelper({ id: gathering._id, ownerId, helper: true })}
+      emptyText="Tidak ada member aktif dengan nama itu yang bisa ditambahkan. Penjaga pintu kegiatan ini dan yang sudah bisa mencatat kehadiran lewat perannya tidak muncul." />
   </section>;
 }
 

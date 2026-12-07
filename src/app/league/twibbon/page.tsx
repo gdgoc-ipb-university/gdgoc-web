@@ -9,6 +9,7 @@ import { breadcrumbJsonLd } from "@/lib/breadcrumb";
 import { leagueHref } from "@/lib/league";
 import { leagueArt } from "@/lib/league-art";
 import { leaguePageMetadata, leaguePageUrl } from "@/lib/league-pages";
+import { leagueTwibbonCaption } from "@/lib/league-twibbon";
 import { techLeague, techLeagueTwibbon } from "@/lib/tech-league";
 import "../../dashboard/apresiasi.css";
 import "../../twibbon/twibbon.css";
@@ -33,7 +34,7 @@ export default function LeagueTwibbonPage() {
       <LeagueHeader />
       <main id="main" className="league-detail league-twibbon section-width">
         <LeagueOpening title="Twibbon Tech League" line="Pasang fotomu di bingkai Tech League 2026, unduh, lalu unggah ke Instagram." art={leagueArt.gogoThumbsUp} />
-        <TwibbonMaker config={techLeagueTwibbon} caption={<TwibbonCaption caption={techLeagueTwibbon.caption} />} />
+        <TwibbonMaker config={techLeagueTwibbon} caption={<TwibbonCaption caption={leagueTwibbonCaption()} />} />
         <section className="league-twibbon-steps" aria-labelledby="twibbon-steps">
           <h2 id="twibbon-steps">Cara pakai</h2>
           <ol className="support-steps">{steps.map((step, index) => <li key={step.title}>

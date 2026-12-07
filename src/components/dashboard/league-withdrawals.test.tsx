@@ -1,5 +1,7 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { useEffect, useReducer } from "react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import axe from "axe-core";
 import { getFunctionName, type FunctionReference } from "convex/server";
 import { LeagueWithdrawals } from "./league-withdrawals";
@@ -27,7 +29,23 @@ const accessible = async (container: HTMLElement) => {
   const result = await axe.run(container, { runOnly: { type: "tag", values: ["wcag2a", "wcag2aa", "wcag21aa", "wcag22aa"] }, rules: { "color-contrast": { enabled: false } } });
   expect(result.violations.map(({ id, nodes }) => ({ id, elements: nodes.map((node) => node.html) }))).toEqual([]);
 };
-afterEach(() => { cleanup(); reloaded.mockClear(); calls.length = 0; vi.unstubAllGlobals(); });
+// Next updates `useSearchParams` after pushState and replaceState; the fake does the same with an event.
+vi.mock("next/navigation", () => ({
+  usePathname: () => window.location.pathname,
+  useSearchParams: () => {
+    const [, rerender] = useReducer((count: number) => count + 1, 0);
+    useEffect(() => { window.addEventListener("test:url", rerender); return () => window.removeEventListener("test:url", rerender); }, []);
+    return new URLSearchParams(window.location.search);
+  },
+}));
+beforeEach(() => {
+  window.history.replaceState(null, "", "/dashboard/tech-league?tab=pengunduran");
+  for (const method of ["pushState", "replaceState"] as const) {
+    const original = window.history[method].bind(window.history);
+    vi.spyOn(window.history, method).mockImplementation((...args) => { original(...args); window.dispatchEvent(new Event("test:url")); });
+  }
+});
+afterEach(() => { cleanup(); vi.restoreAllMocks(); reloaded.mockClear(); calls.length = 0; vi.unstubAllGlobals(); });
 
 describe("Tech League withdrawals for staff", () => {
   it("says when nothing waits, and that no fee is returned", () => {
@@ -94,5 +112,46 @@ describe("Tech League withdrawals for staff", () => {
     const item = screen.getByRole("listitem");
     expect(item.textContent).toContain("Ditolak oleh Panitia Uji, 21 Des 2026, 09.00 WIB. Alasan: Surat belum ditandatangani.");
     expect(within(item).queryByRole("button", { name: /Konfirmasi|Tolak/ })).toBeNull();
+  });
+
+  it("shows the requests by state with counts after the search, all in the URL (#685)", async () => {
+    rows = [row(), row({ _id: "w2", member: "Rania Putri", team: { ...row().team, name: "Tim Pelangi", code: "PLG12345" } }), row({ _id: "w3", state: "confirmed", decidedAt: 1, decidedBy: "Panitia Uji" })];
+    const { container } = render(<LeagueWithdrawals />);
+    const tab = (name: RegExp) => screen.getByRole("button", { name });
+    const headings = () => screen.getAllByRole("heading", { level: 3 }).map((heading) => heading.textContent);
+    expect([...screen.getByRole("group", { name: "Keadaan pengajuan" }).querySelectorAll("button")].map((button) => button.textContent)).toEqual(["Semua 3", "Menunggu 2", "Dikonfirmasi 1", "Ditolak 0"]);
+    await userEvent.click(tab(/^Dikonfirmasi/));
+    expect(window.location.search).toBe("?tab=pengunduran&state=confirmed");
+    expect(headings()).toEqual(["Anggota mengundurkan diri · Bima Sakti"]);
+    await userEvent.click(tab(/^Ditolak/));
+    expect(screen.getByRole("heading", { name: "Belum ada pengajuan yang ditolak." })).toBeTruthy();
+    await accessible(container);
+
+    await userEvent.click(tab(/^Menunggu/));
+    fireEvent.change(screen.getByRole("searchbox", { name: "Cari tim, kode, atau nama anggota" }), { target: { value: "plg1" } });
+    await waitFor(() => expect(window.location.search).toBe("?q=plg1&tab=pengunduran&state=waiting"));
+    expect(headings()).toEqual(["Anggota mengundurkan diri · Rania Putri"]);
+    expect(tab(/^Semua/).textContent).toBe("Semua 1");
+    fireEvent.change(screen.getByRole("searchbox", { name: "Cari tim, kode, atau nama anggota" }), { target: { value: "tidak ada" } });
+    await userEvent.click(await screen.findByRole("button", { name: "Hapus pencarian dan filter" }));
+    expect(window.location.search).toBe("?tab=pengunduran");
+    expect(headings()).toHaveLength(3);
+  });
+
+  it("says where a decided request went once it leaves the open tab, and puts focus on the heading (#685)", async () => {
+    window.history.replaceState(null, "", "/dashboard/tech-league?tab=pengunduran&state=waiting");
+    rows = [row()];
+    const { container, rerender } = render(<LeagueWithdrawals />);
+    const notice = () => container.querySelector(".dash-list-moved")!;
+    fireEvent.click(screen.getByRole("button", { name: "Konfirmasi Anggota mengundurkan diri · Bima Sakti" }));
+    fireEvent.click(screen.getByRole("button", { name: "Ya, konfirmasi" }));
+    await waitFor(() => expect(reloaded).toHaveBeenCalledTimes(1));
+    expect(notice().textContent).toBe("");
+    rows = [row({ state: "confirmed", decidedAt: 2, decidedBy: "Saya" })];
+    rerender(<LeagueWithdrawals />);
+    expect(notice().getAttribute("role")).toBe("status");
+    expect(notice().textContent).toBe("“Anggota mengundurkan diri · Bima Sakti” dikonfirmasi dan pindah ke tab “Dikonfirmasi”.");
+    expect(document.activeElement).toBe(screen.getByRole("heading", { name: "Pengunduran diri" }));
+    expect(screen.getByRole("heading", { name: "Tidak ada pengajuan yang menunggu." })).toBeTruthy();
   });
 });

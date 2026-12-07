@@ -1,5 +1,6 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
-import { cleanup, render, screen, within } from "@testing-library/react";
+import { useEffect, useReducer } from "react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import axe from "axe-core";
 import { getFunctionName, type FunctionReference } from "convex/server";
@@ -35,7 +36,29 @@ vi.mock("./loaded-query", async (importOriginal) => {
   return { ...await importOriginal<typeof import("./loaded-query")>(), useLoadedQuery: useQuery, useReloadLoaded: () => reloaded };
 });
 
-afterEach(() => { cleanup(); reloaded.mockClear(); download.mockClear(); });
+// Next updates `useSearchParams` after pushState and replaceState; the fake does the same with an event.
+vi.mock("next/navigation", () => ({
+  usePathname: () => window.location.pathname,
+  useSearchParams: () => {
+    const [, rerender] = useReducer((count: number) => count + 1, 0);
+    useEffect(() => { window.addEventListener("test:url", rerender); return () => window.removeEventListener("test:url", rerender); }, []);
+    return new URLSearchParams(window.location.search);
+  },
+}));
+const open = (url: string) => window.history.replaceState(null, "", url);
+beforeEach(() => {
+  for (const method of ["pushState", "replaceState"] as const) {
+    const original = window.history[method].bind(window.history);
+    vi.spyOn(window.history, method).mockImplementation((...args) => { original(...args); window.dispatchEvent(new Event("test:url")); });
+  }
+});
+beforeEach(() => open("/dashboard/tech-league?tab=karya"));
+afterEach(() => { cleanup(); vi.restoreAllMocks(); reloaded.mockClear(); download.mockClear(); });
+
+const accessible = async (container: HTMLElement) => {
+  const result = await axe.run(container, { runOnly: { type: "tag", values: ["wcag2a", "wcag2aa", "wcag21aa", "wcag22aa"] }, rules: { "color-contrast": { enabled: false } } });
+  expect(result.violations.map(({ id, nodes }) => ({ id, elements: nodes.map((node) => node.html) }))).toEqual([]);
+};
 
 describe("Tech League works for staff", () => {
   it("lists each team's current submission and when, and keeps the earlier saves behind Riwayat", async () => {
@@ -78,5 +101,41 @@ describe("Tech League works for staff", () => {
     rows = [];
     render(<LeagueWorks />);
     expect(screen.getByRole("heading", { name: "Belum ada karya." })).toBeTruthy();
+  });
+
+  it("finds a team by name or code and by category in the URL, keeping the Karya tab, and clears both when nothing matches (#685)", async () => {
+    rows = [handed, once, { ...once, _id: "t3", name: "Tim Senja", code: "UIX123", track: "uiux", trackName: "UI/UX Design" }];
+    render(<LeagueWorks />);
+    const names = () => [...document.querySelectorAll(".dash-league-works > li strong")].map((name) => name.textContent);
+    fireEvent.change(screen.getByRole("searchbox", { name: "Cari nama tim atau kode" }), { target: { value: "xyz7" } });
+    await waitFor(() => expect(window.location.search).toBe("?q=xyz7&tab=karya"));
+    expect(names()).toEqual(["Tim Pelangi"]);
+    cleanup();
+
+    open("/dashboard/tech-league?tab=karya&track=uiux");
+    render(<LeagueWorks />);
+    expect(names()).toEqual(["Tim Senja"]);
+    expect(screen.getByText("UI/UX Design", { selector: ".select-value, .select-value *" })).toBeTruthy();
+    cleanup();
+
+    open("/dashboard/tech-league?tab=karya&track=uiux&q=hujan");
+    const empty = render(<LeagueWorks />);
+    expect(screen.getByRole("heading", { name: "Tidak ada karya yang cocok." }).parentElement!.textContent).toContain("Tidak ada nama tim atau kode yang cocok dengan “hujan” di UI/UX Design.");
+    await accessible(empty.container);
+    fireEvent.click(screen.getByRole("button", { name: "Hapus pencarian dan filter" }));
+    expect(window.location.search).toBe("?tab=karya");
+    expect(names()).toEqual(["Tim Hujan", "Tim Pelangi", "Tim Senja"]);
+  });
+
+  it("shows a page at a time, and pulls a page past the end back to the last (#685)", () => {
+    rows = Array.from({ length: 30 }, (_, index) => ({ ...once, _id: `t${index}`, name: `Tim ${index + 1}`, code: `KODE${index}` }));
+    open("/dashboard/tech-league?tab=karya&page=9");
+    const { container } = render(<LeagueWorks />);
+    expect(window.location.search).toBe("?tab=karya&page=2");
+    expect(container.querySelectorAll(".dash-league-works > li")).toHaveLength(5);
+    expect(screen.getByRole("status", { name: "" }).textContent).toBe("Menampilkan 26–30 dari 30 tim");
+    fireEvent.click(screen.getByRole("button", { name: "Halaman 1" }));
+    expect(window.location.search).toBe("?tab=karya");
+    expect(container.querySelectorAll(".dash-league-works > li")).toHaveLength(25);
   });
 });

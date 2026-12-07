@@ -44,10 +44,10 @@ describe("Tech League works for staff", () => {
     expect(screen.getByText(/^2 tim sudah mengumpulkan\./)).toBeTruthy();
     const [first, second, ...rest] = [...container.querySelectorAll<HTMLElement>(".dash-league-works > li")];
     expect(rest).toEqual([]);
-    expect(first.querySelector("summary")!.textContent).toBe("Tim Hujan ABC234 Software DevelopmentTerkumpul, diubah 1 kali2027-01-04 21:30 WIB");
-    expect(second.querySelector("summary")!.textContent).toBe("Tim Pelangi XYZ789 Software DevelopmentTerkumpul2026-12-22 09:00 WIB");
+    expect(first.querySelector("summary")!.textContent).toBe("Tim Hujan ABC234 Software DevelopmentTerkumpul, diubah 1 kali4 Jan 2027, 21.30 WIB");
+    expect(second.querySelector("summary")!.textContent).toBe("Tim Pelangi XYZ789 Software DevelopmentTerkumpul22 Des 2026, 09.00 WIB");
     await userEvent.click(first.querySelector("summary")!);
-    expect(first.textContent).toContain("Terakhir diubah 2027-01-04 21:30 WIB oleh Rania Putri. Nomor tanda terima KR23456789AB. Diubah 1 kali sejak pertama dikumpulkan.");
+    expect(first.textContent).toContain("Terakhir diubah 4 Jan 2027, 21.30 WIB oleh Rania Putri. Nomor tanda terima KR23456789AB. Diubah 1 kali sejak pertama dikumpulkan.");
     expect(within(first).getAllByRole("link", { name: "https://github.com/tim/proyek" })[0].getAttribute("href")).toBe("https://github.com/tim/proyek");
     expect(first.textContent).toContain(`proposal.pdf · 2 MB`);
     expect(first.textContent).toContain(`SHA-256 ${"ab".repeat(32)}`);
@@ -57,10 +57,10 @@ describe("Tech League works for staff", () => {
     expect(history.open).toBe(false);
     expect(history.querySelector("summary")!.textContent).toBe("Riwayat (1 simpanan sebelumnya)");
     await userEvent.click(history.querySelector("summary")!);
-    expect(history.textContent).toContain("2027-01-02 10:00 WIB oleh Rania Putri. Nomor tanda terima KRAAAAAAAAAA.");
+    expect(history.textContent).toContain("2 Jan 2027, 10.00 WIB oleh Rania Putri. Nomor tanda terima KRAAAAAAAAAA.");
     expect(history.textContent).toContain("proposal-lama.pdf");
     await userEvent.click(second.querySelector("summary")!);
-    expect(second.textContent).toContain("Dikumpulkan 2026-12-22 09:00 WIB oleh Dimas Pratama. Nomor tanda terima KRCCCCCCCCCC. Belum pernah diubah.");
+    expect(second.textContent).toContain("Dikumpulkan 22 Des 2026, 09.00 WIB oleh Dimas Pratama. Nomor tanda terima KRCCCCCCCCCC. Belum pernah diubah.");
     expect(second.querySelector("details details")).toBeNull();
     expect((await axe.run(container, { rules: { "color-contrast": { enabled: false } } })).violations).toEqual([]);
   });

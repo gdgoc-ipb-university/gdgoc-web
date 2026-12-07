@@ -102,6 +102,8 @@ describe("members table", () => {
     const { container } = show();
     expect(bodyRows()).toHaveLength(25);
     expect(screen.getByRole("status", { name: "" }).textContent).toBe("Menampilkan 1–25 dari 30 anggota");
+    // On a phone each row is a card, its cells named (#686).
+    expect([...bodyRows()[0].querySelectorAll("td[data-label]")].map((cell) => cell.getAttribute("data-label"))).toEqual(["Sekolah/\u200bkampus", "Akses & status", "Komunitas", "Bergabung"]);
     const pages = screen.getByRole("navigation", { name: "Halaman anggota" });
     expect(within(pages).getByRole("button", { name: "Halaman 1" }).getAttribute("aria-current")).toBe("page");
     expect((within(pages).getByRole("button", { name: "Halaman sebelumnya" }) as HTMLButtonElement).disabled).toBe(true);

@@ -27,7 +27,7 @@ const levels = [{ value: "all", label: "Semua tingkat" }, ...achievementLevels.m
 
 /** Review queue for the Media & Creative reviewers, rendered inside the dashboard. */
 export function AppreciationReview() {
-  return <><div className="admin-intro"><p className="eyebrow">MEDIA & CREATIVE · GDGOC IPB</p><h1>Ruang apresiasi.</h1><p>Tinjau informasi, beri catatan, lalu catat link apresiasi yang sudah dipost.</p></div><ReviewQueue /></>;
+  return <><div className="admin-intro"><h1>Tinjau apresiasi.</h1><p>Tinjau informasi, beri catatan, lalu catat link apresiasi yang sudah dipost.</p></div><ReviewQueue /></>;
 }
 
 function ReviewQueue() {
@@ -51,7 +51,7 @@ function EmptyQueue({ status }: { status: QueueStatus }) {
 function PagedQueue({ status }: { status: QueueStatus }) {
   const queue = usePaginatedQuery(api.appreciations.queue, { status }, { initialNumItems: 12 });
   return <>
-    {queue.status === "LoadingFirstPage" ? <LoadingPanel /> : !queue.results.length ? <EmptyQueue status={status} /> : <div className="review-queue">{queue.results.map((record) => <ReviewCard key={`${record._id}:${record.revision}`} record={record} />)}</div>}
+    {queue.status === "LoadingFirstPage" ? <LoadingPanel label="Memuat kiriman…" /> : !queue.results.length ? <EmptyQueue status={status} /> : <div className="review-queue">{queue.results.map((record) => <ReviewCard key={`${record._id}:${record.revision}`} record={record} />)}</div>}
     {queue.status === "CanLoadMore" && <button className="button button-quiet app-load-more" onClick={() => queue.loadMore(12)}>Muat lainnya</button>}
     {queue.status === "LoadingMore" && <p role="status">Memuat kiriman…</p>}
   </>;
@@ -60,7 +60,7 @@ function PagedQueue({ status }: { status: QueueStatus }) {
 function FilteredQueue({ status, filter, onReset }: { status: QueueStatus; filter: QueueFilter; onReset: () => void }) {
   // The last results stay while the next search loads, so the cards don't flash away on each change.
   const { data: found, reloading } = useKeptResult(useQuery(api.appreciations.search, { status, ...filter }));
-  if (!found) return <LoadingPanel />;
+  if (!found) return <LoadingPanel label="Memuat kiriman…" />;
   return <div aria-busy={reloading}>
     {/* With no match the empty state below says so; the line stays for screen readers, which hear it change. */}
     <p className={found.results.length ? "app-small" : "sr-only"} role="status">{found.results.length} kiriman cocok{found.truncated ? ` · hanya ${queueSearchLimits.scanned} kiriman ${statusLabels[status].toLowerCase()} terbaru yang diperiksa dan ${queueSearchLimits.results} hasil pertama yang ditampilkan` : ""}.</p>

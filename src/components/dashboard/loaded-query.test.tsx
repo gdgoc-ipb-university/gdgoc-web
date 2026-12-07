@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { act, cleanup, render, screen } from "@testing-library/react";
+import { act, cleanup, render, screen, waitFor } from "@testing-library/react";
 import { Component, type ReactNode } from "react";
 import { getFunctionName, makeFunctionReference, type FunctionReference } from "convex/server";
 import { LoadedQueryScope, useLoadedQuery, useReloadLoaded } from "./loaded-query";
@@ -30,7 +30,7 @@ class Boundary extends Component<{ children: ReactNode }, { error: string | null
   render() { return this.state.error ?? this.props.children; }
 }
 
-afterEach(() => { cleanup(); loads = 0; failing = false; queried.mockClear(); vi.useRealTimers(); });
+afterEach(() => { cleanup(); loads = 0; failing = false; queried.mockClear(); vi.useRealTimers(); vi.restoreAllMocks(); });
 
 describe("useLoadedQuery (#471)", () => {
   it("loads once per change of arguments, and not while skipped", async () => {
@@ -72,5 +72,52 @@ describe("useLoadedQuery (#471)", () => {
     vi.spyOn(console, "error").mockImplementation(() => {});
     render(<Boundary><Shown page={1} /></Boundary>);
     expect(await screen.findByText("Server menolak.")).toBeTruthy();
+  });
+
+  it("throws a failed first load in a scope too, as it has nothing to keep", async () => {
+    failing = true;
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    render(<Boundary><LoadedQueryScope><Shown page={1} /></LoadedQueryScope></Boundary>);
+    expect(await screen.findByText("Server menolak.")).toBeTruthy();
+  });
+
+  it("throws a failed reload outside a scope, as before", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    render(<Boundary><Shown page={1} everyMs={60_000} /></Boundary>);
+    expect(await screen.findByText("muatan 1")).toBeTruthy();
+    failing = true;
+    await act(async () => { await vi.advanceTimersByTimeAsync(60_000); });
+    expect(await screen.findByText("Server menolak.")).toBeTruthy();
+  });
+
+  it("keeps what a scope shows when a reload fails, and offers to try again until it loads (#686)", async () => {
+    render(<Boundary><LoadedQueryScope><Shown page={1} /></LoadedQueryScope></Boundary>);
+    expect(await screen.findByText("muatan 1")).toBeTruthy();
+    failing = true;
+    act(() => screen.getByRole("button", { name: "Muat ulang" }).click());
+    const notice = await screen.findByRole("status");
+    expect(notice.textContent).toMatch(/^Belum bisa memuat data terbaru\. Yang tampil dimuat pukul \d{2}\.\d{2} WIB\./);
+    expect(screen.getByText("muatan 1")).toBeTruthy();
+
+    // A retry that fails again settles back to "Coba lagi"; one that loads takes the notice away.
+    act(() => screen.getByRole("button", { name: "Coba lagi" }).click());
+    expect(screen.getByRole("button", { name: "Memuat ulang…" })).toHaveProperty("disabled", true);
+    expect(await screen.findByRole("button", { name: "Coba lagi" })).toHaveProperty("disabled", false);
+    expect(queried).toHaveBeenCalledTimes(3);
+    failing = false;
+    act(() => screen.getByRole("button", { name: "Coba lagi" }).click());
+    expect(await screen.findByText("muatan 2")).toBeTruthy();
+    await waitFor(() => expect(screen.queryByRole("status")).toBeNull());
+  });
+
+  it("takes the notice away when the list that failed goes", async () => {
+    const { rerender } = render(<LoadedQueryScope><Shown page={1} /></LoadedQueryScope>);
+    expect(await screen.findByText("muatan 1")).toBeTruthy();
+    failing = true;
+    act(() => screen.getByRole("button", { name: "Muat ulang" }).click());
+    expect(await screen.findByRole("status")).toBeTruthy();
+    rerender(<LoadedQueryScope><p>Tab lain</p></LoadedQueryScope>);
+    expect(screen.queryByRole("status")).toBeNull();
   });
 });

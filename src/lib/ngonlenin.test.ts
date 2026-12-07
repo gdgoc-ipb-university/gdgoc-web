@@ -1,7 +1,9 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { checkSignature, createPayment, ngonleninConfig, ngonleninDefaultUrl, readPayment, signWebhook } from "./ngonlenin";
+import { checkSignature, createPayment, failureText, ngonleninConfig, ngonleninDefaultUrl, paymentState, readPayment, signWebhook, webhookEvent, type NgonleninConfig } from "./ngonlenin";
 
-const config = { apiKey: "ngk_test", apiUrl: "https://mock.test/api/v1" };
+const config: NgonleninConfig = { apiKey: "ngk_test", apiUrl: "https://mock.test/api/v1", api: "v1", merchantId: null };
+const merchantId = "0193f000-0000-7000-8000-00000000abcd";
+const merchant: NgonleninConfig = { apiKey: "ngk_test", apiUrl: "https://api.mock.test", api: "merchant", merchantId };
 const request = { amount: 150000, method: "qris" as const, customerName: "Rania Putri", customerEmail: "rania@example.com", externalId: "TL23456789ABCDEFGHJK", returnUrl: "https://league.example.com/daftar" };
 
 /** Answers every call with `reply` and records it. */
@@ -17,11 +19,24 @@ function server(reply: (url: URL, init: RequestInit) => Response | Promise<Respo
 afterEach(() => { vi.unstubAllGlobals(); vi.useRealTimers(); });
 
 describe("Ngonlenin settings", () => {
-  it("needs a key, and defaults to production without a trailing slash", () => {
+  it("needs a key, and defaults to the old API on v0 without a trailing slash", () => {
+    expect(ngonleninDefaultUrl).toBe("https://v0.ngonlenin.id/api/v1");
     expect(ngonleninConfig({})).toBeNull();
     expect(ngonleninConfig({ NGONLENIN_API_KEY: "  " })).toBeNull();
-    expect(ngonleninConfig({ NGONLENIN_API_KEY: " k " })).toEqual({ apiKey: "k", apiUrl: ngonleninDefaultUrl });
-    expect(ngonleninConfig({ NGONLENIN_API_KEY: "k", NGONLENIN_API_URL: "http://127.0.0.1:4010/api/v1/" })).toEqual({ apiKey: "k", apiUrl: "http://127.0.0.1:4010/api/v1" });
+    expect(ngonleninConfig({ NGONLENIN_API_KEY: " k " })).toEqual({ apiKey: "k", apiUrl: ngonleninDefaultUrl, api: "v1", merchantId: null });
+    expect(ngonleninConfig({ NGONLENIN_API_KEY: "k", NGONLENIN_API_URL: "http://127.0.0.1:4010/api/v1/" })).toEqual({ apiKey: "k", apiUrl: "http://127.0.0.1:4010/api/v1", api: "v1", merchantId: null });
+  });
+
+  it("takes any other base as the merchant API, which needs a merchant id", () => {
+    expect(ngonleninConfig({ NGONLENIN_API_KEY: "k", NGONLENIN_API_URL: "https://api.ngonlenin.id/" })).toBeNull();
+    expect(ngonleninConfig({ NGONLENIN_API_KEY: "k", NGONLENIN_API_URL: "https://api.ngonlenin.id", NGONLENIN_MERCHANT_ID: "gdgocipb" })).toBeNull();
+    expect(ngonleninConfig({ NGONLENIN_API_KEY: "k", NGONLENIN_API_URL: "https://api.ngonlenin.id/", NGONLENIN_MERCHANT_ID: ` ${merchantId} ` }))
+      .toEqual({ apiKey: "k", apiUrl: "https://api.ngonlenin.id", api: "merchant", merchantId });
+  });
+
+  it("reads either API's statuses as one state", () => {
+    const states = ["pending", "awaiting_payment", "awaiting_verification", "processing", "paid", "failed", "cancelled", "reversed", "refunded", "expired", "superseded"].map(paymentState);
+    expect(states).toEqual(["pending", "pending", "pending", "processing", "paid", "failed", "failed", "failed", "failed", "expired", "expired"]);
   });
 });
 
@@ -34,7 +49,7 @@ describe("creating a payment", () => {
     const result = await createPayment(config, request);
     expect(result).toEqual({
       ok: true,
-      data: { paymentTransactionId: "0193a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5b", status: "pending", amount: 150000, qrCode: "00020101021226...6304ABCD", vaNumber: null, vaBank: null, paymentUrl: null, expiresAt: Date.parse("2026-12-10T04:00:00.000Z") },
+      data: { paymentTransactionId: "0193a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5b", status: "pending", amount: 150000, requestId: null, qrCode: "00020101021226...6304ABCD", vaNumber: null, vaBank: null, paymentUrl: null, expiresAt: Date.parse("2026-12-10T04:00:00.000Z") },
     });
     expect(calls).toHaveLength(1);
     expect(calls[0].url.href).toBe("https://mock.test/api/v1/payments");
@@ -56,7 +71,7 @@ describe("creating a payment", () => {
     server(() => { throw new TypeError("fetch failed"); });
     expect(await createPayment(config, request)).toEqual({ ok: false, status: 0, message: "fetch failed" });
     server(() => Response.json({ status: "pending" }));
-    expect(await createPayment(config, request)).toMatchObject({ ok: false, message: "Jawaban Ngonlenin tidak memuat paymentTransactionId." });
+    expect(await createPayment(config, request)).toMatchObject({ ok: false, message: "Jawaban Ngonlenin tidak memuat id pembayaran." });
   });
 
   it("gives up after 30 seconds", async () => {
@@ -74,16 +89,69 @@ describe("reading a payment", () => {
       id: "tx-1", status: "paid", amountCents: 150000, senderName: "Rania Putri", provider: "asteripay", providerPaymentMethod: "qris",
       providerPaymentTime: "2026-12-10T03:30:00.000Z", providerExpiresAt: "2026-12-10T04:00:00.000Z",
     }));
-    expect(await readPayment(config, "tx-1")).toEqual({ ok: true, data: { id: "tx-1", status: "paid", amount: 150000, paidAt: Date.parse("2026-12-10T03:30:00.000Z"), expiresAt: Date.parse("2026-12-10T04:00:00.000Z") } });
+    expect(await readPayment(config, { paymentTransactionId: "tx-1", reference: "TL1" })).toEqual({ ok: true, data: { id: "tx-1", status: "paid", amount: 150000, paidAt: Date.parse("2026-12-10T03:30:00.000Z"), expiresAt: Date.parse("2026-12-10T04:00:00.000Z") } });
     expect(calls[0].url.href).toBe("https://mock.test/api/v1/payments/tx-1");
     expect(calls[0].init.method).toBe("GET");
   });
 
   it("refuses an answer about another payment, and passes on a 404", async () => {
     server(() => Response.json({ id: "tx-2", status: "paid", amountCents: 150000 }));
-    expect(await readPayment(config, "tx-1")).toMatchObject({ ok: false });
+    expect(await readPayment(config, { paymentTransactionId: "tx-1", reference: "TL1" })).toMatchObject({ ok: false });
     server(() => Response.json({ code: "NOT_FOUND", message: "Transaksi tidak ditemukan" }, { status: 404 }));
-    expect(await readPayment(config, "tx-1")).toEqual({ ok: false, status: 404, message: "Transaksi tidak ditemukan" });
+    expect(await readPayment(config, { paymentTransactionId: "tx-1", reference: "TL1" })).toEqual({ ok: false, status: 404, message: "Transaksi tidak ditemukan" });
+    // An attempt whose create answer was lost has no id to read on the old API.
+    expect(await readPayment(config, { paymentTransactionId: null, reference: "TL1" })).toMatchObject({ ok: false, status: 0 });
+  });
+});
+
+describe("the merchant API", () => {
+  const answer = (data: object, status = 201) => Response.json({ message: "ok", data, meta: { requestId: "req-1" } }, { status });
+  const payment = {
+    id: "0193a1b2-0000-7000-8000-000000000001", orderReference: request.externalId, amount: "150000", currency: "idr", status: "awaiting_payment", method: "qris",
+    qrCode: "00020101021226...6304ABCD", paymentUrl: null, vaNumber: null, bank: null, expiresAt: null,
+  };
+
+  it("creates with our reference as orderReference, the amount as a string and the captain as customer, under the merchant", async () => {
+    const calls = server(() => answer(payment));
+    expect(await createPayment(merchant, request)).toEqual({
+      ok: true,
+      data: { paymentTransactionId: payment.id, status: "awaiting_payment", amount: 150000, requestId: "req-1", qrCode: payment.qrCode, vaNumber: null, vaBank: null, paymentUrl: null, expiresAt: null },
+    });
+    expect(calls[0].url.href).toBe(`https://api.mock.test/merchants/${merchantId}/external/payments`);
+    expect(new Headers(calls[0].init.headers).get("authorization")).toBe("Bearer ngk_test");
+    expect(calls[0].body).toEqual({ orderReference: request.externalId, amount: "150000", method: "qris", customer: { name: "Rania Putri", email: "rania@example.com" } });
+    server(() => answer({ ...payment, method: "va", qrCode: null, vaNumber: "8808123", bank: "bni" }));
+    expect(await createPayment(merchant, { ...request, method: "va", bank: "bni" })).toMatchObject({ ok: true, data: { vaNumber: "8808123", vaBank: "bni" } });
+  });
+
+  it("keeps the request id of an error, for staff to give Ngonlenin", async () => {
+    server(() => Response.json({ message: "Payment provider unavailable", data: {}, meta: { requestId: "req-9" } }, { status: 503 }));
+    const result = await createPayment(merchant, request);
+    expect(result).toEqual({ ok: false, status: 503, message: "Payment provider unavailable", requestId: "req-9" });
+    expect(failureText(result as Extract<typeof result, { ok: false }>)).toBe("Payment provider unavailable (HTTP 503, request req-9)");
+    expect(failureText({ status: 0, message: "Ngonlenin tidak menjawab tepat waktu." })).toBe("Ngonlenin tidak menjawab tepat waktu. (tanpa jawaban)");
+  });
+
+  it("reads by our reference, and refuses an answer about another reference", async () => {
+    const calls = server(() => answer({ ...payment, status: "paid" }, 200));
+    expect(await readPayment(merchant, { paymentTransactionId: null, reference: request.externalId }))
+      .toEqual({ ok: true, data: { id: payment.id, status: "paid", amount: 150000, paidAt: null, expiresAt: null } });
+    expect(calls[0].url.href).toBe(`https://api.mock.test/merchants/${merchantId}/external/payments/${request.externalId}`);
+    server(() => answer({ ...payment, orderReference: "TLOTHER" }, 200));
+    expect(await readPayment(merchant, { paymentTransactionId: payment.id, reference: request.externalId })).toMatchObject({ ok: false });
+  });
+});
+
+describe("webhook bodies", () => {
+  it("reads the old flat body and the merchant API's v1 envelope alike, and tells a test from other events", () => {
+    const flat = { event: "payment.paid", paymentTransactionId: "tx-1", status: "paid", amount: 150000, merchantId: "m-1", orderId: null, paidAt: "2026-12-10T03:30:00.000Z" };
+    expect(webhookEvent(null, flat)).toEqual({ kind: "paid", paid: { paymentTransactionId: "tx-1", amount: 150000, paidAt: Date.parse("2026-12-10T03:30:00.000Z") } });
+    const envelope = { id: "ev-1", type: "payment.paid", merchantId, data: { paymentTransactionId: "tx-1", orderReference: "TL1", status: "paid", amount: "150000", orderId: null, paidAt: "2026-12-10T03:30:00.000Z" } };
+    expect(webhookEvent("payment.paid", envelope)).toEqual({ kind: "paid", paid: { paymentTransactionId: "tx-1", orderReference: "TL1", amount: 150000, paidAt: Date.parse("2026-12-10T03:30:00.000Z") } });
+    expect(webhookEvent(null, { ...flat, test: true })).toEqual({ kind: "test" });
+    expect(webhookEvent("webhook.test", { id: "ev-2", type: "webhook.test", data: {} })).toEqual({ kind: "test" });
+    expect(webhookEvent("order.created", { ...envelope, type: "order.created" })).toEqual({ kind: "other" });
+    expect(webhookEvent(null, { event: "payment.paid" })).toEqual({ kind: "other" });
   });
 });
 

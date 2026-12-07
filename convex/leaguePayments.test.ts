@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { api, components, internal } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
 import schema from "./schema";
-import { chargeFor, claimTimeoutMs, paymentReferencePattern, testAmount } from "../src/lib/league-payment";
+import { chargeFor, claimTimeoutMs, lateReadsMs, maxAttemptsPerHour, merchantApiBanks, paymentReferencePattern, qrisLifetimeMs, testAmount, vaBanks } from "../src/lib/league-payment";
 import { leagueSeason } from "../src/lib/league-team";
 import { signWebhook } from "../src/lib/ngonlenin";
 import { techLeagueFees } from "../src/lib/tech-league";
@@ -28,14 +28,45 @@ async function account(t: Test, email: string) {
   return Object.assign(t.withIdentity({ subject: user._id, sessionId: session._id, email }), { id: user._id as string });
 }
 
-/** A Ngonlenin that keeps its payments in memory: create answers like `Payment.Create.run`, read like `getByIdForApiKey`. */
+type FakePayment = { id: string; status: string; amount: number; method: string; expiresAt: number; paidAt?: number; reference?: string; bank?: string };
+
+/**
+ * A Ngonlenin that keeps its payments in memory. The old API answers create like `Payment.Create.run` and read like
+ * `getByIdForApiKey`; the merchant API (#755) like `initiateExternalPayment` and `findExternalPayment`, idempotent by
+ * `orderReference`, with each new payment in `merchantStatus`. `fail` may answer a call instead, or return null to let
+ * it through.
+ */
 function fakeNgonlenin() {
-  const payments = new Map<string, { id: string; status: string; amount: number; method: string; expiresAt: number; paidAt?: number }>();
-  const server = { payments, creates: [] as Record<string, unknown>[], reads: [] as string[], fail: null as null | (() => Response) };
+  const payments = new Map<string, FakePayment>();
+  const server = { payments, creates: [] as Record<string, unknown>[], reads: [] as string[], fail: null as null | (() => Response | null), merchantStatus: "awaiting_payment" };
+  const merchantView = (payment: FakePayment) => ({
+    id: payment.id, orderReference: payment.reference, amount: String(payment.amount), currency: "idr", status: payment.status, method: payment.method,
+    qrCode: payment.method === "qris" && payment.status !== "processing" ? `00020101021226${payment.id}6304ABCD` : null, paymentUrl: null,
+    vaNumber: payment.method === "va" && payment.status !== "processing" ? "8808200000000000" : null, bank: payment.bank ?? null, expiresAt: null,
+  });
+  const envelope = (data: object, status: number) => Response.json({ message: "ok", data, meta: { requestId: `req-${server.creates.length}` } }, { status });
   vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL, init: RequestInit = {}) => {
     const url = new URL(String(input));
     if (new Headers(init.headers).get("authorization") !== "Bearer ngk_test") return Response.json({ code: "UNAUTHORIZED", message: "API key tidak valid" }, { status: 401 });
-    if (server.fail) return server.fail();
+    const failed = server.fail?.();
+    if (failed) return failed;
+    const external = /^\/merchants\/([^/]+)\/external\/payments\/?([^/]*)$/.exec(url.pathname);
+    if (external && init.method === "POST") {
+      const body = JSON.parse(String(init.body));
+      server.creates.push(body);
+      const first = [...payments.values()].find((payment) => payment.reference === body.orderReference);
+      if (first) return first.amount === Number(body.amount) && first.method === body.method ? envelope(merchantView(first), 200) : Response.json({ message: "Order reference already used" }, { status: 409 });
+      const id = `0193a1b2-0000-7000-8000-${String(payments.size + 1).padStart(12, "0")}`;
+      const payment = { id, reference: body.orderReference, status: server.merchantStatus, amount: Number(body.amount), method: body.method, bank: body.bank, expiresAt: Date.now() + 60 * minute };
+      payments.set(id, payment);
+      return envelope(merchantView(payment), payment.status === "processing" ? 202 : 201);
+    }
+    if (external) {
+      const reference = decodeURIComponent(external[2]);
+      server.reads.push(reference);
+      const payment = [...payments.values()].find((item) => item.reference === reference);
+      return payment ? envelope(merchantView(payment), 200) : Response.json({ message: "External payment not found", data: {}, meta: { requestId: "req-404" } }, { status: 404 });
+    }
     if (init.method === "POST" && url.pathname === "/api/v1/payments") {
       const body = JSON.parse(String(init.body));
       server.creates.push(body);
@@ -45,7 +76,8 @@ function fakeNgonlenin() {
       return Response.json({
         paymentTransactionId: id, status: "pending", provider: "asteripay", amount: body.amount, method: body.method,
         ...(body.method === "qris" ? { qrCode: `00020101021226${id}6304ABCD` } : { vaNumber: `8808${server.creates.length}`.padEnd(16, "0"), vaBank: body.bank }),
-        expiresAt: new Date(expiresAt).toISOString(),
+        // Like both of Ngonlenin's APIs, no expiry for QRIS: AsteriPay sends none (#675).
+        ...(body.method === "qris" ? {} : { expiresAt: new Date(expiresAt).toISOString() }),
       });
     }
     const id = /^\/api\/v1\/payments\/([^/]+)$/.exec(url.pathname)?.[1];
@@ -112,7 +144,8 @@ describe("paying a team's registration", () => {
       amount: qris.total, method: "qris", customerName: "Nama kapten", customerEmail: "kapten@example.com", externalId: row.reference,
       returnUrl: "https://league.example.com/daftar", gatewayFeePaidByMerchant: true,
     }]);
-    expect(row).toMatchObject({ status: "pending", paymentTransactionId: "0193a1b2-0000-7000-8000-000000000001", expiresAt: Date.now() + 60 * minute });
+    // Ngonlenin sends no expiry for QRIS: the code lives 150 seconds from its answer (#675).
+    expect(row).toMatchObject({ status: "pending", paymentTransactionId: "0193a1b2-0000-7000-8000-000000000001", expiresAt: Date.now() + qrisLifetimeMs });
     expect(await captain.query(api.leaguePayments.current, {})).toMatchObject({ status: "pending", method: "qris", amount: qris.total, price: 150000, fee: qris.fee, reference: row.reference, qrCode: row.qrCode });
     // Teammates see that the captain pays, never the QR.
     expect(await member.query(api.leaguePayments.current, {})).toBeNull();
@@ -168,9 +201,9 @@ describe("paying a team's registration", () => {
     const { t, ngonlenin, captain, attempts } = await world();
     const first = await captain.mutation(api.leaguePayments.pay, { method: "qris" });
     await runDue(t);
-    vi.advanceTimersByTime(59 * minute);
+    vi.advanceTimersByTime(qrisLifetimeMs - 1000);
     expect(await captain.mutation(api.leaguePayments.pay, { method: "va", bank: "bri" })).toBe(first);
-    vi.advanceTimersByTime(minute);
+    vi.advanceTimersByTime(1000);
     const second = await captain.mutation(api.leaguePayments.pay, { method: "va", bank: "bri" });
     expect(second).not.toBe(first);
     await runDue(t);
@@ -433,19 +466,20 @@ describe("polling pending payments", () => {
     expect(ngonlenin.reads).toEqual([id, id]);
   });
 
-  it("reads until expiry, skips the grace period, then reads once more and marks it expired", async () => {
+  it("reads until ten minutes after expiry, then marks it expired", async () => {
     const { t, ngonlenin, id, attempts } = await pending();
-    vi.advanceTimersByTime(60 * minute);
-    await t.action(internal.ngonlenin.poll, {});
-    expect(ngonlenin.reads).toEqual([]);
-    vi.advanceTimersByTime(2 * minute);
+    vi.advanceTimersByTime(qrisLifetimeMs + lateReadsMs - 1);
     await t.action(internal.ngonlenin.poll, {});
     expect(ngonlenin.reads).toEqual([id]);
+    expect(await attempts()).toMatchObject([{ status: "pending" }]);
+    vi.advanceTimersByTime(1);
+    await t.action(internal.ngonlenin.poll, {});
+    expect(ngonlenin.reads).toEqual([id, id]);
     expect(await attempts()).toMatchObject([{ status: "expired" }]);
     // Expired attempts are not read again.
     vi.advanceTimersByTime(minute);
     await t.action(internal.ngonlenin.poll, {});
-    expect(ngonlenin.reads).toEqual([id]);
+    expect(ngonlenin.reads).toEqual([id, id]);
   });
 
   it("still counts a payment the gateway confirms after it expired", async () => {
@@ -545,13 +579,15 @@ describe("payments for staff", () => {
     const { t, ngonlenin, id, row, attempts } = await pending();
     const owner = await staff(t);
     const markPaid = () => owner.mutation(api.leaguePayments.markPaid, { teamId: row.teamId, amount: 150000, reason: "Transfer BCA 10 Des" });
-    await expect(markPaid()).rejects.toMatchObject({ data: { code: "PAYING", message: expect.stringContaining("berlaku sampai 2026-12-10 11:00 WIB") } });
-    vi.advanceTimersByTime(60 * minute);
+    await expect(markPaid()).rejects.toMatchObject({ data: { code: "PAYING", message: expect.stringContaining("berlaku sampai 2026-12-10 10:02 WIB") } });
+    vi.advanceTimersByTime(qrisLifetimeMs);
     await markPaid();
-    // The gateway still takes the expired QR: both payments count, for the dashboard to flag a refund.
+    // The gateway still takes the expired QR: both payments count, and the later one says to return it (#675).
     ngonlenin.pay(id);
     await webhook(t, paidEvent(id));
-    expect((await attempts()).map((attempt) => [attempt.method, attempt.status])).toEqual([["qris", "paid"], ["transfer", "paid"]]);
+    const [qr, transfer] = await attempts();
+    expect([[qr.method, qr.status], [transfer.method, transfer.status]]).toEqual([["qris", "paid"], ["transfer", "paid"]]);
+    expect(qr.reason).toBe(`Pembayaran kedua: tim ini sudah lunas lewat ${transfer.reference}. Kembalikan Rp${qris.total.toLocaleString("id-ID")} ke kapten.`);
   });
 
   it("refuses a team that has not pressed Daftar", async () => {
@@ -566,5 +602,176 @@ describe("payments for staff", () => {
     const owner = await staff(t);
     expect(await owner.mutation(api.leaguePayments.exportPayments, {})).toBe(1);
     expect(await accessLog(t)).toMatchObject([{ actorId: owner.id, targetId: "", change: "leaguePaymentsExport", from: "", to: "1" }]);
+  });
+});
+
+describe("on Ngonlenin's merchant API (#755)", () => {
+  const merchantId = "0193f000-0000-7000-8000-00000000abcd";
+  beforeEach(() => {
+    vi.stubEnv("NGONLENIN_API_URL", "https://api.ngonlenin.test");
+    vi.stubEnv("NGONLENIN_MERCHANT_ID", merchantId);
+    vi.stubEnv("NGONLENIN_WEBHOOK_SECRET", secret);
+  });
+  /** Runs a create sent again after `createRetryMs`. */
+  const retry = async (t: Test) => { vi.advanceTimersByTime(5_000); await runDue(t); };
+
+  it("creates under the merchant with our reference, reads by it, and settles on the v1 webhook", async () => {
+    const { t, ngonlenin, captain, attempts } = await world();
+    await captain.mutation(api.leaguePayments.pay, { method: "qris" });
+    await runDue(t);
+    const [row] = await attempts();
+    expect(ngonlenin.creates).toEqual([{ orderReference: row.reference, amount: String(qris.total), method: "qris", customer: { name: "Nama kapten", email: "kapten@example.com" } }]);
+    expect(row).toMatchObject({ status: "pending", paymentTransactionId: "0193a1b2-0000-7000-8000-000000000001", qrCode: expect.stringContaining("000201") });
+    // An attempt whose create answer was lost has no id: the webhook's orderReference still finds it, and gives it the id.
+    await t.run((ctx) => ctx.db.patch(row._id, { paymentTransactionId: undefined }));
+    ngonlenin.pay("0193a1b2-0000-7000-8000-000000000001");
+    const paidAt = new Date(Date.now() - minute).toISOString();
+    const envelope = { id: "ev-1", type: "payment.paid", merchantId, createdAt: paidAt, data: { paymentTransactionId: "0193a1b2-0000-7000-8000-000000000001", orderReference: row.reference, status: "paid", amount: String(qris.total), orderId: null, paidAt } };
+    expect((await webhook(t, envelope)).status).toBe(200);
+    expect(ngonlenin.reads).toEqual([row.reference]);
+    expect(await attempts()).toMatchObject([{ status: "paid", confirmedVia: "webhook", paidAt: Date.parse(paidAt), paymentTransactionId: "0193a1b2-0000-7000-8000-000000000001" }]);
+    // Ngonlenin retries a delivery; the retry is answered as a duplicate.
+    expect(await (await webhook(t, envelope)).json()).toEqual({ ok: true, duplicate: true });
+    expect(await (await webhook(t, { id: "ev-2", type: "webhook.test", merchantId, data: {} }, { event: "webhook.test" })).json()).toEqual({ ok: true, test: true });
+  });
+
+  it("sends the same create again after a 503 and while the gateway is still processing, making one payment", async () => {
+    const { t, ngonlenin, captain, attempts } = await world();
+    let calls = 0;
+    ngonlenin.fail = () => ++calls === 1 ? Response.json({ message: "Service unavailable", data: {}, meta: { requestId: "req-503" } }, { status: 503 }) : null;
+    ngonlenin.merchantStatus = "processing";
+    await captain.mutation(api.leaguePayments.pay, { method: "qris" });
+    await runDue(t);
+    expect(await attempts()).toMatchObject([{ status: "claimed" }]);
+    await retry(t);
+    expect(await attempts()).toMatchObject([{ status: "claimed" }]);
+    ngonlenin.payments.get("0193a1b2-0000-7000-8000-000000000001")!.status = "awaiting_payment";
+    await retry(t);
+    expect(ngonlenin.creates).toHaveLength(2);
+    expect(ngonlenin.creates[1]).toEqual(ngonlenin.creates[0]);
+    expect(ngonlenin.payments.size).toBe(1);
+    expect(await attempts()).toMatchObject([{ status: "pending", paymentTransactionId: "0193a1b2-0000-7000-8000-000000000001" }]);
+  });
+
+  it("keeps what Ngonlenin said about a create that failed, and lets the captain try again", async () => {
+    const { t, ngonlenin, captain, attempts } = await world();
+    ngonlenin.merchantStatus = "failed";
+    await captain.mutation(api.leaguePayments.pay, { method: "qris" });
+    await runDue(t);
+    expect(await attempts()).toMatchObject([{ status: "failed", error: "Ngonlenin gagal membuat pembayaran (status failed, request req-1)." }]);
+    ngonlenin.merchantStatus = "awaiting_payment";
+    ngonlenin.fail = () => Response.json({ message: "amount: Invalid", data: { errors: [] }, meta: { requestId: "req-400" } }, { status: 400 });
+    await captain.mutation(api.leaguePayments.pay, { method: "qris" });
+    await runDue(t);
+    // A 400 is not sent again: the same request would fail the same way.
+    expect((await attempts()).map((row) => row.error)).toEqual(["Ngonlenin gagal membuat pembayaran (status failed, request req-1).", "amount: Invalid (HTTP 400, request req-400)"]);
+    ngonlenin.fail = () => new Response("down", { status: 502 });
+    await captain.mutation(api.leaguePayments.pay, { method: "qris" });
+    for (let round = 0; round <= 3; round++) await (round ? retry(t) : runDue(t));
+    expect((await attempts()).at(-1)).toMatchObject({ status: "failed", error: "Ngonlenin menjawab 502. (HTTP 502)" });
+  });
+
+  it("offers only the banks the merchant API takes", async () => {
+    const { t, ngonlenin, captain } = await world();
+    expect(await captain.query(api.leaguePayments.banks, {})).toEqual(merchantApiBanks);
+    await expect(captain.mutation(api.leaguePayments.pay, { method: "va", bank: "bca" })).rejects.toMatchObject(refused("VALIDATION"));
+    await captain.mutation(api.leaguePayments.pay, { method: "va", bank: "bni" });
+    await runDue(t);
+    expect(ngonlenin.creates).toMatchObject([{ method: "va", bank: "bni" }]);
+    vi.stubEnv("NGONLENIN_API_URL", apiUrl);
+    expect(await captain.query(api.leaguePayments.banks, {})).toEqual(vaBanks.map((bank) => bank.code));
+  });
+});
+
+describe("a new code once the last one expired (#675)", () => {
+  beforeEach(() => { vi.stubEnv("NGONLENIN_WEBHOOK_SECRET", secret); });
+  const paidReference = async (member: Awaited<ReturnType<typeof world>>["member"]) => {
+    const mine = await member.query(api.league.mine, {});
+    return mine.eligible ? mine.team?.paid?.reference : undefined;
+  };
+
+  it("makes a new QRIS code at the same price and wave once the first expired, and keeps reading the first", async () => {
+    const { t, ngonlenin, captain, attempts } = await pending();
+    vi.advanceTimersByTime(qrisLifetimeMs);
+    expect(await captain.query(api.leaguePayments.current, {})).toMatchObject({ status: "pending", expiresAt: Date.now() });
+    await captain.mutation(api.leaguePayments.pay, { method: "qris" });
+    await runDue(t);
+    const [first, second] = await attempts();
+    expect(second).toMatchObject({ status: "pending", amount: first.amount, price: first.price, fee: first.fee, wave: first.wave, expiresAt: Date.now() + qrisLifetimeMs });
+    expect(second.reference).not.toBe(first.reference);
+    // Before the new code was made, the first was read once more; it is read on until ten minutes after it expired.
+    expect(ngonlenin.reads).toEqual([first.paymentTransactionId]);
+    vi.advanceTimersByTime(minute);
+    await t.action(internal.ngonlenin.poll, {});
+    expect(ngonlenin.reads.slice(1).sort()).toEqual([first.paymentTransactionId, second.paymentTransactionId].sort());
+  });
+
+  it("settles the team instead of making a new code when the old one turns out paid", async () => {
+    const { t, ngonlenin, captain, member, id, row, attempts } = await pending();
+    vi.advanceTimersByTime(qrisLifetimeMs);
+    // The QR was paid at the last moment; neither webhook nor poll has said so yet.
+    ngonlenin.pay(id);
+    await captain.mutation(api.leaguePayments.pay, { method: "qris" });
+    await runDue(t);
+    expect(ngonlenin.creates).toHaveLength(1);
+    expect(await attempts()).toMatchObject([{ status: "paid", confirmedVia: "poll" }, { status: "failed", error: `Tidak dibuat: pembayaran ${row.reference} ternyata sudah lunas.` }]);
+    expect(await paidReference(member)).toBe(row.reference);
+    await expect(captain.mutation(api.leaguePayments.pay, { method: "qris" })).rejects.toMatchObject(refused("PAID"));
+  });
+
+  it("settles the team once when the old code is paid after the new one is made, and marks the second payment for staff to return", async () => {
+    const { t, ngonlenin, captain, member, id, row, attempts } = await pending();
+    vi.advanceTimersByTime(qrisLifetimeMs);
+    await captain.mutation(api.leaguePayments.pay, { method: "qris" });
+    await runDue(t);
+    const [, next] = await attempts();
+    // The old QR is paid after the new one exists: the next poll, still within ten minutes of its expiry, settles the team.
+    ngonlenin.pay(id);
+    vi.advanceTimersByTime(minute);
+    await t.action(internal.ngonlenin.poll, {});
+    expect(await paidReference(member)).toBe(row.reference);
+    // Someone pays the new QR too, and its webhook comes in: the team stays settled by the first, and staff see a refund.
+    vi.advanceTimersByTime(minute);
+    ngonlenin.pay(next.paymentTransactionId!);
+    await webhook(t, paidEvent(next.paymentTransactionId!));
+    const [first, second] = await attempts();
+    expect([first.status, first.reason, second.status]).toEqual(["paid", undefined, "paid"]);
+    expect(second.reason).toContain(`Pembayaran kedua: tim ini sudah lunas lewat ${row.reference}`);
+    expect(await paidReference(member)).toBe(row.reference);
+    // The poll's own late read of the first changes nothing more.
+    await t.action(internal.ngonlenin.poll, {});
+    expect((await attempts()).filter((attempt) => attempt.status === "paid")).toHaveLength(2);
+  });
+
+  it("lets a team start at most eight payments an hour, and says when it may start the next", async () => {
+    const { t, captain, attempts } = await world();
+    const started = Date.now();
+    for (let n = 0; n < maxAttemptsPerHour; n++) {
+      await captain.mutation(api.leaguePayments.pay, { method: "qris" });
+      await runDue(t);
+      vi.advanceTimersByTime(qrisLifetimeMs);
+    }
+    await expect(captain.mutation(api.leaguePayments.pay, { method: "qris" })).rejects.toMatchObject({ data: { code: "RATE_LIMITED", message: expect.stringContaining("11.00 WIB") } });
+    vi.setSystemTime(started + 3600_000 + 1);
+    await captain.mutation(api.leaguePayments.pay, { method: "qris" });
+    expect(await attempts()).toHaveLength(maxAttemptsPerHour + 1);
+  });
+
+  it("lets a team whose tries all failed or expired pay, as the teams caught by Ngonlenin's migration on 7 December", async () => {
+    const { t, ngonlenin, captain, teamId, attempts } = await world();
+    const earlier = Date.now() - 2 * 86400000;
+    await t.run(async (ctx) => {
+      for (let n = 0; n < 10; n++) {
+        await ctx.db.insert("leaguePayments", {
+          teamId, season: leagueSeason, reference: `TLOLD${n}`, status: n < 9 ? "failed" : "expired", method: "qris", amount: qris.total, price: 150000, fee: qris.fee, wave: "regular",
+          ...(n < 9 ? {} : { paymentTransactionId: "tx-old", expiresAt: earlier + qrisLifetimeMs }), startedBy: captain.id, createdAt: earlier + n * minute, updatedAt: earlier + n * minute,
+        });
+      }
+    });
+    await captain.mutation(api.leaguePayments.pay, { method: "qris" });
+    await runDue(t);
+    expect(ngonlenin.creates).toHaveLength(1);
+    expect((await attempts()).at(-1)).toMatchObject({ status: "pending", qrCode: expect.stringContaining("000201") });
+    expect(await captain.query(api.leaguePayments.current, {})).toMatchObject({ status: "pending", expiresAt: Date.now() + qrisLifetimeMs });
   });
 });

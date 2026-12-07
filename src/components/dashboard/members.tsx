@@ -103,7 +103,7 @@ function Members({ viewer }: { viewer: DashboardViewer }) {
   const direction = (column: "name" | "joined") => state.sort.startsWith(column) ? (state.sort.endsWith("asc") ? "ascending" as const : "descending" as const) : undefined;
 
   return <>
-    <div className="dash-intro dash-intro-action"><div><p className="eyebrow">ADMIN · ANGGOTA</p><h1>Anggota.</h1>
+    <div className="dash-intro dash-intro-action"><div><h1>Anggota.</h1>
       <p>Member yang sudah menyelesaikan perkenalan. {can(viewer, "roles.manage") ? "Atur peran tiap member dari halamannya." : "Pemegang izin Kelola peran mengatur peran tiap member."} Member nonaktif tidak bisa membuka tugas. Pemilik diatur lewat konfigurasi server.</p></div>
       {(can(viewer, "accessLog.view") || can(viewer, "members.export")) && <OwnerTools log={can(viewer, "accessLog.view")} csv={can(viewer, "members.export")} />}
     </div>
@@ -125,7 +125,7 @@ function Members({ viewer }: { viewer: DashboardViewer }) {
       : <>
         {selecting && <PickBar picked={picked} rows={data.rows} onChange={setPicked} onDone={() => { setPicked([]); setPicking(false); }} onPrint={() => router.push(`/dashboard/anggota/cetak?${PICKED_PARAM}=1`)} />}
         <div ref={tableRef} className="dash-table-wrap" role="region" aria-labelledby="members-caption" tabIndex={0}>
-          <table className="dash-table" aria-busy={reloading}>
+          <table className="dash-table dash-table-cards" aria-busy={reloading}>
             <caption id="members-caption" className="sr-only">Daftar anggota, halaman {data.page} dari {data.pageCount}</caption>
             <thead><tr>
               <SortHeader label="Anggota" direction={direction("name")} onSort={() => sortBy("name")} />
@@ -155,10 +155,10 @@ function MemberTableRow({ row, viewer, pick }: { row: Row; viewer: DashboardView
       <MemberAvatar name={row.fullName} photo={row.photo} size={34} />
       <span><span><Link href={memberPath(row.ownerId)}>{row.fullName}</Link>{self && <span className="app-small"> (kamu)</span>}</span><small title={row.email}>{row.email}</small><DiscordHandle discord={row.discord} /><InstagramChanged at={row.instagramChangedAt} /></span>
     </div></th>
-    <td><span className="dash-table-stack">{row.campus || "—"}{row.studyProgram && <small>{row.studyProgram}</small>}</span></td>
-    <td><span className="dash-badges"><AccessBadges row={row} />{!row.active && <ActiveBadge active={false} />}</span></td>
-    <td><CommunityBadge row={row} /></td>
-    <td className="dash-table-date"><time dateTime={new Date(row.joinedAt).toISOString()} title={dateLabel(row.joinedAt)}>{dayLabel.format(row.joinedAt)}</time></td>
+    <td data-label={"Sekolah/\u200bkampus"}><span className="dash-table-stack">{row.campus || "—"}{row.studyProgram && <small>{row.studyProgram}</small>}</span></td>
+    <td data-label="Akses & status"><span className="dash-badges"><AccessBadges row={row} />{!row.active && <ActiveBadge active={false} />}</span></td>
+    <td data-label="Komunitas"><CommunityBadge row={row} /></td>
+    <td className="dash-table-date" data-label="Bergabung"><time dateTime={new Date(row.joinedAt).toISOString()} title={dateLabel(row.joinedAt)}>{dayLabel.format(row.joinedAt)}</time></td>
     <td className="dash-table-actions"><div className="dash-row-actions">
       <IconLink icon="eye" label={`Lihat detail ${row.fullName}`} href={memberPath(row.ownerId)} />
       <MemberActions row={row} viewer={viewer} />

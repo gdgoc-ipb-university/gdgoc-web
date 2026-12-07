@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { cleanup, render, screen, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { DashboardShell, manageItems } from "./shell";
 import { permissions } from "@/lib/permissions";
 import type { DashboardViewer } from "./viewer";
@@ -83,5 +83,41 @@ describe("dashboard sidebar", () => {
     current = { ...viewer, role: "member", permissions: [], roles: [] };
     render(<DashboardShell><h1>Profil</h1></DashboardShell>);
     expect(badge()).toBe("Member");
+  });
+
+  it("keeps the focus in the phone menu while it is open, and gives it back to Menu (#686)", () => {
+    const { container } = render(<DashboardShell><h1>Profil</h1></DashboardShell>);
+    const body = container.querySelector(".dash-body")!;
+    const menu = screen.getByRole("button", { name: "Menu" });
+    expect(body.hasAttribute("inert")).toBe(false);
+
+    act(() => menu.click());
+    expect(menu.getAttribute("aria-expanded")).toBe("true");
+    expect(body.hasAttribute("inert")).toBe(true);
+    expect(document.activeElement).toBe(screen.getByRole("link", { name: "Ringkasan" }));
+    act(() => { fireEvent.keyDown(window, { key: "Escape" }); });
+    expect(body.hasAttribute("inert")).toBe(false);
+    expect(document.activeElement).toBe(menu);
+
+    act(() => menu.click());
+    act(() => { fireEvent.click(container.querySelector(".dash-backdrop")!); });
+    expect(body.hasAttribute("inert")).toBe(false);
+    expect(container.querySelector(".dash-backdrop")).toBeNull();
+    expect(document.activeElement).toBe(menu);
+  });
+
+  it("closes the phone menu when the window grows past it, as the sidebar then always shows", () => {
+    const listeners: (() => void)[] = [];
+    const wide = { matches: false, addEventListener: (_: string, listener: () => void) => listeners.push(listener), removeEventListener: vi.fn() };
+    vi.stubGlobal("matchMedia", vi.fn(() => wide));
+    try {
+      const { container } = render(<DashboardShell><h1>Profil</h1></DashboardShell>);
+      act(() => screen.getByRole("button", { name: "Menu" }).click());
+      expect(container.querySelector(".dash-body")!.hasAttribute("inert")).toBe(true);
+      wide.matches = true;
+      act(() => listeners.forEach((listener) => listener()));
+      expect(container.querySelector(".dash-body")!.hasAttribute("inert")).toBe(false);
+      expect(screen.getByRole("button", { name: "Menu" }).getAttribute("aria-expanded")).toBe("false");
+    } finally { vi.unstubAllGlobals(); }
   });
 });

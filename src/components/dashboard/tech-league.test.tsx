@@ -104,7 +104,7 @@ describe("Tech League for staff", () => {
     const table = screen.getByRole("table");
     const [, fajar, kabut, hujan, senja, pelangi] = within(table).getAllByRole("row");
     // A captain's request to remove a member (#672) waits for staff, who decide on the Pengunduran diri tab.
-    expect(fajar.textContent).toContain("Kapten minta mengeluarkan Bima Sakti, diajukan 2026-12-09 08:00 WIB.");
+    expect(fajar.textContent).toContain("Kapten minta mengeluarkan Bima Sakti, diajukan 9 Des 2026, 08.00 WIB.");
     expect(within(fajar).getByRole("link", { name: "Putuskan di Pengunduran diri" }).getAttribute("href")).toBe("/dashboard/tech-league?tab=pengunduran");
     expect(kabut.textContent).toContain("Tanpa kapten");
     expect(hujan.textContent).toContain("rania@example.com");
@@ -116,7 +116,7 @@ describe("Tech League for staff", () => {
     expect(table.textContent).not.toContain("bima");
     // "Daftar"'s lock (#459): wave, price, when (here before the guidebook was linked) and the deadline to pay.
     expect(senja.textContent).toContain("Menunggu pembayaran");
-    expect(senja.textContent).toContain("Gelombang awal · Harga belum ditetapkan · didaftarkan 2026-12-07 09:30 WIB, sebelum guidebook terbit · bayar sebelum 2099-12-12 23:59 WIB");
+    expect(senja.textContent).toContain("Gelombang awal · Harga belum ditetapkan · didaftarkan 7 Des 2026, 09.30 WIB, sebelum guidebook terbit · bayar sebelum 12 Des 2099, 23.59 WIB");
     expect(within(senja).getByRole("button", { name: "Tandai Tim Senja lunas" })).toBeTruthy();
     expect(within(pelangi).queryByRole("button", { name: /^Tandai/ })).toBeNull();
     // Only members link to a member page (#458).

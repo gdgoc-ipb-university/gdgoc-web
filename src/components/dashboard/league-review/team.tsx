@@ -20,6 +20,7 @@ import { memberPath } from "../members";
 import { can, useDashboardViewer } from "../viewer";
 import { documentTone, ReviewStateBadge, reviewTeamPath, useReviewListHref } from "./shared";
 import { NoAccess } from "../no-access";
+import { Breadcrumbs } from "../breadcrumbs";
 
 type Team = NonNullable<FunctionReturnType<typeof api.leagueDocuments.reviewTeam>>;
 type Member = Team["members"][number];
@@ -41,11 +42,11 @@ function ReviewTeam({ code }: { code: string }) {
   const viewer = useDashboardViewer();
   const team = useLoadedQuery(api.leagueDocuments.reviewTeam, can(viewer, "league.documents.review") ? { code } : "skip", { everyMs: STAFF_RELOAD_MS });
   const listHref = useReviewListHref();
-  const back = <Link className="text-button app-back" href={listHref}><PixelIcon name="arrow-left" size={24} />Semua tim</Link>;
+  const back = (page?: string) => <Breadcrumbs trail={[{ label: "Dokumen Tech League", href: listHref }, ...(page ? [{ label: page }] : [])]} />;
   if (!can(viewer, "league.documents.review")) return <NoAccess permission="league.documents.review" />;
-  if (team === undefined) return <>{back}<LoadingPanel label="Memuat dokumen tim…" /></>;
-  if (team === null) return <>{back}<div className="app-empty"><h1>Tim tidak ditemukan.</h1><p>Kode {code.toUpperCase()} tidak cocok dengan tim musim ini. Periksa kodenya, atau cari tim dari daftar.</p></div></>;
-  return <>{back}<TeamReview key={team._id} team={team} /></>;
+  if (team === undefined) return <>{back()}<LoadingPanel label="Memuat dokumen tim…" /></>;
+  if (team === null) return <>{back()}<div className="app-empty"><h1>Tim tidak ditemukan.</h1><p>Kode {code.toUpperCase()} tidak cocok dengan tim musim ini. Periksa kodenya, atau cari tim dari daftar.</p></div></>;
+  return <>{back(team.name)}<TeamReview key={team._id} team={team} /></>;
 }
 
 function TeamReview({ team }: { team: Team }) {

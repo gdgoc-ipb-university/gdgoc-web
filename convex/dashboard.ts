@@ -263,7 +263,7 @@ export const accessLog = query({
         // An enrolment change for someone who has not signed in yet has no account: the oprec name stands in while the row exists.
         const enrolment = !row.targetId && row.enrolmentId ? await ctx.db.get(row.enrolmentId) : null;
         return {
-          _id: row._id, at: row.at, change: row.change, from: row.from, to: row.to, actorId: row.actorId, targetId: row.targetId,
+          _id: row._id, at: row.at, change: row.change, from: row.from, to: row.to, detail: row.detail ?? null, actorId: row.actorId, targetId: row.targetId,
           actor: await nameOf(row.actorId), target: row.targetId ? await nameOf(row.targetId) : enrolment?.name ?? null,
           cohort: row.cohortId ? { name: cohort?.name ?? null, slug: cohort?.slug ?? null, roles: cohort?.roles ?? [] } : null,
           gathering: row.gatheringId ? { _id: row.gatheringId, title: gathering?.title ?? null } : null,

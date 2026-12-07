@@ -331,4 +331,22 @@ describe("Tech League submissions, saved whole", () => {
     const rows = await staff.query(api.leagueSubmissions.staffSubmissions, {});
     expect(rows[0]).toMatchObject({ name: "Tim software", code: "K7M2Q9XA", final: { receipt: second.receipt }, history: [{ receipt: first.receipt, links: expect.arrayContaining([{ field: "video", url: "https://youtu.be/abc" }]) }] });
   });
+
+  it("lists staff each team that handed in, its own saves only, the latest activity first", async () => {
+    const t = setup();
+    const software = await team(t);
+    const uiux = await team(t, "uiux");
+    await team(t, "business");
+    const first = await software.captain.mutation(api.leagueSubmissions.save, { base: 0, links: softwareLinks, files: await uploads(t, software.teamId, software.captain.id, softwareFiles), accepted: true });
+    at("2026-12-23T08:00:00+07:00");
+    const design = await uiux.captain.mutation(api.leagueSubmissions.save, { base: 0, links: [{ field: "desain", url: "https://www.figma.com/design/abc" }], files: await uploads(t, uiux.teamId, uiux.captain.id, ["proposal", "riwayat", "poster", "orisinalitas"]), accepted: true });
+    vi.stubEnv("APPRECIATION_ADMIN_EMAILS", "owner@example.com");
+    const staff = await account(t, "owner@example.com");
+    await t.run((ctx) => ctx.db.insert("memberProfiles", { ownerId: staff.id, fullName: "Nama owner", campus: "IPB University", studyProgram: "Ilmu Komputer", nextStep: 4, revision: 1, updatedAt: Date.now(), memberType: "member", completedAt: Date.now() }));
+    // Business handed in nothing, so it is left out.
+    expect(await staff.query(api.leagueSubmissions.staffSubmissions, {})).toMatchObject([
+      { name: "Tim uiux", trackName: "UI/UX Design", final: { receipt: design.receipt }, history: [] },
+      { name: "Tim software", final: { receipt: first.receipt }, history: [] },
+    ]);
+  });
 });

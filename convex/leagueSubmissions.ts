@@ -171,10 +171,16 @@ export const staffSubmissions = query({
   args: {},
   handler: async (ctx) => {
     await requirePermission(ctx, "league.view");
-    const teams = await ctx.db.query("leagueTeams").withIndex("by_season", (q) => q.eq("season", leagueSeason)).collect();
+    // The season's saves in one range, not one query per team (#727): only teams that handed in work cost more reads.
+    const [teams, saves] = await Promise.all([
+      ctx.db.query("leagueTeams").withIndex("by_season", (q) => q.eq("season", leagueSeason)).collect(),
+      ctx.db.query("leagueSubmissionVersions").withIndex("by_season", (q) => q.eq("season", leagueSeason)).collect(),
+    ]);
+    const savesOf = new Map<Id<"leagueTeams">, Doc<"leagueSubmissionVersions">[]>();
+    for (const row of saves) savesOf.set(row.teamId, [...savesOf.get(row.teamId) ?? [], row]);
     const rows = [];
     for (const team of teams) {
-      const versions = await versionsOf(ctx, team._id);
+      const versions = (savesOf.get(team._id) ?? []).sort((a, b) => b.version - a.version);
       if (!versions.length) continue;
       const [final, ...history] = await Promise.all(versions.map((row) => versionView(ctx, row)));
       rows.push({ _id: team._id, name: team.name, code: team.code, track: team.track, trackName: trackName(team.track), final, history, at: final.submittedAt });

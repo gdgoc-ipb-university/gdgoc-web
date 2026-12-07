@@ -182,11 +182,14 @@ export const staffPayments = query({
   args: {},
   handler: async (ctx) => {
     await requirePermission(ctx, "league.view");
-    const rows = await ctx.db.query("leaguePayments").withIndex("by_season", (q) => q.eq("season", leagueSeason)).order("desc").collect();
-    const teams = new Map<Id<"leagueTeams">, Promise<Doc<"leagueTeams"> | null>>();
+    // The season's teams in one range, not a read per attempt's team (#727).
+    const [rows, season] = await Promise.all([
+      ctx.db.query("leaguePayments").withIndex("by_season", (q) => q.eq("season", leagueSeason)).order("desc").collect(),
+      ctx.db.query("leagueTeams").withIndex("by_season", (q) => q.eq("season", leagueSeason)).collect(),
+    ]);
+    const teams = new Map(season.map((team) => [team._id, team]));
     const teamOf = async (id: Id<"leagueTeams">) => {
-      if (!teams.has(id)) teams.set(id, ctx.db.get(id));
-      const team = await teams.get(id)!;
+      const team = teams.get(id) ?? await ctx.db.get(id);
       return team ? { _id: team._id, name: team.name, code: team.code } : null;
     };
     const events = (await Promise.all((["unmatched", "mismatch"] as const).map((outcome) =>

@@ -6,6 +6,7 @@ import { can, holdsByRole, isActive, requireMember, requireMemberPermissions, re
 import { logAccess } from "./accessLog";
 import { cardStatus, profileOf } from "./cards";
 import { audienceCounts } from "./memberCounts";
+import { memberOptions } from "./memberOptions";
 import { gatheringStatus, memberType } from "./schema";
 import { cardTokenPattern } from "../src/lib/member-card";
 import { maxHelpers, normalizeGathering, validateGathering, type GatheringValues } from "../src/lib/gathering";
@@ -249,6 +250,20 @@ export const setHelper = mutation({
     if (gathering.helpers.length >= maxHelpers) throw new ConvexError(`Maksimal ${maxHelpers} penjaga pintu per kegiatan.`);
     await ctx.db.patch(gathering._id, { helpers: [...gathering.helpers, args.ownerId], updatedAt: Date.now() });
     await log("off", "on");
+  },
+});
+
+/**
+ * The members whose name matches `search` that `setHelper` would add to this gathering (#683): active, not an owner, not
+ * holding `gatherings.manage` by a role, and not one of its door helpers already.
+ */
+export const helperOptions = query({
+  args: { id: v.id("gatherings"), search: v.string() },
+  handler: async (ctx, { id, search }) => {
+    const viewer = await requirePermission(ctx, "gatherings.manage");
+    const gathering = await gatheringFor(ctx, id);
+    const picked = new Set(gathering.helpers);
+    return memberOptions(ctx, viewer, search, { holds: "gatherings.manage", skip: (profile) => picked.has(profile.ownerId) });
   },
 });
 

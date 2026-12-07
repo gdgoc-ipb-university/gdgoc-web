@@ -5,6 +5,7 @@ import type { Doc, Id } from "./_generated/dataModel";
 import { authComponent, isOwner } from "./auth";
 import { holdsByRole, requireMember, requirePermission } from "./access";
 import { logAccess } from "./accessLog";
+import { memberOptions } from "./memberOptions";
 import { cohortRole, cohortStatus } from "./schema";
 import { catalystCohort, inCohortRoles, normalizeCohort, normalizeEmail, normalizeTeamName, teamNameProblem, validateCohort, type CohortValues } from "../src/lib/cohort";
 import { importBatch, importLimits, isEmail } from "../src/lib/enrolment-import";
@@ -388,6 +389,28 @@ export const setMentor = mutation({
     if (rows.length >= maxMentors) invalid(`Maksimal ${maxMentors} mentor per peran.`);
     await ctx.db.insert("cohortMentors", { cohortId: cohort._id, ownerId: args.ownerId, role: args.role, addedBy: user._id, addedAt: Date.now() });
     await log("off", args.role);
+  },
+});
+
+/**
+ * The members whose name matches `search` that `setMentor` would make mentors of this role (#683): active, not an owner,
+ * not holding `assignments.review` by a role, not a mentor of the role already, and not an active participant of the
+ * cohort.
+ */
+export const mentorOptions = query({
+  args: { cohortId: v.id("cohorts"), role: v.string(), search: v.string() },
+  handler: async (ctx, { cohortId, role, search }) => {
+    const viewer = await requirePermission(ctx, "programs.manage");
+    const cohort = await ctx.db.get(cohortId);
+    if (!cohort) notFound();
+    if (!cohort.roles.some((item) => item.key === role)) invalid(`Peran “${role}” tidak ada di ${cohort.name}.`);
+    const mentors = await ctx.db.query("cohortMentors").withIndex("by_cohort_role", (q) => q.eq("cohortId", cohort._id).eq("role", role)).collect();
+    const picked = new Set(mentors.map((row) => row.ownerId));
+    return memberOptions(ctx, viewer, search, {
+      holds: "assignments.review",
+      skip: async (profile) => picked.has(profile.ownerId) || (await ctx.db.query("enrolments").withIndex("by_owner", (q) => q.eq("ownerId", profile.ownerId)).collect())
+        .some((row) => row.cohortId === cohort._id && row.status === "active"),
+    });
   },
 });
 

@@ -1,3 +1,5 @@
+import { existsSync } from "node:fs";
+import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { anyGuidebook, guidebookDownload, guidebookFor, type Guidebooks } from "./league-guidebook";
 import { techLeague } from "./tech-league";
@@ -5,9 +7,12 @@ import { techLeague } from "./tech-league";
 const none: Guidebooks = { general: null, software: null, uiux: null, business: null };
 
 describe("the guidebooks (#512)", () => {
-  it("are all unset until Program & Development share them", () => {
-    expect(techLeague.guidebooks).toEqual(none);
-    expect(anyGuidebook()).toBe(false);
+  it("links only guidebooks that open: an https link, or a PDF in public/ that exists", () => {
+    for (const url of Object.values(techLeague.guidebooks)) {
+      if (!url) continue;
+      if (url.startsWith("/")) expect(existsSync(join(process.cwd(), "public", url))).toBe(true);
+      else expect(new URL(url).protocol).toBe("https:");
+    }
   });
 
   it("gives a team its category's guidebook, else the general one", () => {
@@ -41,6 +46,8 @@ describe("the guidebooks (#512)", () => {
   it("downloads a link to a PDF as it is, and offers no download where a plain one isn't possible", () => {
     expect(guidebookDownload("https://example.com/guidebook/software.pdf")).toBe("https://example.com/guidebook/software.pdf");
     expect(guidebookDownload("https://example.com/Guidebook.PDF?v=2")).toBe("https://example.com/Guidebook.PDF?v=2");
+    expect(guidebookDownload("/league/guidebook/business-plan.pdf")).toBe("/league/guidebook/business-plan.pdf");
+    expect(guidebookDownload("//example.com/guidebook.pdf")).toBeNull();
     expect(guidebookDownload("https://drive.google.com/drive/folders/1AbC-d_9xYz")).toBeNull();
     expect(guidebookDownload("https://www.canva.com/design/abc/view")).toBeNull();
     expect(guidebookDownload("http://example.com/guidebook.pdf")).toBeNull();

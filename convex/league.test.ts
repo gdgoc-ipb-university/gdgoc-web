@@ -451,6 +451,19 @@ describe("league team registration window", () => {
     expect(await late.query(api.league.mine, {})).toMatchObject({ eligible: true, openEarly: false, team: null });
   });
 
+  it("refuses to form, join or register a team while LEAGUE_MAINTENANCE pauses registration", async () => {
+    at("2026-12-10T12:00:00+07:00");
+    const { t, code } = await world();
+    const late = await account(t, "telat@example.com");
+    vi.stubEnv("LEAGUE_MAINTENANCE", "registration");
+    const paused = { data: { code: "MAINTENANCE", message: "Pendaftaran tim Tech League sedang dalam pemeliharaan. Coba lagi nanti." } };
+    await expect(late.mutation(api.league.create, { name: "Tim Jeda", track: "business" })).rejects.toMatchObject(paused);
+    await expect(late.mutation(api.league.join, { code })).rejects.toMatchObject(paused);
+    await expect(late.mutation(api.league.saveProfile, profileValues)).rejects.toMatchObject(paused);
+    vi.stubEnv("LEAGUE_MAINTENANCE", "payment");
+    await late.mutation(api.league.join, { code });
+  });
+
   it("keeps teams that exist manageable while registration is closed", async () => {
     at("2027-01-04T12:00:00+07:00");
     const { t, captain, teamId, code } = await world();

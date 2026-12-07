@@ -5,7 +5,7 @@ import type { Doc, Id } from "./_generated/dataModel";
 import { participantAccess, requirePermission } from "./access";
 import { logAccess } from "./accessLog";
 import { authComponent } from "./auth";
-import { leaguePaymentTest, myTeam, profileName } from "./league";
+import { leaguePaymentTest, myTeam, profileName, requireNoMaintenance } from "./league";
 import { amountDue, chargeFor, chargeOf, defaultExpiryMs, isLive, isVaBank, newPaymentReference } from "../src/lib/league-payment";
 import { jakartaStamp, leagueSeason } from "../src/lib/league-team";
 import { createPayment, ngonleninConfig } from "../src/lib/ngonlenin";
@@ -40,6 +40,7 @@ export const pay = mutation({
   handler: async (ctx, { method, bank }): Promise<Id<"leaguePayments">> => {
     const { user, team } = await myTeam(ctx);
     if (team.captainId !== user._id) fail("FORBIDDEN", "Kapten timmu yang membayar pendaftaran.");
+    requireNoMaintenance("payment");
     const now = Date.now();
     const test = leaguePaymentTest();
     if (!ngonlenin() || !paymentOpen(now, test)) fail("CLOSED", "Pembayaran pendaftaran belum dibuka.");

@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { LeagueRegistration } from "@/components/league/daftar";
 import { LeagueFooter } from "@/components/league/footer";
 import { LeagueHeader } from "@/components/league/header";
+import { LeagueMaintenance } from "@/components/league/maintenance";
 import { MemberProvider } from "@/components/member-provider";
 import "../../dashboard/apresiasi.css";
 
@@ -11,7 +12,7 @@ export default function LeagueRegistrationPage() {
   return <>
     <LeagueHeader />
     <main id="main" className="appreciation-page league-daftar section-width">
-      <MemberProvider><LeagueRegistration /></MemberProvider>
+      <MemberProvider><LeagueRegistration /><LeagueMaintenance /></MemberProvider>
     </main>
     <LeagueFooter />
   </>;

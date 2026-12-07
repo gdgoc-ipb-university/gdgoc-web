@@ -1530,6 +1530,9 @@ body:has(.osd) .footer-bottom {
 .league-leave { margin-top: 24px; padding-top: 16px; border-top: 1px solid var(--line); }
 .league-withdrawal h3 { margin: 0 0 8px; font-size: 15px; }
 .league-withdrawal > .field-hint { margin: 0 0 8px; }
+.league-withdrawal-template { margin: 0 0 12px; }
+.league-withdrawal-template a,
+.league-withdrawal-form a { font-weight: 600; text-decoration: underline; text-underline-offset: 3px; }
 .league-withdrawal-waiting p { margin: 0 0 8px; }
 .league-withdrawal-form { display: grid; gap: 12px; padding: 16px; border: 1px solid var(--line); }
 .league-withdrawal-form h4 { margin: 0; font-size: 15px; }

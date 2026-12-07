@@ -1,8 +1,10 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { act, cleanup, render, screen } from "@testing-library/react";
+import { useEffect, useReducer } from "react";
+import { act, cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import axe from "axe-core";
 import { getFunctionName, type FunctionReference } from "convex/server";
+import { pageSlice } from "@/lib/member-table";
 import { EditAssignmentPage, NewAssignmentPage } from "./assignments";
 import { AssignmentDetail } from "./assignment-detail";
 import { ViewerContext, type DashboardViewer } from "./viewer";
@@ -16,26 +18,47 @@ const task = {
 };
 const staffDetail = { assignment: task, canManage: true, canReview: true, cohort: null, reviewers: [], flag: "GDGOC{join-discord}", submission: null, files: [] };
 let detail: object = staffDetail;
-const solves = { solves: [
+const solved = [
   { order: 1, name: "Rania Putri", inactive: false, solvedAt: Date.parse("2026-11-11T10:42:00+07:00"), points: 100, wrong: 2 },
   { order: 2, name: "Bima Sakti", inactive: true, solvedAt: Date.parse("2026-11-11T11:05:00+07:00"), points: 90, wrong: 0 },
-], wrong: 9, wrongMembers: 4 };
+];
+// The staff solves a page at a time, searched by name; the same arguments give the same object, as Convex's cache does.
+const results = new Map<string, unknown>();
+function solves(args: Record<string, unknown>) {
+  const key = JSON.stringify(args);
+  if (!results.has(key)) {
+    const matching = solved.filter((row) => row.name.toLowerCase().includes(String(args.search).toLowerCase()));
+    const slice = pageSlice(matching.length, Number(args.page), Number(args.pageSize));
+    results.set(key, { rows: matching.slice(slice.start, slice.end), total: matching.length, page: slice.page, pageSize: slice.pageSize, pageCount: slice.pageCount, solved: solved.length, wrong: 9, wrongMembers: 4 });
+  }
+  return results.get(key);
+}
 const create = vi.fn(async () => "a2");
 const update = vi.fn(async () => "join-discord");
 vi.mock("convex/react", () => ({
-  useQuery: (ref: FunctionReference<"query">, args: unknown) => args === "skip" ? undefined : ({ "assignments:get": detail, "assignments:slugPreview": "join-discord", "flags:solves": solves } as Record<string, unknown>)[getFunctionName(ref)],
+  useQuery: (ref: FunctionReference<"query">, args: Record<string, unknown> | "skip") => args === "skip" ? undefined
+    : getFunctionName(ref) === "flags:solves" ? solves(args) : ({ "assignments:get": detail, "assignments:slugPreview": "join-discord" } as Record<string, unknown>)[getFunctionName(ref)],
   useMutation: (ref: FunctionReference<"mutation">) => ({ "assignments:create": create, "assignments:update": update } as Record<string, unknown>)[getFunctionName(ref)] ?? vi.fn(async () => null),
   usePaginatedQuery: () => ({ results: [], status: "Exhausted", loadMore: vi.fn() }),
   useConvex: () => ({}),
 }));
-vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn(), replace: vi.fn() }) }));
+// Next updates `useSearchParams` after pushState and replaceState; the fake does the same with an event.
+vi.mock("next/navigation", () => ({
+  useRouter: () => ({ push: vi.fn(), replace: vi.fn() }),
+  usePathname: () => window.location.pathname,
+  useSearchParams: () => {
+    const [, rerender] = useReducer((count: number) => count + 1, 0);
+    useEffect(() => { window.addEventListener("test:url", rerender); return () => window.removeEventListener("test:url", rerender); }, []);
+    return new URLSearchParams(window.location.search);
+  },
+}));
 vi.mock("./rich-text-editor", async () => ({ RichTextEditor: (await import("./rich-text-editor.stub")).RichTextEditorStub }));
 
 const viewer: DashboardViewer = { id: "me" as DashboardViewer["id"], name: "Saya", email: "me@example.com", role: "admin", active: true, onboarded: true, permissions: keysFor("admin"), roles: ["Admin"], memberType: null, division: null, tagConfirmed: false, campus: "", studyProgram: "", instagram: "", doorHelper: false, photo: null, photoUploaded: false };
 const show = (page: React.ReactNode) => render(<ViewerContext.Provider value={viewer}>{page}</ViewerContext.Provider>);
 const field = (name: RegExp | string) => screen.getByRole("spinbutton", { name }) as HTMLInputElement;
 
-afterEach(() => { cleanup(); create.mockClear(); update.mockClear(); vi.useRealTimers(); detail = staffDetail; });
+afterEach(() => { cleanup(); create.mockClear(); update.mockClear(); vi.useRealTimers(); vi.restoreAllMocks(); results.clear(); detail = staffDetail; window.history.replaceState(null, "", "/"); });
 const accessible = async (container: HTMLElement) => {
   const result = await axe.run(container, { runOnly: { type: "tag", values: ["wcag2a", "wcag2aa", "wcag21aa"] }, rules: { "color-contrast": { enabled: false } } });
   expect(result.violations.map(({ id }) => id)).toEqual([]);
@@ -95,6 +118,24 @@ describe("flag tasks in Kelola tugas", () => {
     const rows = screen.getAllByRole("row").slice(1);
     expect(rows.map((row) => row.querySelector(".dash-board-why")?.textContent)).toEqual(["First blood · 2 flag salah sebelumnya", "Tanpa flag salah"]);
     expect(rows.map((row) => row.textContent?.includes("Nonaktif"))).toEqual([false, true]);
+  });
+
+  it("searches the solves by name, keeping the search in the URL and each solve's place (#685)", async () => {
+    window.history.replaceState(null, "", "/dashboard/tugas/join-discord");
+    for (const method of ["pushState", "replaceState"] as const) {
+      const original = window.history[method].bind(window.history);
+      vi.spyOn(window.history, method).mockImplementation((...args) => { original(...args); window.dispatchEvent(new Event("test:url")); });
+    }
+    show(<AssignmentDetail id="join-discord" />);
+    const list = screen.getByRole("region", { name: "Yang sudah memecahkan" });
+    await userEvent.type(within(list).getByRole("searchbox", { name: "Cari nama yang memecahkan" }), "bima");
+    await waitFor(() => expect(window.location.search).toBe("?q=bima"));
+    expect(within(list).getAllByRole("row").slice(1).map((row) => row.querySelector(".dash-rank")?.textContent)).toEqual(["2"]);
+    // The counts stay the task's, whatever the search.
+    expect(list.textContent).toContain("2 solve · 9 flag salah dari 4 member");
+    await userEvent.clear(within(list).getByRole("searchbox", { name: "Cari nama yang memecahkan" }));
+    await userEvent.type(within(list).getByRole("searchbox", { name: "Cari nama yang memecahkan" }), "zaki");
+    expect(await within(list).findByText("Tidak ada yang cocok.")).toBeTruthy();
   });
 });
 

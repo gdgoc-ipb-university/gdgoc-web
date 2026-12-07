@@ -69,6 +69,12 @@ export async function deleteProfile(ctx: MutationCtx, id: Id<"memberProfiles">) 
   await adjust(ctx, before, null);
 }
 
+/** How many members have finished onboarding, from the stored row; null until the first rebuild. */
+export async function memberTotal(ctx: QueryCtx) {
+  const row = await ctx.db.query("memberStats").first();
+  return row ? row.counts.find(({ key }) => key === "members")?.count ?? 0 : null;
+}
+
 export type MemberStats = {
   members: number; admins: number; reviewers: number; core: number; bod: number; deactivated: number; owners: number;
   unconfirmed: number; league: number; divisions: Record<string, number>;

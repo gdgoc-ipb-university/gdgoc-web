@@ -13,7 +13,7 @@ import { divisions, memberTagLabel, memberTypeLabels, type MemberType } from "@/
 import { instagramChangedLabel } from "@/lib/profile-edit";
 import { readableError } from "@/lib/draft-session";
 import { membersCsv, membersFileName, type MemberExportRow } from "@/lib/member-export";
-import { activeFilterCount, DEFAULT_PAGE_SIZE as defaultPageSize, DEFAULT_SORT as defaultSort, listQueryString, noFilters, readListState, type MemberFilters, type MemberListState, type MemberSort } from "@/lib/member-table";
+import { activeFilterCount, DEFAULT_PAGE_SIZE as defaultPageSize, DEFAULT_SORT as defaultSort, listQueryString, noFilters, readListState, readsEveryMember, type MemberFilters, type MemberListState, type MemberSort } from "@/lib/member-table";
 import { PixelIcon, type PixelIconName } from "../pixel-icons";
 import { Select } from "../select";
 import { LoadingPanel, dateLabel } from "../appreciation/shared";
@@ -25,6 +25,7 @@ import { usePickedMembers } from "./picked-members";
 import { MemberOprec } from "./member-oprec";
 import { PICKED_PARAM } from "@/lib/card-print";
 import { isStaff, useDashboardViewer, type DashboardViewer } from "./viewer";
+import { LoadedQueryScope, useLoadedQuery, useReloadLoaded } from "./loaded-query";
 
 type Row = FunctionReturnType<typeof api.dashboard.members>["rows"][number];
 
@@ -42,7 +43,7 @@ export function useMembersListHref() {
 export function MembersPage() {
   const viewer = useDashboardViewer();
   if (!isStaff(viewer)) return <StaffOnly />;
-  return <Members viewer={viewer} />;
+  return <LoadedQueryScope><Members viewer={viewer} /></LoadedQueryScope>;
 }
 
 function Members({ viewer }: { viewer: DashboardViewer }) {
@@ -72,7 +73,13 @@ function Members({ viewer }: { viewer: DashboardViewer }) {
   }, [searchUrl]);
 
   const stats = useQuery(api.dashboard.stats);
-  const { data, reloading } = useKeptResult(useQuery(api.dashboard.members, { search: state.search, filters: state.filters, sort: state.sort, page: state.page, pageSize: state.pageSize }));
+  // Filtered and name-sorted views read every member, so they load once (and again on return to the tab or after a
+  // change from here) instead of re-reading every member on each profile write (#471).
+  const listArgs = { search: state.search, filters: state.filters, sort: state.sort, page: state.page, pageSize: state.pageSize };
+  const whole = readsEveryMember(state);
+  const live = useQuery(api.dashboard.members, whole ? "skip" : listArgs);
+  const loaded = useLoadedQuery(api.dashboard.members, whole ? listArgs : "skip");
+  const { data, reloading } = useKeptResult(whole ? loaded : live);
   // The server pulls a page past the end back to the last one (e.g. after a deactivation emptied it); the URL follows.
   const pageUrl = data && !reloading && data.page !== state.page ? `${pathname}${listQueryString({ ...state, page: data.page })}` : null;
   useEffect(() => { if (pageUrl) window.history.replaceState(null, "", pageUrl); }, [pageUrl]);
@@ -288,6 +295,7 @@ export function MemberActions({ row, viewer, labelled = false }: { row: Pick<Row
   const setMemberType = useMutation(api.dashboard.setMemberType);
   const setCardRevoked = useMutation(api.cards.setRevoked);
   const removePhoto = useMutation(api.photos.removeFor);
+  const changed = useReloadLoaded();
   const [pending, setPending] = useState<Action | null>(null);
   const [editing, setEditing] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -334,7 +342,7 @@ export function MemberActions({ row, viewer, labelled = false }: { row: Pick<Row
   async function confirm() {
     if (!pending) return;
     setBusy(true); setError("");
-    try { await pending.run(); setPending(null); } catch (cause) { setError(readableError(cause)); } finally { setBusy(false); }
+    try { await pending.run(); setPending(null); changed(); } catch (cause) { setError(readableError(cause)); } finally { setBusy(false); }
   }
   function choose(key: string) {
     setError("");
@@ -378,6 +386,7 @@ const NO_DIVISION = "none";
 
 function CommunityRoleEditor({ row, onDone }: { row: Pick<Row, "ownerId" | "fullName" | "memberType" | "division">; onDone: () => void }) {
   const setMemberType = useMutation(api.dashboard.setMemberType);
+  const changed = useReloadLoaded();
   const [memberType, setType] = useState<MemberType>(row.memberType ?? "member");
   const [division, setDivision] = useState(row.division ?? "");
   const [busy, setBusy] = useState(false);
@@ -386,7 +395,7 @@ function CommunityRoleEditor({ row, onDone }: { row: Pick<Row, "ownerId" | "full
     event.preventDefault();
     if (memberType === "core" && !division) { setError("Pilih divisi untuk Core Team."); return; }
     setBusy(true); setError("");
-    try { await setMemberType({ ownerId: row.ownerId, memberType, division: memberType === "member" ? "" : division }); onDone(); }
+    try { await setMemberType({ ownerId: row.ownerId, memberType, division: memberType === "member" ? "" : division }); changed(); onDone(); }
     catch (cause) { setError(readableError(cause)); setBusy(false); }
   }
   const id = `role-${row.ownerId}`;

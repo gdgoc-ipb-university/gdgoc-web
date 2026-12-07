@@ -14,7 +14,7 @@ function setup() { const t = convexTest(schema, modules); betterAuthTest.registe
 type Test = ReturnType<typeof setup>;
 
 /** A signed-in account; `onboarded` gives it a completed profile written straight to the table, as before #471. */
-async function account(t: Test, email: string, { onboarded = true } = {}) {
+async function account(t: Test, email: string, { onboarded = true, joinedAt = Date.now() } = {}) {
   const name = email.split("@")[0];
   const user = await t.mutation(components.betterAuth.adapter.create, {
     input: { model: "user", data: { name, email, emailVerified: true, createdAt: Date.now(), updatedAt: Date.now() } },
@@ -24,7 +24,7 @@ async function account(t: Test, email: string, { onboarded = true } = {}) {
   });
   if (onboarded) await t.run((ctx) => ctx.db.insert("memberProfiles", {
     ownerId: user._id, fullName: name, campus: "IPB University", studyProgram: "Ilmu Komputer",
-    nextStep: 6, revision: 6, updatedAt: Date.now(), memberType: "member", completedAt: Date.now(),
+    nextStep: 6, revision: 6, updatedAt: Date.now(), memberType: "member", completedAt: joinedAt,
   }));
   return Object.assign(t.withIdentity({ subject: user._id, sessionId: session._id, email }), { id: user._id as string });
 }
@@ -144,5 +144,44 @@ describe("member counts (#471)", () => {
     expect(warn).toHaveBeenCalledWith(expect.stringContaining("admins"));
     warn.mockRestore();
     await expectAgree(t);
+  });
+});
+
+describe("member list pages (#471)", () => {
+  it("reads the plain list a page at a time from either end, as the full sort would order it", async () => {
+    const t = setup();
+    const owner = await account(t, "owner@example.com", { joinedAt: 1000 });
+    for (let index = 1; index <= 6; index++) await account(t, `m${index}@example.com`, { joinedAt: 1000 + index * 10 });
+    await account(t, "fresh@example.com", { onboarded: false });
+    const args = { search: "", filters: {}, pageSize: 2 };
+    const names = async (sort: "joined-desc" | "joined-asc", page: number) => (await owner.query(api.dashboard.members, { ...args, sort, page }));
+
+    // Before the first rebuild the list reads every profile; after it, the index. Both give the same pages.
+    const before = await Promise.all([1, 2, 3, 4].map((page) => names("joined-desc", page)));
+    await t.mutation(internal.memberCounts.rebuild, {});
+    for (const sort of ["joined-desc", "joined-asc"] as const) {
+      const pages = await Promise.all([1, 2, 3, 4].map((page) => names(sort, page)));
+      const order = pages.flatMap((page) => page.rows.map((row) => row.fullName));
+      const expected = ["owner", "m1", "m2", "m3", "m4", "m5", "m6"];
+      expect(order).toEqual(sort === "joined-asc" ? expected : [...expected].reverse());
+      expect(pages.map((page) => [page.total, page.pageCount, page.page])).toEqual([[7, 4, 1], [7, 4, 2], [7, 4, 3], [7, 4, 4]]);
+      if (sort === "joined-desc") expect(pages).toEqual(before);
+    }
+    // A page past the end is the last page; the default sort is newest first.
+    expect((await owner.query(api.dashboard.members, { ...args, page: 9 })).rows.map((row) => row.fullName)).toEqual(["owner"]);
+    expect((await owner.query(api.dashboard.members, { ...args, page: 1 })).rows.map((row) => row.fullName)).toEqual(["m6", "m5"]);
+  });
+
+  it("still filters, sorts by name and searches across every member", async () => {
+    const t = setup();
+    const owner = await account(t, "owner@example.com", { joinedAt: 1000 });
+    const member = await account(t, "zaki@example.com", { joinedAt: 1010 });
+    await account(t, "budi@example.com", { joinedAt: 1020 });
+    await t.mutation(internal.memberCounts.rebuild, {});
+    await owner.mutation(api.dashboard.setActive, { ownerId: member.id, active: false });
+    const args = { search: "", filters: {}, page: 1, pageSize: 10 };
+    expect((await owner.query(api.dashboard.members, { ...args, filters: { status: "deactivated" as const } })).rows.map((row) => row.fullName)).toEqual(["zaki"]);
+    expect((await owner.query(api.dashboard.members, { ...args, sort: "name-asc" })).rows.map((row) => row.fullName)).toEqual(["budi", "owner", "zaki"]);
+    expect((await owner.query(api.dashboard.members, { ...args, search: "budi" })).total).toBe(1);
   });
 });

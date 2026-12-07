@@ -14,11 +14,11 @@ import { deleteFlagRows } from "./flags";
 import { linkOf, removeLink } from "./discordLinks";
 import { roleSetup, syncRolesOf } from "./discordRoles";
 import { editProfile, profileValues } from "./members";
-import { countedStats, deleteProfile, patchProfile, type MemberStats } from "./memberCounts";
+import { countedStats, deleteProfile, memberTotal, patchProfile, type MemberStats } from "./memberCounts";
 import { divisions, validateStaffRole } from "../src/lib/onboarding";
 import { normalizeEmail } from "../src/lib/cohort";
 import { assignmentMaxScore, isLate, isStaleReview } from "../src/lib/assignment";
-import { compareMembers, DEFAULT_SORT, matchesFilters, noFilters, pageSlice } from "../src/lib/member-table";
+import { activeFilterCount, compareMembers, DEFAULT_SORT, matchesFilters, noFilters, pageSlice } from "../src/lib/member-table";
 
 export const viewer = query({
   args: {},
@@ -114,9 +114,11 @@ export const filtersValidator = v.object({
 });
 
 /**
- * One numbered page of onboarded members, with the total so the page can show "1–25 dari 312". A name search uses the
- * search index (best match first unless `sort` is given); otherwise every onboarded profile is read and sorted, as
- * `stats` already does. Only the rows on the page are joined with their sign-in account.
+ * One numbered page of onboarded members, with the total so the page can show "1–25 dari 312". The plain list sorted by
+ * join date reads only its page from the `by_completed` index, with the total from the stored counts (#471). A name
+ * search uses the search index (best match first unless `sort` is given). Filters and name sorting read every onboarded
+ * profile, so the members page loads those views once rather than subscribing (`readsEveryMember`). Only the rows on
+ * the page are joined with their sign-in account.
  */
 export const members = query({
   args: {
@@ -128,6 +130,15 @@ export const members = query({
     await requireStaff(ctx);
     const filters = { ...noFilters, ...given };
     const term = search.trim().slice(0, 80);
+    const order = sort ?? (term ? null : DEFAULT_SORT);
+    if (!term && !activeFilterCount(filters) && (order === "joined-desc" || order === "joined-asc")) {
+      const total = await memberTotal(ctx);
+      if (total !== null) {
+        const slice = pageSlice(total, page, pageSize);
+        const rows = await Promise.all((await joinedPage(ctx, order, total, slice)).map((profile) => memberRow(ctx, profile)));
+        return { rows, total, page: slice.page, pageSize: slice.pageSize, pageCount: slice.pageCount };
+      }
+    }
     const [profiles, owners] = await Promise.all([
       term
         ? ctx.db.query("memberProfiles").withSearchIndex("search_name", (q) => q.search("fullName", term)).take(1024)
@@ -135,7 +146,6 @@ export const members = query({
       filters.access.length ? ownerIds(ctx) : new Set<string>(),
     ]);
     const matching = profiles.filter((profile) => profile.completedAt && matchesFilters(filterFacts(profile, owners), filters));
-    const order = sort ?? (term ? null : DEFAULT_SORT);
     if (order) {
       const compare = compareMembers(order);
       matching.sort((a, b) => compare({ fullName: a.fullName, joinedAt: a.completedAt! }, { fullName: b.fullName, joinedAt: b.completedAt! }));
@@ -147,6 +157,17 @@ export const members = query({
     };
   },
 });
+
+/**
+ * Rows `start` to `end` of the onboarded members in join order, read from whichever end of `by_completed` is nearer, so
+ * page 1 reads one page of profiles and the last page no more than half the list.
+ */
+async function joinedPage(ctx: QueryCtx, order: "joined-desc" | "joined-asc", total: number, { start, end }: { start: number; end: number }) {
+  const joined = (direction: "asc" | "desc") => ctx.db.query("memberProfiles").withIndex("by_completed", (q) => q.gt("completedAt", 0)).order(direction);
+  const forward = order === "joined-desc" ? "desc" : "asc";
+  if (end <= total - start) return (await joined(forward).take(end)).slice(start);
+  return (await joined(forward === "desc" ? "asc" : "desc").take(total - start)).slice(total - end).reverse();
+}
 
 /** One page of the members CSV. Owners only: it carries every member's email and leaves the dashboard. */
 export const exportMembers = query({

@@ -117,6 +117,26 @@ describe("access log sentences", () => {
     ]);
   });
 
+  it("describes roles: created, updated, deleted, given and taken (#696)", () => {
+    expect([
+      entry("roleCreated", "", "Humas"),
+      entry("roleUpdated", "Humas", "Humas Tech League", { detail: "+league.view,+league.manage,-members.view,description,tag:Technical" }),
+      entry("roleUpdated", "Humas", "Humas", { detail: "tag:" }),
+      entry("roleUpdated", "Humas", "Humas", { detail: "" }),
+      entry("roleDeleted", "Humas", "3"), entry("roleDeleted", "Humas", "0"),
+      entry("roleAssigned", "", "Humas"), entry("roleRemoved", "Humas", ""),
+    ].map(accessSentence)).toEqual([
+      "Aldio Lisafron membuat peran “Humas”.",
+      "Aldio Lisafron mengubah peran “Humas”: mengganti namanya menjadi “Humas Tech League”, menambah izin Lihat Tech League dan Kelola Tech League, mencabut izin Lihat anggota, mengubah deskripsinya, dan membuatnya otomatis untuk Core Team dan BoD Technical.",
+      "Aldio Lisafron mengubah peran “Humas”: membuatnya tidak lagi otomatis untuk tag.",
+      "Aldio Lisafron menyimpan peran “Humas” tanpa perubahan.",
+      "Aldio Lisafron menghapus peran “Humas”, yang dipegang 3 anggota.",
+      "Aldio Lisafron menghapus peran “Humas”.",
+      "Aldio Lisafron memberi Rania Putri peran “Humas”.",
+      "Aldio Lisafron mencabut peran “Humas” dari Rania Putri.",
+    ]);
+  });
+
   it("describes staff removing a profile photo", () => {
     expect(accessSentence(entry("photo", "uploaded", "removed"))).toBe("Aldio Lisafron menghapus foto profil Rania Putri.");
   });

@@ -42,7 +42,7 @@ Icons are [Pixelarticons](https://pixelarticons.com) (MIT) path data copied into
 
 On a phone (below 640 px) every staff table is one card per row, each value after its column's name (`.dash-table-cards` and `data-label`, #686): Anggota, the Tech League teams and payments, Gogo's Ingatan and Aktivitas, Kehadiran, the program roster, the Tech Support queue and the document review; Gogo's Pengajar and Channel stack their cells without names. The status tabs above a list scroll sideways there, and an edge that hides tabs fades (`StateTabs`).
 
-Small type on the dashboard is at least 11 px: table headers, status badges, role chips, the sidebar's group headings, menu headings, tab hints and filter counts (#686). The sidebar's group headings use `--muted`, 5.2:1 on the sidebar.
+Small type on the dashboard is at least 11 px: table headers, status badges, role chips, the sidebar's group headings, menu headings, tab hints and filter counts (#686). The sidebar's group headings use `--muted`, 5.2:1 on the sidebar. Every placeholder on the dashboard and in its dialogs is `#61706b`, 5.2:1 on white.
 
 Staff page titles match their sidebar labels, with no role or section label above them (#686). A sub-page opens with breadcrumbs instead of a back link (`Breadcrumbs`, a `nav` named "Lokasi halaman"): its parents as links, then the page with `aria-current`. They appear on a member, Riwayat akses and Cetak kartu under Anggota; a program under Program; a gathering under Kehadiran; a task, a new task and an edit under Kelola tugas (Tugas for members); and a team under Dokumen Tech League. A parent's link keeps its list's view where the list keeps one in the URL.
 

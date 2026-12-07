@@ -35,6 +35,8 @@
 .dash-body > main { flex: 1; width: 100%; max-width: 1180px; padding-inline: clamp(24px, 4vw, 56px); padding-block: 44px 72px; }
 .dash-body > .app-footer { width: 100%; max-width: 1180px; margin: 0; padding-inline: clamp(24px, 4vw, 56px); }
 .dash-backdrop { display: none; }
+/* Every placeholder on the dashboard and in its dialogs at 5.2:1, as the search box and form fields already are (#686). */
+:is(.dash-app, .dash-modal) ::placeholder { color: #61706b; opacity: 1; }
 
 .dash-role { font: 500 11px/1 var(--font-mono); letter-spacing: .06em; text-transform: uppercase; padding: 6px 10px; background: #ecefe9; color: #43523a; white-space: nowrap; }
 .dash-role[data-role="admin"] { background: #e7eefa; color: #2457b8; }

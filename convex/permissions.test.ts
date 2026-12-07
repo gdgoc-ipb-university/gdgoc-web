@@ -1,5 +1,5 @@
 /**
- * Permissions from roles (#698): the check, the seeded system roles, dual writes from the old setters, and the parity
+ * Permissions from roles (#698): the check, the seeded system roles, dual writes beside the roles, and the parity
  * preview that must report no differences before the checks switch.
  */
 import { convexTest } from "convex-test";
@@ -10,6 +10,7 @@ import type { Doc } from "./_generated/dataModel";
 import schema from "./schema";
 import { dashboardAccess, legacyPermissions, permissionsOf, requireMemberPermissions, requirePermission, rolesOf } from "./access";
 import { adminPermissions, permissions, systemRoles } from "../src/lib/permissions";
+import { giveRole, takeRole } from "./roles.testing";
 
 const modules = import.meta.glob("./**/*.ts");
 
@@ -164,17 +165,17 @@ describe("permissions from roles (#698)", () => {
   });
 });
 
-describe("dual writes from the old setters (#698)", () => {
-  it("keep the grant roles in step, so the preview stays clean", async () => {
+describe("dual writes from giving and taking roles (#701)", () => {
+  it("keep the old grants in step, so the preview stays clean", async () => {
     const { t, accounts } = await fixture();
     await t.mutation(internal.access.seedRoles, {});
     const { owner, member, admin, handler } = accounts;
-    await owner.mutation(api.dashboard.setRole, { ownerId: member.id, role: "admin" });
-    await owner.mutation(api.dashboard.setReviewer, { ownerId: handler.id, reviewer: true });
-    await owner.mutation(api.dashboard.setLeagueDocumentReviewer, { ownerId: handler.id, reviewer: true });
-    await owner.mutation(api.dashboard.setGogoModerator, { ownerId: handler.id, moderator: true });
-    await owner.mutation(api.dashboard.setTechSupportHandler, { ownerId: handler.id, handler: false });
-    await owner.mutation(api.dashboard.setRole, { ownerId: admin.id, role: "member" });
+    await giveRole(t, owner, member.id, "admin");
+    await giveRole(t, owner, handler.id, "appreciationReviewer");
+    await giveRole(t, owner, handler.id, "leagueDocumentReviewer");
+    await giveRole(t, owner, handler.id, "gogoModerator");
+    await takeRole(t, owner, handler.id, "techSupportHandler");
+    await takeRole(t, owner, admin.id, "admin");
     expect((await both(member)).after).toEqual([...adminPermissions].sort());
     expect((await both(handler)).after).toEqual(["appreciations.review", "gogo.manage", "gogo.teachers.manage", "league.documents.review"]);
     expect((await both(admin)).after).toEqual([]);
@@ -182,12 +183,6 @@ describe("dual writes from the old setters (#698)", () => {
     expect(preview).toMatchObject({ accounts: 19, owners: 1, missingSystemRoles: [], differences: 0 });
     // Seeding again finds everything already in step.
     expect(await t.mutation(internal.access.seedRoles, {})).toEqual({ created: [], added: 0, removed: 0 });
-  });
-
-  it("write nothing before the roles are seeded", async () => {
-    const { t, accounts } = await fixture();
-    await accounts.owner.mutation(api.dashboard.setTechSupportHandler, { ownerId: accounts.member.id, handler: true });
-    expect(await t.run((ctx) => ctx.db.query("roleAssignments").collect())).toEqual([]);
   });
 
   it("go with a deleted account", async () => {

@@ -6,7 +6,7 @@ import type { Doc } from "./_generated/dataModel";
 import { authComponent, isOwner } from "./auth";
 import { logAccess, tagValue } from "./accessLog";
 import {
-  combinePermissions, dashboardAccess, grantPermissions, isActive, mirrorGrant, ownerIds, requireHolds, requireNotProtected, requirePermission,
+  combinePermissions, dashboardAccess, isActive, ownerIds, requireHolds, requireNotProtected, requirePermission,
   roleBook, rolesOf, tagDivisionOf, tagRolesOf,
 } from "./access";
 import { permissions as everyPermission, protectedPermissions } from "../src/lib/permissions";
@@ -425,107 +425,6 @@ async function target(ctx: MutationCtx, ownerId: string) {
   if (!profile?.completedAt) throw new ConvexError({ code: "NOT_FOUND", message: "Member tidak ditemukan." });
   return { profile, row: await memberRow(ctx, profile, await roleBook(ctx)) };
 }
-
-/** The old grants as the setters below read them, until #702 removes both. */
-async function grantTarget(ctx: MutationCtx, ownerId: string) {
-  const { profile, row } = await target(ctx, ownerId);
-  return {
-    profile, row: {
-      ...row, role: row.role === "owner" ? "owner" as const : profile.role === "admin" ? "admin" as const : "member" as const,
-      reviewer: Boolean(profile.appreciationReviewer), techSupportHandler: Boolean(profile.techSupportHandler),
-      leagueDocumentReviewer: Boolean(profile.leagueDocumentReviewer), gogoModerator: Boolean(profile.gogoModerator),
-    },
-  };
-}
-
-export const setRole = mutation({
-  args: { ownerId: v.string(), role: v.union(v.literal("admin"), v.literal("member")) },
-  handler: async (ctx, args) => {
-    const actor = await requirePermission(ctx, "roles.manage");
-    requireHolds(actor, await grantPermissions(ctx, "admin"));
-    const { profile, row } = await grantTarget(ctx, args.ownerId);
-    if (row.role === "owner") throw new ConvexError("Peran pemilik diatur lewat konfigurasi server.");
-    if (row.role === args.role) return;
-    if (args.role === "admin" && !row.active) throw new ConvexError("Aktifkan kembali akun ini sebelum menjadikannya admin.");
-    await patchProfile(ctx, profile._id, { role: args.role === "admin" ? "admin" : undefined, accessUpdatedBy: actor.user._id });
-    await mirrorGrant(ctx, args.ownerId, "admin", args.role === "admin", actor.user._id);
-    await logAccess(ctx, { actorId: actor.user._id, targetId: args.ownerId, change: "role", from: row.role, to: args.role });
-  },
-});
-
-/** Owners grant or revoke Apresiasi review for an active member. Owners and admins review by role. */
-export const setReviewer = mutation({
-  args: { ownerId: v.string(), reviewer: v.boolean() },
-  handler: async (ctx, args) => {
-    const actor = await requirePermission(ctx, "roles.manage");
-    requireHolds(actor, await grantPermissions(ctx, "appreciationReviewer"));
-    const { profile, row } = await grantTarget(ctx, args.ownerId);
-    if (row.role === "owner") throw new ConvexError("Pemilik sudah menjadi peninjau lewat konfigurasi server.");
-    if (args.reviewer && row.role === "admin") throw new ConvexError("Admin sudah bisa meninjau apresiasi.");
-    if (row.reviewer === args.reviewer) return;
-    if (args.reviewer && !row.active) throw new ConvexError("Aktifkan kembali akun ini sebelum menjadikannya peninjau.");
-    await patchProfile(ctx, profile._id, { appreciationReviewer: args.reviewer ? true : undefined, accessUpdatedBy: actor.user._id });
-    await mirrorGrant(ctx, args.ownerId, "appreciationReviewer", args.reviewer, actor.user._id);
-    await logAccess(ctx, { actorId: actor.user._id, targetId: args.ownerId, change: "reviewer", from: args.reviewer ? "off" : "on", to: args.reviewer ? "on" : "off" });
-  },
-});
-
-/**
- * Owners grant or revoke the Tech Support queue for an active member, like Apresiasi review. Owners and admins handle it
- * by role, and confirmed Technical Core Team and BoD by tag; a grant to one of them still counts once they leave Technical.
- */
-export const setTechSupportHandler = mutation({
-  args: { ownerId: v.string(), handler: v.boolean() },
-  handler: async (ctx, args) => {
-    const actor = await requirePermission(ctx, "roles.manage");
-    requireHolds(actor, await grantPermissions(ctx, "techSupportHandler"));
-    const { profile, row } = await grantTarget(ctx, args.ownerId);
-    if (args.handler && row.role !== "member") throw new ConvexError("Admin dan pemilik sudah bisa mengelola antrean Tech Support.");
-    if (row.techSupportHandler === args.handler) return;
-    if (args.handler && !row.active) throw new ConvexError("Aktifkan kembali akun ini sebelum menjadikannya pengelola Tech Support.");
-    await patchProfile(ctx, profile._id, { techSupportHandler: args.handler ? true : undefined, accessUpdatedBy: actor.user._id });
-    await mirrorGrant(ctx, args.ownerId, "techSupportHandler", args.handler, actor.user._id);
-    await logAccess(ctx, { actorId: actor.user._id, targetId: args.ownerId, change: "techSupportHandler", from: args.handler ? "off" : "on", to: args.handler ? "on" : "off" });
-  },
-});
-
-/**
- * Owners grant or revoke the review of Tech League registration documents (#520) for an active member, like Apresiasi
- * review. Owners and admins review by role. The documents are personal data, so the grant and its end are logged.
- */
-export const setLeagueDocumentReviewer = mutation({
-  args: { ownerId: v.string(), reviewer: v.boolean() },
-  handler: async (ctx, args) => {
-    const actor = await requirePermission(ctx, "roles.manage");
-    requireHolds(actor, await grantPermissions(ctx, "leagueDocumentReviewer"));
-    const { profile, row } = await grantTarget(ctx, args.ownerId);
-    if (args.reviewer && row.role !== "member") throw new ConvexError("Admin dan pemilik sudah bisa memeriksa dokumen Tech League.");
-    if (row.leagueDocumentReviewer === args.reviewer) return;
-    if (args.reviewer && !row.active) throw new ConvexError("Aktifkan kembali akun ini sebelum menjadikannya pemeriksa dokumen.");
-    await patchProfile(ctx, profile._id, { leagueDocumentReviewer: args.reviewer ? true : undefined, accessUpdatedBy: actor.user._id });
-    await mirrorGrant(ctx, args.ownerId, "leagueDocumentReviewer", args.reviewer, actor.user._id);
-    await logAccess(ctx, { actorId: actor.user._id, targetId: args.ownerId, change: "leagueDocumentReviewer", from: args.reviewer ? "off" : "on", to: args.reviewer ? "on" : "off" });
-  },
-});
-
-/**
- * Owners grant or revoke Moderator Discord (#673): the Gogo page, its teachers included, for an active member or admin
- * (admins manage the rest of Gogo by role, but not the teachers). It opens nothing else. Logged like the other grants.
- */
-export const setGogoModerator = mutation({
-  args: { ownerId: v.string(), moderator: v.boolean() },
-  handler: async (ctx, args) => {
-    const actor = await requirePermission(ctx, "roles.manage");
-    requireHolds(actor, await grantPermissions(ctx, "gogoModerator"));
-    const { profile, row } = await grantTarget(ctx, args.ownerId);
-    if (args.moderator && row.role === "owner") throw new ConvexError("Pemilik sudah bisa mengelola Gogo.");
-    if (row.gogoModerator === args.moderator) return;
-    if (args.moderator && !row.active) throw new ConvexError("Aktifkan kembali akun ini sebelum menjadikannya moderator Discord.");
-    await patchProfile(ctx, profile._id, { gogoModerator: args.moderator ? true : undefined, accessUpdatedBy: actor.user._id });
-    await mirrorGrant(ctx, args.ownerId, "gogoModerator", args.moderator, actor.user._id);
-    await logAccess(ctx, { actorId: actor.user._id, targetId: args.ownerId, change: "gogoModerator", from: args.moderator ? "off" : "on", to: args.moderator ? "on" : "off" });
-  },
-});
 
 export const setActive = mutation({
   args: { ownerId: v.string(), active: v.boolean() },

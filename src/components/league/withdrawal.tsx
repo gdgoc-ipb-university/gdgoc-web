@@ -5,6 +5,7 @@ import { useAction, useMutation, useQuery } from "convex/react";
 import type { FunctionReturnType } from "convex/server";
 import { api } from "../../../convex/_generated/api";
 import type { Id } from "../../../convex/_generated/dataModel";
+import { Arrow } from "@/components/icons";
 import { readableError } from "@/lib/draft-session";
 import { acceptOf, declaredType, fileProblem, fileRule, megabytes } from "@/lib/league-submission";
 import { wibLabel } from "@/lib/league-time";
@@ -16,8 +17,9 @@ type Request = NonNullable<Current["member"]>;
 
 /**
  * Withdrawing from a registered team (#589), at the bottom of the team area in place of "Keluar dari tim": a member who
- * is not the captain asks to leave, and the captain asks to withdraw the whole team. Each opens a form with one field,
- * the signed statement (PDF, 2 MB, from the committee's template), and says the fee is not returned. A request then
+ * is not the captain asks to leave, and the captain asks to withdraw the whole team. The template for the statement
+ * shows before anything is opened, the member's to a member and the team's to the captain (#656). Each opens a form
+ * with one field, the signed statement (PDF, 2 MB, from that template), and says the fee is not returned. A request then
  * waits for the committee and can be taken back; a refusal shows its reason. Both buttons are quiet, and the team's
  * waits behind a confirmation. Nothing here acts at once: only the committee's confirmation changes the team.
  */
@@ -45,6 +47,7 @@ export function LeagueWithdrawal({ team }: { team: { name: string; captain: bool
           {request?.state === "refused" && <p className="app-notice" role="status"><strong>Pengajuan {leagueWithdrawals[kind].who === "tim" ? "pengunduran diri tim" : "pengunduran dirimu"} ditolak panitia.</strong> Alasan: {request.reason} Kamu bisa mengajukan lagi.</p>}
           <p className="field-hint">{team.captain ? `${team.name} sudah terdaftar. Tim mengundurkan diri lewat surat pernyataan yang dikonfirmasi panitia. Untuk keluar sendiri, serahkan peran kapten ke anggota lain dulu.`
             : `${team.name} sudah terdaftar, jadi keluar dari tim perlu surat pernyataan yang dikonfirmasi panitia.`}</p>
+          <p className="league-withdrawal-template"><a href={leagueWithdrawals[kind].template} target="_blank" rel="noreferrer">{leagueWithdrawals[kind].templateTitle} <Arrow external size={18} /></a></p>
           <button type="button" className="text-button league-danger" ref={opener} onClick={() => setOpen(kind)}>{leagueWithdrawals[kind].label}</button>
         </>}
   </div>;
@@ -124,7 +127,7 @@ function WithdrawalForm({ kind, teamName, ready, onClose }: { kind: WithdrawalKi
     <h4 id={`${id}-title`} ref={heading} tabIndex={-1}>{what.label}</h4>
     <p>{kind === "team" ? `${teamName} berhenti mengikuti Tech League setelah panitia mengonfirmasi. Tim yang sudah mengundurkan diri tidak bisa lagi mengumpulkan karya.`
       : `Kamu keluar dari ${teamName} setelah panitia mengonfirmasi. Dokumen pendaftaranmu ikut dihapus dari tim.`} <strong>{noRefund}</strong></p>
-    <p>Isi dan tanda tangani <a href={what.template} target="_blank" rel="noreferrer">template surat pernyataan</a>, lalu unggah sebagai PDF.</p>
+    <p>Isi dan tanda tangani <a href={what.template} target="_blank" rel="noreferrer">{what.templateTitle}</a>, lalu unggah sebagai PDF.</p>
     {!ready && <p className="app-notice" role="status">Unggahan berkas belum siap. Coba lagi nanti.</p>}
     <div className="app-field league-work-file">
       <label htmlFor={id}>{withdrawalStatement.label} <span aria-hidden="true">*</span></label>

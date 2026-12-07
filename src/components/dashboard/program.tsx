@@ -242,7 +242,7 @@ function CohortMentors({ cohort, mentors }: { cohort: Roster["cohort"]; mentors:
     catch (cause) { setError(readableError(cause)); }
     finally { setBusy(false); }
   }
-  const candidates = (found?.rows ?? []).filter((row) => row.role === "member" && row.active && !mentors.some((mentor) => mentor.ownerId === row.ownerId && mentor.role === role));
+  const candidates = (found?.rows ?? []).filter((row) => row.active && !row.permissions.includes("assignments.review") && !mentors.some((mentor) => mentor.ownerId === row.ownerId && mentor.role === role));
   return <section className="dash-reviewers dash-mentors" aria-labelledby="mentors-title">
     <div className="app-section-heading"><div><p className="eyebrow">MENTOR</p><h2 id="mentors-title">Mentor per peran</h2></div><span className="app-small">Admin dan pemilik selalu bisa menilai.</span></div>
     <p className="app-small">Mentor menilai dan meminta revisi untuk semua tugas {cohort.name} yang mencakup perannya, tanpa ditambahkan ke tiap tugas, dan melihat nama peserta perannya. Email peserta tidak ditampilkan.</p>

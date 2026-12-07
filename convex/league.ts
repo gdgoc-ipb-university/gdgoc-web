@@ -459,8 +459,8 @@ export const rename = mutation({
  * the guidebook of the team's category is set (`guidebookFor`), so no one confirms reading a guidebook they cannot open. One write locks the wave of
  * this moment on the server's clock, its price from `techLeagueFees` (null until set), the time of acceptance and
  * whether the guidebook was part of it.
- * Once payment is open it also stores the deadline to pay (`payByFor`); before that, the deadline is counted from the day
- * payment opens each time it is read (`payByOf`), so it moves if that day does. While the lock holds, or once paid,
+ * Once payment is open it also stores the deadline to pay (`payByFor`). A lock from before payment opened on 7 December
+ * has none, and keeps the deadline it was shown (`payByOf`). While the lock holds, or once paid,
  * pressing again changes nothing; after the deadline passes unpaid the lock has lapsed, and Daftar locks the wave of
  * that day. Paying is #461.
  */

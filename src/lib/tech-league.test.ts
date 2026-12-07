@@ -108,30 +108,20 @@ describe("registration waves and the payment window (#459)", () => {
   });
 
   it.each([
-    { lockedAt: "2026-12-07T14:00:00+07:00", payBy: "2026-12-12T23:59:59.999+07:00" },
-    { lockedAt: "2026-12-09T23:59:00+07:00", payBy: "2026-12-12T23:59:59.999+07:00" },
+    { lockedAt: "2026-12-07T14:00:00+07:00", payBy: "2026-12-09T23:59:59.999+07:00" },
+    { lockedAt: "2026-12-09T23:59:00+07:00", payBy: "2026-12-11T23:59:59.999+07:00" },
     { lockedAt: "2026-12-10T00:00:00+07:00", payBy: "2026-12-12T23:59:59.999+07:00" },
     // A WIB day that is still the day before in UTC.
     { lockedAt: "2026-12-15T06:30:00+07:00", payBy: "2026-12-17T23:59:59.999+07:00" },
     { lockedAt: "2027-01-04T23:00:00+07:00", payBy: "2027-01-06T23:59:59.999+07:00" },
-  ])("give 3 WIB days to pay, from the day payment opens for teams that register before it: $lockedAt pays by $payBy", ({ lockedAt, payBy }) => {
+  ])("give 3 WIB days to pay, counting the day the team registers: $lockedAt pays by $payBy", ({ lockedAt, payBy }) => {
     expect(new Date(payByFor(at(lockedAt))).toISOString()).toBe(new Date(at(payBy)).toISOString());
   });
 
-  it("keep a stored deadline, and count one that is not stored from the payment settings as they are now", () => {
-    const planned = { ...techLeagueFees.payment };
-    const before = { lockedAt: at("2026-12-07T14:30:00+07:00") };
-    const after = { lockedAt: at("2026-12-11T10:00:00+07:00"), payBy: at("2026-12-13T23:59:59.999+07:00") };
-    try {
-      expect(paymentOpen(at("2026-12-09T23:59:59.999+07:00"))).toBe(false);
-      expect(paymentOpen(at("2026-12-10T00:00:00+07:00"))).toBe(true);
-      expect(payByOf(before)).toBe(at("2026-12-12T23:59:59.999+07:00"));
-      // Payment opens on 14 December instead, with 5 days to pay.
-      Object.assign(techLeagueFees.payment, { opensAt: "2026-12-14", windowDays: 5 });
-      expect(payByOf(before)).toBe(at("2026-12-18T23:59:59.999+07:00"));
-      expect(payByOf(after)).toBe(at("2026-12-13T23:59:59.999+07:00"));
-    } finally {
-      Object.assign(techLeagueFees.payment, planned);
-    }
+  it("open payment at 00:00 WIB on 7 December, keep a stored deadline, and give a team that registered before then 12 December", () => {
+    expect(paymentOpen(at("2026-12-06T23:59:59.999+07:00"))).toBe(false);
+    expect(paymentOpen(at("2026-12-07T00:00:00+07:00"))).toBe(true);
+    expect(payByOf({})).toBe(at("2026-12-12T23:59:59.999+07:00"));
+    expect(payByOf({ payBy: at("2026-12-13T23:59:59.999+07:00") })).toBe(at("2026-12-13T23:59:59.999+07:00"));
   });
 });

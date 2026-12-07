@@ -58,8 +58,8 @@ describe("the league's main button (PRD 8.1)", () => {
   });
 
   it("asks a registered team to pay once payment opens, with its deadline when known", () => {
-    expect(step({ team: true, registered: true }, at("2026-12-08T10:00:00+07:00"))).toMatchObject({
-      state: "teamHome", href: peserta, note: "Gelombang dan harga timmu sudah terkunci. Pembayaran dibuka di Dashboard Peserta mulai Kamis, 10 Desember 2026, 00.00 WIB.",
+    expect(step({ team: true, registered: true }, at("2026-12-06T10:00:00+07:00"))).toMatchObject({
+      state: "teamHome", href: peserta, note: "Gelombang dan harga timmu sudah terkunci. Pembayaran dibuka di Dashboard Peserta mulai Senin, 7 Desember 2026, 00.00 WIB.",
     });
     // Past the day without Ngonlenin's key (#461): no date in the past.
     expect(step({ team: true, registered: true }, during)?.note).toBe("Gelombang dan harga timmu sudah terkunci. Pembayaran segera dibuka di Dashboard Peserta.");
@@ -83,8 +83,8 @@ describe("reading league.mine for the button", () => {
   const team = (fields: object = {}) => ({ _id: "t", name: "Tim", track: "software", trackName: "Software Development", captain: true, inviteCode: null, trackLocked: false, accepted: false, documents: { needed: 6, accepted: 0, waiting: 6, again: 0, missing: 0, complete: false, submitted: true }, standing: "complete", size: { min: 2, max: 4 }, lock: null, registration: null, members: [], ...fields }) as never;
   const eligible = (team: never | null, openEarly = false, paymentConfigured = true, paymentTest = false) => ({ eligible: true as const, openEarly, paymentConfigured, paymentTest, submissionsOpenEarly: false, submissionsClosesAt: Date.parse("2027-01-06T23:59:59.999+07:00"), documentsClosesAt: Date.parse("2027-01-04T23:59:59.999+07:00"), member: false, profile, team });
   const withoutProfile = (teamName: string | null, openEarly = false) => ({ eligible: false as const, reason: "profile" as const, openEarly, prefill: null as never, teamName });
-  // Registered on 8 December, before payment opened: the server counts the deadline from 10 December.
-  const lock = { wave: "early", price: null, payBy: at("2026-12-12T23:59:59.999+07:00"), lockedAt: at("2026-12-08T09:30:00+07:00") };
+  // Registered on 6 December where the deployment opens teams early, before payment opened: its deadline is 12 December.
+  const lock = { wave: "early", price: null, payBy: at("2026-12-12T23:59:59.999+07:00"), lockedAt: at("2026-12-06T09:30:00+07:00") };
   const signedIn = { ...guestVisitor, signedIn: true };
   const participant = { ...signedIn, profile: true, payBy: null, openEarly: false };
 
@@ -102,10 +102,10 @@ describe("reading league.mine for the button", () => {
     expect(visitorFromMine(eligible(team()), during)).toEqual({ ...participant, team: true, paymentOpen: true });
   });
 
-  it("reads Daftar's lock, payment opening on 10 December, the deadline, a lapse and a payment", () => {
+  it("reads Daftar's lock, payment opening on 7 December, the deadline, a lapse and a payment", () => {
     const registered = { ...participant, team: true, registered: true, payBy: lock.payBy };
-    expect(visitorFromMine(eligible(team({ lock })), at("2026-12-09T23:59:59+07:00"))).toEqual(registered);
-    expect(visitorFromMine(eligible(team({ lock })), at("2026-12-10T00:00:00+07:00"))).toEqual({ ...registered, paymentOpen: true });
+    expect(visitorFromMine(eligible(team({ lock })), at("2026-12-06T23:59:59+07:00"))).toEqual(registered);
+    expect(visitorFromMine(eligible(team({ lock })), at("2026-12-07T00:00:00+07:00"))).toEqual({ ...registered, paymentOpen: true });
     expect(visitorFromMine(eligible(team({ lock })), at("2026-12-13T00:00:00+07:00"))).toEqual({ ...registered, registered: false, paymentOpen: true });
     expect(visitorFromMine(eligible(team({ lock, registration: { paid: true } })), during)).toEqual({ ...registered, paid: true, paymentOpen: true });
     // Paid through Ngonlenin (#461).
@@ -120,11 +120,11 @@ describe("reading league.mine for the button", () => {
     expect(leagueAction(visitorFromMine(unconfigured, during)!, during)).toMatchObject({
       state: "teamHome", href: peserta, note: "Gelombang dan harga timmu sudah terkunci. Pembayaran segera dibuka di Dashboard Peserta.",
     });
-    expect(leagueAction(visitorFromMine(unconfigured, at("2026-12-08T10:00:00+07:00"))!, at("2026-12-08T10:00:00+07:00"))?.note).toMatch(/mulai Kamis, 10 Desember 2026/);
+    expect(leagueAction(visitorFromMine(unconfigured, at("2026-12-06T10:00:00+07:00"))!, at("2026-12-06T10:00:00+07:00"))?.note).toMatch(/mulai Senin, 7 Desember 2026/);
   });
 
   it("opens payment early only under staging's LEAGUE_PAYMENT_TEST, and still needs the key", () => {
-    const before = at("2026-12-08T10:00:00+07:00");
+    const before = at("2026-12-06T10:00:00+07:00");
     expect(visitorFromMine(eligible(team({ lock })), before)?.paymentOpen).toBe(false);
     expect(visitorFromMine(eligible(team({ lock }), false, true, true), before)?.paymentOpen).toBe(true);
     expect(visitorFromMine(eligible(team({ lock }), false, false, true), before)?.paymentOpen).toBe(false);

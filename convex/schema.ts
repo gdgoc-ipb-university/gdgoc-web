@@ -323,7 +323,7 @@ export default defineSchema({
   // (null while unset, paid at the wave's price once set), when the captain accepted the terms, whether the guidebook was
   // part of it (`guidebookAccepted`: it joins once the guidebook of the team's category is set, `guidebookFor`; absent on locks from before), and
   // `payBy`, the deadline to pay, stored only when payment was already open. A team that registered before payment opened
-  // has none: its deadline is counted when read (`payByOf`), so it follows `techLeagueFees.payment` if that moves. The
+  // on 7 December has none: it keeps the deadline it was shown, `techLeagueFees.payment.payByBeforeOpen` (`payByOf`). The
   // lock lapses unpaid after the deadline, and Daftar then locks the wave of that day.
   leagueTeams: defineTable({
     season: v.string(), name: v.string(), track: leagueTrack, code: v.string(), inviteToken: v.string(), captainId: v.optional(v.string()),

@@ -161,7 +161,7 @@ describe("paying on the team home", () => {
   });
 
   it("opens early only under staging's LEAGUE_PAYMENT_TEST, always at the marked test amount, whatever the price", () => {
-    vi.setSystemTime(Date.parse("2026-12-08T10:00:00+07:00"));
+    vi.setSystemTime(Date.parse("2026-12-06T10:00:00+07:00"));
     // A lock made while prices were null reads its wave's Rp69.000; one made since holds its own price.
     for (const priced of [{ lock: { ...lock, price: null } }, {}]) {
       show(mine({}, priced));

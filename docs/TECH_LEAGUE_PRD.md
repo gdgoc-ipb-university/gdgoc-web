@@ -98,8 +98,8 @@ Changed 5 Dec 2026: per P&D's guidebook draft. Dates and the 23.59 deadlines are
 | When (WIB) | Platform state | Main button, signed out / signed in |
 | --- | --- | --- |
 | Now to Sun 6 Dec 2026 | Landing, rules and rubric; from 6 December, sign-in and the participant profile (M1a). Teams cannot form yet (D6, #456) | Daftar / Lengkapi profil, then "Tim dibentuk mulai 7 Desember" |
-| Mon 7 to Wed 9 Dec | Teams form; registration opens at the early wave, Rp69.000 per team, and "Daftar" locks the wave and its price (D22) | Daftar / Bentuk tim, then Selesaikan pendaftaran |
-| Thu 10 Dec to Mon 4 Jan 2027 | Regular wave, Rp79.000 per team; payment opens on the league (M1b), and teams registered earlier pay at their locked price | Same, then Bayar pendaftaran |
+| Mon 7 to Wed 9 Dec | Teams form; registration opens at the early wave, Rp69.000 per team, and "Daftar" locks the wave and its price (D22); payment is open on the league from 7 December (M1b; planned for 10 December until Aldio opened it early) | Daftar / Bentuk tim, then Selesaikan pendaftaran, then Bayar pendaftaran |
+| Thu 10 Dec to Mon 4 Jan 2027 | Regular wave, Rp79.000 per team; teams registered earlier pay at their locked price | Same, then Bayar pendaftaran |
 | Mon 21 Dec | Submission uploads open; the list of what to submit shows from 7 Dec | Kumpulkan karya |
 | **Mon 4 Jan, 23.59** | Registration closes; the roster locks (8.3) | |
 | **Wed 6 Jan, 23.59** | Works and poster deadline, with no grace (D9) | Lihat tanda terima |
@@ -213,7 +213,7 @@ Costs and risks:
 - The webhook has no retry, which the polling covers, and create has no idempotency, which the one active payment per team covers.
 - If Ngonlenin is down, staff record backup bank transfers with "Tandai lunas".
 
-Changed 5 Dec 2026: per P&D's guidebook draft. The fee is per team, paid once through the payment gateway on the team home, and it is not refunded, including when a team withdraws or is disqualified. No guidebook sets the payment window, so it stays Web Tech's working value: to the end of the third WIB day counting the day of "Daftar", counted from 10 December for teams that registered before payment opened (section 13).
+Changed 5 Dec 2026: per P&D's guidebook draft. The fee is per team, paid once through the payment gateway on the team home, and it is not refunded, including when a team withdraws or is disqualified. No guidebook sets the payment window, so it stays Web Tech's working value: to the end of the third WIB day counting the day of "Daftar". Changed 7 Dec 2026 by Aldio (Web Tech): payment opens on 7 December instead of 10 December; teams that registered on 7 December before that change keep the deadline they were shown, 12 December, 23.59 WIB (section 13).
 
 Changed 7 Dec 2026: participants pay the payment service fee, decided by Aldio (#611, D26, [ADR 0021](decisions/0021-participants-pay-the-payment-service-fee.md)). The registration fee stays the wave's price, and the chapter nets exactly that. A backup bank transfer that staff mark paid has no service fee.
 

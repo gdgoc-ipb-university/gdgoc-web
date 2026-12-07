@@ -162,7 +162,7 @@ const queries: [string, Any, Role[], (ids: Ids) => object][] = [
   ["cards.printSelection", api.cards.printSelection, STAFF, () => ({ selection: { kind: "filters", search: "", filters: {} }, paginationOpts: page })],
   ["cards.printCards", api.cards.printCards, STAFF, (ids) => ({ ownerIds: [ids.member] })],
   ["assignments.adminList", api.assignments.adminList, STAFF, () => ({ paginationOpts: page })],
-  ["flags.solves", api.flags.solves, STAFF, (ids) => ({ id: ids.flagTask })],
+  ["flags.solves", api.flags.solves, STAFF, (ids) => ({ id: ids.flagTask, search: "", page: 1, pageSize: 25 })],
   ["cohorts.list", api.cohorts.list, STAFF, () => ({})],
   ["cohorts.roster", api.cohorts.roster, STAFF, () => ({ slug: "catalyst-2026" })],
   ["cohorts.participants", api.cohorts.participants, STAFF, (ids) => ({ cohortId: ids.cohort, search: "", role: "all", status: "all", team: "all", page: 1, pageSize: 25 })],

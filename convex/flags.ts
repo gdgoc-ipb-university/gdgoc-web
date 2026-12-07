@@ -4,6 +4,7 @@ import type { Doc, Id } from "./_generated/dataModel";
 import { requireMember, requirePermission } from "./access";
 import { flagMatches, flagPointsFor, flagPointsOf, nextTryAt, triesAvailable } from "../src/lib/flag-task";
 import { BOARD_SIZE, shortName } from "../src/lib/bogor-run/leaderboard";
+import { pageSlice } from "../src/lib/member-table";
 
 /** What a member's flag got: a solve with its locked points, or a refusal that still had to be written (#240). */
 export type FlagResult =
@@ -126,21 +127,33 @@ export const board = query({
   },
 });
 
-/** For `assignments.review`: one flag task's solves (who, when, points, in order) with each solver's wrong tries, and the task's wrong tries. */
+/**
+ * For `assignments.review`: one page of a flag task's solves in order (who, when, points, place) with each solver's wrong
+ * tries (#685), searchable by name through the profiles' search index; `solved` counts every solve, and `wrong` and
+ * `wrongMembers` the task's wrong tries. Profiles are read for the page only.
+ */
 export const solves = query({
-  args: { id: v.id("assignments") },
-  handler: async (ctx, { id }) => {
+  args: { id: v.id("assignments"), search: v.string(), page: v.number(), pageSize: v.number() },
+  handler: async (ctx, { id, search, page, pageSize }) => {
     await requirePermission(ctx, "assignments.review");
     const assignment = await ctx.db.get(id);
     if (!assignment || assignment.kind !== "flag") return null;
-    const attempts = await ctx.db.query("flagAttempts").withIndex("by_assignment_owner", (q) => q.eq("assignmentId", id)).collect();
+    const [all, attempts] = await Promise.all([
+      solvesOf(ctx, id),
+      ctx.db.query("flagAttempts").withIndex("by_assignment_owner", (q) => q.eq("assignmentId", id)).collect(),
+    ]);
     const wrong = new Map(attempts.map((row) => [row.ownerId, row.wrong]));
+    const term = search.trim().slice(0, 80);
+    const named = term ? new Set((await ctx.db.query("memberProfiles").withSearchIndex("search_name", (q) => q.search("fullName", term)).take(256)).map((profile) => profile.ownerId)) : null;
+    const matching = all.map((solve, index) => ({ solve, order: index + 1 })).filter(({ solve }) => !named || named.has(solve.ownerId));
+    const slice = pageSlice(matching.length, page, pageSize);
     return {
-      solves: await Promise.all((await solvesOf(ctx, id)).map(async (solve, index) => {
+      rows: await Promise.all(matching.slice(slice.start, slice.end).map(async ({ solve, order }) => {
         const profile = await ctx.db.query("memberProfiles").withIndex("by_owner", (q) => q.eq("ownerId", solve.ownerId)).unique();
-        return { order: index + 1, name: profile?.fullName ?? "Member", inactive: Boolean(profile?.deactivatedAt), solvedAt: solve.solvedAt, points: solve.points, wrong: wrong.get(solve.ownerId) ?? 0 };
+        return { order, name: profile?.fullName ?? "Member", inactive: Boolean(profile?.deactivatedAt), solvedAt: solve.solvedAt, points: solve.points, wrong: wrong.get(solve.ownerId) ?? 0 };
       })),
-      wrong: attempts.reduce((sum, row) => sum + row.wrong, 0), wrongMembers: attempts.length,
+      total: matching.length, page: slice.page, pageSize: slice.pageSize, pageCount: slice.pageCount,
+      solved: all.length, wrong: attempts.reduce((sum, row) => sum + row.wrong, 0), wrongMembers: attempts.length,
     };
   },
 });

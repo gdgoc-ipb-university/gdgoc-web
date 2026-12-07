@@ -24,7 +24,7 @@ vi.mock("convex/react", () => ({
 }));
 vi.mock("next/navigation", () => ({ usePathname: () => "/dashboard/gogo" }));
 
-const viewer: DashboardViewer = { id: "me" as DashboardViewer["id"], name: "Saya", email: "me@example.com", role: "admin", active: true, onboarded: true, reviewer: false, memberType: "core", division: "Technical", tagConfirmed: false, campus: "", studyProgram: "", instagram: "", doorHelper: false, photo: null, photoUploaded: false, techSupportHandler: false, leagueDocumentReviewer: false };
+const viewer: DashboardViewer = { id: "me" as DashboardViewer["id"], name: "Saya", email: "me@example.com", role: "admin", active: true, onboarded: true, reviewer: false, memberType: "core", division: "Technical", tagConfirmed: false, campus: "", studyProgram: "", instagram: "", doorHelper: false, photo: null, photoUploaded: false, techSupportHandler: false, leagueDocumentReviewer: false, gogo: true };
 const show = (extra: Partial<DashboardViewer> = {}) => render(<ViewerContext.Provider value={{ ...viewer, ...extra }}><GogoFrame><GogoMemory /></GogoFrame></ViewerContext.Provider>);
 const accessible = async (container: HTMLElement) => {
   const result = await axe.run(container, { runOnly: { type: "tag", values: ["wcag2a", "wcag2aa", "wcag21aa", "wcag22aa"] }, rules: { "color-contrast": { enabled: false } } });
@@ -34,11 +34,16 @@ const accessible = async (container: HTMLElement) => {
 afterEach(() => { cleanup(); results = {}; Object.values(mutations).forEach((fn) => fn.mockClear()); });
 
 describe("Gogo's page", () => {
-  it("is for staff only", () => {
+  it("is for staff and Moderator Discord only (#673)", () => {
     results = { "gogo:facts": facts, "gogo:overview": { lastSeenAt: null } };
-    show({ role: "member" });
+    const { unmount } = show({ role: "member", gogo: false });
     expect(screen.getByRole("heading", { name: "Khusus pengurus." })).toBeTruthy();
+    expect(screen.getByText(/admin, pemilik, dan moderator Discord/)).toBeTruthy();
     expect(screen.queryByRole("region", { name: "Ingatan Gogo" })).toBeNull();
+    unmount();
+    show({ role: "member", gogo: true });
+    expect(screen.queryByRole("heading", { name: "Khusus pengurus." })).toBeNull();
+    expect(screen.getByRole("region", { name: "Ingatan Gogo" })).toBeTruthy();
   });
 
   it("says when Gogo has never synced", () => {

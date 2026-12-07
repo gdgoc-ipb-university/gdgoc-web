@@ -117,10 +117,6 @@ export default defineSchema({
     // Set when staff set or confirm the community tag; cleared when the member changes it themselves. A confirmed
     // Core Team or BoD tag holds its division's tag roles.
     tagConfirmedAt: v.optional(v.number()), tagConfirmedBy: v.optional(v.string()),
-    // The old grants (#702): Admin, Apresiasi review, the Tech Support queue, Tech League document review and Moderator
-    // Discord before roles. Nothing reads them; `access:unsetOldGrants` clears them before the schema drops them.
-    role: v.optional(v.literal("admin")), appreciationReviewer: v.optional(v.boolean()), techSupportHandler: v.optional(v.boolean()),
-    leagueDocumentReviewer: v.optional(v.boolean()), gogoModerator: v.optional(v.boolean()),
     // The member's own photo for the dashboard and the printed card (#146), ahead of the Google photo (photos.ts).
     photoStorageId: v.optional(v.id("_storage")), photoUploadedAt: v.optional(v.number()),
     // Set when the kenalan was finished from Tech League's path while its team registration was open (#464), which lets

@@ -3,7 +3,6 @@ import { internalMutation, type MutationCtx, type QueryCtx } from "./_generated/
 import { components } from "./_generated/api";
 import type { Doc } from "./_generated/dataModel";
 import { authComponent, isOwner } from "./auth";
-import { patchProfile } from "./memberCounts";
 import { leagueSeason } from "../src/lib/league-team";
 import { isPermission, permissionCatalog, permissions as everyPermission, protectedPermissions, systemRoles, type Permission } from "../src/lib/permissions";
 
@@ -207,7 +206,7 @@ export async function holdsByRole(ctx: QueryCtx | MutationCtx, ownerId: string, 
   return (await rolesOf(ctx, ownerId, profile)).some((role) => role.permissions.includes(permission));
 }
 
-// ── System roles and the old grants (#698, #702) ───────────────────────────────────────────────────────────────────
+// ── System roles (#698) ────────────────────────────────────────────────────────────────────────────────────────────────
 
 /**
  * Creates the system roles that are missing: Admin, Peninjau Apresiasi, Pengelola Tech Support, Peninjau Dokumen Tech
@@ -228,24 +227,5 @@ export const seedRoles = internalMutation({
       created.push(system);
     }
     return { created };
-  },
-});
-
-/** Where a profile kept the old grants before roles (#702). Nothing reads them; `unsetOldGrants` clears them. */
-const oldGrantFields = ["role", "appreciationReviewer", "techSupportHandler", "leagueDocumentReviewer", "gogoModerator"] as const;
-
-/**
- * Clears the old grant fields from every profile that still has one (#702), so the schema can drop them. Changes no
- * one's access: roles have given it since #699. Returns how many profiles it read and cleared; once it clears none, the
- * schema change can deploy. Safe to run again.
- * `npx convex run access:unsetOldGrants`
- */
-export const unsetOldGrants = internalMutation({
-  args: {},
-  handler: async (ctx) => {
-    const profiles = await ctx.db.query("memberProfiles").collect();
-    const holding = profiles.filter((profile) => oldGrantFields.some((field) => profile[field] !== undefined));
-    for (const profile of holding) await patchProfile(ctx, profile._id, Object.fromEntries(oldGrantFields.map((field) => [field, undefined])));
-    return { checked: profiles.length, cleared: holding.length };
   },
 });

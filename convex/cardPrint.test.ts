@@ -5,13 +5,14 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { FunctionReturnType } from "convex/server";
 import { api, components } from "./_generated/api";
 import schema from "./schema";
+import { withSeededRoles } from "./roles.testing";
 import { cardTokenPattern } from "../src/lib/member-card";
 import { noFilters } from "../src/lib/member-table";
 
 // Bulk card printing for staff (#159): who to print, issuing missing numbers, and the cards with their tokens.
 const modules = import.meta.glob("./**/*.ts");
 
-function setup() { const t = convexTest(schema, modules); betterAuthTest.register(t); return t; }
+function setup() { const t = convexTest(schema, modules); betterAuthTest.register(t); return withSeededRoles(t); }
 type Test = ReturnType<typeof setup>;
 async function account(t: Test, email: string, name: string, { onboarded = true, image = true } = {}) {
   const user = await t.mutation(components.betterAuth.adapter.create, {

@@ -5,7 +5,8 @@ import type { Doc, Id } from "./_generated/dataModel";
 import { authComponent, confirmedInDivision, isOwner, isReviewer } from "./auth";
 import { leagueSeason } from "../src/lib/league-team";
 import {
-  adminPermissions, isPermission, permissionCatalog, permissions as everyPermission, systemRoles, type Permission, type SystemRole,
+  adminPermissions, isPermission, permissionCatalog, permissions as everyPermission, protectedPermissions, systemRoles, type Permission,
+  type SystemRole,
 } from "../src/lib/permissions";
 
 export type DashboardRole = "owner" | "admin" | "member";
@@ -220,6 +221,55 @@ export function can(access: { permissions: ReadonlySet<Permission> }, permission
   return access.permissions.has(permission);
 }
 
+/** Keys in words for a refusal: "Lihat anggota" or "Lihat anggota, Kelola anggota". */
+const labelsOf = (keys: readonly Permission[]) => keys.map((key) => `“${permissionCatalog[key].label}”`).join(", ");
+
+/**
+ * Refuses giving or taking access the actor does not hold (ADR 0023): every key in `keys` must be the actor's own. Owners
+ * hold every key. Unknown keys are ignored, as they grant nothing.
+ */
+export function requireHolds(actor: { permissions: ReadonlySet<Permission> }, keys: Iterable<string>) {
+  const missing = [...new Set(keys)].filter(isPermission).filter((key) => !actor.permissions.has(key));
+  if (missing.length) throw new ConvexError({ code: "FORBIDDEN", message: `Kamu tidak bisa memberi atau mencabut izin yang tidak kamu pegang: ${labelsOf(missing)}.` });
+}
+
+/** The tag roles of a division, for checks that a tag change brings or ends. */
+export async function tagRolesOf(ctx: QueryCtx | MutationCtx, division: string | null) {
+  return division ? await ctx.db.query("roles").withIndex("by_tag_division", (q) => q.eq("tagDivision", division)).collect() : [];
+}
+
+/**
+ * Whose roles carry any of `keys`, active or not, by assignment or by tag, as a test for many accounts at once. Reads the
+ * roles table (at most 50 rows) and the holders of the few roles carrying such a key, so a list costs no read per row.
+ */
+export async function holdersOf(ctx: QueryCtx | MutationCtx, keys: readonly Permission[]) {
+  const roles = (await ctx.db.query("roles").collect()).filter((role) => role.permissions.some((key) => (keys as readonly string[]).includes(key)));
+  const holders = await Promise.all(roles.map((role) => ctx.db.query("roleAssignments").withIndex("by_role", (q) => q.eq("roleId", role._id)).collect()));
+  const owners = new Set(holders.flat().map((row) => row.ownerId));
+  const divisions = new Set(roles.flatMap((role) => (role.tagDivision ? [role.tagDivision] : [])));
+  return (ownerId: string, profile: Doc<"memberProfiles"> | null) => owners.has(ownerId) || divisions.has(tagDivisionOf(profile) ?? "");
+}
+
+/**
+ * Who changes other people's access: accounts whose roles carry a key in `protectedPermissions`. Only owners deactivate,
+ * correct, block, clear or delete them, as only owners managed admins before roles.
+ */
+export async function protectedAccounts(ctx: QueryCtx | MutationCtx) {
+  return holdersOf(ctx, protectedPermissions);
+}
+
+export const protectedRefusal = "Hanya pemilik yang bisa mengelola akun yang mengatur akses anggota lain.";
+
+/** Refuses an actor who is not an owner managing an account that changes other people's access. */
+export async function requireNotProtected(ctx: QueryCtx | MutationCtx, actor: { role: DashboardRole }, ownerId: string, profile: Doc<"memberProfiles"> | null) {
+  if (actor.role !== "owner" && (await protectedAccounts(ctx))(ownerId, profile)) throw new ConvexError({ code: "FORBIDDEN", message: protectedRefusal });
+}
+
+/** Whether a member's roles, active or not, carry `permission`; for refusing a per-object grant they already hold by role. */
+export async function holdsByRole(ctx: QueryCtx | MutationCtx, ownerId: string, profile: Doc<"memberProfiles"> | null, permission: Permission) {
+  return (await rolesOf(ctx, ownerId, profile)).some((role) => role.permissions.includes(permission));
+}
+
 // ── Moving from the old grants (#698); this section goes in #702 ───────────────────────────────────────────────────────
 
 /** Each old grant and the system role that reproduces it. */
@@ -246,6 +296,12 @@ export function legacyPermissions(role: DashboardRole, profile: Doc<"memberProfi
   if (managesGogo(role, profile)) held.push("gogo.manage");
   if (managesGogoTeachers(role, profile)) held.push("gogo.teachers.manage");
   return new Set(held);
+}
+
+/** The keys the system role of an old grant carries now, or as seeded when it isn't yet: what giving the grant gives. */
+export async function grantPermissions(ctx: QueryCtx | MutationCtx, system: keyof typeof grantRoles) {
+  const role = await ctx.db.query("roles").withIndex("by_system", (q) => q.eq("system", system)).unique();
+  return role?.permissions ?? [...systemRoles.find((row) => row.system === system)!.permissions];
 }
 
 /**

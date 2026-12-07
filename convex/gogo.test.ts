@@ -4,13 +4,14 @@ import betterAuthTest from "@convex-dev/better-auth/test";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { api, components, internal } from "./_generated/api";
 import schema from "./schema";
+import { withSeededRoles } from "./roles.testing";
 import { wibDay } from "../src/lib/gathering";
 
 const modules = import.meta.glob("./**/*.ts");
 const hour = 3_600_000;
 const teacherId = "123456789012345678";
 
-function setup() { const t = convexTest(schema, modules); betterAuthTest.register(t); return t; }
+function setup() { const t = convexTest(schema, modules); betterAuthTest.register(t); return withSeededRoles(t); }
 type Test = ReturnType<typeof setup>;
 async function account(t: Test, email: string, name: string) {
   const user = await t.mutation(components.betterAuth.adapter.create, {
@@ -217,7 +218,7 @@ describe("Moderator Discord (#673)", () => {
 
   it("is granted and revoked by owners only, logged each time, and never for an owner or an inactive account", async () => {
     const { t, owner, admin, member } = await gogoWorld();
-    await expect(admin.mutation(api.dashboard.setGogoModerator, { ownerId: member.id, moderator: true })).rejects.toThrow(/Hanya pemilik/);
+    await expect(admin.mutation(api.dashboard.setGogoModerator, { ownerId: member.id, moderator: true })).rejects.toThrow(/“Kelola peran”/);
     await expect(owner.mutation(api.dashboard.setGogoModerator, { ownerId: owner.id, moderator: true })).rejects.toThrow(/Pemilik sudah/);
     await owner.mutation(api.dashboard.setActive, { ownerId: member.id, active: false });
     await expect(owner.mutation(api.dashboard.setGogoModerator, { ownerId: member.id, moderator: true })).rejects.toThrow(/Aktifkan kembali/);
@@ -251,9 +252,9 @@ describe("Moderator Discord (#673)", () => {
       ["factAdded", moderator.id], ["factPinned", moderator.id], ["channelChanged", moderator.id], ["teacherAllowed", moderator.id],
     ]);
     // Nothing else opens: the member list, a member's page and the access log stay staff's and owners'.
-    await expect(moderator.query(api.dashboard.members, { search: "", filters: {}, page: 1, pageSize: 25 })).rejects.toThrow(/hanya untuk admin/);
-    await expect(moderator.query(api.dashboard.member, { ownerId: owner.id })).rejects.toThrow(/hanya untuk admin/);
-    await expect(moderator.query(api.dashboard.accessLog, { paginationOpts: { numItems: 10, cursor: null } })).rejects.toThrow(/Hanya pemilik/);
+    await expect(moderator.query(api.dashboard.members, { search: "", filters: {}, page: 1, pageSize: 25 })).rejects.toThrow(/hanya untuk pemegang izin/);
+    await expect(moderator.query(api.dashboard.member, { ownerId: owner.id })).rejects.toThrow(/hanya untuk pemegang izin/);
+    await expect(moderator.query(api.dashboard.accessLog, { paginationOpts: { numItems: 10, cursor: null } })).rejects.toThrow(/“Lihat riwayat akses”/);
 
     await owner.mutation(api.dashboard.setActive, { ownerId: moderator.id, active: false });
     await expect(moderator.query(api.gogo.facts, {})).rejects.toThrow(/dinonaktifkan/);

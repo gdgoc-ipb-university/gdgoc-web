@@ -2,7 +2,7 @@ import { ConvexError, v } from "convex/values";
 import { mutation, query, type MutationCtx, type QueryCtx } from "./_generated/server";
 import type { Doc, Id } from "./_generated/dataModel";
 import { authComponent, isOwner } from "./auth";
-import { isActive, requireMember, requireStaff, roleOf } from "./access";
+import { can, holdsByRole, isActive, requireMember, requireMemberPermissions, requirePermission, roleOf } from "./access";
 import { logAccess } from "./accessLog";
 import { cardStatus, profileOf } from "./cards";
 import { gatheringStatus, memberType } from "./schema";
@@ -30,12 +30,15 @@ async function gatheringFor(ctx: QueryCtx | MutationCtx, id: Id<"gatherings">) {
   return gathering;
 }
 
-/** Active staff, or a door helper of this gathering. Helpers only check people in; staff also manage the gathering. */
+/**
+ * A holder of `gatherings.manage`, or a door helper of this gathering. Helpers only check people in; `staff` also manage
+ * the gathering.
+ */
 async function requireDoor(ctx: QueryCtx | MutationCtx, gathering: Doc<"gatherings">) {
-  const access = await requireMember(ctx);
-  const staff = access.role !== "member";
+  const access = await requireMemberPermissions(ctx);
+  const staff = can(access, "gatherings.manage");
   if (!staff && !gathering.helpers.includes(access.user._id)) {
-    throw new ConvexError({ code: "FORBIDDEN", message: "Akses ini hanya untuk admin GDGoC IPB dan penjaga pintu kegiatan ini." });
+    throw new ConvexError({ code: "FORBIDDEN", message: "Akses ini hanya untuk pengelola kegiatan dan penjaga pintu kegiatan ini." });
   }
   return { ...access, staff };
 }
@@ -54,15 +57,15 @@ async function namesOf(ctx: QueryCtx, ids: string[]) {
   return names;
 }
 
-/** Gatherings, newest first, with how many came out of how many in the audience. Staff see all; helpers their own. */
+/** Gatherings, newest first, with how many came out of how many in the audience. `gatherings.manage` sees all; helpers their own. */
 export const list = query({
   args: {},
   handler: async (ctx) => {
-    const access = await requireMember(ctx);
-    const staff = access.role !== "member";
+    const access = await requireMemberPermissions(ctx);
+    const staff = can(access, "gatherings.manage");
     const all = await ctx.db.query("gatherings").withIndex("by_starts").order("desc").collect();
     const rows = staff ? all : all.filter((gathering) => gathering.helpers.includes(access.user._id));
-    if (!staff && !rows.length) throw new ConvexError({ code: "FORBIDDEN", message: "Akses ini hanya untuk admin GDGoC IPB dan penjaga pintu kegiatan." });
+    if (!staff && !rows.length) throw new ConvexError({ code: "FORBIDDEN", message: "Akses ini hanya untuk pengelola kegiatan dan penjaga pintu kegiatan." });
     const members = await activeMembers(ctx);
     return Promise.all(rows.map(async (gathering) => ({
       _id: gathering._id, title: gathering.title, startsAt: gathering.startsAt, endsAt: gathering.endsAt, venue: gathering.venue,
@@ -80,7 +83,7 @@ export const get = query({
   handler: async (ctx, args) => {
     const id = ctx.db.normalizeId("gatherings", args.id);
     const gathering = id && await ctx.db.get(id);
-    if (!id || !gathering) { await requireStaff(ctx); return null; }
+    if (!id || !gathering) { await requirePermission(ctx, "gatherings.manage"); return null; }
     const { staff } = await requireDoor(ctx, gathering);
     const rows = await ctx.db.query("checkIns").withIndex("by_gathering_owner", (q) => q.eq("gatheringId", id)).collect();
     const names = await namesOf(ctx, [...rows.map((row) => row.checkedInBy), ...(staff ? gathering.helpers : [])]);
@@ -108,7 +111,7 @@ export const get = query({
 export const create = mutation({
   args: { values: gatheringInput },
   handler: async (ctx, { values }) => {
-    const { user } = await requireStaff(ctx);
+    const { user } = await requirePermission(ctx, "gatherings.manage");
     const now = Date.now();
     return ctx.db.insert("gatherings", { ...clean(values), status: "draft", helpers: [], createdBy: user._id, createdAt: now, updatedAt: now });
   },
@@ -117,7 +120,7 @@ export const create = mutation({
 export const update = mutation({
   args: { id: v.id("gatherings"), values: gatheringInput },
   handler: async (ctx, { id, values }) => {
-    await requireStaff(ctx);
+    await requirePermission(ctx, "gatherings.manage");
     await gatheringFor(ctx, id);
     await ctx.db.patch(id, { ...clean(values), updatedAt: Date.now() });
   },
@@ -127,7 +130,7 @@ export const update = mutation({
 export const setStatus = mutation({
   args: { id: v.id("gatherings"), status: gatheringStatus },
   handler: async (ctx, { id, status }) => {
-    await requireStaff(ctx);
+    await requirePermission(ctx, "gatherings.manage");
     const gathering = await gatheringFor(ctx, id);
     if (gathering.status === status) return;
     if (status === "draft" && await ctx.db.query("checkIns").withIndex("by_gathering_owner", (q) => q.eq("gatheringId", id)).first()) {
@@ -141,18 +144,18 @@ export const setStatus = mutation({
 export const remove = mutation({
   args: { id: v.id("gatherings") },
   handler: async (ctx, { id }) => {
-    await requireStaff(ctx);
+    await requirePermission(ctx, "gatherings.manage");
     const gathering = await gatheringFor(ctx, id);
     if (gathering.status !== "draft") throw new ConvexError("Hanya draft yang bisa dihapus. Tutup kegiatan ini jika sudah selesai.");
     await ctx.db.delete(id);
   },
 });
 
-/** Staff add or remove a door helper: an active, onboarded member who is not staff. Logged like assignment reviewers. */
+/** Holders of `gatherings.manage` add or remove a door helper: an active, onboarded member without that key by role. Logged like assignment reviewers. */
 export const setHelper = mutation({
   args: { id: v.id("gatherings"), ownerId: v.string(), helper: v.boolean() },
   handler: async (ctx, args) => {
-    const actor = await requireStaff(ctx);
+    const actor = await requirePermission(ctx, "gatherings.manage");
     const gathering = await gatheringFor(ctx, args.id);
     const log = (from: string, to: string) => logAccess(ctx, { actorId: actor.user._id, targetId: args.ownerId, change: "gatheringHelper", from, to, gatheringId: gathering._id });
     if (!args.helper) {
@@ -166,7 +169,9 @@ export const setHelper = mutation({
     if (!profile?.completedAt) throw new ConvexError({ code: "NOT_FOUND", message: "Member tidak ditemukan." });
     if (profile.deactivatedAt) throw new ConvexError("Aktifkan kembali akun ini sebelum menjadikannya penjaga pintu.");
     const account = await authComponent.getAnyUserById(ctx, args.ownerId);
-    if (profile.role === "admin" || isOwner(account?.email ?? "", Boolean(account?.emailVerified))) throw new ConvexError("Admin dan pemilik sudah bisa mencatat kehadiran di semua kegiatan.");
+    if (isOwner(account?.email ?? "", Boolean(account?.emailVerified)) || await holdsByRole(ctx, args.ownerId, profile, "gatherings.manage")) {
+      throw new ConvexError("Anggota ini sudah bisa mencatat kehadiran di semua kegiatan lewat perannya.");
+    }
     if (gathering.helpers.length >= maxHelpers) throw new ConvexError(`Maksimal ${maxHelpers} penjaga pintu per kegiatan.`);
     await ctx.db.patch(gathering._id, { helpers: [...gathering.helpers, args.ownerId], updatedAt: Date.now() });
     await log("off", "on");
@@ -212,7 +217,7 @@ export const checkIn = mutation({
 export const removeCheckIn = mutation({
   args: { id: v.id("checkIns") },
   handler: async (ctx, { id }) => {
-    await requireStaff(ctx);
+    await requirePermission(ctx, "gatherings.manage");
     const row = await ctx.db.get(id);
     if (!row) return;
     const gathering = await gatheringFor(ctx, row.gatheringId);

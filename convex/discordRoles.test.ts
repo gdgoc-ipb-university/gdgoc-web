@@ -5,6 +5,7 @@ import { createFunctionHandle } from "convex/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { api, components, internal } from "./_generated/api";
 import schema from "./schema";
+import { withSeededRoles } from "./roles.testing";
 import { retryDelays } from "./discordApi";
 import { reconcilePage, reconcileSpacingMs } from "./discordRoles";
 
@@ -18,7 +19,7 @@ const settings = {
 };
 const busy = expect.stringContaining("sibuk");
 
-function setup() { const t = convexTest(schema, modules); betterAuthTest.register(t); return t; }
+function setup() { const t = convexTest(schema, modules); betterAuthTest.register(t); return withSeededRoles(t); }
 type T = ReturnType<typeof setup>;
 
 type Profile = { onboarded?: boolean; memberType?: "member" | "core" | "bod"; division?: string; confirmed?: boolean };
@@ -522,7 +523,7 @@ describe("Discord roles for staff", () => {
     expect(page?.discord).toMatchObject({ roles: ["member", "core"], rolesSyncedAt: Date.now(), roleError: expect.stringContaining("Peran Technical tidak ada") });
     expect(await admin.query(api.discordRoles.health, {})).toEqual({ configured: true, problem: null, failing: 1, failingMembers: [{ ownerId: member.id, name: "core" }], removals: 0, removalError: null });
 
-    await expect(admin.mutation(api.discordRoles.resync, { ownerId: member.id })).rejects.toThrow("Hanya pemilik");
+    await expect(admin.mutation(api.discordRoles.resync, { ownerId: member.id })).rejects.toThrow("“Sinkronkan ulang peran Discord”");
     refuse = false;
     expect(await owner.mutation(api.discordRoles.resync, { ownerId: member.id })).toMatchObject({ started: true });
     await runDue(t);

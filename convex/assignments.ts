@@ -3,7 +3,8 @@ import { ConvexError, v } from "convex/values";
 import { internalMutation, mutation, query, type MutationCtx, type QueryCtx } from "./_generated/server";
 import type { Doc, Id } from "./_generated/dataModel";
 import { authComponent, isOwner } from "./auth";
-import { requireMember, requireStaff, type DashboardRole } from "./access";
+import { can, holdersOf, holdsByRole, requireMember, requireMemberPermissions, requirePermission } from "./access";
+import type { Permission } from "../src/lib/permissions";
 import { memberType } from "./schema";
 import { logAccess } from "./accessLog";
 import { enrolledRoles, mentoredRoles, mentors } from "./cohorts";
@@ -74,19 +75,24 @@ async function cohortOf(ctx: QueryCtx, assignment: Doc<"assignments">) {
   return cohort && { name: cohort.name, slug: cohort.slug, roles: cohort.roles };
 }
 
-type Reach = { role: DashboardRole; profile: Doc<"memberProfiles"> | null; enrolled: Map<Id<"cohorts">, string> };
+type Held = { permissions: ReadonlySet<Permission> };
+type Reach = Held & { profile: Doc<"memberProfiles"> | null; enrolled: Map<Id<"cohorts">, string> };
+
+/** The keys that put an account above the tasks: it sets or reviews every one, so it sees all of them and solves none. */
+const everyTask: readonly Permission[] = ["assignments.manage", "assignments.review"];
+const seesEveryTask = (access: Held) => everyTask.some((key) => can(access, key));
 
 /** An account's access plus its active enrolments (cohort → role), loaded once for every `reaches` check. */
-async function reachOf<A extends { role: DashboardRole; profile: Doc<"memberProfiles"> | null; user: { _id: string } }>(ctx: QueryCtx | MutationCtx, access: A): Promise<A & Reach> {
+async function reachOf<A extends Held & { profile: Doc<"memberProfiles"> | null; user: { _id: string } }>(ctx: QueryCtx | MutationCtx, access: A): Promise<A & Reach> {
   return { ...access, enrolled: await enrolledRoles(ctx, access.user._id) };
 }
 
 /**
- * Whether this account may see and submit to the assignment: staff see every assignment. A cohort assignment goes to that
+ * Whether this account may see and submit to the assignment: holders of `assignments.manage` or `assignments.review` see every assignment. A cohort assignment goes to that
  * cohort's active participants with one of its roles; any other goes to the members of its community tags.
  */
 function reaches(assignment: Doc<"assignments">, access: Reach) {
-  if (access.role !== "member") return true;
+  if (seesEveryTask(access)) return true;
   if (assignment.cohortId) {
     const role = access.enrolled.get(assignment.cohortId);
     return role !== undefined && inCohortRoles(assignment, role);
@@ -94,9 +100,12 @@ function reaches(assignment: Doc<"assignments">, access: Reach) {
   return inAudience(assignment, access.profile?.memberType);
 }
 
-/** Staff, a reviewer staff added to this assignment, or a mentor of one of its cohort roles. Flag tasks grade themselves, so only staff. */
-async function canReview(ctx: QueryCtx | MutationCtx, assignment: Doc<"assignments">, access: { role: DashboardRole; user: { _id: string } }) {
-  if (access.role !== "member") return true;
+/**
+ * Holders of `assignments.review`, a reviewer staff added to this assignment, or a mentor of one of its cohort roles. Flag
+ * tasks grade themselves, so only `assignments.review`.
+ */
+async function canReview(ctx: QueryCtx | MutationCtx, assignment: Doc<"assignments">, access: Held & { user: { _id: string } }) {
+  if (can(access, "assignments.review")) return true;
   if (assignment.kind === "flag") return false;
   if ((assignment.reviewers ?? []).includes(access.user._id)) return true;
   return Boolean(assignment.cohortId) && mentors(assignment, await mentoredRoles(ctx, access.user._id));
@@ -123,16 +132,16 @@ async function reviewView(ctx: QueryCtx | MutationCtx, submission: Doc<"assignme
 export const maxReviewers = 10;
 
 /**
- * Staff, or an active, onboarded member who reviews this assignment: added as its reviewer, or a mentor of one of its cohort
- * roles. `staff` decides what reviewers do not get (emails, managing the assignment).
+ * A holder of `assignments.review`, or an active, onboarded member who reviews this assignment: added as its reviewer, or
+ * a mentor of one of its cohort roles. `staff` (the key) decides what the others do not get: emails.
  */
 async function requireReviewer(ctx: QueryCtx | MutationCtx, id: Id<"assignments">) {
-  const access = await requireMember(ctx);
+  const access = await requireMemberPermissions(ctx);
   const assignment = await ctx.db.get(id);
   if (!assignment) notFound();
-  const staff = access.role !== "member";
+  const staff = can(access, "assignments.review");
   if (!(await canReview(ctx, assignment, access))) {
-    throw new ConvexError({ code: "FORBIDDEN", message: "Akses ini hanya untuk admin GDGoC IPB dan penilai tugas ini." });
+    throw new ConvexError({ code: "FORBIDDEN", message: "Akses ini hanya untuk pemegang izin “Nilai semua tugas” dan penilai tugas ini." });
   }
   return { ...access, assignment, staff };
 }
@@ -206,7 +215,7 @@ async function removeFiles(ctx: MutationCtx, files: Doc<"submissionFiles">[]) {
 export const adminList = query({
   args: { paginationOpts: paginationOptsValidator },
   handler: async (ctx, { paginationOpts }) => {
-    await requireStaff(ctx);
+    await requirePermission(ctx, "assignments.manage");
     const result = await ctx.db.query("assignments").withIndex("by_updated").order("desc").paginate(paginationOpts);
     return {
       ...result,
@@ -226,7 +235,7 @@ export const adminList = query({
 export const slugPreview = query({
   args: { slug: v.string(), id: v.optional(v.id("assignments")) },
   handler: async (ctx, { slug, id }) => {
-    await requireStaff(ctx);
+    await requirePermission(ctx, "assignments.manage");
     return availableSlug(ctx, slug.slice(0, 200), id);
   },
 });
@@ -234,7 +243,7 @@ export const slugPreview = query({
 export const create = mutation({
   args: { values: assignmentInput, publish: v.boolean() },
   handler: async (ctx, { values, publish }) => {
-    const { user } = await requireStaff(ctx);
+    const { user } = await requirePermission(ctx, "assignments.manage");
     const now = Date.now();
     const { values: clean, cohortRoles } = cleanAssignment(values);
     const flag = values.flag && cleanFlag(values.flag);
@@ -252,7 +261,7 @@ export const create = mutation({
 export const update = mutation({
   args: { id: v.id("assignments"), revision: v.number(), values: assignmentInput },
   handler: async (ctx, args) => {
-    const { user } = await requireStaff(ctx);
+    const { user } = await requirePermission(ctx, "assignments.manage");
     const doc = await ctx.db.get(args.id);
     if (!doc) notFound();
     const { values: clean, cohortRoles } = cleanAssignment(args.values);
@@ -283,7 +292,7 @@ export const update = mutation({
 export const setStatus = mutation({
   args: { id: v.id("assignments"), revision: v.number(), status: v.union(v.literal("draft"), v.literal("published"), v.literal("closed")) },
   handler: async (ctx, args) => {
-    await requireStaff(ctx);
+    await requirePermission(ctx, "assignments.manage");
     const doc = await ctx.db.get(args.id);
     if (!doc) notFound();
     if (doc.status === args.status) return;
@@ -302,7 +311,7 @@ export const setStatus = mutation({
 export const remove = mutation({
   args: { id: v.id("assignments"), revision: v.number() },
   handler: async (ctx, args) => {
-    await requireStaff(ctx);
+    await requirePermission(ctx, "assignments.manage");
     const doc = await ctx.db.get(args.id);
     if (!doc) return;
     if (doc.revision !== args.revision) conflict();
@@ -334,12 +343,12 @@ export const submissions = query({
   },
 });
 
-/** One page of the CSV export: what the staff list shows, without answers or file URLs. Emails are included for owners only, since the file leaves the dashboard. */
+/** One page of the CSV export: what the staff list shows, without answers or file URLs. Emails are included for `members.export` only, since the file leaves the dashboard. */
 export const exportPage = query({
   args: { id: v.id("assignments"), paginationOpts: paginationOptsValidator },
   handler: async (ctx, { id, paginationOpts }) => {
-    const { role, assignment } = await requireReviewer(ctx, id);
-    const includesEmail = role === "owner";
+    const { assignment, ...access } = await requireReviewer(ctx, id);
+    const includesEmail = can(access, "members.export");
     const result = await ctx.db.query("assignmentSubmissions").withIndex("by_assignment_submitted", (q) => q.eq("assignmentId", id)).paginate(paginationOpts);
     return {
       ...result, includesEmail,
@@ -357,13 +366,15 @@ export const exportPage = query({
 /**
  * Who is expected to submit and has not. A community task expects active, onboarded members of its audience. A cohort task
  * counts from the roster: its roles' active participants, including those who have not signed in yet (`unclaimed`, shown
- * as "Belum masuk"). Staff and this assignment's reviewers are not expected to submit, so they are left out of both counts.
- * Emails are for staff only.
+ * as "Belum masuk"). Owners, accounts whose roles set or review every task, and this assignment's reviewers are not
+ * expected to submit, so they are left out of both counts. Emails are for `assignments.review` only.
  */
 export const missing = query({
   args: { id: v.id("assignments") },
   handler: async (ctx, { id }) => {
     const { staff, assignment } = await requireReviewer(ctx, id);
+    // Those who set or review every task are not expected to hand one in.
+    const aboveTasks = await holdersOf(ctx, everyTask);
     // A flag task is solved, not submitted; staff see its solves instead (#240).
     if (assignment.kind === "flag") return { active: 0, submitted: 0, missing: [] };
     // This assignment's reviewers judge it rather than submit to it.
@@ -385,7 +396,7 @@ export const missing = query({
     } else {
       const profiles = await ctx.db.query("memberProfiles").withIndex("by_completed", (q) => q.gt("completedAt", 0)).collect();
       for (const profile of profiles) {
-        if (profile.deactivatedAt || profile.role === "admin" || reviewers.has(profile.ownerId) || !inAudience(assignment, profile.memberType)) continue;
+        if (profile.deactivatedAt || aboveTasks(profile.ownerId, profile) || reviewers.has(profile.ownerId) || !inAudience(assignment, profile.memberType)) continue;
         const user = await authComponent.getAnyUserById(ctx, profile.ownerId);
         if (isOwner(user?.email ?? "", Boolean(user?.emailVerified))) continue;
         active++;
@@ -474,11 +485,11 @@ export const cancelRevision = mutation({
   },
 });
 
-/** Staff add or remove a reviewer of one assignment: an active, onboarded member. Staff already review every assignment. */
+/** Holders of `assignments.manage` add or remove a reviewer of one assignment: an active, onboarded member who doesn't review every assignment by role already. */
 export const setReviewer = mutation({
   args: { id: v.id("assignments"), ownerId: v.string(), reviewer: v.boolean() },
   handler: async (ctx, args) => {
-    const actor = await requireStaff(ctx);
+    const actor = await requirePermission(ctx, "assignments.manage");
     const assignment = await ctx.db.get(args.id);
     if (!assignment) notFound();
     const current = assignment.reviewers ?? [];
@@ -495,7 +506,9 @@ export const setReviewer = mutation({
     if (!profile?.completedAt) throw new ConvexError({ code: "NOT_FOUND", message: "Member tidak ditemukan." });
     if (profile.deactivatedAt) throw new ConvexError("Aktifkan kembali akun ini sebelum menjadikannya penilai.");
     const account = await authComponent.getAnyUserById(ctx, args.ownerId);
-    if (profile.role === "admin" || isOwner(account?.email ?? "", Boolean(account?.emailVerified))) throw new ConvexError("Admin dan pemilik sudah bisa menilai semua tugas.");
+    if (isOwner(account?.email ?? "", Boolean(account?.emailVerified)) || await holdsByRole(ctx, args.ownerId, profile, "assignments.review")) {
+      throw new ConvexError("Anggota ini sudah bisa menilai semua tugas lewat perannya.");
+    }
     if (current.length >= maxReviewers) throw new ConvexError(`Maksimal ${maxReviewers} penilai per tugas.`);
     await ctx.db.patch(assignment._id, { reviewers: [...current, args.ownerId], updatedAt: Date.now() });
     await log("off", "on");
@@ -506,8 +519,10 @@ export const setReviewer = mutation({
 export const reviewing = query({
   args: {},
   handler: async (ctx) => {
-    const { user, role } = await requireMember(ctx);
-    if (role !== "member") return [];
+    const access = await requireMemberPermissions(ctx);
+    const { user } = access;
+    // Those who review every assignment have the full list instead.
+    if (can(access, "assignments.review")) return [];
     const recent = await ctx.db.query("assignments").withIndex("by_updated").order("desc").take(200);
     const mentored = await mentoredRoles(ctx, user._id);
     const mine = recent.filter((assignment) => assignment.kind !== "flag" && (assignment.reviewers?.includes(user._id) || mentors(assignment, mentored)));
@@ -524,7 +539,7 @@ export const reviewing = query({
 export const list = query({
   args: {},
   handler: async (ctx) => {
-    const access = await reachOf(ctx, await requireMember(ctx));
+    const access = await reachOf(ctx, await requireMemberPermissions(ctx));
     const { user } = access;
     // Open tasks soonest deadline first, closed ones latest first; those without a deadline after each.
     const [open, ended] = await Promise.all([byStatusDue(ctx, "published", "asc", 100), byStatusDue(ctx, "closed", "desc", 50)]);
@@ -547,10 +562,10 @@ export const get = query({
   // A slug (current or previous) or, for older links, the assignment ID.
   args: { id: v.string() },
   handler: async (ctx, args) => {
-    const access = await reachOf(ctx, await requireMember(ctx));
-    const { user, role } = access;
+    const access = await reachOf(ctx, await requireMemberPermissions(ctx));
+    const { user } = access;
     const assignment = await findAssignment(ctx, args.id);
-    const canManage = role !== "member";
+    const canManage = can(access, "assignments.manage");
     const reviews = Boolean(assignment) && await canReview(ctx, assignment!, access);
     // Outside the audience the assignment does not exist for this member, even if they submitted before it was narrowed.
     if (!assignment || (!reviews && (assignment.status === "draft" || !reaches(assignment, access)))) return null;
@@ -577,7 +592,7 @@ async function acceptsFrom(ctx: MutationCtx, assignment: Doc<"assignments">, own
   return Boolean(mine?.revisionRequestedAt);
 }
 
-async function openAssignment(ctx: MutationCtx, id: Id<"assignments">, access: Awaited<ReturnType<typeof requireMember>>) {
+async function openAssignment(ctx: MutationCtx, id: Id<"assignments">, access: Awaited<ReturnType<typeof requireMemberPermissions>>) {
   const assignment = await ctx.db.get(id);
   if (!assignment || assignment.status === "draft" || !reaches(assignment, await reachOf(ctx, access))) notFound();
   if (assignment.kind === "flag") flagOnly();
@@ -589,13 +604,13 @@ function flagOnly(): never { throw new ConvexError({ code: "FLAG", message: "Tug
 
 /**
  * A member's flag for a flag task (#240). Refusals that write nothing throw, as `submit` does; a wrong flag and the rate
- * limit are returned instead, so the wrong try is counted. Staff set the flag, so they don't solve.
+ * limit are returned instead, so the wrong try is counted. Those who set or review tasks can see the flag, so they don't solve.
  */
 export const submitFlag = mutation({
   args: { assignmentId: v.id("assignments"), flag: v.string() },
   handler: async (ctx, args): Promise<FlagResult> => {
-    const access = await requireMember(ctx);
-    if (access.role !== "member") throw new ConvexError({ code: "FORBIDDEN", message: "Tugas flag hanya untuk member; admin dan pemilik tidak ikut memecahkannya." });
+    const access = await requireMemberPermissions(ctx);
+    if (seesEveryTask(access)) throw new ConvexError({ code: "FORBIDDEN", message: "Tugas flag hanya untuk member; pengelola dan penilai tugas tidak ikut memecahkannya." });
     const assignment = await ctx.db.get(args.assignmentId);
     if (!assignment || assignment.kind !== "flag" || assignment.status === "draft" || !reaches(assignment, await reachOf(ctx, access))) notFound();
     if (await solveOf(ctx, assignment._id, access.user._id)) throw new ConvexError({ code: "SOLVED", message: "Kamu sudah memecahkan tugas ini." });
@@ -609,7 +624,7 @@ export const submitFlag = mutation({
 export const generateUploadUrl = mutation({
   args: { assignmentId: v.id("assignments") },
   handler: async (ctx, { assignmentId }) => {
-    await openAssignment(ctx, assignmentId, await requireMember(ctx));
+    await openAssignment(ctx, assignmentId, await requireMemberPermissions(ctx));
     return ctx.storage.generateUploadUrl();
   },
 });
@@ -618,7 +633,7 @@ export const generateUploadUrl = mutation({
 export const attachFile = mutation({
   args: { assignmentId: v.id("assignments"), storageId: v.id("_storage"), name: v.string() },
   handler: async (ctx, args): Promise<{ fileId: Id<"submissionFiles"> } | { error: string }> => {
-    const access = await reachOf(ctx, await requireMember(ctx));
+    const access = await reachOf(ctx, await requireMemberPermissions(ctx));
     const { user } = access;
     const claimed = await ctx.db.query("submissionFiles").withIndex("by_storage", (q) => q.eq("storageId", args.storageId)).unique();
     if (claimed) {
@@ -660,7 +675,7 @@ export const submit = mutation({
   // `answerDoc` is the rich-text JSON; older clients send only the plain `answer`.
   args: { assignmentId: v.id("assignments"), revision: v.number(), answer: v.string(), answerDoc: v.optional(v.string()), fileIds: v.array(v.id("submissionFiles")) },
   handler: async (ctx, args) => {
-    const access = await requireMember(ctx);
+    const access = await requireMemberPermissions(ctx);
     const { user } = access;
     const assignment = await openAssignment(ctx, args.assignmentId, access);
     let answer = args.answer.trim();

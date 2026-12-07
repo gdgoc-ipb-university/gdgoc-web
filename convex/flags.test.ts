@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { api, components } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
 import schema from "./schema";
+import { withSeededRoles } from "./roles.testing";
 import { toJakartaInput } from "../src/lib/assignment";
 
 const modules = import.meta.glob("./**/*.ts");
@@ -15,7 +16,7 @@ const task = (extra: object = {}, dueAt = Date.now() + 48 * hour) => ({
   title: "Join Discord", description: "Flag-nya ada di kanal #pengumuman.", dueAt: toJakartaInput(dueAt), audience: ["member" as const], flag: { flag: ` ${FLAG} `, ...points }, ...extra,
 });
 
-function setup() { const t = convexTest(schema, modules); betterAuthTest.register(t); return t; }
+function setup() { const t = convexTest(schema, modules); betterAuthTest.register(t); return withSeededRoles(t); }
 type Test = ReturnType<typeof setup>;
 async function account(t: Test, email: string, memberType: "member" | "core" = "member") {
   const user = await t.mutation(components.betterAuth.adapter.create, {
@@ -74,7 +75,7 @@ describe("flag tasks in Kelola tugas", () => {
     // A reviewer added before (only possible by hand) still gets no review view.
     await t.run((ctx) => ctx.db.patch(id, { reviewers: [b.id] }));
     expect(await b.query(api.assignments.reviewing)).toEqual([]);
-    await expect(b.query(api.assignments.submissions, { id, paginationOpts: { numItems: 10, cursor: null } })).rejects.toThrow("hanya untuk admin");
+    await expect(b.query(api.assignments.submissions, { id, paginationOpts: { numItems: 10, cursor: null } })).rejects.toThrow("hanya untuk pemegang izin");
     expect(await owner.query(api.assignments.missing, { id })).toEqual({ active: 0, submitted: 0, missing: [] });
   });
 

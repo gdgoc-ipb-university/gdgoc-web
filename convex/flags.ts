@@ -1,7 +1,7 @@
 import { v } from "convex/values";
 import { query, type MutationCtx, type QueryCtx } from "./_generated/server";
 import type { Doc, Id } from "./_generated/dataModel";
-import { requireMember, requireStaff } from "./access";
+import { requireMember, requirePermission } from "./access";
 import { flagMatches, flagPointsFor, flagPointsOf, nextTryAt, triesAvailable } from "../src/lib/flag-task";
 import { BOARD_SIZE, shortName } from "../src/lib/bogor-run/leaderboard";
 
@@ -126,11 +126,11 @@ export const board = query({
   },
 });
 
-/** Staff: one flag task's solves (who, when, points, in order) with each solver's wrong tries, and the task's wrong tries. */
+/** For `assignments.review`: one flag task's solves (who, when, points, in order) with each solver's wrong tries, and the task's wrong tries. */
 export const solves = query({
   args: { id: v.id("assignments") },
   handler: async (ctx, { id }) => {
-    await requireStaff(ctx);
+    await requirePermission(ctx, "assignments.review");
     const assignment = await ctx.db.get(id);
     if (!assignment || assignment.kind !== "flag") return null;
     const attempts = await ctx.db.query("flagAttempts").withIndex("by_assignment_owner", (q) => q.eq("assignmentId", id)).collect();

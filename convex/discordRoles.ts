@@ -3,7 +3,7 @@ import { internalAction, internalMutation, internalQuery, mutation, query, type 
 import { internal } from "./_generated/api";
 import type { Doc, Id } from "./_generated/dataModel";
 import { authComponent } from "./auth";
-import { isActive, requireMember, requireStaff, roleOf } from "./access";
+import { isActive, requirePermission, roleOf } from "./access";
 import { isRetryable, memberRoles, retryAfter, setMemberRole, type DiscordFailure } from "./discordApi";
 import { linkOf, scheduleRoleRemoval } from "./discordLinks";
 import { discordSettings, type DiscordEnv } from "../src/lib/discord";
@@ -334,14 +334,13 @@ export const preview = internalAction({
 });
 
 /**
- * "Sinkronkan ulang" on a member's page: an owner runs that member's role sync now, even while a retry waits. Returns a
+ * "Sinkronkan ulang" on a member's page: a holder of `discord.resync` (owners) runs that member's role sync now, even while a retry waits. Returns a
  * message for the page; a member who can't be synced yet is told apart from an error.
  */
 export const resync = mutation({
   args: { ownerId: v.string() },
   handler: async (ctx, { ownerId }) => {
-    const actor = await requireMember(ctx);
-    if (actor.role !== "owner") throw new ConvexError({ code: "FORBIDDEN", message: "Hanya pemilik yang bisa menyinkronkan ulang peran Discord." });
+    await requirePermission(ctx, "discord.resync");
     const setup = roleSetup(process.env);
     if (!setup.configured) return { started: false, message: setup.problem ?? "Sinkronisasi peran Discord belum disiapkan." };
     const link = await linkOf(ctx, ownerId);
@@ -354,12 +353,12 @@ export const resync = mutation({
 
 /**
  * For the members list: whether the role sync is on, the members whose last sync failed or is being retried (the first
- * five by name, and how many), and removals Discord keeps refusing, with the latest reason. Staff only.
+ * five by name, and how many), and removals Discord keeps refusing, with the latest reason. For `members.view`.
  */
 export const health = query({
   args: {},
   handler: async (ctx) => {
-    await requireStaff(ctx);
+    await requirePermission(ctx, "members.view");
     const setup = roleSetup(process.env);
     if (!setup.configured) return { ...setup, failing: 0, failingMembers: [], removals: 0, removalError: null };
     const [failing, removals] = await Promise.all([

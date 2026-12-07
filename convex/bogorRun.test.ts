@@ -5,6 +5,7 @@ import betterAuthTest from "@convex-dev/better-auth/test";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { api, components, internal } from "./_generated/api";
 import schema from "./schema";
+import { withSeededRoles } from "./roles.testing";
 import { fromBase64Url, signToken, toBase64Url, verifyToken } from "./bogorRunToken";
 import { ENGINE_VERSION, LIMITS, TICK_RATE, applyInput, autopilot, scoreOf, startRun, step } from "../src/lib/bogor-run/engine";
 import { BOARD_SIZE, LEADERBOARD_SIZE, RANK_CAP, packInputs, weekKey } from "../src/lib/bogor-run/leaderboard";
@@ -18,7 +19,7 @@ type Test = ReturnType<typeof setup>;
 type Played = { inputs: number[]; endTick: number; score: number };
 type Issued = { token: string; seed: number; issuedAt: number };
 
-function setup() { const t = convexTest(schema, modules); betterAuthTest.register(t); return t; }
+function setup() { const t = convexTest(schema, modules); betterAuthTest.register(t); return withSeededRoles(t); }
 async function account(t: Test, email: string, { name = "Teman Main", profile = true, verified = true } = {}) {
   const user = await t.mutation(components.betterAuth.adapter.create, {
     input: { model: "user", data: { name, email, emailVerified: verified, createdAt: Date.now(), updatedAt: Date.now() } },
@@ -321,7 +322,7 @@ describe("Bogor Run standings", () => {
     const ranks = (board: { entries: { name: string; rank: number | null }[] }) => board.entries.map(({ name, rank }) => [name, rank]);
     expect(ranks(await t.query(api.bogorRun.leaderboard, { period: "week" }))).toEqual([["Cici L.", 1], ["Bima S.", 2], ["Rania P.", 2]]);
     const hideCici = (await owner.query(api.bogorRun.board, { period: "week" })).entries[0];
-    await expect(bima.mutation(api.bogorRun.setHidden, { entryId: hideCici.id, hidden: true })).rejects.toThrow("hanya untuk admin");
+    await expect(bima.mutation(api.bogorRun.setHidden, { entryId: hideCici.id, hidden: true })).rejects.toThrow("hanya untuk pemegang izin");
     await owner.mutation(api.bogorRun.setHidden, { entryId: hideCici.id, hidden: true });
 
     expect(ranks(await t.query(api.bogorRun.leaderboard, { period: "week" }))).toEqual([["Bima S.", 1], ["Rania P.", 1]]);
@@ -450,7 +451,7 @@ describe("Bogor Run moderation", () => {
     await expect(hide(admin, "Admin D.")).rejects.toThrow("Hanya pemilik");
     await expect(hide(admin, "Admin S.")).rejects.toThrow("skormu sendiri");
     await expect(hide(owner, "Pemilik S.")).rejects.toThrow("skormu sendiri");
-    await expect(hide(m1, "Anggota D.")).rejects.toThrow("hanya untuk admin");
+    await expect(hide(m1, "Anggota D.")).rejects.toThrow("hanya untuk pemegang izin");
     await hide(owner, "Pemilik K."); await hide(owner, "Admin D.");
     expect((await t.query(api.bogorRun.leaderboard, { period: "all" })).entries.map(({ name }) => name).sort()).toEqual(["Admin S.", "Anggota D.", "Anggota S.", "Pemilik S."]);
 

@@ -5,11 +5,12 @@ import { makeFunctionReference } from "convex/server";
 import { describe, expect, it } from "vitest";
 import { api, components } from "./_generated/api";
 import schema from "./schema";
+import { withSeededRoles } from "./roles.testing";
 
 const modules = import.meta.glob("./**/*.ts");
 const values = { fullName: "Teman Pengujian", campus: "IPB University", studyProgram: "Ilmu Komputer", instagram: "teman.uji" };
 const steps = [1, 2, 3, 4, 5, 6] as const;
-function setup() { const t = convexTest(schema, modules); betterAuthTest.register(t); return t; }
+function setup() { const t = convexTest(schema, modules); betterAuthTest.register(t); return withSeededRoles(t); }
 async function member(t: ReturnType<typeof setup>, email = "onboarding@example.com", verified = true, expiresAt = Date.now() + 3600000) {
   const user = await t.mutation(components.betterAuth.adapter.create, {
     input: { model: "user", data: { name: "Nama Google", email, emailVerified: verified, createdAt: Date.now(), updatedAt: Date.now() } },

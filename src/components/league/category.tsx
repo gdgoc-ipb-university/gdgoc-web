@@ -4,7 +4,7 @@ import { Arrow } from "@/components/icons";
 import { PixelIcon } from "@/components/pixel-icons";
 import { leagueHref } from "@/lib/league";
 import { leagueArt } from "@/lib/league-art";
-import { categoryHref, leagueCategories, leagueEntrants, leaguePrizes, leagueTheme, leagueThemes, whatsapp, type LeagueCategory, type LeagueJudging } from "@/lib/league-categories";
+import { categoryHref, leagueCategories, leagueEntrants, leaguePrizes, leagueTheme, whatsapp, type LeagueCategory, type LeagueJudging } from "@/lib/league-categories";
 import { guidebookFor } from "@/lib/league-guidebook";
 import { rupiah } from "@/lib/league-prices";
 import { fileRule, leagueWorks } from "@/lib/league-submission";
@@ -34,10 +34,11 @@ function facts() {
 }
 
 /**
- * A category's page (#549): the category and its scene with the main button, what a team hands in and what finalists do,
- * the theme and its AI-agent requirements, the judging criteria by weight, the prizes, the facts every category shares,
- * the season's five dates, the contact and templates, and the two other categories. The category's text is the
- * guidebooks' (`leagueCategories`, #559); every date and price comes from `techLeague`.
+ * A category's page (#549): the category and its scene with the main button and its guidebook, the guidebook's
+ * background, description and goals, what a team hands in and what finalists do, the theme and its AI-agent
+ * requirements, the judging criteria by weight, the prizes, the facts every category shares, the season's five dates,
+ * the contact and templates, and the two other categories. The category's text is the guidebooks' word for word
+ * (`leagueCategories`, #559); every date and price comes from `techLeague`.
  */
 export function LeagueCategoryPage({ category }: { category: LeagueCategory }) {
   const look = trackLooks[category.name];
@@ -48,7 +49,7 @@ export function LeagueCategoryPage({ category }: { category: LeagueCategory }) {
       <div className="league-category-copy">
         <p className="league-category-eyebrow"><span>{category.number}</span> Kategori lomba Tech League</p>
         <h1 id="league-category-title">{category.name}</h1>
-        <p className="league-category-lead">{category.description}</p>
+        <p className="league-category-lead">{category.lead}</p>
         <LeagueActions at={renderTime()} signInLabel="Daftar Sekarang">
           {book && <GuidebookLinks url={book} name={category.name} buttons />}<LeagueLinks />
         </LeagueActions>
@@ -57,6 +58,18 @@ export function LeagueCategoryPage({ category }: { category: LeagueCategory }) {
     </section>
 
     <div className="league-category-body section-width">
+      <section aria-labelledby="league-category-about">
+        <h2 id="league-category-about">Tentang cabang</h2>
+        <div className="league-category-about">
+          <h3>Latar belakang</h3>
+          <p>{category.background}</p>
+          <h3>Deskripsi kegiatan</h3>
+          <p>{category.description}</p>
+          <h3>Tujuan</h3>
+          <ol>{category.goals.map((goal) => <li key={goal}>{goal}</li>)}</ol>
+        </div>
+      </section>
+
       <section aria-labelledby="league-category-work">
         <h2 id="league-category-work">Yang dikumpulkan</h2>
         <div className="league-category-work">
@@ -67,14 +80,15 @@ export function LeagueCategoryPage({ category }: { category: LeagueCategory }) {
           </li>)}</ol>
           <PixelArt art={leagueArt.objectClipboard} className="league-category-object" />
         </div>
-        <p className="league-category-note">Semuanya diunggah di Karya, Dashboard Peserta, paling lambat {dayLabel(techLeague.submission.closesAt)}, pukul 23.59 WIB, lalu terkunci. <strong>Final:</strong> {category.final}</p>
+        <p className="league-category-note">Semuanya diunggah di Karya, Dashboard Peserta, paling lambat {dayLabel(techLeague.submission.closesAt)}, pukul 23.59 WIB, lalu terkunci.</p>
+        <p className="league-category-note"><strong>Final:</strong> {category.final}</p>
       </section>
 
       <section aria-labelledby="league-category-themes">
         <h2 id="league-category-themes">Tema dan agen AI</h2>
-        <p className="league-category-line">Tema: <strong>{leagueTheme}</strong>. Tidak ada kasus dari panitia: tim memilih sendiri satu masalah utama, misalnya di salah satu bidang ini.</p>
-        <ul className="league-category-chips">{leagueThemes.map((theme) => <li key={theme}>{theme}</li>)}</ul>
-        <h3>Syarat agen AI</h3>
+        <p className="league-category-line">Tema: <strong>“{leagueTheme}”</strong></p>
+        <p className="league-category-line">{category.theme}</p>
+        {"agentHeading" in category && <h3>{category.agentHeading}</h3>}
         <ol className="league-category-rules">{category.agentRules.map((rule) => <li key={rule.title}><strong>{rule.title}</strong>{rule.text}</li>)}</ol>
       </section>
 
@@ -84,7 +98,7 @@ export function LeagueCategoryPage({ category }: { category: LeagueCategory }) {
           <h3>{stage}</h3>
           {judging.parts.map((part, index) => <dl key={index} className="league-category-criteria" aria-label={part.name ? `${stage}: ${part.name}` : stage}>
             {part.name && <p>{part.name}</p>}
-            {part.items.map((item) => <div key={item.aspect}><dt>{item.aspect}</dt><dd><span style={{ "--weight": item.weight / 30 } as CSSProperties} />{item.weight}%</dd></div>)}
+            {part.items.map((item) => <div key={item.aspect}><dt>{item.aspect}{"detail" in item && <small>{item.detail}</small>}</dt><dd><span style={{ "--weight": item.weight / 30 } as CSSProperties} />{item.weight}%</dd></div>)}
           </dl>)}
           {judging.note && <p className="league-category-note">{judging.note}</p>}
         </div>)}</div>
@@ -93,6 +107,7 @@ export function LeagueCategoryPage({ category }: { category: LeagueCategory }) {
 
       <section aria-labelledby="league-category-prizes">
         <h2 id="league-category-prizes">Penghargaan</h2>
+        <p className="league-category-line">Penghargaan pada tiap kategori bidang lomba:</p>
         <ul className="league-category-prizes">{leaguePrizes.map((prize, index) => <li key={prize.place} data-place={index + 1}><strong>{prize.place}</strong>{prize.prize}</li>)}</ul>
       </section>
 

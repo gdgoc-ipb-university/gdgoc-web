@@ -31,6 +31,13 @@ describe("dashboard sidebar", () => {
     expect(nav.contains(within(sidebar).getByText("me@example.com"))).toBe(false);
   });
 
+  it("shows a Moderator Discord who isn't staff only Gogo under Kelola (#673)", () => {
+    current = { ...viewer, role: "member", reviewer: false, doorHelper: false, techSupportHandler: false, gogo: true };
+    render(<DashboardShell><h1>Profil</h1></DashboardShell>);
+    const nav = screen.getByRole("navigation", { name: "Navigasi dashboard" });
+    expect(within(within(nav).getByRole("list", { name: "Kelola" })).getAllByRole("link").map((link) => link.textContent)).toEqual(["Gogo"]);
+  });
+
   it("shows the member's photo in the account block, and the initial without one", () => {
     current = { ...viewer, photo: "https://example.convex.cloud/api/storage/photo", photoUploaded: true };
     const { container, unmount } = render(<DashboardShell><h1>Profil</h1></DashboardShell>);

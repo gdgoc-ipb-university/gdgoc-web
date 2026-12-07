@@ -185,11 +185,12 @@ function DiscordRoleHealth() {
   </div>;
 }
 
-export function AccessBadges({ row }: { row: Pick<Row, "role" | "reviewer" | "reviewsByTag" | "techSupportHandler" | "techSupportByTag" | "leagueDocumentReviewer"> }) {
+export function AccessBadges({ row }: { row: Pick<Row, "role" | "reviewer" | "reviewsByTag" | "techSupportHandler" | "techSupportByTag" | "leagueDocumentReviewer" | "gogoModerator"> }) {
   return <span className="dash-badges"><span className="dash-role" data-role={row.role}>{roleLabels[row.role]}</span>
     {(row.reviewer || row.reviewsByTag) && row.role === "member" && <span className="dash-role" data-role="reviewer">Peninjau Apresiasi</span>}
     {row.techSupportHandler && row.role === "member" && <span className="dash-role" data-role="support">Pengelola Tech Support</span>}
     {row.leagueDocumentReviewer && row.role === "member" && <span className="dash-role" data-role="reviewer">Pemeriksa dokumen Tech League</span>}
+    {row.gogoModerator && row.role !== "owner" && <span className="dash-role" data-role="moderator">Moderator Discord</span>}
     {/* Handling it as a confirmed Technical Core Team or BoD member, not by an owner's grant. */}
     {!row.techSupportHandler && row.techSupportByTag && row.role === "member" && <span className="dash-role" data-role="support">Tech Support · divisi Technical</span>}</span>;
 }
@@ -291,6 +292,7 @@ export function MemberActions({ row, viewer, labelled = false }: { row: Pick<Row
   const setReviewer = useMutation(api.dashboard.setReviewer);
   const setTechSupportHandler = useMutation(api.dashboard.setTechSupportHandler);
   const setLeagueDocumentReviewer = useMutation(api.dashboard.setLeagueDocumentReviewer);
+  const setGogoModerator = useMutation(api.dashboard.setGogoModerator);
   const setActive = useMutation(api.dashboard.setActive);
   const setMemberType = useMutation(api.dashboard.setMemberType);
   const setCardRevoked = useMutation(api.cards.setRevoked);
@@ -317,6 +319,10 @@ export function MemberActions({ row, viewer, labelled = false }: { row: Pick<Row
   if (!self && owner && row.role === "member" && (row.leagueDocumentReviewer || row.active)) actions.push(row.leagueDocumentReviewer
     ? { key: "undocuments", group: "access", icon: "user-x", label: "Cabut pemeriksa dokumen Tech League", confirm: `Cabut akses pemeriksa dokumen Tech League dari ${row.fullName}? Keputusan yang sudah ia buat tetap berlaku.`, run: () => setLeagueDocumentReviewer({ ownerId: row.ownerId, reviewer: false }) }
     : { key: "documents", group: "access", icon: "user-plus", label: "Jadikan pemeriksa dokumen Tech League", confirm: `Jadikan ${row.fullName} pemeriksa dokumen Tech League? Ia bisa membuka dokumen pendaftaran peserta, yang berisi data pribadi, lalu menerima atau meminta ulang. Setiap unduhan dan keputusannya tercatat.`, run: () => setLeagueDocumentReviewer({ ownerId: row.ownerId, reviewer: true }) });
+  // Moderator Discord (#673): the Gogo page with its teachers, for members and admins (admins manage the rest of Gogo by role).
+  if (!self && owner && row.role !== "owner" && (row.gogoModerator || row.active)) actions.push(row.gogoModerator
+    ? { key: "unmoderate", group: "access", icon: "user-x", label: "Cabut moderator Discord", confirm: `Cabut akses moderator Discord dari ${row.fullName}? Perubahan yang sudah ia buat di Gogo tetap ada.${row.role === "admin" ? " Sebagai admin, ia tetap bisa mengelola Gogo kecuali pengajarnya." : ""}`, run: () => setGogoModerator({ ownerId: row.ownerId, moderator: false }) }
+    : { key: "moderate", group: "access", icon: "user-plus", label: "Jadikan moderator Discord", confirm: `Jadikan ${row.fullName} moderator Discord? Ia bisa mengelola halaman Gogo: ingatan dan aturan, pengajar, channel, aktivitas, dan riwayat. Ia tidak mendapat akses pengurus lain.`, run: () => setGogoModerator({ ownerId: row.ownerId, moderator: true }) });
   const tagAccess = row.division === "Media & Creative" ? " Core Team dan BoD Media & Creative yang terkonfirmasi bisa meninjau apresiasi."
     : row.division === "Technical" ? " Core Team dan BoD Technical yang terkonfirmasi bisa mengelola antrean Tech Support." : "";
   // A Core Team tag a member chose before tags became staff-assigned (#156) counts once staff confirm it; for Media & Creative that also grants Apresiasi review, for Technical the Tech Support queue.

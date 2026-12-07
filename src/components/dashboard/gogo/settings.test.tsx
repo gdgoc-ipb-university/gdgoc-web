@@ -34,9 +34,13 @@ const teachers = {
   ],
 };
 
+// Who may change the teachers comes with the overview (#673): owners and Moderator Discord.
+const manages = { "gogo:overview": { canManageTeachers: true } };
+const sees = { "gogo:overview": { canManageTeachers: false } };
+
 describe("Pengajar", () => {
   it("lists teachers with who allowed them, and is accessible", async () => {
-    results = { "gogo:teachers": teachers };
+    results = { ...manages, "gogo:teachers": teachers };
     const { container } = show(<GogoTeachers />);
     const rows = within(screen.getByRole("region", { name: "Pengajar Gogo" })).getAllByRole("row").slice(1);
     expect(rows[0].textContent).toContain("di Discord oleh Admin Server");
@@ -46,7 +50,7 @@ describe("Pengajar", () => {
   });
 
   it("lets owners search members who linked Discord and allow one", async () => {
-    results = { "gogo:teachers": teachers, "gogo:teacherCandidates": [{ discordId: "323456789012345678", name: "Sari Lestari", username: "sari.dev" }] };
+    results = { ...manages, "gogo:teachers": teachers, "gogo:teacherCandidates": [{ discordId: "323456789012345678", name: "Sari Lestari", username: "sari.dev" }] };
     show(<GogoTeachers />);
     expect(screen.queryByRole("radio")).toBeNull();
     await userEvent.type(screen.getByRole("searchbox", { name: "Cari anggota" }), "Sari");
@@ -56,7 +60,7 @@ describe("Pengajar", () => {
   });
 
   it("lets owners allow by Discord id and remove after a confirmation", async () => {
-    results = { "gogo:teachers": teachers };
+    results = { ...manages, "gogo:teachers": teachers };
     show(<GogoTeachers />);
     await userEvent.type(screen.getByLabelText("Atau ID Discord"), "12345");
     await userEvent.click(screen.getByRole("button", { name: "Izinkan" }));
@@ -73,10 +77,18 @@ describe("Pengajar", () => {
   });
 
   it("shows admins the list without the controls", () => {
-    results = { "gogo:teachers": teachers };
+    results = { ...sees, "gogo:teachers": teachers };
     show(<GogoTeachers />, { role: "admin" });
     expect(screen.queryByRole("button", { name: "Izinkan" })).toBeNull();
     expect(screen.queryByRole("button", { name: /Hapus pengajar/ })).toBeNull();
+    expect(screen.getByText(/Hanya pemilik dan moderator Discord/)).toBeTruthy();
+  });
+
+  it("gives a Moderator Discord who isn't staff the controls (#673)", () => {
+    results = { ...manages, "gogo:teachers": teachers };
+    show(<GogoTeachers />, { role: "member" });
+    expect(screen.getByRole("button", { name: "Izinkan" })).toBeTruthy();
+    expect(screen.getAllByRole("button", { name: /Hapus pengajar/ })).toHaveLength(2);
   });
 });
 

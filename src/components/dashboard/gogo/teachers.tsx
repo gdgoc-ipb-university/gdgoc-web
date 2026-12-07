@@ -8,7 +8,6 @@ import { readableError } from "@/lib/draft-session";
 import { isSnowflake } from "@/lib/gogo";
 import { dateLabel, LoadingPanel } from "../../appreciation/shared";
 import { ConfirmDialog, IconButton } from "../data-table";
-import { useDashboardViewer } from "../viewer";
 
 type Teacher = FunctionReturnType<typeof api.gogo.teachers>["teachers"][number];
 
@@ -17,7 +16,7 @@ function allowedByLine(teacher: Teacher) {
   return `di dashboard${teacher.allowedBy.name ? ` oleh ${teacher.allowedBy.name}` : ""}`;
 }
 
-/** Owners only: allow a member found by name who linked Discord and joined the server, or anyone by their Discord id. */
+/** Owners and moderators: allow a member found by name who linked Discord and joined the server, or anyone by their Discord id. */
 function AllowForm() {
   const allow = useMutation(api.gogo.allowTeacher);
   const [search, setSearch] = useState("");
@@ -55,32 +54,32 @@ function AllowForm() {
   </form>;
 }
 
-/** The members allowed to teach Gogo rules and jokes. Owners change them; admins see them. */
+/** The members allowed to teach Gogo rules and jokes. Owners and Moderator Discord change them; admins see them. */
 export function GogoTeachers() {
-  const viewer = useDashboardViewer();
+  const overview = useQuery(api.gogo.overview, {});
   const data = useQuery(api.gogo.teachers, {});
   const remove = useMutation(api.gogo.removeTeacher);
   const [removing, setRemoving] = useState<Teacher | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  if (data === undefined) return <LoadingPanel label="Memuat pengajar Gogo…" />;
-  const owner = viewer.role === "owner";
+  if (data === undefined || overview === undefined) return <LoadingPanel label="Memuat pengajar Gogo…" />;
+  const manages = overview.canManageTeachers;
   async function confirmRemove() {
     if (!removing) return;
     setBusy(true); setError("");
     try { await remove({ discordId: removing.discordId }); setRemoving(null); } catch (cause) { setError(readableError(cause)); } finally { setBusy(false); }
   }
   return <>
-    <p className="dash-gogo-lead">Pengajar boleh mengajari Gogo aturan dan lelucon dengan kata pemicu, seperti &quot;imphnen&quot;, lewat Discord. Aturan yang sudah diajarkan tetap ada setelah pengajarnya dihapus; hapus aturannya di Ingatan. {owner ? "Administrator server juga bisa mengizinkan lewat /ingatan izinkan di Discord." : "Hanya pemilik yang bisa mengizinkan atau menghapus pengajar di sini."}</p>
-    {owner && <AllowForm />}
-    {!data.teachers.length ? <div className="app-empty"><h2>Belum ada pengajar.</h2><p>{owner ? "Izinkan anggota di atas, atau lewat Discord." : "Pemilik atau Administrator server bisa mengizinkan anggota."}</p></div>
+    <p className="dash-gogo-lead">Pengajar boleh mengajari Gogo aturan dan lelucon dengan kata pemicu, seperti &quot;imphnen&quot;, lewat Discord. Aturan yang sudah diajarkan tetap ada setelah pengajarnya dihapus; hapus aturannya di Ingatan. {manages ? "Administrator server juga bisa mengizinkan lewat /ingatan izinkan di Discord." : "Hanya pemilik dan moderator Discord yang bisa mengizinkan atau menghapus pengajar di sini."}</p>
+    {manages && <AllowForm />}
+    {!data.teachers.length ? <div className="app-empty"><h2>Belum ada pengajar.</h2><p>{manages ? "Izinkan anggota di atas, atau lewat Discord." : "Pemilik, moderator Discord, atau Administrator server bisa mengizinkan anggota."}</p></div>
       : <div className="dash-table-wrap" tabIndex={0} role="region" aria-label="Pengajar Gogo"><table className="dash-table dash-gogo-table">
-        <thead><tr><th scope="col">Pengajar</th><th scope="col">ID Discord</th><th scope="col">Diizinkan</th>{owner && <th scope="col"><span className="sr-only">Aksi</span></th>}</tr></thead>
+        <thead><tr><th scope="col">Pengajar</th><th scope="col">ID Discord</th><th scope="col">Diizinkan</th>{manages && <th scope="col"><span className="sr-only">Aksi</span></th>}</tr></thead>
         <tbody>{data.teachers.map((teacher) => <tr key={teacher.discordId}>
           <td><strong>{teacher.name ?? "Tanpa nama"}</strong></td>
           <td className="dash-gogo-id">{teacher.discordId}</td>
           <td>{dateLabel(teacher.allowedAt)}, {allowedByLine(teacher)}</td>
-          {owner && <td><IconButton icon="user-x" tone="danger" label={`Hapus pengajar ${teacher.name ?? teacher.discordId}`} onClick={() => { setError(""); setRemoving(teacher); }} /></td>}
+          {manages && <td><IconButton icon="user-x" tone="danger" label={`Hapus pengajar ${teacher.name ?? teacher.discordId}`} onClick={() => { setError(""); setRemoving(teacher); }} /></td>}
         </tr>)}</tbody>
       </table></div>}
     <ConfirmDialog open={removing !== null} title="Hapus pengajar ini?" danger busy={busy} error={error} confirmLabel="Hapus"

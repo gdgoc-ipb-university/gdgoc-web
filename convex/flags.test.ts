@@ -8,6 +8,9 @@ import schema from "./schema";
 import { withSeededRoles } from "./roles.testing";
 import { toJakartaInput } from "../src/lib/assignment";
 
+// Every submission on one page, for tests that read them all.
+const everySubmission = { search: "", review: "all", page: 1, pageSize: 100 } as const;
+
 const modules = import.meta.glob("./**/*.ts");
 const hour = 3600000;
 const FLAG = "GDGOC{join-discord-2026}";
@@ -75,7 +78,7 @@ describe("flag tasks in Kelola tugas", () => {
     // A reviewer added before (only possible by hand) still gets no review view.
     await t.run((ctx) => ctx.db.patch(id, { reviewers: [b.id] }));
     expect(await b.query(api.assignments.reviewing)).toEqual([]);
-    await expect(b.query(api.assignments.submissions, { id, paginationOpts: { numItems: 10, cursor: null } })).rejects.toThrow("hanya untuk pemegang izin");
+    await expect(b.query(api.assignments.submissions, { id, ...everySubmission })).rejects.toThrow("hanya untuk pemegang izin");
     expect(await owner.query(api.assignments.missing, { id })).toEqual({ active: 0, submitted: 0, missing: [] });
   });
 

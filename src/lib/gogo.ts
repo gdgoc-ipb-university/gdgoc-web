@@ -45,6 +45,16 @@ export function matchesFact(fact: { text: string; topic: string; triggers: reado
   const words = search.trim().toLowerCase();
   return !words || [fact.text, fact.topic, ...fact.triggers].some((part) => part.toLowerCase().includes(words));
 }
+/** Riwayat's areas (#685): which part of Gogo a change touched. An import brought facts and teachers, so it is in both. */
+export const auditAreas = ["all", "memory", "teachers", "channels"] as const;
+export type AuditArea = (typeof auditAreas)[number];
+export const auditAreaLabels: Record<AuditArea, string> = { all: "Semua", memory: "Ingatan", teachers: "Pengajar", channels: "Channel" };
+export const auditAreaActions: Record<Exclude<AuditArea, "all">, readonly string[]> = {
+  memory: ["factAdded", "factEdited", "factPinned", "factUnpinned", "factDeleted", "imported"],
+  teachers: ["teacherAllowed", "teacherRemoved", "imported"],
+  channels: ["channelChanged", "channelsReset"],
+};
+
 export const sourceLabels: Record<FactSource, string> = { staff: "Pengurus", trusted: "Pengajar", member: "Member" };
 export const livelinessLabels: Record<Liveliness, string> = { quiet: "Kalem", normal: "Biasa", lively: "Ramai" };
 

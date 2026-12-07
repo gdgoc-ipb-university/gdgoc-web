@@ -45,4 +45,17 @@ describe("a category's page (#549)", () => {
     const book = guidebookFor(category.track);
     if (book) expect(screen.getByRole("link", { name: `Unduh guidebook ${category.name}` }).getAttribute("href")).toBe(book);
   });
+
+  // Each guidebook's "Tautan Penting", in its order, at Program & Development's short links (#656).
+  it.each([
+    { slug: "software-development", templates: [["Template Surat Pernyataan Orisinalitas", "https://ipb.link/orisinalitas-tech-league"], ["Template cover proposal", "https://ipb.link/cover-proposal-tech-league"]] },
+    { slug: "ui-ux-design", templates: [["Template Surat Pernyataan Orisinalitas", "https://ipb.link/orisinalitas-tech-league"], ["Template proposal", "https://ipb.link/proposal-uiux-tech-league"], ["Template cover proposal", "https://ipb.link/cover-proposal-tech-league"]] },
+    { slug: "business-plan", templates: [["Template Surat Pernyataan Orisinalitas", "https://ipb.link/orisinalitas-tech-league"], ["Template proposal", "https://ipb.link/proposal-bpc-tech-league"], ["Template cover proposal", "https://ipb.link/cover-proposal-tech-league"], ["Template Business Model Canvas", "https://ipb.link/bmc-tech-league"], ["Template model keuangan", "https://ipb.link/modeluang-tech-league"]] },
+  ])("lists $slug's templates under Narahubung dan template, each opening in a new tab", async ({ slug, templates }) => {
+    const { container } = render(await CategoryPage(params(slug)));
+    const help = container.querySelector<HTMLElement>("[aria-labelledby='league-category-help']")!;
+    const links = within(help.querySelector("ul")!).getAllByRole("link");
+    expect(links.map((link) => [link.textContent?.trim(), link.getAttribute("href")])).toEqual(templates);
+    for (const link of links) expect(link.getAttribute("target")).toBe("_blank");
+  });
 });

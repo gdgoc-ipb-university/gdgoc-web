@@ -2,7 +2,7 @@ import { memberTagLabel, type MemberType } from "./onboarding";
 import { profileFieldsLabel } from "./profile-edit";
 
 export type AccessEntry = {
-  change: "role" | "reviewer" | "active" | "memberType" | "assignmentReviewer" | "deleted" | "tagConfirmed" | "tagSelfChanged" | "enrolmentRole" | "enrolmentStatus" | "enrolmentEmail" | "card" | "gatheringHelper" | "techSupportHandler" | "photo" | "cohortMentor" | "cardIssued" | "profile" | "memberOprec" | "memberOprecMessage" | "leaguePaid" | "leaguePaymentsExport" | "leagueFileDownload" | "leagueDocumentReviewer" | "leagueDocumentReview" | "leagueDocumentDownload" | "leagueWithdrawalDecision" | "leagueWithdrawalDownload";
+  change: "role" | "reviewer" | "active" | "memberType" | "assignmentReviewer" | "deleted" | "tagConfirmed" | "tagSelfChanged" | "enrolmentRole" | "enrolmentStatus" | "enrolmentEmail" | "card" | "gatheringHelper" | "techSupportHandler" | "photo" | "cohortMentor" | "cardIssued" | "profile" | "memberOprec" | "memberOprecMessage" | "leaguePaid" | "leaguePaymentsExport" | "leagueFileDownload" | "leagueDocumentReviewer" | "leagueDocumentReview" | "leagueDocumentDownload" | "leagueWithdrawalDecision" | "leagueWithdrawalDownload" | "gogoModerator";
   from: string; to: string; actor: string | null; target: string | null; assignment: { title: string | null } | null;
   cohort?: { name: string | null; roles: { key: string; name: string }[] } | null;
   gathering?: { title: string | null } | null;
@@ -54,5 +54,6 @@ export function accessSentence(entry: AccessEntry) {
     case "leagueDocumentDownload": return `${actor} membuka dokumen Tech League: ${entry.from} (${entry.to}).`;
     case "leagueWithdrawalDecision": return entry.to === "confirmed" ? `${actor} mengonfirmasi pengunduran diri Tech League: ${entry.from}.` : `${actor} menolak pengunduran diri Tech League: ${entry.from}, dengan alasan “${entry.to.replace(/^refused: /, "")}”.`;
     case "leagueWithdrawalDownload": return `${actor} membuka surat pengunduran diri Tech League: ${entry.from} (${entry.to}).`;
+    case "gogoModerator": return entry.to === "on" ? `${actor} menjadikan ${target} moderator Discord, yang mengelola Gogo.` : `${actor} mencabut akses moderator Discord dari ${target}.`;
   }
 }

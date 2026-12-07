@@ -49,6 +49,8 @@ export const accessChange = v.union(
   // · Nama, tim “…”"), "confirmed" or "refused: <reason>" in `to`. Or opened its statement: the same `from`, the file
   // name in `to`. The one who asked is the target.
   v.literal("leagueWithdrawalDecision"), v.literal("leagueWithdrawalDownload"),
+  // An owner granted or revoked Moderator Discord, which manages the Gogo page (#673, "on"/"off").
+  v.literal("gogoModerator"),
 );
 export const gatheringStatus = v.union(v.literal("draft"), v.literal("open"), v.literal("closed"));
 export const rubricBreakdown = v.array(v.object({ name: v.string(), max: v.number(), points: v.number() }));
@@ -115,6 +117,8 @@ export default defineSchema({
     techSupportHandler: v.optional(v.boolean()),
     // Review of Tech League registration documents (#520), granted by an owner the same way; owners and admins review by role.
     leagueDocumentReviewer: v.optional(v.boolean()),
+    // Moderator Discord (#673), granted by an owner the same way: the Gogo page, its teachers included, and nothing else.
+    gogoModerator: v.optional(v.boolean()),
     // The member's own photo for the dashboard and the printed card (#146), ahead of the Google photo (photos.ts).
     photoStorageId: v.optional(v.id("_storage")), photoUploadedAt: v.optional(v.number()),
     // Set when the kenalan was finished from Tech League's path while its team registration was open (#464), which lets

@@ -252,6 +252,7 @@ describe("dashboard roles and member management", () => {
       await ctx.db.insert("gameRuns", { ownerId: member.id, nonce: "n", seed: 1, issuedAt: 1, endTick: 1, score: 10, week: "2026-W41", submittedAt: Date.now() });
       await ctx.db.insert("gameBests", { ownerId: member.id, period: "all", score: 10, name: "Anggota", achievedAt: Date.now(), hidden: false });
       await ctx.db.insert("gamePlayers", { ownerId: member.id });
+      await ctx.db.insert("discordLinkTries", { ownerId: member.id, tokens: 4, tokensAt: Date.now() });
     });
 
     await expect(admin.mutation(api.dashboard.deleteAccount, { ownerId: member.id, confirmName: "Anggota Hapus" })).rejects.toThrow("Hanya pemilik");
@@ -262,17 +263,17 @@ describe("dashboard roles and member management", () => {
     });
 
     const left = await t.run(async (ctx) => {
-      const owned = async (table: "appreciations" | "assignmentSubmissions" | "submissionFiles" | "gameRuns" | "gameBests" | "gamePlayers" | "memberProfiles") =>
+      const owned = async (table: "appreciations" | "assignmentSubmissions" | "submissionFiles" | "gameRuns" | "gameBests" | "gamePlayers" | "discordLinkTries" | "memberProfiles") =>
         (await ctx.db.query(table).collect()).filter((doc) => doc.ownerId === member.id).length;
       return {
         profiles: await owned("memberProfiles"), appreciations: await owned("appreciations"), submissions: await owned("assignmentSubmissions"), files: await owned("submissionFiles"),
-        runs: await owned("gameRuns"), bests: await owned("gameBests"), players: await owned("gamePlayers"),
+        runs: await owned("gameRuns"), bests: await owned("gameBests"), players: await owned("gamePlayers"), linkTries: await owned("discordLinkTries"),
         reviews: (await ctx.db.query("submissionReviews").collect()).length, appreciationReviews: (await ctx.db.query("appreciationReviews").collect()).length,
         storage: await Promise.all([storageId, pending].map((idx) => ctx.storage.getUrl(idx))),
         reviewers: (await ctx.db.get(other))?.reviewers, deletions: await ctx.db.query("accountDeletions").collect(),
       };
     });
-    expect(left).toMatchObject({ profiles: 0, appreciations: 0, submissions: 0, files: 0, runs: 0, bests: 0, players: 0, reviews: 0, appreciationReviews: 0, storage: [null, null], reviewers: [] });
+    expect(left).toMatchObject({ profiles: 0, appreciations: 0, submissions: 0, files: 0, runs: 0, bests: 0, players: 0, linkTries: 0, reviews: 0, appreciationReviews: 0, storage: [null, null], reviewers: [] });
     expect(left.deletions).toHaveLength(1);
     expect(left.deletions[0]).toMatchObject({ deletedBy: owner.id });
     expect(JSON.stringify(left.deletions)).not.toContain("member@example.com");

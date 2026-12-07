@@ -94,6 +94,32 @@ describe("Discord in Better Auth", () => {
     await expect(auth.api.linkSocialAccount({ body: { provider: "discord", callbackURL: "/dashboard/profil", scopes: ["email"] }, headers })).rejects.toMatchObject({ body: { code: "DISCORD_LINK_SCOPES" } });
   });
 
+  it("answers 429 with the wait when the account started linking too often (#329)", async () => {
+    const { auth } = setup(async () => ({ retryAfterMs: 11_200 }));
+    const headers = await member(auth, "sering@example.com");
+    const response = await auth.handler(new Request(`${base}/api/auth/link-social`, {
+      method: "POST", headers: { cookie: headers.get("cookie")!, origin: base, "content-type": "application/json" },
+      body: JSON.stringify({ provider: "discord", callbackURL: "/dashboard/profil" }),
+    }));
+    expect(response.status).toBe(429);
+    expect(response.headers.get("retry-after")).toBe("12");
+    expect(await response.json()).toMatchObject({ code: "DISCORD_LINK_BUSY", retryAfter: 12, message: "Terlalu sering mencoba menghubungkan Discord. Coba lagi dalam 12 detik." });
+  });
+
+  it("links nothing but Discord, so no provider skips the account's limit (#329)", async () => {
+    const check = vi.fn(async () => null);
+    const { auth, db } = setup(check);
+    const headers = await member(auth, "satu@example.com");
+    const statuses = await Promise.all(["google", "github", "Discord"].flatMap((provider) => Array.from({ length: 10 }, () => auth.handler(new Request(`${base}/api/auth/link-social`, {
+      method: "POST", headers: { cookie: headers.get("cookie")!, origin: base, "content-type": "application/json" },
+      body: JSON.stringify({ provider, callbackURL: "/dashboard/profil" }),
+    })).then(async (response) => [response.status, ((await response.json()) as { code?: string }).code]))));
+    expect(new Set(statuses.map(String))).toEqual(new Set(["403,LINK_PROVIDER_REFUSED"]));
+    expect(db.verification).toEqual([]);
+    expect(check).not.toHaveBeenCalled();
+    await expect(auth.api.linkSocialAccount({ body: { provider: "google", callbackURL: "/", idToken: { token: "x" } }, headers })).rejects.toMatchObject({ body: { code: "LINK_PROVIDER_REFUSED" } });
+  });
+
   it("never signs anyone in or creates an account through Discord", async () => {
     const { auth, db } = setup();
     const headers = await member(auth, "teman@example.com");

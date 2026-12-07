@@ -29,7 +29,7 @@ vi.mock("@/lib/upload", () => ({ putFile: vi.fn(async (url: string, _file: Blob,
 
 const profile = { fullName: "Rania Putri", institutionKind: "campus", campus: "IPB University", studyProgram: "Ilmu Komputer" } as const;
 const member = (id: string, name: string, extra: object = {}) => ({ _id: id, name, captain: false, you: false, joinedAt: 1, profile: true, ...extra });
-const paid = { amount: 69000, paidAt: Date.parse("2026-12-10T10:00:00+07:00"), reference: "TL23456789ABCDEFGHJK", method: "qris" };
+const paid = { amount: 71281, price: 69000, fee: 2281, paidAt: Date.parse("2026-12-10T10:00:00+07:00"), reference: "TL23456789ABCDEFGHJK", method: "qris" };
 const team = (extra: object = {}) => ({
   _id: "t1", name: "Tim Hujan", track: "software", trackName: "Software Development", captain: true, inviteCode: "ABCD2345", trackLocked: false, accepted: false, withdrawnAt: null, works: { submittedAt: null, changed: false }, documents: { needed: 6, accepted: 0, waiting: 6, again: 0, missing: 0, complete: false, submitted: true },
   standing: "complete", size: { min: 2, max: 4 }, lock: null, registration: null, paid, members: [member("m1", "Rania Putri", { captain: true, you: true }), member("m2", "Bima Sakti")], ...extra,
@@ -73,7 +73,22 @@ describe("Karya before a team can hand in", () => {
     expect(registration.closest("p")?.textContent).toBe("Karya bisa dikumpulkan setelah Tim Hujan terdaftar. Selesaikan pendaftarannya di menu Pendaftaran sebelum Senin, 4 Januari 2027, 23.59 WIB.");
     expect(within(section()).queryByRole("button")).toBeNull();
     expect(section().querySelector("input")).toBeNull();
+    // The category's guidebook, once Program & Development share it (#512).
+    expect(section().textContent).toContain("Ketentuan lengkap tiap butir ada di guidebook Software Development. Guidebook dibagikan di sini setelah terbit.");
     await accessible(container);
+  });
+
+  it("links the team's own category's guidebook to view and download (#512)", () => {
+    const books = { ...techLeague.guidebooks };
+    Object.assign(techLeague.guidebooks, { uiux: "https://example.com/uiux.pdf", software: "https://drive.google.com/file/d/1SwDev/view?usp=sharing" });
+    try {
+      show(mine({ paid: null }), submission({ registered: false }));
+      expect(within(section()).getByRole("link", { name: "Lihat guidebook Software Development" }).getAttribute("href")).toBe("https://drive.google.com/file/d/1SwDev/view?usp=sharing");
+      expect(within(section()).getByRole("link", { name: "Unduh guidebook Software Development" }).getAttribute("href")).toBe("https://drive.google.com/uc?export=download&id=1SwDev");
+      expect(within(section()).queryByRole("link", { name: /UI\/UX/ })).toBeNull();
+    } finally {
+      Object.assign(techLeague.guidebooks, books);
+    }
   });
 
   it("keeps an unregistered team out while the window is open, and a registered one waiting before it", () => {

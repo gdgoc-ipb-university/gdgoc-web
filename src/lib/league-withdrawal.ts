@@ -27,7 +27,7 @@ export const withdrawalLabels: Record<Exclude<WithdrawalState, "pending" | "reje
 /** What a withdrawn team is called, on Dashboard Peserta and for staff. */
 export const withdrawnLabel = "Mengundurkan diri";
 /** The fee rule the guidebooks state, said in both forms. */
-export const noRefund = "Biaya pendaftaran tidak dikembalikan.";
+export const noRefund = "Biaya pendaftaran dan biaya layanan pembayaran tidak dikembalikan.";
 /** The longest reason staff write when refusing a request, as for a document asked again. */
 export const maxRefusalLength = maxReasonLength;
 /** How many statements one team may start uploading in an hour. */

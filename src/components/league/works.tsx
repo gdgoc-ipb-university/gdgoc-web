@@ -11,10 +11,10 @@ import { readableError } from "@/lib/draft-session";
 import {
   acceptOf, declaredType, documentsFirst, duplicateFiles, duplicateProblem, fileProblem, fileRule, leagueWorks, linkProblem, megabytes, missingWorks, workLabels, type FileField, type LinkField, type WorkField,
 } from "@/lib/league-submission";
+import { guidebookFor } from "@/lib/league-guidebook";
 import { pesertaHref } from "@/lib/league-peserta";
 import type { LeagueTrack } from "@/lib/league-team";
 import { wibLabel } from "@/lib/league-time";
-import { techLeague } from "@/lib/tech-league";
 import { putFile } from "@/lib/upload";
 
 type Submission = NonNullable<FunctionReturnType<typeof api.leagueSubmissions.current>>;
@@ -80,6 +80,7 @@ export function WorksReceipt({ track, submission, open, captain }: { track: Leag
 export function WorksForm({ track, submission, onSaved, onCancel }: { track: LeagueTrack; submission: Submission; onSaved?: () => void; onCancel?: () => void }) {
   const save = useMutation(api.leagueSubmissions.save);
   const fields = leagueWorks[track];
+  const book = guidebookFor(track);
   const links = fields.filter((field): field is LinkField => field.kind === "link");
   // What the form opened on: the submission, or what a team saved before saving became one step and never handed in.
   const [opened] = useState(() => ({ works: submission.final ?? submission.draft ?? noWorks, base: submission.final?.version ?? 0, edit: Boolean(submission.final) }));
@@ -168,7 +169,7 @@ export function WorksForm({ track, submission, onSaved, onCancel }: { track: Lea
       </p>}
       <label className="league-consent">
         <input type="checkbox" checked={accepted} onChange={(event) => { setAccepted(event.target.checked); setError(""); }} aria-describedby={error ? "league-works-error" : undefined} />
-        <span>Karya ini hasil kerja tim kami dan mengikuti ketentuan lomba{techLeague.guidebookUrl && <> di <a href={techLeague.guidebookUrl} target="_blank" rel="noreferrer">guidebook</a></>}.</span>
+        <span>Karya ini hasil kerja tim kami dan mengikuti ketentuan lomba{book && <> di <a href={book} target="_blank" rel="noreferrer">guidebook</a></>}.</span>
       </label>
       <div className="league-actions">
         <button type="submit" className="button button-blue">{busy ? "Menyimpan…" : action} <Arrow /></button>

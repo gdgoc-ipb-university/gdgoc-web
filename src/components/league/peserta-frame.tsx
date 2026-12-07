@@ -10,6 +10,7 @@ import { chapterPeriod } from "@/lib/chapter";
 import { leagueHref, mainHref } from "@/lib/league";
 import { leagueLogo } from "@/lib/league-logo";
 import { pesertaSections, type PesertaSection } from "@/lib/league-peserta";
+import { techLeagueTwibbon } from "@/lib/tech-league";
 import { PassBarcode, PassLanyard, PassSlot } from "./peserta-pass-art";
 import { SignOut } from "./sign-out";
 
@@ -54,6 +55,7 @@ export function PesertaFrame({ current, sections, account, team, footer, childre
     { href: leagueHref("/"), label: "Beranda Tech League", icon: "home" },
     { href: leagueHref("/jadwal"), label: "Jadwal", icon: "calendar" },
     { href: leagueHref("/faq"), label: "Tanya jawab", icon: "notebook" },
+    { href: leagueHref(techLeagueTwibbon.path), label: "Twibbon", icon: "image" },
     ...(account && account !== "loading" && account.member ? [{ href: mainHref("/dashboard"), label: "Dashboard member GDGoC IPB", icon: "building" as const }] : []),
   ];
   const close = () => setOpen(false);

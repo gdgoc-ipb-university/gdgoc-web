@@ -5,7 +5,7 @@ import { getFunctionName, type FunctionReference } from "convex/server";
 import { LeagueTeamArea } from "./team";
 
 // Withdrawing from a registered team (#589), in the league's team area against a fake Convex and a fake upload.
-const paid = { amount: 79000, paidAt: Date.parse("2026-12-08T09:00:00+07:00"), reference: "TL23456789ABCDEFGHJK", method: "qris" };
+const paid = { amount: 81611, price: 79000, fee: 2611, paidAt: Date.parse("2026-12-08T09:00:00+07:00"), reference: "TL23456789ABCDEFGHJK", method: "qris" };
 const team = (extra: object = {}) => ({
   _id: "t1", name: "Tim Hujan", track: "software", trackName: "Software Development", captain: false, inviteCode: null, trackLocked: false, accepted: false, withdrawnAt: null,
   works: { submittedAt: null, changed: false }, documents: { needed: 6, accepted: 0, waiting: 6, again: 0, missing: 0, complete: false, submitted: true }, standing: "complete", size: { min: 2, max: 4 },
@@ -62,7 +62,7 @@ describe("withdrawing from a registered team", () => {
     fireEvent.click(open);
     const form = within(panel()).getByRole("form", { name: "Mengundurkan diri dari tim" });
     expect(document.activeElement?.textContent).toBe("Mengundurkan diri dari tim");
-    expect(form.textContent).toContain("Biaya pendaftaran tidak dikembalikan.");
+    expect(form.textContent).toContain("Biaya pendaftaran dan biaya layanan pembayaran tidak dikembalikan.");
     expect(within(form).getByRole("link", { name: "template surat pernyataan" }).getAttribute("href")).toBe("https://ipb.link/pengunduran-anggota-tech-league");
     expect(form.textContent).toContain("PDF, maksimal 2 MB");
     await accessible(container);
@@ -112,7 +112,7 @@ describe("withdrawing from a registered team", () => {
     fireEvent.click(within(panel()).getByRole("button", { name: "Tim mengundurkan diri" }));
     const form = within(panel()).getByRole("form", { name: "Tim mengundurkan diri" });
     expect(within(form).getByRole("link", { name: "template surat pernyataan" }).getAttribute("href")).toBe("https://ipb.link/pengunduran-tim-tech-league");
-    expect(form.textContent).toContain("Biaya pendaftaran tidak dikembalikan.");
+    expect(form.textContent).toContain("Biaya pendaftaran dan biaya layanan pembayaran tidak dikembalikan.");
     await accessible(container);
     fireEvent.change(within(form).getByLabelText(/Surat pernyataan pengunduran diri/), { target: { files: [pdf()] } });
     fireEvent.click(within(form).getByRole("button", { name: "Ajukan pengunduran diri" }));

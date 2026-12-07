@@ -94,6 +94,7 @@ beforeEach(() => {
 afterEach(() => { cleanup(); vi.restoreAllMocks(); setActive.mockClear(); push.mockClear(); loads.mockClear(); sessionStorage.clear(); });
 
 describe("members table", () => {
+  // The axe audit walks the whole 25-row table, which took 7 s on a busy CI runner.
   it("is an accessible table with numbered pages", async () => {
     const { container } = show();
     expect(bodyRows()).toHaveLength(25);
@@ -103,7 +104,7 @@ describe("members table", () => {
     expect((within(pages).getByRole("button", { name: "Halaman sebelumnya" }) as HTMLButtonElement).disabled).toBe(true);
     const result = await axe.run(container, { runOnly: { type: "tag", values: ["wcag2a", "wcag2aa", "wcag21aa", "wcag22aa"] }, rules: { "color-contrast": { enabled: false } } });
     expect(result.violations.map(({ id, nodes }) => ({ id, elements: nodes.map((node) => node.html) }))).toEqual([]);
-  });
+  }, 20_000);
 
   it("keeps the page, sort, filter, and page size in the URL", async () => {
     const user = userEvent.setup();

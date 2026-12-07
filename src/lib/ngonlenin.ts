@@ -38,7 +38,8 @@ export function ngonleninConfig(env: { NGONLENIN_API_KEY?: string; NGONLENIN_API
 
 /**
  * What the league sends, and nothing more (PRD 8.4): the amount, the method and bank, the captain's name and email, our
- * reference and the team home to come back to. No phone, metadata or teammates. The gateway fee stays the merchant's.
+ * reference and the team home to come back to. No phone, metadata or teammates. The amount is the total, registration
+ * fee and payment service fee together (`chargeFor`, #611), since Ngonlenin takes its fees out of it.
  */
 export type CreateRequest = {
   amount: number; method: "qris" | "va"; bank?: string; customerName: string; customerEmail: string; externalId: string; returnUrl?: string;
@@ -82,7 +83,11 @@ async function call(config: NgonleninConfig, path: string, init: { method: "GET"
   return { ok: true, data };
 }
 
-/** Creates a payment. The gateway's own fee stays the merchant's (`gatewayFeePaidByMerchant`, PRD section 13 question 4). */
+/**
+ * Creates a payment. `gatewayFeePaidByMerchant` stays at Ngonlenin's default, true: the gateway's fee comes out of the
+ * amount, like Ngonlenin's own fee, and `chargeFor` has put both on top of the registration fee (#611). Setting it to
+ * false would not charge the payer more.
+ */
 export async function createPayment(config: NgonleninConfig, request: CreateRequest): Promise<NgonleninResult<CreatedPayment>> {
   const result = await call(config, "/payments", { method: "POST", body: { ...request, gatewayFeePaidByMerchant: true } });
   if (!result.ok) return result;

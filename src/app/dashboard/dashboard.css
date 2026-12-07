@@ -204,18 +204,12 @@ a.dash-file:hover { text-decoration: underline; text-underline-offset: 3px; }
 .dash-profile-education { margin-bottom: 22px; }
 .dash-profile-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 20px; margin-top: 26px; }
 .dash-saved { display: inline-flex; align-items: center; gap: 6px; margin: 0; font-size: 13px; color: #2e692e; }
-.dash-combo-control, .dash-at-field { display: flex; align-items: stretch; height: var(--control-h); border: 1px solid var(--control-line); background: white; }
-.dash-combo-control:focus-within, .dash-at-field:focus-within { border-color: var(--blue); outline: 2px solid #4285f43d; outline-offset: 2px; }
-.dash-combobox[data-invalid] .dash-combo-control, .dash-at-field:has([aria-invalid="true"]) { border-color: #c24032; }
-.app-field .dash-combo-control input, .app-field .dash-at-field input { flex: 1; min-width: 0; height: auto; border: 0; outline: none; background: transparent; }
+.dash-at-field { display: flex; align-items: stretch; height: var(--control-h); border: 1px solid var(--control-line); background: white; }
+.dash-at-field:focus-within { border-color: var(--blue); outline: 2px solid #4285f43d; outline-offset: 2px; }
+.dash-at-field:has([aria-invalid="true"]) { border-color: #c24032; }
+.app-field .dash-at-field input { flex: 1; min-width: 0; height: auto; border: 0; outline: none; background: transparent; }
 .app-field .dash-at-field input { padding-left: 2px; }
 .dash-at-field > span { display: flex; align-items: center; padding-left: 13px; font-size: 14px; color: var(--muted); }
-.dash-combo-trigger { flex: none; width: 44px; display: grid; place-items: center; padding: 0; border: 0; background: transparent; color: var(--muted); cursor: pointer; }
-.dash-combo-trigger:hover, .dash-combobox[data-open] .dash-combo-trigger { color: var(--blue); }
-.dash-combo-popover { width: var(--trigger-width); }
-.dash-combo-text { display: grid; gap: 1px; min-width: 0; }
-.dash-combo-text small { font-size: 11px; line-height: 1.5; font-weight: 400; color: var(--muted); }
-.dash-combo-empty { margin: 0; padding: 10px; font-size: 13px; line-height: 1.6; color: var(--muted); }
 
 /* Rich text, shared by the answer editor and rendered answers. */
 .rich-text { font-size: 14px; line-height: 1.75; color: var(--ink); overflow-wrap: anywhere; }
@@ -726,7 +720,7 @@ th[aria-sort="ascending"] .dash-sort, th[aria-sort="descending"] .dash-sort { co
 /* "Instagram diubah 12 Nov" (#235): amber like an unconfirmed tag, since staff check the follow and twibbon again. */
 .dash-table-person .dash-ig-changed, .dash-facts .dash-ig-changed { display: block; font-size: 11px; color: #785511; }
 /* A member's linked Discord account for staff (#242): under the email in the table, a fact on the member's page. */
-.dash-table-person .dash-discord-handle, .dash-gogo-candidate .dash-discord-handle { display: inline-flex; align-items: center; gap: 4px; font-size: 11px; color: #3940a0; }
+.dash-table-person .dash-discord-handle { display: inline-flex; align-items: center; gap: 4px; font-size: 11px; color: #3940a0; }
 .dash-discord-handle svg { flex: none; }
 .dash-discord-fact { display: grid; gap: 4px; justify-items: start; }
 .dash-discord-fact .dash-fact-row { flex-wrap: wrap; gap: 6px 10px; }
@@ -1067,16 +1061,12 @@ th[aria-sort="ascending"] .dash-sort, th[aria-sort="descending"] .dash-sort { co
 .dash-gogo-check { display: flex; align-items: center; gap: 10px; font-size: 13px; cursor: pointer; }
 .dash-gogo-check input { width: 18px; height: 18px; margin: 0; accent-color: var(--blue); }
 /* A match with its Discord username under the name (#673): the radio beside both lines, over the field's block label. */
-.dash-gogo-candidates .dash-gogo-check { display: flex; margin: 0; font-size: 13px; }
-.dash-gogo-candidates .dash-gogo-check input { flex: none; min-height: 0; padding: 0; }
-.dash-gogo-candidate { display: grid; gap: 2px; }
 .dash-gogo-lead { max-width: 72ch; margin: 0 0 16px; font-size: 13px; color: var(--muted); }
 .dash-gogo-id { font: 500 12px/1.4 var(--font-mono), monospace; font-variant-numeric: tabular-nums; }
 .dash-gogo-allow { display: grid; gap: 14px; margin-bottom: 18px; max-width: 760px; }
 .dash-gogo-allow h2 { margin: 0; font-size: 16px; }
 .dash-gogo-allow-fields { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin: 0; padding: 0; border: 0; min-width: 0; }
 .dash-gogo-allow .button { justify-self: start; }
-.dash-gogo-candidates { display: grid; gap: 8px; margin: 10px 0 0; padding: 0; border: 0; min-width: 0; }
 .dash-gogo-mode { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px 20px; margin-bottom: 14px; }
 .dash-gogo-mode p { flex: 1 1 420px; margin: 0; font-size: 14px; }
 .dash-gogo-mode[data-configured="false"] { border-left: 4px solid #c98a12; }

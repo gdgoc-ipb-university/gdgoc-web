@@ -14,7 +14,8 @@ import { PixelIcon } from "../pixel-icons";
 import { DialogContent, DialogFooter } from "./data-table";
 import { STAFF_RELOAD_MS, useLoadedQuery } from "./loaded-query";
 
-type Team = FunctionReturnType<typeof api.league.staffTeams>[number];
+/** The team "Tandai lunas" marks, from the Tim tab. */
+type Team = Pick<FunctionReturnType<typeof api.leagueStaff.teams>["rows"][number], "_id" | "name" | "lock">;
 const statusTone: Record<PaymentStatus, string> = { claimed: "missing", pending: "missing", paid: "done", expired: "closed", failed: "late" };
 
 /** Saves `text` as a CSV file from the browser. */

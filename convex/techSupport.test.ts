@@ -25,6 +25,8 @@ async function account(t: Test, email: string, name: string) {
   }));
   return Object.assign(t.withIdentity({ subject: user._id, sessionId: session._id, email }), { id: user._id as string });
 }
+// The whole queue on one page.
+const everything = { search: "", status: "all", page: 1, pageSize: 100 } as const;
 const values = (extra: Partial<TechSupportValues> = {}): TechSupportValues => ({
   competition: "Gemastik 2026", competitionUrl: "https://gemastik.kemdikbud.go.id", deadline: "2099-11-20", participation: "team",
   teamName: "Tim Dino", helpKinds: ["Review pitch deck", "Ideasi"], progress: "Sudah ada prototipe dan proposal awal.", whatsapp: "0812-3456-7890", discord: "", ...extra,
@@ -69,7 +71,7 @@ describe("Tech Support requests", () => {
     const doc = (...content: unknown[]) => JSON.stringify({ type: "doc", content });
     const link = paragraph("Demo", [{ type: "link", attrs: { href: "https://example.com/demo", target: "_blank" } }]);
     await member.mutation(api.techSupport.submit, { values: values({ progress: "diabaikan", progressDoc: doc(paragraph("Prototipe jalan."), link, { type: "paragraph" }) }) });
-    const [request] = (await handler.query(api.techSupport.queue, {})).requests;
+    const [request] = (await handler.query(api.techSupport.queue, everything)).rows;
     expect(request.progress).toBe("Prototipe jalan.\nDemo");
     expect(JSON.parse(request.progressDoc!)).toEqual({ type: "doc", content: [paragraph("Prototipe jalan."), paragraph("Demo", [{ type: "link", attrs: { href: "https://example.com/demo" } }])] });
     // 500 lines of four characters is 2,000 for the editor; one more is refused, as is a document outside the allowlist.
@@ -105,7 +107,7 @@ describe("Tech Support requests", () => {
       ownerId: member.id, competition: "Hology", competitionUrl: "https://hology.ub.ac.id", deadline: "2099-12-01", participation: "solo",
       helpKinds: ["Ideasi"], progress: "Ide.", status: "closed", submittedAt: 1, updatedAt: 1,
     }));
-    const queue = (await handler.query(api.techSupport.queue, {})).requests.map(({ competition, whatsapp, discord }) => ({ competition, whatsapp, discord }));
+    const queue = (await handler.query(api.techSupport.queue, everything)).rows.map(({ competition, whatsapp, discord }) => ({ competition, whatsapp, discord }));
     expect(queue).toEqual([
       { competition: "Gemastik 2026", whatsapp: "+6285712345678", discord: null },
       { competition: "Gemastik 2026", whatsapp: "+6281234567890", discord: "rania.dev" },
@@ -126,17 +128,17 @@ describe("Tech Support requests", () => {
   it("opens the queue to owners, admins and granted handlers only, and only while the grant and account last", async () => {
     const { owner, admin, handler, member } = await world();
     await member.mutation(api.techSupport.submit, { values: values() });
-    for (const caller of [owner, admin, handler]) expect((await caller.query(api.techSupport.queue, {})).requests).toHaveLength(1);
-    await expect(member.query(api.techSupport.queue, {})).rejects.toThrow(/“Kelola antrean Tech Support”/);
-    const [row] = (await handler.query(api.techSupport.queue, {})).requests;
+    for (const caller of [owner, admin, handler]) expect((await caller.query(api.techSupport.queue, everything)).rows).toHaveLength(1);
+    await expect(member.query(api.techSupport.queue, everything)).rejects.toThrow(/“Kelola antrean Tech Support”/);
+    const [row] = (await handler.query(api.techSupport.queue, everything)).rows;
     expect(row.member).toMatchObject({ name: "Rania Member", email: "member@example.com", campus: "IPB University" });
 
     await owner.mutation(api.dashboard.setActive, { ownerId: handler.id, active: false });
-    await expect(handler.query(api.techSupport.queue, {})).rejects.toThrow(/dinonaktifkan/);
+    await expect(handler.query(api.techSupport.queue, everything)).rejects.toThrow(/dinonaktifkan/);
     await owner.mutation(api.dashboard.setActive, { ownerId: handler.id, active: true });
     expect(await handler.query(api.dashboard.viewer, {})).toMatchObject({ permissions: expect.arrayContaining(["techSupport.handle"]) });
     await owner.mutation(api.dashboard.setTechSupportHandler, { ownerId: handler.id, handler: false });
-    await expect(handler.query(api.techSupport.queue, {})).rejects.toThrow(/“Kelola antrean Tech Support”/);
+    await expect(handler.query(api.techSupport.queue, everything)).rejects.toThrow(/“Kelola antrean Tech Support”/);
     expect(await handler.query(api.dashboard.viewer, {})).toMatchObject({ permissions: expect.not.arrayContaining(["techSupport.handle"]) });
     expect(await admin.query(api.dashboard.viewer, {})).toMatchObject({ permissions: expect.arrayContaining(["techSupport.handle"]) });
   });
@@ -158,13 +160,13 @@ describe("Tech Support requests", () => {
     const id = await member.mutation(api.techSupport.submit, { values: values() });
 
     for (const caller of [core, bod]) {
-      expect((await caller.query(api.techSupport.queue, {})).requests).toHaveLength(1);
+      expect((await caller.query(api.techSupport.queue, everything)).rows).toHaveLength(1);
       expect(await caller.query(api.dashboard.viewer, {})).toMatchObject({ permissions: expect.arrayContaining(["techSupport.handle"]) });
     }
     await core.mutation(api.techSupport.handle, { id, status: "matched", mentorName: "Dika", note: "" });
-    expect((await core.query(api.techSupport.queue, {})).requests[0]).toMatchObject({ status: "matched", handledBy: "Tekno Core" });
+    expect((await core.query(api.techSupport.queue, everything)).rows[0]).toMatchObject({ status: "matched", handledBy: "Tekno Core" });
     for (const caller of [self, media, member]) {
-      await expect(caller.query(api.techSupport.queue, {})).rejects.toThrow(/“Kelola antrean Tech Support”/);
+      await expect(caller.query(api.techSupport.queue, everything)).rejects.toThrow(/“Kelola antrean Tech Support”/);
       await expect(caller.mutation(api.techSupport.handle, { id, status: "closed", mentorName: "Dika", note: "" })).rejects.toThrow(/“Kelola antrean Tech Support”/);
       expect(await caller.query(api.dashboard.viewer, {})).toMatchObject({ permissions: expect.not.arrayContaining(["techSupport.handle"]) });
     }
@@ -179,13 +181,13 @@ describe("Tech Support requests", () => {
 
     // Leaving Technical ends it, and coming back brings it back.
     await admin.mutation(api.dashboard.setMemberType, { ownerId: core.id, memberType: "core", division: "Community & External" });
-    await expect(core.query(api.techSupport.queue, {})).rejects.toThrow(/“Kelola antrean Tech Support”/);
+    await expect(core.query(api.techSupport.queue, everything)).rejects.toThrow(/“Kelola antrean Tech Support”/);
     expect(await row(core.id)).toEqual({ roles: [], handles: false });
     await admin.mutation(api.dashboard.setMemberType, { ownerId: core.id, memberType: "core", division: "Technical" });
-    expect((await core.query(api.techSupport.queue, {})).requests).toHaveLength(1);
+    expect((await core.query(api.techSupport.queue, everything)).rows).toHaveLength(1);
     // So does deactivation, until the account is active again.
     await admin.mutation(api.dashboard.setActive, { ownerId: core.id, active: false });
-    await expect(core.query(api.techSupport.queue, {})).rejects.toThrow(/dinonaktifkan/);
+    await expect(core.query(api.techSupport.queue, everything)).rejects.toThrow(/dinonaktifkan/);
     expect(await core.query(api.dashboard.viewer, {})).toMatchObject({ permissions: expect.not.arrayContaining(["techSupport.handle"]) });
     expect(await row(core.id)).toEqual({ roles: [], handles: false });
     await admin.mutation(api.dashboard.setActive, { ownerId: core.id, active: true });
@@ -194,7 +196,7 @@ describe("Tech Support requests", () => {
     // An owner's grant still works on its own, and outlasts the tag: moved out of Technical, a granted member keeps the queue.
     await owner.mutation(api.dashboard.setTechSupportHandler, { ownerId: bod.id, handler: true });
     await owner.mutation(api.dashboard.setMemberType, { ownerId: bod.id, memberType: "bod", division: "" });
-    expect((await bod.query(api.techSupport.queue, {})).requests).toHaveLength(1);
+    expect((await bod.query(api.techSupport.queue, everything)).rows).toHaveLength(1);
     expect(await row(bod.id)).toEqual({ roles: ["Pengelola Tech Support"], handles: true });
   });
 
@@ -220,19 +222,19 @@ describe("Tech Support requests", () => {
       await expect(handler.mutation(api.techSupport.handle, { id, status: "matched", mentorName: "Dika", note: "x".repeat(501) })).rejects.toThrow(/Catatan maksimal/);
 
       await handler.mutation(api.techSupport.handle, { id, status: "matched", mentorName: " Dika  Aprilio Wibowo ", note: "Dihubungi lewat WhatsApp." });
-      const matched = (await handler.query(api.techSupport.queue, {})).requests[0];
+      const matched = (await handler.query(api.techSupport.queue, everything)).rows[0];
       expect(matched).toMatchObject({ status: "matched", mentorName: "Dika Aprilio Wibowo", note: "Dihubungi lewat WhatsApp.", handledBy: "Sari Comex", closedAt: null });
       expect((await member.query(api.techSupport.mine, {}))[0]).toMatchObject({ status: "matched", mentorName: "Dika Aprilio Wibowo" });
 
       vi.setSystemTime(Date.now() + 2 * hour); // sessions last a day
       await handler.mutation(api.techSupport.handle, { id, status: "inProgress", mentorName: "Dika Aprilio Wibowo", note: "" });
       await handler.mutation(api.techSupport.handle, { id, status: "closed", mentorName: "Dika Aprilio Wibowo", note: "Selesai mock judging." });
-      const closed = (await handler.query(api.techSupport.queue, {})).requests[0];
+      const closed = (await handler.query(api.techSupport.queue, everything)).rows[0];
       expect(closed).toMatchObject({ status: "closed", matchedAt: matched.matchedAt });
       expect(closed.closedAt).toBeGreaterThan(matched.matchedAt!);
       await expect(handler.mutation(api.techSupport.handle, { id, status: "matched", mentorName: "Dika", note: "" })).rejects.toThrow(/tidak bisa langsung/);
       await handler.mutation(api.techSupport.handle, { id, status: "inProgress", mentorName: "Dika Aprilio Wibowo", note: "" });
-      expect((await handler.query(api.techSupport.queue, {})).requests[0]).toMatchObject({ status: "inProgress", closedAt: null, matchedAt: matched.matchedAt });
+      expect((await handler.query(api.techSupport.queue, everything)).rows[0]).toMatchObject({ status: "inProgress", closedAt: null, matchedAt: matched.matchedAt });
     } finally { vi.useRealTimers(); }
   });
 
@@ -249,10 +251,44 @@ describe("Tech Support requests", () => {
     await handler.mutation(api.techSupport.handle, { id: teammate, status: "closed", mentorName: "Maghfira", note: "" });
     await handler.mutation(api.techSupport.handle, { id: declined, status: "closed", mentorName: "", note: "Di luar cakupan." });
 
-    const { kpis } = await handler.query(api.techSupport.queue, {});
+    const { kpis } = await handler.query(api.techSupport.queue, everything);
     expect(kpis).toEqual({ facilitated: 3, teams: 1, byStatus: { new: 1, matched: 1, inProgress: 1, closed: 2 } });
     await handler.mutation(api.techSupport.handle, { id: otherTeam, status: "matched", mentorName: "Badzlan", note: "" });
-    expect((await handler.query(api.techSupport.queue, {})).kpis).toMatchObject({ facilitated: 4, teams: 2 });
+    expect((await handler.query(api.techSupport.queue, everything)).kpis).toMatchObject({ facilitated: 4, teams: 2 });
+  });
+
+  it("serves the queue a page at a time by tab, with each tab's count, searching competitions, teams, mentors and names (#685)", async () => {
+    const { t, handler, member, other } = await world();
+    const gemastik = await member.mutation(api.techSupport.submit, { values: values() });
+    const hology = await member.mutation(api.techSupport.submit, { values: values({ competition: "Hology", participation: "solo" }) });
+    const compfest = await other.mutation(api.techSupport.submit, { values: values({ competition: "Compfest", teamName: "Byte Squad" }) });
+    const arkavidia = await other.mutation(api.techSupport.submit, { values: values({ competition: "Arkavidia", teamName: "Tim Lain" }) });
+    // One hour apart, oldest first, so the order is the submission's and not the clock's.
+    await t.run(async (ctx) => { for (const [index, id] of [gemastik, hology, compfest, arkavidia].entries()) await ctx.db.patch(id, { submittedAt: 1_800_000_000_000 + index * hour }); });
+    await handler.mutation(api.techSupport.handle, { id: hology, status: "matched", mentorName: "Maghfira Aulia", note: "" });
+    await handler.mutation(api.techSupport.handle, { id: compfest, status: "closed", mentorName: "", note: "" });
+    const queue = (args: Partial<{ search: string; status: "open" | "all" | "new" | "matched" | "inProgress" | "closed"; page: number; pageSize: number }>) =>
+      handler.query(api.techSupport.queue, { ...everything, ...args });
+    const names = (result: { rows: { competition: string }[] }) => result.rows.map((row) => row.competition);
+
+    const open = await queue({ status: "open" });
+    expect(names(open)).toEqual(["Arkavidia", "Hology", "Gemastik 2026"]);
+    expect(open.counts).toEqual({ open: 3, all: 4, new: 2, matched: 1, inProgress: 0, closed: 1 });
+    expect(open.waiting).toEqual([1_800_000_000_000 + 3 * hour, 1_800_000_000_000]);
+    expect(names(await queue({ status: "closed" }))).toEqual(["Compfest"]);
+    // Two a page: the second holds the oldest, and a page past the end comes back as the last.
+    expect(await queue({ status: "open", page: 2, pageSize: 2 })).toMatchObject({ rows: [{ competition: "Gemastik 2026" }], total: 3, page: 2, pageCount: 2 });
+    expect(await queue({ status: "open", page: 9, pageSize: 2 })).toMatchObject({ page: 2 });
+
+    // A team, a mentor, a competition, then a member's name through the profiles' search index.
+    const byte = await queue({ search: "byte" });
+    expect(names(byte)).toEqual(["Compfest"]);
+    expect(byte.counts).toMatchObject({ all: 1, open: 0, closed: 1 });
+    expect(names(await queue({ search: "maghfira" }))).toEqual(["Hology"]);
+    expect(names(await queue({ search: "gemastik" }))).toEqual(["Gemastik 2026"]);
+    expect(names(await queue({ search: "Bima" }))).toEqual(["Arkavidia", "Compfest"]);
+    // The program's counts cover every request, whatever the search.
+    expect(byte.kpis.byStatus).toEqual({ new: 2, matched: 1, inProgress: 0, closed: 1 });
   });
 
   it("deletes a member's requests, with their contact, with their account", async () => {

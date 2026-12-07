@@ -17,6 +17,11 @@ export type TechSupportStatus = "new" | "matched" | "inProgress" | "closed";
 export const techSupportStatuses: TechSupportStatus[] = ["new", "matched", "inProgress", "closed"];
 export const techSupportStatusLabels: Record<TechSupportStatus, string> = { new: "Baru", matched: "Mentor ditemukan", inProgress: "Berjalan", closed: "Selesai" };
 
+/** The queue's tabs (#685): the requests not yet closed, then all of them, then each status. */
+export const techSupportQueueFilters = ["open", "all", ...techSupportStatuses] as const;
+export type TechSupportQueueFilter = (typeof techSupportQueueFilters)[number];
+export const techSupportQueueFilterLabels: Record<TechSupportQueueFilter, string> = { open: "Belum selesai", all: "Semua", ...techSupportStatusLabels };
+
 /**
  * Where a request can go from each status. Matched and in progress need a mentor; a closed request can be reopened.
  * Going back to new keeps the mentor's name on record.

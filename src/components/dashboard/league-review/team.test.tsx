@@ -21,7 +21,10 @@ function teamData(extra: object = {}) {
       { _id: "m1", ownerId: "u1", name: "Bima Sakti", captain: true, you: false, memberPage: false, documents: docs([file("d1", "waiting"), file("d2", "accepted", { reviewedBy: "Aldio", reviewedAt: at }), file("d3", "waiting")]) },
       { _id: "m2", ownerId: "u2", name: "Citra Lestari", captain: false, you: false, memberPage: false, documents: docs([file("d4", "again", { reason: "Buram." }), null, file("d6", "waiting")]) },
     ],
-    papers: [{ _id: "w1", kind: "member", state: "waiting", member: "Citra Lestari", askedAt: at, decidedAt: null, reason: null }],
+    papers: [
+      { _id: "w1", kind: "member", state: "waiting", member: "Citra Lestari", target: null, askedAt: at, decidedAt: null, reason: null },
+      { _id: "w2", kind: "removal", state: "refused", member: "Bima Sakti", target: "Citra Lestari", askedAt: at, decidedAt: at, reason: "Belum ada bukti." },
+    ],
     ...extra,
   };
 }
@@ -61,6 +64,7 @@ describe("one team's documents for a reviewer", () => {
     expect(within(bima).getByText("Diterima oleh Aldio, 9 Des 2026, 08.00 WIB.", { exact: false })).toBeTruthy();
     expect(within(member("Citra Lestari")).getByText(/Alasan: Buram\./)).toBeTruthy();
     expect(screen.getByText("Mengundurkan diri dari tim · Citra Lestari")).toBeTruthy();
+    expect(screen.getByText("Kapten mengeluarkan anggota · Citra Lestari")).toBeTruthy();
     await user.click(within(bima).getByRole("button", { name: "Terima Bukti pelajar atau mahasiswa aktif · Bima Sakti" }));
     expect(decide).toHaveBeenCalledWith({ documentId: "d1", decision: "accepted" });
     expect(reloaded).toHaveBeenCalledTimes(1);

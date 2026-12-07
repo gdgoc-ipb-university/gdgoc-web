@@ -10,7 +10,6 @@
 import type { WithoutSystemFields } from "convex/server";
 import { internalMutation, type MutationCtx, type QueryCtx } from "./_generated/server";
 import type { Doc, Id } from "./_generated/dataModel";
-import { reviewsByTag } from "./auth";
 import { divisions } from "../src/lib/onboarding";
 import { audienceGroups, type AudienceGroup } from "../src/lib/assignment";
 
@@ -26,8 +25,6 @@ export function countKeys(profile: NewProfile | null): string[] {
   const tagged = profile.memberType === "core" || profile.memberType === "bod";
   return [
     "members",
-    ...(profile.role === "admin" ? ["admins"] : []),
-    ...(profile.appreciationReviewer || reviewsByTag(profile) ? ["reviewers"] : []),
     ...(tagged ? [profile.memberType!] : []),
     ...(profile.deactivatedAt ? ["deactivated"] : []),
     ...(tagged && !profile.tagConfirmedAt ? ["unconfirmed"] : []),
@@ -93,14 +90,15 @@ export async function audienceCounts(ctx: QueryCtx): Promise<Record<AudienceGrou
   return Object.fromEntries(audienceGroups.map((group) => [group, counts.get(`audience:${group}`) ?? 0])) as Record<AudienceGroup, number>;
 }
 
+/** The counts a profile decides. Who holds which role is counted from the assignments (`dashboard.stats`, #702). */
 export type MemberStats = {
-  members: number; admins: number; reviewers: number; core: number; bod: number; deactivated: number; owners: number;
+  members: number; core: number; bod: number; deactivated: number; owners: number;
   unconfirmed: number; league: number; divisions: Record<string, number>;
 };
 
 /**
  * The stored counts, with the owners' profiles (one or two) read to correct for access the allowlist gives: an owner is
- * never counted as admin or deactivated. Null until the first rebuild.
+ * never counted as deactivated. Null until the first rebuild.
  */
 export async function countedStats(ctx: QueryCtx, owners: Set<string>): Promise<MemberStats | null> {
   const row = await ctx.db.query("memberStats").first();
@@ -111,8 +109,7 @@ export async function countedStats(ctx: QueryCtx, owners: Set<string>): Promise<
     .filter((profile): profile is Profile => Boolean(profile?.completedAt));
   return {
     members: count("members"),
-    admins: count("admins") - ownerProfiles.filter((profile) => profile.role === "admin").length,
-    reviewers: count("reviewers"), core: count("core"), bod: count("bod"),
+    core: count("core"), bod: count("bod"),
     deactivated: count("deactivated") - ownerProfiles.filter((profile) => profile.deactivatedAt).length,
     owners: ownerProfiles.length,
     unconfirmed: count("unconfirmed"), league: count("league"),

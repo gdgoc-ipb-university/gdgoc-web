@@ -6,6 +6,7 @@ import { useEffect, useReducer } from "react";
 import { getFunctionName, type FunctionReference } from "convex/server";
 import { compareMembers, matchesFilters, noFilters, pageSlice, type MemberFilters, type MemberSort } from "@/lib/member-table";
 import { instagramChangedLabel } from "@/lib/profile-edit";
+import { filterChips } from "./member-filters";
 import { MembersPage } from "./members";
 import { ViewerContext, type DashboardViewer } from "./viewer";
 import { keysFor } from "./viewer.testing";
@@ -52,13 +53,14 @@ const healthy = { configured: true, problem: null as string | null, failing: 0, 
 let health = healthy;
 // The member oprec (#464): closed, as on a fresh deployment, until a test changes it.
 let oprec = { open: false, message: null as string | null, updatedAt: null as number | null, updatedBy: null as string | null };
+const roleIds: Record<string, string> = { "Moderator Discord": "k1moderatordiscordrole0000000000" };
 function list(name: string, args: Args) {
   if (name === "discordRoles:health") return health;
   if (name === "memberOprec:status") return { open: oprec.open, message: oprec.message, leagueOpenEarly: false };
   if (name === "memberOprec:panel") return oprec;
-  if (name === "dashboard:stats") return { members: 30, owners: 0, admins: 0, reviewers: 0, core: 1, bod: 0, deactivated: 1, unconfirmed: 1, league: 1, divisions: { Technical: 1 } };
+  if (name === "dashboard:stats") return { members: 30, owners: 0, withRoles: 1, roles: [{ id: "k1moderatordiscordrole0000000000", name: "Moderator Discord", members: 1 }], core: 1, bod: 0, deactivated: 1, unconfirmed: 1, league: 1, divisions: { Technical: 1 } };
   const filters = { ...noFilters, ...args.filters };
-  const matching = rows.filter((row) => matchesFilters({ ...row, access: row.role, reviewer: row.permissions.includes("appreciations.review"), league: row.joinedVia === "league" }, filters) && row.fullName.toLowerCase().includes(args.search.toLowerCase()));
+  const matching = rows.filter((row) => matchesFilters({ ...row, owner: row.role === "owner", roles: row.roles.map((name) => roleIds[name] ?? name), league: row.joinedVia === "league" }, filters) && row.fullName.toLowerCase().includes(args.search.toLowerCase()));
   matching.sort(compareMembers(args.sort ?? "joined-desc"));
   const slice = pageSlice(matching.length, args.page, args.pageSize);
   return { rows: matching.slice(slice.start, slice.end), total: matching.length, page: slice.page, pageSize: slice.pageSize, pageCount: slice.pageCount };
@@ -147,6 +149,29 @@ describe("members table", () => {
     await user.click(screen.getByRole("button", { name: "Hapus filter Status: Nonaktif" }));
     expect(search()).toBe("");
     expect(bodyRows()).toHaveLength(25);
+  });
+
+  it("filters by the roles given by hand, owners, or no role, with their counts (#702)", async () => {
+    const user = userEvent.setup();
+    show();
+    await user.click(screen.getByRole("button", { name: "Filter" }));
+    const dialog = await screen.findByRole("dialog", { name: "Filter anggota" });
+    const group = within(dialog).getByRole("group", { name: /^Peran(?! komunitas)/ });
+    expect(within(group).getAllByRole("checkbox").map((box) => box.closest("label")?.textContent)).toEqual(["Pemilik0", "Moderator Discord1", "Tanpa peran29"]);
+    await user.click(within(group).getByRole("checkbox", { name: /Moderator Discord/ }));
+    await user.click(within(dialog).getByRole("button", { name: "Tampilkan 1 anggota" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(search()).toBe("?role=k1moderatordiscordrole0000000000");
+    expect(bodyRows().map((row) => within(row).getByRole("rowheader").textContent)).toEqual([expect.stringContaining("Wati")]);
+    expect(screen.getByRole("button", { name: "Hapus filter Peran: Moderator Discord" })).toBeTruthy();
+  });
+
+  it("names the roles it knows in the chip and counts the rest, as on the print page that has no names (#702)", () => {
+    const admin = "k17adminrole000000000000000000", humas = "k17humasrole000000000000000000";
+    const label = (roles: string[], known: { id: string; name: string }[] = []) => filterChips({ ...noFilters, roles }, known).map((chip) => chip.label);
+    expect(label(["owner", admin, humas], [{ id: admin, name: "Admin" }])).toEqual(["Peran: Pemilik, Admin, 1 peran lain"]);
+    expect(label([admin, humas])).toEqual(["Peran: 2 peran"]);
+    expect(label(["none"])).toEqual(["Peran: Tanpa peran"]);
   });
 
   it("prints everyone matching the filters, or members ticked across pages (#159)", async () => {

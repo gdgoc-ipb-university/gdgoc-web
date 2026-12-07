@@ -11,6 +11,9 @@ const page = { numItems: 20, cursor: null };
 const everyone = { search: "", filters: {}, page: 1, pageSize: 20 };
 
 function setup() { const t = convexTest(schema, modules); betterAuthTest.register(t); return withSeededRoles(t); }
+/** A seeded system role, once a call has seeded them. */
+const systemRole = async (t: ReturnType<typeof setup>, system: string) =>
+  (await t.run((ctx) => ctx.db.query("roles").withIndex("by_system", (q) => q.eq("system", system)).unique()))!;
 async function account(t: ReturnType<typeof setup>, email: string, { onboarded = true, name = email.split("@")[0] } = {}) {
   const user = await t.mutation(components.betterAuth.adapter.create, {
     input: { model: "user", data: { name, email, emailVerified: true, createdAt: Date.now(), updatedAt: Date.now() } },
@@ -49,8 +52,16 @@ describe("dashboard roles and member management", () => {
     expect(await member.query(api.dashboard.viewer)).toMatchObject({ role: "admin" });
     await expect(member.mutation(api.dashboard.setRole, { ownerId: other.id, role: "admin" })).rejects.toThrow("“Kelola peran”");
     await expect(owner.mutation(api.dashboard.setRole, { ownerId: owner.id, role: "member" })).rejects.toThrow("konfigurasi server");
-    const admins = await member.query(api.dashboard.members, { ...everyone, filters: { access: ["admin" as const] } });
-    expect(admins.rows.map((row) => row.email)).toEqual(["member@example.com"]);
+    // The Peran facet (#702): a role given by hand, owners, or members without a role.
+    const adminRole = (await systemRole(t, "admin"))._id;
+    const emails = async (roles: string[]) => (await member.query(api.dashboard.members, { ...everyone, filters: { roles } })).rows.map((row) => row.email).sort();
+    expect(await emails([adminRole])).toEqual(["member@example.com"]);
+    expect(await emails(["owner"])).toEqual(["owner@example.com"]);
+    expect(await emails(["none"])).toEqual(["other@example.com"]);
+    expect(await emails(["owner", adminRole])).toEqual(["member@example.com", "owner@example.com"]);
+    // A page loaded before #702 still sends the old facets, which are ignored.
+    const old = { ...everyone, filters: { access: ["admin"], reviewer: false, league: false } };
+    expect((await member.query(api.dashboard.members, old)).rows).toHaveLength(3);
     await owner.mutation(api.dashboard.setRole, { ownerId: member.id, role: "member" });
     expect(await member.query(api.dashboard.viewer)).toMatchObject({ role: "member" });
     const profile = await t.run((ctx) => ctx.db.query("memberProfiles").withIndex("by_owner", (q) => q.eq("ownerId", member.id)).unique());
@@ -64,7 +75,12 @@ describe("dashboard roles and member management", () => {
     await account(t, "fresh@example.com", { onboarded: false });
     const rows = (await owner.query(api.dashboard.members, everyone)).rows;
     expect(rows.map((row) => [row.email, row.role]).sort()).toEqual([["member@example.com", "member"], ["owner@example.com", "owner"]]);
-    expect(await owner.query(api.dashboard.stats)).toMatchObject({ members: 2, owners: 1, admins: 0, reviewers: 0, core: 0, bod: 0, deactivated: 0, unconfirmed: 0 });
+    const stats = await owner.query(api.dashboard.stats);
+    expect(stats).toMatchObject({ members: 2, owners: 1, withRoles: 0, core: 0, bod: 0, deactivated: 0, unconfirmed: 0 });
+    // Roles given by hand only: tag roles follow from the community tag.
+    expect(stats.roles.map((role) => [role.name, role.members])).toEqual([
+      ["Admin", 0], ["Moderator Discord", 0], ["Pengelola Tech Support", 0], ["Peninjau Apresiasi", 0], ["Peninjau Dokumen Tech League", 0],
+    ]);
   });
 
   it("lets only owners export members, with every onboarded member and their review access", async () => {
@@ -161,9 +177,8 @@ describe("dashboard roles and member management", () => {
     // BoD set by staff is confirmed from the start.
     await admin.mutation(api.dashboard.setMemberType, { ownerId: board.id, memberType: "bod", division: "Media & Creative" });
     expect(await board.query(api.dashboard.viewer)).toMatchObject({ permissions: expect.arrayContaining(["appreciations.review"]) });
-    const reviewers = await admin.query(api.dashboard.members, { ...everyone, filters: { reviewer: true } });
-    expect(reviewers.rows.map((row) => [row.fullName, row.roles, row.permissions.includes("appreciations.review"), row.tagConfirmed]).sort()).toEqual([["Bima BoD", [], true, true], ["Mira Media", [], true, true]]);
-    expect(await admin.query(api.dashboard.stats)).toMatchObject({ reviewers: 2 });
+    const tagged = await admin.query(api.dashboard.members, { ...everyone, filters: { community: ["core", "bod"], divisions: ["Media & Creative"], tag: "confirmed" } });
+    expect(tagged.rows.map((row) => [row.fullName, row.roles, row.permissions.includes("appreciations.review"), row.tagConfirmed]).sort()).toEqual([["Bima BoD", [], true, true], ["Mira Media", [], true, true]]);
     expect((await owner.query(api.dashboard.exportMembers, { paginationOpts: page })).page.find((row) => row.fullName === "Mira Media")).toMatchObject({ permissions: expect.arrayContaining(["appreciations.review"]) });
 
     // Deactivation suspends it; reactivation brings it back.
@@ -304,8 +319,10 @@ describe("dashboard roles and member management", () => {
     expect(await member.query(api.dashboard.viewer)).toMatchObject({ role: "member", permissions: expect.arrayContaining(["appreciations.review"]) });
     expect(await member.query(api.auth.viewer)).toMatchObject({ isAdmin: true });
     expect((await member.query(api.appreciations.queue, queue)).page).toEqual([]);
-    expect((await owner.query(api.dashboard.members, { ...everyone, filters: { reviewer: true } })).rows.map((row) => [row.email, row.roles])).toEqual([["member@example.com", ["Peninjau Apresiasi"]]]);
-    expect(await owner.query(api.dashboard.stats)).toMatchObject({ reviewers: 1, admins: 1 });
+    const reviewerRole = (await systemRole(t, "appreciationReviewer"))._id;
+    expect((await owner.query(api.dashboard.members, { ...everyone, filters: { roles: [reviewerRole] } })).rows.map((row) => [row.email, row.roles])).toEqual([["member@example.com", ["Peninjau Apresiasi"]]]);
+    const held = (name: string) => expect.objectContaining({ name, members: 1 });
+    expect(await owner.query(api.dashboard.stats)).toMatchObject({ withRoles: 2, roles: expect.arrayContaining([held("Admin"), held("Peninjau Apresiasi")]) });
 
     // Deactivation suspends review without clearing the grant; reactivation restores it.
     await owner.mutation(api.dashboard.setActive, { ownerId: member.id, active: false });
@@ -366,7 +383,7 @@ describe("dashboard roles and member management", () => {
     expect(found.rows.map((row) => row.fullName)).toEqual(["Rania Putri"]);
   });
 
-  it("filters members by access, community, division, tag confirmation, status, and review, and counts each option", async () => {
+  it("filters members by role, community, division, tag confirmation and status, and counts each option", async () => {
     const t = setup();
     const owner = await account(t, "owner@example.com", { name: "Pemilik" });
     const admin = await account(t, "admin@example.com", { name: "Admin" });
@@ -382,18 +399,18 @@ describe("dashboard roles and member management", () => {
       await ctx.db.patch(profile!._id, { memberType: "core", division: "Technical" });
     });
     const names = async (filters: object) => (await owner.query(api.dashboard.members, { ...everyone, filters, sort: "name-asc" as const })).rows.map((row) => row.fullName);
-    expect(await names({ access: ["owner"] })).toEqual(["Pemilik"]);
-    expect(await names({ access: ["owner", "admin"] })).toEqual(["Admin", "Pemilik"]);
-    expect(await names({ access: ["member"] })).toEqual(["Media", "Pergi", "Tekno"]);
+    const adminRole = (await systemRole(t, "admin"))._id;
+    expect(await names({ roles: ["owner"] })).toEqual(["Pemilik"]);
+    expect(await names({ roles: ["owner", adminRole] })).toEqual(["Admin", "Pemilik"]);
+    expect(await names({ roles: ["none"] })).toEqual(["Media", "Pergi", "Tekno"]);
     expect(await names({ community: ["core"] })).toEqual(["Media", "Tekno"]);
     expect(await names({ community: ["core"], divisions: ["Technical"] })).toEqual(["Tekno"]);
     expect(await names({ tag: "unconfirmed" })).toEqual(["Tekno"]);
     expect(await names({ tag: "confirmed" })).toEqual(["Media"]);
-    expect(await names({ reviewer: true })).toEqual(["Media"]);
     expect(await names({ status: "deactivated" })).toEqual(["Pergi"]);
-    expect(await names({ status: "active", access: ["member"] })).toEqual(["Media", "Tekno"]);
+    expect(await names({ status: "active", roles: ["none"] })).toEqual(["Media", "Tekno"]);
     expect(await owner.query(api.dashboard.stats)).toMatchObject({
-      members: 5, owners: 1, admins: 1, core: 2, bod: 0, reviewers: 1, deactivated: 1, unconfirmed: 1,
+      members: 5, owners: 1, withRoles: 1, core: 2, bod: 0, deactivated: 1, unconfirmed: 1,
       divisions: expect.objectContaining({ Technical: 1, "Media & Creative": 1, "Program & Development": 0 }),
     });
   });

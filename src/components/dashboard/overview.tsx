@@ -91,7 +91,7 @@ function StaffOverview() {
   return <>
     <dl className="dash-stats">
       <div><dt>Member aktif</dt><dd>{stats ? stats.members - stats.deactivated : "…"}</dd></div>
-      <div><dt>Admin</dt><dd>{stats ? stats.admins : "…"}</dd></div>
+      <div><dt>Pemegang peran</dt><dd>{stats ? stats.withRoles : "…"}</dd></div>
       <div><dt>Nonaktif</dt><dd>{stats ? stats.deactivated : "…"}</dd></div>
     </dl>
     <div className="dash-actions"><Link className="button button-blue" href="/dashboard/tugas/baru">Buat tugas <PixelIcon name="plus" size={18} /></Link><Link className="button button-quiet" href="/dashboard/anggota">Kelola anggota</Link></div>

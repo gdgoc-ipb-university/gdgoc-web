@@ -37,23 +37,31 @@ describe("members table", () => {
   it("round-trips the list state through the URL and drops unknown values", () => {
     const state = {
       search: "budi", sort: "name-asc" as const, page: 3, pageSize: 50,
-      filters: { access: ["admin" as const], community: ["core" as const, "bod" as const], divisions: ["Media & Creative"], status: "active" as const, tag: "unconfirmed" as const, reviewer: true, league: true },
+      filters: { roles: ["owner", "k57a2bq8xh0v1c9n3m4d5e6f7g8h9j0k"], community: ["core" as const, "bod" as const], divisions: ["Media & Creative"], status: "active" as const, tag: "unconfirmed" as const, league: true },
     };
-    expect(listQueryString(state)).toBe("?q=budi&access=admin&community=core&community=bod&division=Media+%26+Creative&status=active&tag=unconfirmed&reviewer=1&league=1&sort=name-asc&page=3&size=50");
+    expect(listQueryString(state)).toBe("?q=budi&role=owner&role=k57a2bq8xh0v1c9n3m4d5e6f7g8h9j0k&community=core&community=bod&division=Media+%26+Creative&status=active&tag=unconfirmed&league=1&sort=name-asc&page=3&size=50");
     expect(readListState(new URLSearchParams(listQueryString(state)))).toEqual(state);
     expect(listQueryString(defaultListState)).toBe("");
-    expect(readListState(new URLSearchParams("access=root&division=Sales&status=gone&tag=x&reviewer=yes&league=true&sort=random&page=-2&size=7"))).toEqual(defaultListState);
+    expect(readListState(new URLSearchParams("role=Admin&role=<x>&division=Sales&status=gone&tag=x&league=true&sort=random&page=-2&size=7"))).toEqual(defaultListState);
+    // Links from before #702 drop the Akses and Peninjau apresiasi facets.
+    expect(readListState(new URLSearchParams("access=admin&reviewer=1&community=core")).filters).toEqual({ ...noFilters, community: ["core"] });
   });
 
   it("matches AND across facets and OR within one, and counts active facets", () => {
-    const member = { access: "member" as const, memberType: "core", division: "Technical", active: true, tagConfirmed: false, reviewer: false, league: false };
+    const member = { owner: false, roles: [] as string[], memberType: "core", division: "Technical", active: true, tagConfirmed: false, league: false };
     expect(matchesFilters(member, noFilters)).toBe(true);
     expect(matchesFilters(member, { ...noFilters, community: ["core", "bod"], divisions: ["Technical"] })).toBe(true);
-    expect(matchesFilters(member, { ...noFilters, community: ["core"], access: ["admin"] })).toBe(false);
+    expect(matchesFilters(member, { ...noFilters, community: ["core"], roles: ["admin-role"] })).toBe(false);
+    // Roles given by hand (#702): any of the chosen; none for a member without one; an owner only as an owner.
+    expect(matchesFilters(member, { ...noFilters, roles: ["none"] })).toBe(true);
+    expect(matchesFilters({ ...member, roles: ["r1", "r2"] }, { ...noFilters, roles: ["r2", "owner"] })).toBe(true);
+    expect(matchesFilters({ ...member, roles: ["r1"] }, { ...noFilters, roles: ["none"] })).toBe(false);
+    expect(matchesFilters({ ...member, owner: true, roles: ["r1"] }, { ...noFilters, roles: ["r1"] })).toBe(false);
+    expect(matchesFilters({ ...member, owner: true }, { ...noFilters, roles: ["owner"] })).toBe(true);
     expect(matchesFilters(member, { ...noFilters, tag: "unconfirmed" })).toBe(true);
     expect(matchesFilters({ ...member, memberType: "member" }, { ...noFilters, tag: "unconfirmed" })).toBe(false);
     expect(matchesFilters({ ...member, memberType: null }, { ...noFilters, community: ["member"] })).toBe(true);
-    expect(activeFilterCount({ ...noFilters, community: ["core", "bod"], status: "deactivated", reviewer: true })).toBe(3);
+    expect(activeFilterCount({ ...noFilters, community: ["core", "bod"], status: "deactivated", roles: ["owner", "none"] })).toBe(3);
     // Members who joined through Tech League's path (#464).
     expect(matchesFilters(member, { ...noFilters, league: true })).toBe(false);
     expect(matchesFilters({ ...member, league: true }, { ...noFilters, league: true, community: ["core"] })).toBe(true);

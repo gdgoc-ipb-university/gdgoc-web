@@ -10,6 +10,7 @@ import { catalystCohort, inCohortRoles, normalizeCohort, normalizeEmail, normali
 import { importBatch, importLimits, isEmail } from "../src/lib/enrolment-import";
 import { byDeadline, isLate } from "../src/lib/assignment";
 import { solveOf } from "./flags";
+import { pageSlice } from "../src/lib/member-table";
 
 const cohortInput = v.object({ slug: v.string(), name: v.string(), roles: v.array(cohortRole), attendanceTarget: v.optional(v.number()) });
 
@@ -140,7 +141,10 @@ export const list = query({
   },
 });
 
-/** One cohort and all its participants for staff, with each signed-in participant's profile name and campus. */
+/**
+ * One cohort for staff: its teams, mentors and counts, and its active participants by name and role for forming teams
+ * (the profile name once signed in), without emails. The participants table reads `participants` a page at a time (#685).
+ */
 export const roster = query({
   args: { slug: v.string() },
   handler: async (ctx, { slug }) => {
@@ -150,6 +154,7 @@ export const roster = query({
     const rows = await ctx.db.query("enrolments").withIndex("by_cohort_email", (q) => q.eq("cohortId", cohort._id)).collect();
     const mentorRows = await ctx.db.query("cohortMentors").withIndex("by_cohort_role", (q) => q.eq("cohortId", cohort._id)).collect();
     const teams = await ctx.db.query("teams").withIndex("by_cohort", (q) => q.eq("cohortId", cohort._id)).collect();
+    const active = rows.filter((row) => row.status === "active");
     return {
       cohort: { _id: cohort._id, slug: cohort.slug, name: cohort.name, status: cohort.status, roles: cohort.roles },
       teams: teams.map((team) => ({ _id: team._id, name: team.name })).sort((a, b) => a.name.localeCompare(b.name, "id", { numeric: true })),
@@ -160,14 +165,69 @@ export const roster = query({
         ]);
         return { _id: row._id, ownerId: row.ownerId, role: row.role, name: profile?.fullName || user?.name || "Member", active: !profile?.deactivatedAt };
       })),
-      rows: await Promise.all(rows.map(async (row) => {
+      counts: { participants: rows.length, active: active.length, claimed: active.filter((row) => row.ownerId).length },
+      members: await Promise.all(active.map(async (row) => {
         const profile = row.ownerId ? await ctx.db.query("memberProfiles").withIndex("by_owner", (q) => q.eq("ownerId", row.ownerId!)).unique() : null;
-        return {
-          _id: row._id, email: row.email, name: row.name, role: row.role, status: row.status, ownerId: row.ownerId ?? null, claimedAt: row.claimedAt ?? null, teamId: row.teamId ?? null,
-          importedAt: row.importedAt, fullName: profile?.fullName ?? null, campus: profile?.campus ?? null,
-        };
+        return { _id: row._id, name: profile?.fullName ?? row.name, role: row.role, teamId: row.teamId ?? null };
       })),
     };
+  },
+});
+
+const participantStatus = v.union(v.literal("all"), v.literal("claimed"), v.literal("unclaimed"), v.literal("withdrawn"));
+
+/**
+ * One page of a cohort's participants for staff (#685), by the form's name, with each signed-in participant's profile
+ * name and campus. `role` is a role's key or "all"; `status` is signed in, not yet, or withdrawn; `team` "none" keeps
+ * the active participants without a team. The search reads the form's name and the email, and the profile name through
+ * the profiles' search index. `counts` gives each role's number after the search, status and team, and `all` their sum.
+ * A cohort has a few hundred participants, so they are one read; profiles are read for the page only.
+ */
+export const participants = query({
+  args: {
+    cohortId: v.id("cohorts"), search: v.string(), role: v.string(), status: participantStatus, team: v.union(v.literal("all"), v.literal("none")),
+    page: v.number(), pageSize: v.number(),
+  },
+  handler: async (ctx, { cohortId, search, role, status, team, page, pageSize }) => {
+    await requirePermission(ctx, "programs.view");
+    const cohort = await ctx.db.get(cohortId);
+    if (!cohort) notFound();
+    const [rows, teams] = await Promise.all([
+      ctx.db.query("enrolments").withIndex("by_cohort_email", (q) => q.eq("cohortId", cohortId)).collect(),
+      ctx.db.query("teams").withIndex("by_cohort", (q) => q.eq("cohortId", cohortId)).collect(),
+    ]);
+    const teamIds = new Set<string>(teams.map((row) => row._id));
+    const term = search.trim().slice(0, 80), lower = term.toLowerCase();
+    const named = term ? new Set((await ctx.db.query("memberProfiles").withSearchIndex("search_name", (q) => q.search("fullName", term)).take(256)).map((profile) => profile.ownerId)) : null;
+    const statusOf = (row: Doc<"enrolments">) => row.status === "withdrawn" ? "withdrawn" : row.ownerId ? "claimed" : "unclaimed";
+    const found = rows.filter((row) => (status === "all" || statusOf(row) === status)
+      && (team === "all" || (row.status === "active" && !(row.teamId && teamIds.has(row.teamId))))
+      && (!named || named.has(row.ownerId ?? "") || row.name.toLowerCase().includes(lower) || row.email.includes(lower)));
+    const counts: Record<string, number> = { all: found.length, ...Object.fromEntries(cohort.roles.map((item) => [item.key, 0])) };
+    for (const row of found) if (row.role in counts && row.role !== "all") counts[row.role] += 1;
+    const shown = (role === "all" ? found : found.filter((row) => row.role === role))
+      .sort((a, b) => a.name.localeCompare(b.name, "id") || a.email.localeCompare(b.email));
+    const slice = pageSlice(shown.length, page, pageSize);
+    return {
+      rows: await Promise.all(shown.slice(slice.start, slice.end).map(async (row) => {
+        const profile = row.ownerId ? await ctx.db.query("memberProfiles").withIndex("by_owner", (q) => q.eq("ownerId", row.ownerId!)).unique() : null;
+        return {
+          _id: row._id, email: row.email, name: row.name, role: row.role, status: row.status, ownerId: row.ownerId ?? null, claimedAt: row.claimedAt ?? null,
+          teamId: row.teamId ?? null, importedAt: row.importedAt, fullName: profile?.fullName ?? null, campus: profile?.campus ?? null,
+        };
+      })),
+      counts, total: shown.length, page: slice.page, pageSize: slice.pageSize, pageCount: slice.pageCount,
+    };
+  },
+});
+
+/** Every participant's email, form name and role, for planning an import against the cohort (#685). */
+export const importRoster = query({
+  args: { cohortId: v.id("cohorts") },
+  handler: async (ctx, { cohortId }) => {
+    await requirePermission(ctx, "programs.manage");
+    const rows = await ctx.db.query("enrolments").withIndex("by_cohort_email", (q) => q.eq("cohortId", cohortId)).collect();
+    return rows.map((row) => ({ email: row.email, name: row.name, role: row.role }));
   },
 });
 

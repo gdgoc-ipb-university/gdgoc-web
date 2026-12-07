@@ -13,6 +13,7 @@ import { LeagueReviewTeam } from "./league-review/team";
 import { MemberDetail } from "./member-detail";
 import { MembersPage } from "./members";
 import { ProgramRoster, ProgramsPage } from "./program";
+import { NewRolePage, RolePage, RolesPage } from "./roles";
 import { TechLeagueTeams } from "./tech-league";
 import { TechSupportQueue } from "./tech-support-queue";
 import { permissionCatalog, type Permission } from "@/lib/permissions";
@@ -52,6 +53,9 @@ const pages: [string, ReactNode, Permission][] = [
   ["Dokumen Tech League", <LeagueReviewList key="page" />, "league.documents.review"],
   ["a team's documents", <LeagueReviewTeam key="page" code="K7M2Q9XA" />, "league.documents.review"],
   ["Gogo", <GogoFrame key="page"><p>Ingatan</p></GogoFrame>, "gogo.manage"],
+  ["Peran", <RolesPage key="page" />, "roles.manage"],
+  ["Buat peran", <NewRolePage key="page" />, "roles.manage"],
+  ["a role", <RolePage key="page" id="r1" />, "roles.manage"],
 ];
 
 describe("staff pages without their permission (#700)", () => {

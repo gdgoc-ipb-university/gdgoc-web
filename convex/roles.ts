@@ -53,11 +53,13 @@ export const list = query({
 
 /** One role with its members: those given it by hand, and apart, those who hold it by tag. Names only, by name. */
 export const get = query({
-  args: { id: v.id("roles") },
-  handler: async (ctx, { id }) => {
+  // Any string, as the page passes its URL segment: one that is no role's ID finds nothing.
+  args: { id: v.string() },
+  handler: async (ctx, args) => {
     await requirePermission(ctx, "roles.manage");
-    const role = await ctx.db.get(id);
-    if (!role) return null;
+    const id = ctx.db.normalizeId("roles", args.id);
+    const role = id && await ctx.db.get(id);
+    if (!id || !role) return null;
     const rows = await ctx.db.query("roleAssignments").withIndex("by_role", (q) => q.eq("roleId", id)).collect();
     const members = await Promise.all(rows.map(async (row) => {
       const profile = await ctx.db.query("memberProfiles").withIndex("by_owner", (q) => q.eq("ownerId", row.ownerId)).unique();

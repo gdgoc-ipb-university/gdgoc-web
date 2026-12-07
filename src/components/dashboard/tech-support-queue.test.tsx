@@ -186,7 +186,7 @@ describe("Tech Support queue", () => {
   });
 
   it("shows rich progress with clickable links, and older progress as plain text (#288)", async () => {
-    show({ role: "admin" });
+    show({ role: "member" });
     const detail = async (name: string) => {
       await userEvent.click(screen.getByRole("button", { name }));
       const dialog = screen.getByRole("dialog", { name: "Kelola permintaan" });

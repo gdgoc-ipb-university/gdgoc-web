@@ -245,7 +245,7 @@ export const assign = mutation({
       ctx.db.query("memberProfiles").withIndex("by_owner", (q) => q.eq("ownerId", ownerId)).unique(), authComponent.getAnyUserById(ctx, ownerId),
     ]);
     if (!profile?.completedAt || !user) throw new ConvexError({ code: "NOT_FOUND", message: "Member tidak ditemukan." });
-    if (roleOf(user.email, user.emailVerified, profile) === "owner") throw new ConvexError("Pemilik sudah memegang semua izin lewat konfigurasi server.");
+    if (roleOf(user.email, user.emailVerified) === "owner") throw new ConvexError("Pemilik sudah memegang semua izin lewat konfigurasi server.");
     if (profile.deactivatedAt) throw new ConvexError("Aktifkan kembali akun ini sebelum memberinya peran.");
     if (await ctx.db.query("roleAssignments").withIndex("by_owner", (q) => q.eq("ownerId", ownerId).eq("roleId", roleId)).first()) return;
     await ctx.db.insert("roleAssignments", { ownerId, roleId, assignedBy: actor.user._id, assignedAt: Date.now() });

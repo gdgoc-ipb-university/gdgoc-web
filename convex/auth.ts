@@ -193,7 +193,7 @@ export const viewer = query({
     const user = await authComponent.safeGetAuthUser(ctx);
     if (!user) return null;
     const profile = await ctx.db.query("memberProfiles").withIndex("by_owner", (q) => q.eq("ownerId", user._id)).unique();
-    const role = roleOf(user.email, user.emailVerified, profile);
+    const role = roleOf(user.email, user.emailVerified);
     const reviews = user.emailVerified && (await permissionsOf(ctx, { user, profile, role, active: isActive(role, profile) })).has("appreciations.review");
     return {
       id: user._id, name: profile?.fullName || user.name, email: user.email, memberType: profile?.memberType ?? null,

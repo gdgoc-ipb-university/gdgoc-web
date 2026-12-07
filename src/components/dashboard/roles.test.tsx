@@ -314,7 +314,7 @@ describe("a member's roles (#701)", () => {
   });
 
   it("shows nothing to a viewer who doesn't manage roles", () => {
-    const { container } = show(<MemberRoles ownerId="u9" name="Dina" />, { role: "admin", permissions: keysFor("admin") });
+    const { container } = show(<MemberRoles ownerId="u9" name="Dina" />, { role: "member", permissions: keysFor("admin") });
     expect(container.textContent).toBe("");
   });
 });

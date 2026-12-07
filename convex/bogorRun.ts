@@ -59,7 +59,7 @@ function bestsOf(ctx: QueryCtx | MutationCtx, ownerId: string) {
 /** A player's dashboard role and whether a deactivated account (never an owner's) keeps them off the boards. */
 async function playerAccess(ctx: QueryCtx | MutationCtx, ownerId: string) {
   const [user, profile] = await Promise.all([authComponent.getAnyUserById(ctx, ownerId), profileOf(ctx, ownerId)]);
-  const role = roleOf(user?.email ?? "", Boolean(user?.emailVerified), profile);
+  const role = roleOf(user?.email ?? "", Boolean(user?.emailVerified));
   return { user, role, profile, inactive: !isActive(role, profile) };
 }
 
@@ -163,7 +163,7 @@ export const submitRun = mutation({
     const user = await authComponent.safeGetAuthUser(ctx);
     if (!user?.emailVerified) return fail("UNAUTHENTICATED");
     const profile = await ctx.db.query("memberProfiles").withIndex("by_owner", (q) => q.eq("ownerId", user._id)).unique();
-    if (!isActive(roleOf(user.email, user.emailVerified, profile), profile)) return fail("DEACTIVATED");
+    if (!isActive(roleOf(user.email, user.emailVerified), profile)) return fail("DEACTIVATED");
     const claim = await verifyToken(args.token);
     if (!claim) return fail("INVALID");
     const used = await ctx.db.query("gameRuns").withIndex("by_nonce", (q) => q.eq("nonce", claim.nonce)).first();

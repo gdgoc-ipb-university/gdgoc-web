@@ -29,11 +29,9 @@ const games: { value: Game; label: string }[] = [{ value: "run", label: "Bogor R
 const number = new Intl.NumberFormat("id-ID");
 const day = new Intl.DateTimeFormat("id-ID", { day: "numeric", month: "short", year: "numeric", timeZone: "Asia/Jakarta" });
 const clock = new Intl.DateTimeFormat("id-ID", { hour: "2-digit", minute: "2-digit", timeZone: "Asia/Jakarta" });
-const staffNote: Record<Role, string> = {
-  owner: " Sebagai pemilik, kamu bisa menyembunyikan pemain yang skornya janggal.",
-  admin: " Sebagai admin, kamu bisa menyembunyikan member yang skornya janggal. Skor admin dan pemilik hanya bisa diatur pemilik.",
-  member: "",
-};
+/** The intro's line for staff: owners hide anyone, and whoever else may moderate (Admin) hides members only. */
+const staffNote = (role: Role, moderates: boolean) => role === "owner" ? " Sebagai pemilik, kamu bisa menyembunyikan pemain yang skornya janggal."
+  : moderates ? " Sebagai admin, kamu bisa menyembunyikan member yang skornya janggal. Skor admin dan pemilik hanya bisa diatur pemilik." : "";
 
 /**
  * The phone layout of dashboard.css. The moderation column no longer fits beside the score at 320px, and the hidden
@@ -98,7 +96,7 @@ export function Leaderboard({ week, role, boards, challenge, onSetHidden }: { we
   }
   return <div className="dash-board-area">
     <div className="dash-intro dash-intro-action"><div><p className="eyebrow">{game === "run" ? "BOGOR RUN" : "CHALLENGE"} · PAPAN SKOR</p><h1>Papan skor.</h1>
-      {game === "run" ? <p>Skor terbaik Bogor Run, game lari di beranda GDGoC IPB. Papan mingguan dimulai lagi tiap Senin pukul 00.00 WIB.{staffNote[role]}</p>
+      {game === "run" ? <p>Skor terbaik Bogor Run, game lari di beranda GDGoC IPB. Papan mingguan dimulai lagi tiap Senin pukul 00.00 WIB.{staffNote(role, Boolean(boards.week?.canModerate ?? boards.all?.canModerate))}</p>
         : <p>Total poin dari tugas flag. Poin dikunci saat kamu memecahkan tugas, dan kalau totalnya sama, yang lebih dulu mencapainya ada di atas.</p>}</div>
       {game === "run" ? <Link className="button button-quiet" href="/#join">Main Bogor Run <Arrow /></Link> : <Link className="button button-quiet" href="/dashboard/tugas">Lihat tugas <Arrow /></Link>}</div>
     <div className="dash-tabs dash-game-tabs" role="tablist" aria-label="Papan skor" onKeyDown={moveGame}>

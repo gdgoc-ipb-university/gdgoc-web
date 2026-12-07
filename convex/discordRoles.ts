@@ -86,7 +86,7 @@ export async function roleFactsOf(ctx: QueryCtx, ownerId: string): Promise<Disco
   ]);
   if (!user?.emailVerified) return null;
   return {
-    onboarded: Boolean(profile?.completedAt), active: isActive(roleOf(user.email, user.emailVerified, profile), profile),
+    onboarded: Boolean(profile?.completedAt), active: isActive(roleOf(user.email, user.emailVerified), profile),
     memberType: profile?.memberType, division: profile?.division, tagConfirmed: Boolean(profile?.tagConfirmedAt),
     leagueTrack: await leagueTrackOf(ctx, ownerId),
   };

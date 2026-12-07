@@ -71,3 +71,33 @@ export function matchesTeamSearch(term: string, team: { name: string; code: stri
 export const reviewFilters = [...reviewStates, "all"] as const;
 export type ReviewFilter = (typeof reviewFilters)[number];
 export const reviewFilterLabels: Record<ReviewFilter, string> = { ...reviewStateLabels, all: "Semua tim" };
+
+/**
+ * Reasons a reviewer can pick when asking for a document again, from what each kind's hint asks for
+ * (`leagueDocuments.kinds`); the reviewer can still edit one before sending. The team reads it in Dokumen.
+ */
+export const presetReasons: Record<string, readonly string[]> = {
+  pelajar: [
+    "Foto atau pindaian tidak terbaca. Unggah ulang yang jelas dan tidak terpotong.",
+    "Bukan kartu pelajar, KTM, atau surat keterangan aktif.",
+    "Nama di dokumen tidak sama dengan nama anggota ini.",
+  ],
+  instagram: [
+    "Tangkapan layar tidak menunjukkan akun ini mengikuti @gdgoc.ipb.",
+    "Nama akun Instagram anggota tidak terlihat di tangkapan layar.",
+  ],
+  twibbon: [
+    "Unggahan twibbon tidak terlihat di tangkapan layar.",
+    "@gdgoc.ipb belum ditandai di unggahan twibbon.",
+    "Twibbon yang dipakai bukan twibbon Tech League.",
+  ],
+};
+
+/** How long something has waited, for the list: "baru saja", "12 menit", "3 jam", "2 hari". */
+export function waitedLabel(since: number, now: number) {
+  const minutes = Math.floor(Math.max(0, now - since) / 60_000);
+  if (minutes < 1) return "baru saja";
+  if (minutes < 60) return `${minutes} menit`;
+  const hours = Math.floor(minutes / 60);
+  return hours < 24 ? `${hours} jam` : `${Math.floor(hours / 24)} hari`;
+}

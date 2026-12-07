@@ -57,6 +57,10 @@ export function siteLinks(env: SiteEnv) {
   const league = origin(env.LEAGUE_URL);
   return {
     page: (path: string) => `${site}${path}`,
+    /** A league page by its path on the league host, or under /league on the main site where there is none (#674). */
+    league: (path: string) => (league ? `${league}${path}` : `${site}/league${path === "/" ? "" : path}`),
+    /** A file in `public/`, which both hosts serve at the same path: on the league host where there is one. */
+    asset: (path: string) => `${league ?? site}${path}`,
     /** A program's page, or null for a program announced only on Instagram. */
     program: (id: string) => {
       if (id === "tech-league") return league ? `${league}/` : `${site}${techLeague.path}`;

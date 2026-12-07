@@ -1537,6 +1537,10 @@ body:has(.osd) .footer-bottom {
 .league-withdrawal-form { display: grid; gap: 12px; padding: 16px; border: 1px solid var(--line); }
 .league-withdrawal-form h4 { margin: 0; font-size: 15px; }
 .league-withdrawal-form p { margin: 0; }
+/* A registered team's removals under the captain's member list (#672): the hint, each request, and the form. */
+.league-removals { display: grid; gap: 12px; margin-top: 12px; }
+.league-removals > p { margin: 0; }
+.league-removals .league-withdrawal-waiting { padding: 12px 16px 4px; border: 1px solid var(--line); }
 .league-invite, .league-closed { border-left: 3px solid var(--blue); }
 .league-daftar .league-closed > p:last-child { margin-bottom: 0; }
 /* "Belum punya tim?" under the Tim step's forms (#462). */

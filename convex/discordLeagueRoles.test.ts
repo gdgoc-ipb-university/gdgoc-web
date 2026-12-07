@@ -94,7 +94,7 @@ async function teamOf(caller: Account) {
 }
 
 /** A withdrawal request already read back and waiting for staff, as `leagueWithdrawals.request` leaves it. */
-function waitingWithdrawal(t: T, teamId: Id<"leagueTeams">, ownerId: string, kind: "member" | "team") {
+function waitingWithdrawal(t: T, teamId: Id<"leagueTeams">, ownerId: string, kind: "member" | "team" | "removal") {
   return t.run((ctx) => ctx.db.insert("leagueWithdrawals", {
     teamId, season: leagueSeason, ownerId, kind, key: `withdrawals/${kind}.pdf`, name: "surat.pdf", size: 1000, state: "waiting", createdAt: Date.now(),
   }));
@@ -187,6 +187,29 @@ describe("Tech League roles in Discord", () => {
     expect(discord.rolesOf("222")).toEqual(roles("league", "league-software"));
   });
 
+  it("takes them off a member the captain removes before Daftar, and gives them back with another team's category (#672)", async () => {
+    const t = setup();
+    const discord = fakeDiscord();
+    const captain = await account(t, "kapten@example.com", { member: false });
+    await captain.mutation(api.league.create, { name: "Tim Hujan", track: "software" });
+    const member = await account(t, "anggota@example.com", { member: false });
+    await member.mutation(api.league.join, { code: (await teamOf(captain)).inviteCode! });
+    await linked(t, captain, "111");
+    await linked(t, member, "222");
+    expect(discord.rolesOf("222")).toEqual(roles("league", "league-software"));
+
+    await captain.mutation(api.league.removeMember, { memberId: (await teamOf(captain)).members.find((item) => !item.you)!._id });
+    await runDue(t);
+    expect(discord.rolesOf("222")).toEqual([]);
+    expect(discord.rolesOf("111")).toEqual(roles("league", "league-software"));
+
+    const other = await account(t, "lain@example.com", { member: false });
+    await other.mutation(api.league.create, { name: "Tim Lain", track: "business" });
+    await member.mutation(api.league.join, { code: (await teamOf(other)).inviteCode! });
+    await runDue(t);
+    expect(discord.rolesOf("222")).toEqual(roles("league", "league-business"));
+  });
+
   it("moves every member's category role when the captain changes the category", async () => {
     const t = setup();
     const discord = fakeDiscord();
@@ -221,6 +244,24 @@ describe("Tech League roles in Discord", () => {
     await runDue(t);
     expect(await t.run((ctx) => ctx.db.get(teamId))).toMatchObject({ withdrawnAt: Date.now() });
     for (const user of ["111", "333"]) expect(discord.rolesOf(user)).toEqual([]);
+  });
+
+  it("takes them off a member once staff confirm the captain's request to remove them from a registered team (#672)", async () => {
+    const t = setup();
+    const discord = fakeDiscord();
+    const owner = await account(t, "owner@example.com", { participant: false });
+    const captain = await account(t, "kapten@example.com", { member: false });
+    const teamId = await captain.mutation(api.league.create, { name: "Tim Hujan", track: "uiux" });
+    const bima = await account(t, "bima@example.com", { member: false });
+    await bima.mutation(api.league.join, { code: (await teamOf(captain)).inviteCode! });
+    for (const [who, id] of [[captain, "111"], [bima, "222"]] as const) await linked(t, who, id);
+    const withdrawalId = await waitingWithdrawal(t, teamId, captain.id, "removal");
+    await t.run((ctx) => ctx.db.patch(withdrawalId, { targetId: bima.id, captainReason: "Tidak aktif." }));
+
+    await owner.mutation(api.leagueWithdrawals.decide, { withdrawalId, decision: "confirmed" });
+    await runDue(t);
+    expect(discord.rolesOf("222")).toEqual([]);
+    expect(discord.rolesOf("111")).toEqual(roles("league", "league-uiux"));
   });
 
   it("takes every managed role off when an owner deletes the account of someone in a team", async () => {

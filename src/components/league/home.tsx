@@ -227,7 +227,7 @@ function Registration({ team, registration, wave, canPay, test, now }: {
       <dl className="league-team-facts">
         <div><dt>Gelombang</dt><dd>{waveOf(team.lock.wave).label}</dd></div>
         <div><dt>Biaya pendaftaran</dt><dd>{amountLabel(team.lock, test)}{amount !== null && <small>belum termasuk biaya layanan pembayaran</small>}</dd></div>
-        <div><dt>Bayar sebelum</dt><dd>{wibLabel(team.lock.payBy)}</dd></div>
+        <div><dt>Bayar sebelum</dt><dd>{wibLabel(team.lock.payBy)}{countdownLabel(team.lock.payBy, now) && <small>{countdownLabel(team.lock.payBy, now)}</small>}</dd></div>
       </dl>
       {canPay && team.captain ? <LeaguePayment lock={team.lock} now={now} test={test} />
         : canPay ? <p className="field-hint">Kapten timmu yang membayar pendaftaran. Halaman ini berubah menjadi Terdaftar untuk semua anggota begitu pembayaran diterima.</p>

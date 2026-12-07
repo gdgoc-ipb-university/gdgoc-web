@@ -30,6 +30,12 @@ export function wibLabel(time: number) {
   return `${wibDay.format(time)}, ${clockIn("Asia/Jakarta").format(time)} WIB`;
 }
 
+/** "00.44 WIB" when `time` falls on the same WIB day as `now`, as a payment code's expiry mostly does; else `wibLabel`. */
+export function wibTimeLabel(time: number, now: number) {
+  const day = dayIn("Asia/Jakarta");
+  return day.format(time) === day.format(now) ? `${clockIn("Asia/Jakarta").format(time)} WIB` : wibLabel(time);
+}
+
 /** When a window of YYYY-MM-DD days opens and when it closes, WIB: "Rabu, 6 Januari 2027, 23.59 WIB" (#460). */
 export function windowLabels(window: { opensAt: string; opensTime?: string; closesAt: string }) {
   return { opens: wibLabel(opensAtTime(window)), closes: wibLabel(endOfDay(window.closesAt)) };

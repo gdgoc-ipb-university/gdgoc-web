@@ -73,3 +73,5 @@ export async function presign(config: BucketConfig, request: PresignRequest) {
 
 /** A `Content-Disposition` that downloads under `name`, for a presigned `GET`'s `response-content-disposition`. */
 export const attachment = (name: string) => `attachment; filename="${name.replace(/[^\w.-]/g, "_")}"`;
+/** The same, shown in the browser instead of saved, for a preview (#681). */
+export const inline = (name: string) => `inline; filename="${name.replace(/[^\w.-]/g, "_")}"`;

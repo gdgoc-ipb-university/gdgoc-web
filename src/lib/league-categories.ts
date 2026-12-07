@@ -17,8 +17,12 @@ type Category = {
   contact: { name: string; phone: string }; templates: readonly { label: string; href: string }[];
 };
 
-/** The statement of originality every team fills in, from the guidebooks' "Tautan Penting". */
-export const originalityTemplate = { label: "Template Surat Pernyataan Orisinalitas", href: "https://docs.google.com/document/d/1wrdvypnn6C8zI2cb4ZB2JHBn1i9uEtFJ0eYL5rcFimk/edit?usp=sharing" } as const;
+// The templates are the guidebooks' "Tautan Penting", at the short links Program & Development give there (#656), so
+// they can point one at a new document without a change here.
+/** The statement of originality every team fills in. */
+export const originalityTemplate = { label: "Template Surat Pernyataan Orisinalitas", href: "https://ipb.link/orisinalitas-tech-league" } as const;
+/** The proposal's cover, which every category's proposal uses. */
+export const coverTemplate = { label: "Template cover proposal", href: "https://ipb.link/cover-proposal-tech-league" } as const;
 
 /**
  * The three categories (#549, #559). `summary` is the proposals' one line (Partnership, 5 December 2026), which the
@@ -73,7 +77,7 @@ export const leagueCategories = [
       ] }], note: "Evaluasi berbasis pemaparan pitch deck, live demo aplikasi, dan sesi tanya jawab dewan juri." },
     },
     contact: { name: "Cetta Ananta Maulana", phone: "+6281221939403" },
-    templates: [originalityTemplate],
+    templates: [originalityTemplate, coverTemplate],
   },
   {
     slug: "ui-ux-design",
@@ -126,7 +130,7 @@ export const leagueCategories = [
       note: "Pemenang ditentukan berdasarkan akumulasi nilai Tahap Preliminary sebesar 60% dan Tahap Final sebesar 40%.",
     },
     contact: { name: "Rifqi Adli Hernawan", phone: "+6282226234351" },
-    templates: [originalityTemplate],
+    templates: [originalityTemplate, { label: "Template proposal", href: "https://ipb.link/proposal-uiux-tech-league" }, coverTemplate],
   },
   {
     slug: "business-plan",
@@ -171,9 +175,10 @@ export const leagueCategories = [
     contact: { name: "Radithya Dhiyaurrahman", phone: "+628211899027" },
     templates: [
       originalityTemplate,
-      { label: "Template proposal", href: "https://docs.google.com/document/d/1WVV26UmyQJH8103OvmiIJ3Td7xDTQzWgAyWVKXsDCYo/edit?usp=sharing" },
-      { label: "Template Business Model Canvas", href: "https://drive.google.com/file/d/1eJISnSQyNGSHUJvjq23Q48ncvmKJx19d/view?usp=sharing" },
-      { label: "Template model keuangan", href: "https://docs.google.com/spreadsheets/d/1-wTmnr2JVD6VHVeY_tL3XBY4aW4O05PDKioxnYxi-oA/edit?usp=sharing" },
+      { label: "Template proposal", href: "https://ipb.link/proposal-bpc-tech-league" },
+      coverTemplate,
+      { label: "Template Business Model Canvas", href: "https://ipb.link/bmc-tech-league" },
+      { label: "Template model keuangan", href: "https://ipb.link/modeluang-tech-league" },
     ],
   },
 ] as const satisfies readonly Category[];

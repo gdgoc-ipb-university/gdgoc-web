@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import axe from "axe-core";
+import { leagueTwibbonCaption } from "@/lib/league-twibbon";
 import { techLeagueTwibbon } from "@/lib/tech-league";
 import { twibbon } from "@/lib/twibbon";
 import { TwibbonCaption, TwibbonMaker } from "./twibbon-maker";
@@ -96,7 +97,7 @@ describe("Tech League's twibbon on the same maker (#512)", () => {
     const click = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => {});
     const writeText = vi.fn(async () => {});
     Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });
-    const { container } = render(<TwibbonMaker config={techLeagueTwibbon} caption={<TwibbonCaption caption={techLeagueTwibbon.caption} />} />);
+    const { container } = render(<TwibbonMaker config={techLeagueTwibbon} caption={<TwibbonCaption caption={leagueTwibbonCaption()} />} />);
     const canvas = container.querySelector("canvas")!;
     expect([canvas.width, canvas.height]).toEqual([1080, 1350]);
     expect((canvas.parentElement as HTMLElement).style.aspectRatio).toBe("1080 / 1350");
@@ -112,13 +113,8 @@ describe("Tech League's twibbon on the same maker (#512)", () => {
     expect(screen.getByRole("img", { name: "Twibbon kamu" }).getAttribute("height")).toBe("1350");
 
     await user.click(screen.getByRole("button", { name: /Salin caption/ }));
-    expect(writeText).toHaveBeenCalledWith(techLeagueTwibbon.caption);
+    expect(writeText).toHaveBeenCalledWith(leagueTwibbonCaption());
     expect(screen.getByRole("status").textContent).toBe("Caption disalin.");
-  });
-
-  it("names Tech League 2026 and tags @gdgoc.ipb in the caption, as Dokumen's twibbon proof asks", () => {
-    expect(techLeagueTwibbon.caption).toContain("Tech League 2026");
-    expect(techLeagueTwibbon.caption).toMatch(/^@gdgoc\.ipb$/m);
   });
 });
 

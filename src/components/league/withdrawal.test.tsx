@@ -63,7 +63,7 @@ describe("withdrawing from a registered team", () => {
     const form = within(panel()).getByRole("form", { name: "Mengundurkan diri dari tim" });
     expect(document.activeElement?.textContent).toBe("Mengundurkan diri dari tim");
     expect(form.textContent).toContain("Biaya pendaftaran dan biaya layanan pembayaran tidak dikembalikan.");
-    expect(within(form).getByRole("link", { name: "template surat pernyataan" }).getAttribute("href")).toBe("https://ipb.link/pengunduran-anggota-tech-league");
+    expect(within(form).getByRole("link", { name: "Template Surat Pernyataan Pengunduran Diri Anggota Tim" }).getAttribute("href")).toBe("https://ipb.link/pengunduran-anggota-tech-league");
     expect(form.textContent).toContain("PDF, maksimal 2 MB");
     await accessible(container);
     // Nothing is sent without a statement, or with a file that is not a PDF.
@@ -111,7 +111,7 @@ describe("withdrawing from a registered team", () => {
     expect(panel().textContent).toContain("Untuk keluar sendiri, serahkan peran kapten ke anggota lain dulu.");
     fireEvent.click(within(panel()).getByRole("button", { name: "Tim mengundurkan diri" }));
     const form = within(panel()).getByRole("form", { name: "Tim mengundurkan diri" });
-    expect(within(form).getByRole("link", { name: "template surat pernyataan" }).getAttribute("href")).toBe("https://ipb.link/pengunduran-tim-tech-league");
+    expect(within(form).getByRole("link", { name: "Template Surat Pernyataan Pengunduran Tim" }).getAttribute("href")).toBe("https://ipb.link/pengunduran-tim-tech-league");
     expect(form.textContent).toContain("Biaya pendaftaran dan biaya layanan pembayaran tidak dikembalikan.");
     await accessible(container);
     fireEvent.change(within(form).getByLabelText(/Surat pernyataan pengunduran diri/), { target: { files: [pdf()] } });
@@ -122,6 +122,46 @@ describe("withdrawing from a registered team", () => {
     fireEvent.click(within(form).getByRole("button", { name: "Ajukan pengunduran diri" }));
     await waitFor(() => expect(calls.map(([name]) => name)).toEqual(["leagueWithdrawals:request", "leagueWithdrawals:confirm"]));
     expect(calls[0][1]).toMatchObject({ kind: "team" });
+  });
+
+  describe("the resignation letter template (#656)", () => {
+    const memberTemplate = { name: "Template Surat Pernyataan Pengunduran Diri Anggota Tim", href: "https://ipb.link/pengunduran-anggota-tech-league" };
+    const teamTemplate = { name: "Template Surat Pernyataan Pengunduran Tim", href: "https://ipb.link/pengunduran-tim-tech-league" };
+    const links = () => within(panel()).queryAllByRole("link").filter((link) => /^Template Surat Pernyataan Pengunduran/.test(link.textContent ?? "")).map((link) => ({ name: link.textContent?.trim(), href: link.getAttribute("href"), target: link.getAttribute("target") }));
+    // Registered and not yet paid: "Daftar" pressed, its deadline to pay still ahead.
+    const unpaid = { paid: null, lock: { wave: "regular", price: 79000, payBy: Date.now() + 86_400_000, lockedAt: Date.now() } };
+
+    it.each([
+      ["a member of a paid team", () => show(team()), memberTemplate],
+      ["the captain of a paid team", () => show(captainTeam(), current({ captain: true })), teamTemplate],
+      ["a member of a registered team that has not paid yet", () => show(team(unpaid)), memberTemplate],
+      ["the captain of a registered team that has not paid yet", () => show(captainTeam(unpaid), current({ captain: true })), teamTemplate],
+    ])("shows %s their template before anything is opened, opening in a new tab", async (_who, mount, template) => {
+      const { container } = mount();
+      expect(links()).toEqual([{ ...template, target: "_blank" }]);
+      await accessible(container);
+    });
+
+    it("shows none on a team that is not registered, where Keluar dari tim applies", () => {
+      show(team({ paid: null }), current({ locked: false }));
+      expect(within(panel()).getByRole("button", { name: "Keluar dari tim" })).toBeTruthy();
+      expect(links()).toEqual([]);
+      cleanup();
+      show(captainTeam({ paid: null }), current({ locked: false, captain: true }));
+      expect(links()).toEqual([]);
+    });
+
+    it("shows none while the request waits or once the team has withdrawn, and again after a refusal", () => {
+      show(team(), current({ member: waiting() }));
+      expect(links()).toEqual([]);
+      cleanup();
+      const at = Date.parse("2026-12-21T09:00:00+07:00");
+      show(captainTeam({ withdrawnAt: at }), current({ captain: true, withdrawnAt: at }));
+      expect(links()).toEqual([]);
+      cleanup();
+      show(captainTeam(), current({ captain: true, team: waiting({ state: "refused", reason: "Belum bermeterai." }) }));
+      expect(links()).toEqual([{ ...teamTemplate, target: "_blank" }]);
+    });
   });
 
   it("tells teammates the captain asked to withdraw the team, and everyone once the committee confirmed it", () => {

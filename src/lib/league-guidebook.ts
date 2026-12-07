@@ -29,9 +29,11 @@ const googleDoc = /^https:\/\/docs\.google\.com\/document\/d\/([\w-]+)(?:[/?#]|$
 /**
  * Where "Unduh" goes for a guidebook link, or null where a plain download isn't possible (a Drive folder, a page): a
  * Drive file downloads through Drive's direct-download address for its id, a Google Docs document as its PDF export
- * (Program & Development's guidebook drafts are Docs), and a link to a PDF is the file.
+ * (Program & Development's guidebook drafts are Docs), and a link to a PDF is the file, on another site or on this one
+ * (a path such as `/league/guidebook/business-plan.pdf`, a file in `public/`).
  */
 export function guidebookDownload(url: string): string | null {
+  if (/^\/(?!\/)[^?#]*\.pdf$/i.test(url)) return url;
   const drive = url.match(driveFile);
   if (drive) return `https://drive.google.com/uc?export=download&id=${drive[1] ?? drive[2]}`;
   const doc = url.match(googleDoc);

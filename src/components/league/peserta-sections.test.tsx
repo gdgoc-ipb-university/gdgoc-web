@@ -40,6 +40,11 @@ const accessible = async (container: HTMLElement) => {
 beforeEach(() => { vi.useFakeTimers({ toFake: ["Date"] }); vi.setSystemTime(Date.parse("2026-12-07T14:30:00+07:00")); });
 afterEach(() => { cleanup(); vi.useRealTimers(); for (const key of Object.keys(queries)) delete queries[key]; });
 
+// The tests set the guidebooks they need; each starts from none set, whatever the season's are.
+const seasonBooks = { ...techLeague.guidebooks };
+beforeEach(() => { Object.assign(techLeague.guidebooks, { general: null, software: null, uiux: null, business: null }); });
+afterEach(() => { Object.assign(techLeague.guidebooks, seasonBooks); });
+
 describe("Bantuan", () => {
   it("shows the team's category's guidebook, or every category's before there is a team (#512)", () => {
     show("bantuan");

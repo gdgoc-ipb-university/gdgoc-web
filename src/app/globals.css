@@ -1928,7 +1928,7 @@ body:has(.osd) .footer-bottom {
 .league-category-body h3 { margin: 28px 0 12px; font: 400 18px/1 var(--font-vcr), var(--font-pixel), monospace; letter-spacing: .04em; text-transform: uppercase; }
 .league-category-line strong, .league-category-note strong { color: var(--ink); }
 .league-category-rules { display: grid; gap: 12px; margin: 0; padding: 0; list-style: none; counter-reset: rule; }
-.league-category-rules li { display: grid; gap: 6px; padding: 16px 18px 16px 60px; position: relative; border: 2px solid var(--ink); background: #fff; color: var(--muted); font-size: 15px; line-height: 1.55; counter-increment: rule; }
+.league-category-rules li { display: grid; align-content: start; gap: 6px; padding: 16px 18px 16px 60px; position: relative; border: 2px solid var(--ink); background: #fff; color: var(--muted); font-size: 15px; line-height: 1.55; counter-increment: rule; }
 .league-category-rules li::before { position: absolute; top: 14px; left: 16px; display: grid; place-items: center; width: 30px; height: 30px; background: var(--track); color: #fff; font: 400 15px/1 var(--font-vcr), var(--font-pixel), monospace; content: counter(rule); }
 .league-category[data-color="yellow"] .league-category-rules li::before { color: var(--ink); }
 .league-category-rules strong { color: var(--ink); font-size: 16px; }

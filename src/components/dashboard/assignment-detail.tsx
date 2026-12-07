@@ -25,6 +25,7 @@ import { DEFAULT_PAGE_SIZE, pageSizes } from "@/lib/member-table";
 import { ListEmpty, ListSearch, StateTabs, useListParams, useServerPage } from "./list-tools";
 import { MemberPicker, memberSearchMin } from "./member-picker";
 import { FlagBadge, FlagSolves, FlagStats, FlagSummary, MemberFlag, SolveBadge, type Challenge } from "./flag-task";
+import { Breadcrumbs } from "./breadcrumbs";
 
 type Detail = NonNullable<FunctionReturnType<typeof api.assignments.get>>;
 
@@ -39,7 +40,7 @@ export function AssignmentDetail({ id }: { id: string }) {
   if (!data) return <MissingAssignment />;
   const { assignment } = data;
   return <>
-    <Link className="text-button app-back" href="/dashboard/tugas"><PixelIcon name="arrow-left" size={24} />{data.canReview ? "Kelola tugas" : "Semua tugas"}</Link>
+    <Breadcrumbs trail={[{ label: data.canReview ? "Kelola tugas" : "Tugas", href: "/dashboard/tugas" }, { label: assignment.title }]} />
     <article className="dash-assignment" aria-labelledby="assignment-title">
       <div className="app-record-top"><AssignmentStatusBadge status={assignment.status} />{assignment.kind === "flag" && <FlagBadge />}{data.canReview && <AudienceBadge audience={assignmentAudience(assignment)} cohort={data.cohort} cohortRoles={assignment.cohortRoles} />}{!data.canReview && data.challenge && <SolveBadge points={data.challenge.mine?.points ?? null} />}{!data.canReview && !data.challenge && <SubmissionBadge submittedAt={data.submission?.submittedAt ?? null} late={data.submission?.late ?? false} />}{!data.canReview && data.submission && <ScoreBadge score={data.submission.score} maxScore={assignmentMaxScore(assignment)} reviewedAt={data.submission.reviewedAt} stale={data.submission.stale} revisionRequestedAt={data.submission.revisionRequestedAt} />}</div>
       <h1 id="assignment-title">{assignment.title}</h1>

@@ -107,7 +107,7 @@ export function TechSupportQueue() {
   const overdue = data.waiting.filter((submittedAt) => isOverdue({ status: "new", submittedAt }, now)).length;
   const none = !data.counts.all && !search;
   return <>
-    <div className="dash-intro"><p className="eyebrow">KELOLA · TECH SUPPORT</p><h1>Antrean Tech Support.</h1>
+    <div className="dash-intro"><h1>Antrean Tech Support.</h1>
       <p>Cocokkan setiap permintaan baru dengan mentor dalam {techSupportResponseDays} hari kerja (Senin sampai Jumat, WIB). Hubungi mentor dan member di luar dashboard, lalu catat statusnya di sini.</p></div>
     <dl className="dash-stats" aria-label="Capaian Tech Support">
       <div><dt>Permintaan difasilitasi</dt><dd>{data.kpis.facilitated}</dd></div>

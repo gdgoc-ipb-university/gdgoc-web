@@ -4,7 +4,8 @@ import { LeagueFooter } from "@/components/league/footer";
 import { LeagueHeader } from "@/components/league/header";
 import { LeagueOpening } from "@/components/league/opening";
 import { LeaguePageFrame } from "@/components/league/page-frame";
-import { TwibbonCaption, TwibbonMaker } from "@/components/twibbon/twibbon-maker";
+import { LeagueTwibbonCaption } from "@/components/league/twibbon-caption";
+import { TwibbonMaker } from "@/components/twibbon/twibbon-maker";
 import { breadcrumbJsonLd } from "@/lib/breadcrumb";
 import { leagueHref } from "@/lib/league";
 import { leagueArt } from "@/lib/league-art";
@@ -15,7 +16,8 @@ import "../../twibbon/twibbon.css";
 
 /**
  * Tech League's twibbon maker (#512): the member maker's engine with the league's frame and caption, in the league's
- * own header and footer. Its post is one of the documents Dokumen asks of every member.
+ * own header and footer. Its post is one of the documents Dokumen asks of every member. The caption names a signed-in
+ * participant's campus or school and their team's category (#654).
  */
 export const metadata: Metadata = leaguePageMetadata("/twibbon", "Twibbon Tech League", "Buat twibbon Tech League 2026 langsung di browser: pilih foto, atur posisinya, unduh, lalu salin caption untuk Instagram.");
 
@@ -33,7 +35,7 @@ export default function LeagueTwibbonPage() {
       <LeagueHeader />
       <main id="main" className="league-detail league-twibbon section-width">
         <LeagueOpening title="Twibbon Tech League" line="Pasang fotomu di bingkai Tech League 2026, unduh, lalu unggah ke Instagram." art={leagueArt.gogoThumbsUp} />
-        <TwibbonMaker config={techLeagueTwibbon} caption={<TwibbonCaption caption={techLeagueTwibbon.caption} />} />
+        <TwibbonMaker config={techLeagueTwibbon} caption={<LeagueTwibbonCaption />} />
         <section className="league-twibbon-steps" aria-labelledby="twibbon-steps">
           <h2 id="twibbon-steps">Cara pakai</h2>
           <ol className="support-steps">{steps.map((step, index) => <li key={step.title}>

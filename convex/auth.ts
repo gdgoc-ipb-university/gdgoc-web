@@ -5,6 +5,7 @@ import { components, internal } from "./_generated/api";
 import type { DataModel } from "./_generated/dataModel";
 import { internalAction, query } from "./_generated/server";
 import authConfig from "./auth.config";
+import { isActive, permissionsOf, roleOf } from "./access";
 import { discordAuthOptions } from "./discordAuth";
 import { recordLink, removeLink } from "./discordLinks";
 import { discordSettings } from "../src/lib/discord";
@@ -53,7 +54,8 @@ export function reviewsByTag(profile: ReviewerProfile) {
 
 /**
  * Apresiasi review: owners, active admins, active accounts an owner granted `appreciationReviewer`, and active members
- * with a confirmed Media & Creative Core Team or BoD tag. The one check every review path uses.
+ * with a confirmed Media & Creative Core Team or BoD tag. Since #699 only the parity preview and the sidebar use it;
+ * review checks `appreciations.review`.
  */
 export function isReviewer(email: string, verified: boolean, profile: ReviewerProfile) {
   if (isOwner(email, verified)) return true;
@@ -192,9 +194,12 @@ export const viewer = query({
     const user = await authComponent.safeGetAuthUser(ctx);
     if (!user) return null;
     const profile = await ctx.db.query("memberProfiles").withIndex("by_owner", (q) => q.eq("ownerId", user._id)).unique();
+    const role = roleOf(user.email, user.emailVerified, profile);
+    const reviews = user.emailVerified && (await permissionsOf(ctx, { user, profile, role, active: isActive(role, profile) })).has("appreciations.review");
     return {
       id: user._id, name: profile?.fullName || user.name, email: user.email, memberType: profile?.memberType ?? null,
-      isAdmin: isReviewer(user.email, user.emailVerified, profile),
+      // Apresiasi review (`appreciations.review`), which the editor and the hub show reviewers.
+      isAdmin: reviews,
       // Owners finish the kenalan whatever the member oprec says (memberOprec.admitCompletion), so onboarding asks.
       owner: isOwner(user.email, user.emailVerified),
     };

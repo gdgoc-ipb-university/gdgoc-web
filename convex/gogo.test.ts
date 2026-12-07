@@ -237,7 +237,7 @@ describe("Moderator Discord (#673)", () => {
   it("manages the memory, channels and teachers, and loses it when revoked or deactivated", async () => {
     const { t, owner, member } = await gogoWorld();
     const moderator = member;
-    await expect(moderator.query(api.gogo.overview, {})).rejects.toThrow(/hanya untuk pengurus dan moderator/);
+    await expect(moderator.query(api.gogo.overview, {})).rejects.toThrow(/“Kelola Gogo”/);
     await owner.mutation(api.dashboard.setGogoModerator, { ownerId: moderator.id, moderator: true });
 
     expect(await moderator.query(api.gogo.overview, {})).toMatchObject({ canManageTeachers: true });
@@ -261,12 +261,12 @@ describe("Moderator Discord (#673)", () => {
     await owner.mutation(api.dashboard.setActive, { ownerId: moderator.id, active: true });
     expect(await moderator.query(api.gogo.facts, {})).toHaveLength(1);
     await owner.mutation(api.dashboard.setGogoModerator, { ownerId: moderator.id, moderator: false });
-    await expect(moderator.mutation(api.gogo.removeTeacher, { discordId: teacherId })).rejects.toThrow(/hanya untuk pengurus dan moderator/);
+    await expect(moderator.mutation(api.gogo.removeTeacher, { discordId: teacherId })).rejects.toThrow(/“Kelola pengajar Gogo”/);
   });
 
   it("gives an admin the teachers, which the admin role alone does not", async () => {
     const { owner, admin } = await gogoWorld();
-    await expect(admin.mutation(api.gogo.allowTeacher, { discordId: teacherId })).rejects.toThrow(/Hanya pemilik dan moderator/);
+    await expect(admin.mutation(api.gogo.allowTeacher, { discordId: teacherId })).rejects.toThrow(/“Kelola pengajar Gogo”/);
     await owner.mutation(api.dashboard.setGogoModerator, { ownerId: admin.id, moderator: true });
     expect(await admin.query(api.gogo.overview, {})).toMatchObject({ canManageTeachers: true });
     await admin.mutation(api.gogo.allowTeacher, { discordId: teacherId });

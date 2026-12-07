@@ -2,7 +2,7 @@ import { ConvexError, v } from "convex/values";
 import { internalAction, internalMutation, internalQuery, mutation, query, type MutationCtx, type QueryCtx } from "./_generated/server";
 import { internal } from "./_generated/api";
 import type { Doc, Id } from "./_generated/dataModel";
-import { participantAccess, requireStaff } from "./access";
+import { participantAccess, requirePermission } from "./access";
 import { logAccess } from "./accessLog";
 import { authComponent } from "./auth";
 import { leaguePaymentTest, myTeam, profileName } from "./league";
@@ -181,7 +181,7 @@ const maxAmount = 10_000_000;
 export const staffPayments = query({
   args: {},
   handler: async (ctx) => {
-    await requireStaff(ctx);
+    await requirePermission(ctx, "league.view");
     const rows = await ctx.db.query("leaguePayments").withIndex("by_season", (q) => q.eq("season", leagueSeason)).order("desc").collect();
     const teams = new Map<Id<"leagueTeams">, Promise<Doc<"leagueTeams"> | null>>();
     const teamOf = async (id: Id<"leagueTeams">) => {
@@ -218,7 +218,7 @@ export const staffPayments = query({
 export const markPaid = mutation({
   args: { teamId: v.id("leagueTeams"), amount: v.number(), reason: v.string() },
   handler: async (ctx, { teamId, amount, reason }) => {
-    const { user } = await requireStaff(ctx);
+    const { user } = await requirePermission(ctx, "league.manage");
     const team = await ctx.db.get(teamId);
     if (!team || team.season !== leagueSeason) fail("NOT_FOUND", "Tim tidak ditemukan.");
     const why = reason.trim();
@@ -245,7 +245,7 @@ export const markPaid = mutation({
 export const exportPayments = mutation({
   args: {},
   handler: async (ctx) => {
-    const { user } = await requireStaff(ctx);
+    const { user } = await requirePermission(ctx, "league.manage");
     const rows = await ctx.db.query("leaguePayments").withIndex("by_season", (q) => q.eq("season", leagueSeason)).collect();
     await logAccess(ctx, { actorId: user._id, targetId: "", change: "leaguePaymentsExport", from: "", to: String(rows.length) });
     return rows.length;

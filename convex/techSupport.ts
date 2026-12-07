@@ -1,14 +1,14 @@
 import { ConvexError, v } from "convex/values";
 import { mutation, query } from "./_generated/server";
 import { authComponent } from "./auth";
-import { requireTechSupportHandler, requireTechSupportRequester } from "./access";
+import { requirePermission, requireTechSupportRequester } from "./access";
 import { profileOf } from "./cards";
 import { techSupportStatus } from "./schema";
 import {
   maxOpenRequests, needsMentor, normalizeRequest, techSupportKpis, techSupportLimits, techSupportStatusLabels, techSupportTransitions, validateRequest,
 } from "../src/lib/tech-support-request";
 
-// Tech Support requests (#92). Members ask for a mentor for an outside competition; handlers (access.handlesTechSupport)
+// Tech Support requests (#92). Members ask for a mentor for an outside competition; holders of `techSupport.handle`
 // match one, move the request through its statuses and keep a short note. Mentors have no account: their name is text.
 
 const requestInput = v.object({
@@ -61,7 +61,7 @@ export const submit = mutation({
 export const queue = query({
   args: {},
   handler: async (ctx) => {
-    await requireTechSupportHandler(ctx);
+    await requirePermission(ctx, "techSupport.handle");
     const rows = await ctx.db.query("techSupportRequests").withIndex("by_submitted").order("desc").collect();
     const names = new Map<string, string | null>();
     for (const id of new Set(rows.flatMap((row) => row.handledBy ? [row.handledBy] : []))) {
@@ -89,7 +89,7 @@ export const queue = query({
 export const handle = mutation({
   args: { id: v.id("techSupportRequests"), status: techSupportStatus, mentorName: v.string(), note: v.string() },
   handler: async (ctx, args) => {
-    const { user } = await requireTechSupportHandler(ctx);
+    const { user } = await requirePermission(ctx, "techSupport.handle");
     const row = await ctx.db.get(args.id);
     if (!row) throw new ConvexError({ code: "NOT_FOUND", message: "Permintaan tidak ditemukan." });
     const mentorName = args.mentorName.trim().replace(/\s+/g, " "), note = args.note.trim();

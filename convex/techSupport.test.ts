@@ -127,7 +127,7 @@ describe("Tech Support requests", () => {
     const { owner, admin, handler, member } = await world();
     await member.mutation(api.techSupport.submit, { values: values() });
     for (const caller of [owner, admin, handler]) expect((await caller.query(api.techSupport.queue, {})).requests).toHaveLength(1);
-    await expect(member.query(api.techSupport.queue, {})).rejects.toThrow(/pengelola Tech Support/);
+    await expect(member.query(api.techSupport.queue, {})).rejects.toThrow(/“Kelola antrean Tech Support”/);
     const [row] = (await handler.query(api.techSupport.queue, {})).requests;
     expect(row.member).toMatchObject({ name: "Rania Member", email: "member@example.com", campus: "IPB University" });
 
@@ -136,7 +136,7 @@ describe("Tech Support requests", () => {
     await owner.mutation(api.dashboard.setActive, { ownerId: handler.id, active: true });
     expect(await handler.query(api.dashboard.viewer, {})).toMatchObject({ techSupportHandler: true });
     await owner.mutation(api.dashboard.setTechSupportHandler, { ownerId: handler.id, handler: false });
-    await expect(handler.query(api.techSupport.queue, {})).rejects.toThrow(/pengelola Tech Support/);
+    await expect(handler.query(api.techSupport.queue, {})).rejects.toThrow(/“Kelola antrean Tech Support”/);
     expect(await handler.query(api.dashboard.viewer, {})).toMatchObject({ techSupportHandler: false });
     expect(await admin.query(api.dashboard.viewer, {})).toMatchObject({ techSupportHandler: true });
   });
@@ -164,8 +164,8 @@ describe("Tech Support requests", () => {
     await core.mutation(api.techSupport.handle, { id, status: "matched", mentorName: "Dika", note: "" });
     expect((await core.query(api.techSupport.queue, {})).requests[0]).toMatchObject({ status: "matched", handledBy: "Tekno Core" });
     for (const caller of [self, media, member]) {
-      await expect(caller.query(api.techSupport.queue, {})).rejects.toThrow(/pengelola Tech Support/);
-      await expect(caller.mutation(api.techSupport.handle, { id, status: "closed", mentorName: "Dika", note: "" })).rejects.toThrow(/pengelola Tech Support/);
+      await expect(caller.query(api.techSupport.queue, {})).rejects.toThrow(/“Kelola antrean Tech Support”/);
+      await expect(caller.mutation(api.techSupport.handle, { id, status: "closed", mentorName: "Dika", note: "" })).rejects.toThrow(/“Kelola antrean Tech Support”/);
       expect(await caller.query(api.dashboard.viewer, {})).toMatchObject({ techSupportHandler: false });
     }
     // Owners see the Technical members as handling it by tag, not as granted, and nothing was logged as a grant.
@@ -179,7 +179,7 @@ describe("Tech Support requests", () => {
 
     // Leaving Technical ends it, and coming back brings it back.
     await admin.mutation(api.dashboard.setMemberType, { ownerId: core.id, memberType: "core", division: "Community & External" });
-    await expect(core.query(api.techSupport.queue, {})).rejects.toThrow(/pengelola Tech Support/);
+    await expect(core.query(api.techSupport.queue, {})).rejects.toThrow(/“Kelola antrean Tech Support”/);
     expect(await row(core.id)).toEqual({ techSupportHandler: false, techSupportByTag: false });
     await admin.mutation(api.dashboard.setMemberType, { ownerId: core.id, memberType: "core", division: "Technical" });
     expect((await core.query(api.techSupport.queue, {})).requests).toHaveLength(1);

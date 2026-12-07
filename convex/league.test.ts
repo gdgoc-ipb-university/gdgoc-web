@@ -45,6 +45,8 @@ const rowsOf = (t: Test, teamId: Id<"leagueTeams">) => t.run((ctx) => ctx.db.que
 
 // Teams form only while registration is open (#455), so every test runs on a fixed clock inside the window unless it moves it.
 const at = (iso: string) => vi.setSystemTime(Date.parse(iso));
+/** Every team on one page of the staff list (`leagueStaff.teams`, #684). */
+const allTeams = { search: "", track: "all", standing: "all" as const, registration: "all" as const, page: 1, pageSize: 100 };
 beforeEach(() => {
   vi.stubEnv("APPRECIATION_ADMIN_EMAILS", "owner@example.com");
   vi.useFakeTimers({ toFake: ["Date"] });
@@ -283,9 +285,9 @@ describe("league teams", () => {
     const owner = await account(t, "owner@example.com");
     const member = await account(t, "anggota@example.com");
     await member.mutation(api.league.join, { code });
-    const [team] = await owner.query(api.league.staffTeams, {});
+    const [team] = (await owner.query(api.leagueStaff.teams, allTeams)).rows;
     expect(team).toMatchObject({
-      name: "Tim Hujan", standing: "complete", registration: null,
+      name: "Tim Hujan", standing: "complete", registration: "none",
       captain: { name: "Nama kapten", email: "kapten@example.com" },
       members: [{ ownerId: captain.id, name: "Nama kapten", captain: true }, { ownerId: member.id, name: "Nama anggota", captain: false }],
     });
@@ -300,7 +302,7 @@ describe("league teams", () => {
     expect((await t.run((ctx) => ctx.db.get(teamId)))!.registration).toMatchObject({ paid: false, importedBy: owner.id });
     expect(await owner.mutation(api.league.importRegistrations, { rows: [{ email: "kapten@example.com" }] })).toMatchObject({ unchanged: 1 });
     expect(await owner.mutation(api.league.importRegistrations, { rows: [{ email: "kapten@example.com", paid: true }] })).toMatchObject({ updated: 1 });
-    expect((await owner.query(api.league.staffTeams, {}))[0].registration).toMatchObject({ paid: true });
+    expect((await owner.query(api.leagueStaff.teams, allTeams)).rows[0].registration).toBe("paid");
   });
 
   it("takes a deleted member out of their team: a deleted captain's team gets a new captain, a registered empty team is flagged", async () => {
@@ -315,8 +317,8 @@ describe("league teams", () => {
 
     await owner.mutation(api.league.importRegistrations, { rows: [{ email: "anggota@example.com", paid: true }] });
     await owner.mutation(api.dashboard.deleteAccount, { ownerId: member.id, confirmName: "Nama anggota" });
-    const [flagged] = await owner.query(api.league.staffTeams, {});
-    expect(flagged).toMatchObject({ captain: null, members: [], standing: "flagged", registration: { paid: true } });
+    const [flagged] = (await owner.query(api.leagueStaff.teams, allTeams)).rows;
+    expect(flagged).toMatchObject({ captain: null, members: [], standing: "flagged", registration: "paid" });
 
     // Whoever joins a flagged team with its link becomes its captain.
     const back = await account(t, "kembali@example.com");
@@ -513,7 +515,7 @@ describe("league registration, Daftar (#459)", () => {
     expect(stored).toMatchObject({ wave: "early", price: 69000, payBy: payByOn("2026-12-09"), lockedAt: Date.now(), lockedBy: captain.id, termsAcceptedAt: Date.now() });
     expect(await teamOf(member)).toMatchObject({ lock, registration: null, members: [{ profile: true }, { profile: true }] });
     const owner = await account(t, "owner@example.com");
-    expect((await owner.query(api.league.staffTeams, {}))[0].lock).toMatchObject(lock);
+    expect((await owner.query(api.leagueStaff.teams, allTeams)).rows[0].lock).toMatchObject(lock);
   });
 
   it("asks the captain to accept their category's guidebook too once its link is set, and keeps whether it was part of it", async () => {
@@ -533,14 +535,14 @@ describe("league registration, Daftar (#459)", () => {
     }
     expect(await t.run((ctx) => ctx.db.get(teamId))).toMatchObject({ registrationLock: { guidebookAccepted: true } });
     const owner = await account(t, "owner@example.com");
-    expect((await owner.query(api.league.staffTeams, {}))[0].lock).toMatchObject({ guidebookAccepted: true });
+    expect((await owner.query(api.leagueStaff.teams, allTeams)).rows[0].lock).toMatchObject({ guidebookAccepted: true });
     // A lock from before this was kept reads as unknown.
     await t.run(async (ctx) => {
       const older = { ...(await ctx.db.get(teamId))!.registrationLock! };
       delete older.guidebookAccepted;
       await ctx.db.patch(teamId, { registrationLock: older });
     });
-    expect((await owner.query(api.league.staffTeams, {}))[0].lock).toMatchObject({ guidebookAccepted: null });
+    expect((await owner.query(api.leagueStaff.teams, allTeams)).rows[0].lock).toMatchObject({ guidebookAccepted: null });
   });
 
   it.each([
@@ -564,7 +566,7 @@ describe("league registration, Daftar (#459)", () => {
     const kept = { ...first, payBy: payByOn("2026-12-12") };
     expect((await teamOf(member)).lock).toEqual(kept);
     const owner = await account(t, "owner@example.com");
-    expect((await owner.query(api.league.staffTeams, {}))[0]).toMatchObject({ lock: kept });
+    expect((await owner.query(api.leagueStaff.teams, allTeams)).rows[0]).toMatchObject({ lock: kept });
     // On 11 December the team still waits for payment instead of lapsing, so Daftar changes nothing.
     at("2026-12-11T08:00:00+07:00");
     expect(await captain.mutation(api.league.register, { accepted: true })).toEqual(kept);

@@ -117,7 +117,7 @@ function Members({ viewer }: { viewer: DashboardViewer }) {
       <FilterButton active={activeFilterCount(state.filters)} onPress={() => setFiltering(true)} />
       <PrintMenu matching={data?.total} onAll={() => router.push(printHref)} onPick={() => setPicking(true)} />
     </div>
-    <ActiveFilters filters={state.filters} onChange={applyFilters} />
+    <ActiveFilters filters={state.filters} roles={stats?.roles} onChange={applyFilters} />
     <MemberFilterDialog open={filtering} onClose={() => setFiltering(false)} value={state.filters} search={state.search} stats={stats} onApply={applyFilters} />
 
     {!data ? <LoadingPanel label="Memuat anggota…" /> : !data.total ? <div className="app-empty"><h2>Tidak ada anggota di sini.</h2><p>{state.search ? `Tidak ada nama yang cocok dengan “${state.search}”${filtered ? " dengan filter ini" : ""}.` : "Belum ada anggota yang cocok dengan filter ini."}</p>

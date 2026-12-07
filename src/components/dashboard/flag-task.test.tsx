@@ -136,6 +136,8 @@ describe("flag tasks in Kelola tugas", () => {
     await userEvent.clear(within(list).getByRole("searchbox", { name: "Cari nama yang memecahkan" }));
     await userEvent.type(within(list).getByRole("searchbox", { name: "Cari nama yang memecahkan" }), "zaki");
     expect(await within(list).findByText("Tidak ada yang cocok.")).toBeTruthy();
+    await userEvent.click(within(list).getByRole("button", { name: "Hapus pencarian" }));
+    expect(window.location.search).toBe("");
   });
 });
 

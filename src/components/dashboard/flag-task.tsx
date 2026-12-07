@@ -181,7 +181,7 @@ export function FlagSolves({ id }: { id: Id<"assignments"> }) {
         <div className="dash-toolbar dash-review-toolbar" role="search" aria-label="Cari yang memecahkan">
           <ListSearch id="solve-search" label="Cari nama yang memecahkan" value={list.input} onChange={list.setInput} />
         </div>
-        {!data.total ? <ListEmpty title="Tidak ada yang cocok." onReset={list.reset}>Tidak ada nama yang memecahkan tugas ini yang cocok dengan “{search}”.</ListEmpty>
+        {!data.total ? <ListEmpty title="Tidak ada yang cocok." onReset={list.reset} resetLabel="Hapus pencarian">Tidak ada nama yang memecahkan tugas ini yang cocok dengan “{search}”.</ListEmpty>
           : <>
             <div ref={top} className="dash-board-wrap"><table className="dash-board" aria-busy={reloading}>
               <caption className="sr-only">Solve tugas ini menurut urutan waktu</caption>

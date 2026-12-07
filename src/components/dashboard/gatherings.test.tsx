@@ -148,6 +148,8 @@ describe("gatherings", () => {
     await userEvent.type(screen.getByRole("searchbox", { name: "Cari nama yang hadir" }), "zaki");
     expect(await screen.findByText("Tidak ada yang cocok.")).toBeTruthy();
     expect(window.location.search).toBe("?q=zaki");
+    await userEvent.click(screen.getByRole("button", { name: "Hapus pencarian" }));
+    expect(window.location.search).toBe("");
   });
 
   it("gives a door helper the lists and manual check-in, but not the controls, helpers or CSV", async () => {

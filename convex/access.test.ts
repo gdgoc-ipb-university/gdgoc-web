@@ -202,6 +202,8 @@ const queries: [string, Any, Role[], (ids: Ids) => object][] = [
   ["league.invite", api.league.invite, LEAGUE, () => ({ code: "ABCD2345" })],
   ["roles.list", api.roles.list, OWNER, () => ({})],
   ["roles.get", api.roles.get, OWNER, (ids) => ({ id: ids.role })],
+  ["roles.candidates", api.roles.candidates, OWNER, (ids) => ({ roleId: ids.role, search: "Rania" })],
+  ["roles.memberRoles", api.roles.memberRoles, OWNER, (ids) => ({ ownerId: ids.member })],
 ];
 
 const mutations: [string, Any, Role[], (ids: Ids) => object][] = [
@@ -305,7 +307,7 @@ const KEYS: Record<string, [Permission, ...Permission[]]> = {
   ...Object.fromEntries(["overview", "facts", "auditLog", "teachers", "channels", "activity", "addFact", "editFact", "pinFact", "removeFact", "saveChannel", "resetChannels"]
     .map((name) => [`gogo.${name}`, ["gogo.manage"]])),
   ...Object.fromEntries(["teacherCandidates", "allowTeacher", "removeTeacher"].map((name) => [`gogo.${name}`, ["gogo.teachers.manage"]])),
-  ...Object.fromEntries(["list", "get", "create", "update", "remove", "assign", "unassign"].map((name) => [`roles.${name}`, ["roles.manage"]])),
+  ...Object.fromEntries(["list", "get", "candidates", "memberRoles", "create", "update", "remove", "assign", "unassign"].map((name) => [`roles.${name}`, ["roles.manage"]])),
 };
 
 /** Other keys that open the same function, left out of the role holding "every other key". */

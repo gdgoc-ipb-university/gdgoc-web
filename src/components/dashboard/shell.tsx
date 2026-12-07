@@ -58,6 +58,7 @@ export const manageItems: { href: string; label: string; icon: PixelIconName; pe
   { href: "/dashboard/tech-league/dokumen", label: "Dokumen Tech League", icon: "file-text", permission: "league.documents.review" },
   { href: "/dashboard/kehadiran", label: "Kehadiran", icon: "check-double", permission: "gatherings.manage", also: (viewer) => viewer.doorHelper },
   { href: "/dashboard/gogo", label: "Gogo", icon: "discord", permission: "gogo.manage" },
+  { href: "/dashboard/peran", label: "Peran", icon: "lock", permission: "roles.manage" },
 ];
 
 function AppFrame({ viewer, children }: { viewer: DashboardViewer; children: ReactNode }) {

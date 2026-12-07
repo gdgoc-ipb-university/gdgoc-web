@@ -84,9 +84,12 @@ export function StateTabs<K extends string>({ label, tabs, value, onChange }: { 
   </div>;
 }
 
-/** What a list shows when it has no rows: why, and a way back to every row when a search or filter hid them. */
-export function ListEmpty({ title, children, onReset }: { title: string; children?: ReactNode; onReset?: () => void }) {
+/**
+ * What a list shows when it has no rows: why, and a way back to every row when a search or filter hid them. A list with
+ * only a search names just that in `resetLabel`.
+ */
+export function ListEmpty({ title, children, onReset, resetLabel = "Hapus pencarian dan filter" }: { title: string; children?: ReactNode; onReset?: () => void; resetLabel?: string }) {
   return <div className="app-empty"><h2>{title}</h2>{children && <p>{children}</p>}
-    {onReset && <button type="button" className="button button-quiet" onClick={onReset}>Hapus pencarian dan filter</button>}
+    {onReset && <button type="button" className="button button-quiet" onClick={onReset}>{resetLabel}</button>}
   </div>;
 }

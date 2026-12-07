@@ -7,7 +7,10 @@ import type { FunctionReturnType } from "convex/server";
 import { api } from "../../../convex/_generated/api";
 import type { Id } from "../../../convex/_generated/dataModel";
 import { readableError } from "@/lib/draft-session";
+import type { ListSpec } from "@/lib/list-params";
 import { LoadingPanel, dateLabel } from "../appreciation/shared";
+import { Pagination, useKeptResult } from "./data-table";
+import { ListEmpty, ListSearch, useListParams, useServerPage } from "./list-tools";
 import { Arrow } from "../icons";
 import { flagLimits, flagPointsOf, flagPreview, parseFlagPoints, validateFlag, type FlagErrors, type FlagInput } from "@/lib/flag-task";
 
@@ -158,24 +161,43 @@ export function FlagStats({ challenge }: { challenge: Challenge }) {
   </dl>;
 }
 
-/** Staff: who solved the task, when and for how many points, with the wrong tries per solver and in all. */
+const noFilters: ListSpec<Record<never, string>> = {};
+
+/**
+ * Staff: who solved the task, when and for how many points, with the wrong tries per solver and in all. A page of solves
+ * at a time in order, searchable by name, with the search and page in the URL (#685).
+ */
 export function FlagSolves({ id }: { id: Id<"assignments"> }) {
-  const data = useQuery(api.flags.solves, { id });
+  const list = useListParams(noFilters);
+  const { search, page, pageSize } = list.state;
+  const { data, reloading } = useKeptResult(useQuery(api.flags.solves, { id, search, page, pageSize }));
+  useServerPage(list, data && !reloading ? data.page : undefined);
+  const top = useRef<HTMLDivElement>(null);
   return <section className="dash-flag-solves" aria-labelledby="solves-title">
     <div className="app-section-heading"><div><p className="eyebrow">KHUSUS ADMIN</p><h2 id="solves-title">Yang sudah memecahkan</h2></div>
-      {data && <span className="app-small">{number.format(data.solves.length)} solve · {number.format(data.wrong)} flag salah dari {number.format(data.wrongMembers)} member</span>}</div>
-    {data === undefined ? <LoadingPanel label="Memuat solve…" /> : !data?.solves.length ? <p className="app-small">Belum ada yang memecahkan tugas ini.</p>
-      : <div className="dash-board-wrap"><table className="dash-board">
-        <caption className="sr-only">Solve tugas ini menurut urutan waktu</caption>
-        <thead><tr><th scope="col" className="dash-board-rank"><span>Urutan</span></th><th scope="col">Member</th><th scope="col" className="dash-board-score">Poin</th><th scope="col" className="dash-board-when">Waktu (WIB)</th></tr></thead>
-        <tbody>{data.solves.map((row) => <tr key={row.order}>
-          <td className="dash-board-rank"><span className="dash-rank" data-top={row.order === 1 ? 1 : undefined}>{row.order}</span></td>
-          <th scope="row"><span className="dash-board-player"><span className="dash-board-name">{row.name}</span>{row.inactive && <span className="app-status dash-status" data-status="missing">Nonaktif</span>}</span>
-            <span className="dash-board-why">{row.order === 1 ? "First blood · " : ""}{row.wrong ? `${number.format(row.wrong)} flag salah sebelumnya` : "Tanpa flag salah"}</span>
-            <span className="dash-board-when-inline">{dateLabel(row.solvedAt)}</span></th>
-          <td className="dash-board-score">{number.format(row.points)}</td>
-          <td className="dash-board-when">{dateLabel(row.solvedAt)}</td>
-        </tr>)}</tbody>
-      </table></div>}
+      {data && <span className="app-small">{number.format(data.solved)} solve · {number.format(data.wrong)} flag salah dari {number.format(data.wrongMembers)} member</span>}</div>
+    {data === undefined ? <LoadingPanel label="Memuat solve…" /> : !data?.solved ? <p className="app-small">Belum ada yang memecahkan tugas ini.</p>
+      : <>
+        <div className="dash-toolbar dash-review-toolbar" role="search" aria-label="Cari yang memecahkan">
+          <ListSearch id="solve-search" label="Cari nama yang memecahkan" value={list.input} onChange={list.setInput} />
+        </div>
+        {!data.total ? <ListEmpty title="Tidak ada yang cocok." onReset={list.reset} resetLabel="Hapus pencarian">Tidak ada nama yang memecahkan tugas ini yang cocok dengan “{search}”.</ListEmpty>
+          : <>
+            <div ref={top} className="dash-board-wrap"><table className="dash-board" aria-busy={reloading}>
+              <caption className="sr-only">Solve tugas ini menurut urutan waktu</caption>
+              <thead><tr><th scope="col" className="dash-board-rank"><span>Urutan</span></th><th scope="col">Member</th><th scope="col" className="dash-board-score">Poin</th><th scope="col" className="dash-board-when">Waktu (WIB)</th></tr></thead>
+              <tbody>{data.rows.map((row) => <tr key={row.order}>
+                <td className="dash-board-rank"><span className="dash-rank" data-top={row.order === 1 ? 1 : undefined}>{row.order}</span></td>
+                <th scope="row"><span className="dash-board-player"><span className="dash-board-name">{row.name}</span>{row.inactive && <span className="app-status dash-status" data-status="missing">Nonaktif</span>}</span>
+                  <span className="dash-board-why">{row.order === 1 ? "First blood · " : ""}{row.wrong ? `${number.format(row.wrong)} flag salah sebelumnya` : "Tanpa flag salah"}</span>
+                  <span className="dash-board-when-inline">{dateLabel(row.solvedAt)}</span></th>
+                <td className="dash-board-score">{number.format(row.points)}</td>
+                <td className="dash-board-when">{dateLabel(row.solvedAt)}</td>
+              </tr>)}</tbody>
+            </table></div>
+            {data.total > data.pageSize && <Pagination label="Halaman solve" noun="solve" page={data.page} pageCount={data.pageCount} pageSize={data.pageSize} total={data.total}
+              onPage={(next) => list.turnPage(next, top)} onPageSize={(size) => list.go({ pageSize: size, page: 1 })} />}
+          </>}
+      </>}
   </section>;
 }

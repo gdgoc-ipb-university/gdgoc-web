@@ -271,7 +271,7 @@ export function GatheringDetail({ id }: { id: string }) {
           <div className="dash-toolbar dash-review-toolbar" role="search" aria-label="Cari yang hadir">
             <ListSearch id="came-search" label="Cari nama yang hadir" value={list.input} onChange={list.setInput} />
           </div>
-          {!rows.total ? <ListEmpty title="Tidak ada yang cocok." onReset={list.reset}>Tidak ada nama yang hadir yang cocok dengan “{search}”.</ListEmpty>
+          {!rows.total ? <ListEmpty title="Tidak ada yang cocok." onReset={list.reset} resetLabel="Hapus pencarian">Tidak ada nama yang hadir yang cocok dengan “{search}”.</ListEmpty>
             : <>
               <div ref={top} className="dash-table-wrap" tabIndex={0} role="region" aria-label="Daftar hadir"><table className="dash-table dash-table-cards" aria-busy={reloading}>
                 <thead><tr><th scope="col">Nama</th><th scope="col">Peran komunitas</th><th scope="col">Waktu</th><th scope="col">Cara</th><th scope="col">Dicatat oleh</th>{staff && open && <th scope="col"><span className="sr-only">Aksi</span></th>}</tr></thead>

@@ -1,4 +1,5 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { useEffect, useReducer } from "react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import axe from "axe-core";
@@ -10,13 +11,29 @@ let results: Record<string, unknown> = {};
 const queried: unknown[] = [];
 vi.mock("convex/react", () => ({
   useQuery: (ref: FunctionReference<"query">, args: unknown) => { queried.push(args); return results[getFunctionName(ref)]; },
-  usePaginatedQuery: (ref: FunctionReference<"query">) => ({ results: results[getFunctionName(ref)] ?? [], status: "Exhausted", loadMore: () => {} }),
+  usePaginatedQuery: (ref: FunctionReference<"query">, args: unknown) => { queried.push(args); return { results: results[getFunctionName(ref)] ?? [], status: "Exhausted", loadMore: () => {} }; },
 }));
+// Next updates `useSearchParams` after pushState and replaceState; the fake does the same with an event.
+vi.mock("next/navigation", () => ({
+  usePathname: () => window.location.pathname,
+  useSearchParams: () => {
+    const [, rerender] = useReducer((count: number) => count + 1, 0);
+    useEffect(() => { window.addEventListener("test:url", rerender); return () => window.removeEventListener("test:url", rerender); }, []);
+    return new URLSearchParams(window.location.search);
+  },
+}));
+beforeEach(() => {
+  window.history.replaceState(null, "", "/dashboard/gogo/riwayat");
+  for (const method of ["pushState", "replaceState"] as const) {
+    const original = window.history[method].bind(window.history);
+    vi.spyOn(window.history, method).mockImplementation((...args) => { original(...args); window.dispatchEvent(new Event("test:url")); });
+  }
+});
 const accessible = async (container: HTMLElement) => {
   const result = await axe.run(container, { runOnly: { type: "tag", values: ["wcag2a", "wcag2aa", "wcag21aa", "wcag22aa"] }, rules: { "color-contrast": { enabled: false } } });
   expect(result.violations.map(({ id, nodes }) => ({ id, elements: nodes.map((node) => node.html) }))).toEqual([]);
 };
-afterEach(() => { cleanup(); results = {}; queried.length = 0; });
+afterEach(() => { cleanup(); vi.restoreAllMocks(); results = {}; queried.length = 0; });
 
 const counts = { answers: 4, chimeIns: 1, reactions: 2, requests: 9, limited: 1, learned: 1, costMicroUsd: 1250 };
 const limit = (used: number, cap: number) => ({ used, cap });
@@ -96,5 +113,23 @@ describe("Riwayat", () => {
     expect(items[0].textContent).toContain('Nadia menambahkan fakta (isi sekarang: "Nongkrong tiap Jumat")');
     expect(items[1].textContent).toContain("mengembalikan pilihan channel ke CHAT_CHANNEL_IDS");
     await accessible(container);
+  });
+
+  it("keeps its area in the URL and asks the server for that area (#685)", async () => {
+    window.history.replaceState(null, "", "/dashboard/gogo/riwayat?area=teachers");
+    const { container } = render(<GogoAudit />);
+    const area = () => screen.getByRole("button", { name: /Perubahan di/ });
+    expect(area().textContent).toContain("Pengajar");
+    expect(queried.at(-1)).toEqual({ area: "teachers" });
+    expect(screen.getByRole("heading", { name: "Belum ada perubahan di Pengajar." })).toBeTruthy();
+    await accessible(container);
+    await userEvent.click(area());
+    await userEvent.click(await screen.findByRole("option", { name: "Channel" }));
+    expect(window.location.search).toBe("?area=channels");
+    expect(queried.at(-1)).toEqual({ area: "channels" });
+    await userEvent.click(area());
+    await userEvent.click(await screen.findByRole("option", { name: "Semua bagian" }));
+    expect(window.location.search).toBe("");
+    expect(queried.at(-1)).toEqual({ area: "all" });
   });
 });

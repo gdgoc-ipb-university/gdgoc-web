@@ -23,15 +23,14 @@ export const originalityTemplate = { label: "Template Surat Pernyataan Orisinali
 /**
  * The three categories (#549, #559). `summary` is the proposals' one line (Partnership, 5 December 2026), which the
  * partner page and the other categories' cards show. Everything else is Program & Development's guidebooks word for
- * word, as in the chapter's Figma file (Documents page, read on 7 December 2026; Software Development's from the edition
- * P&D shared in their berkas folder later that day, #656), so the page and the guidebook a team downloads say the same
- * thing: `lead` is the first sentence of "Deskripsi Kegiatan", `background`, `description` and
- * `goals` are "Latar Belakang", "Deskripsi Kegiatan" and "Tujuan", `theme`, `agentHeading` and `agentRules` are "Tentang
- * Tema", `final` is from "Ketentuan Karya Tahap Final", `criteria` is "Kriteria Penilaian" in the guidebook's order with
- * each aspect's indicators as `detail`, and `contact` and `templates` are "Narahubung" and "Tautan Penting". What a team
- * hands in is `leagueWorks[track]` (`src/lib/league-submission.ts`), the same list Dashboard Peserta's Karya takes. Each
- * has a page of its own at `/kategori/<slug>`; `number` is its place in the proposals. The order is
- * `techLeague.categories`.
+ * word, as in the editions P&D shared in their guidebook folder on 7 December 2026 (#656), so the page and the
+ * guidebook a team downloads say the same thing: `lead` is the first sentence of "Deskripsi Kegiatan", `background`,
+ * `description` and `goals` are "Latar Belakang", "Deskripsi Kegiatan" and "Tujuan", `theme`, `agentHeading` and
+ * `agentRules` are "Tentang Tema", `final` is from "Ketentuan Karya Tahap Final", `criteria` is "Kriteria Penilaian" in
+ * the guidebook's order with each aspect's indicators as `detail`, and `contact` and `templates` are "Narahubung" and
+ * "Tautan Penting". What a team hands in is `leagueWorks[track]` (`src/lib/league-submission.ts`), the same list
+ * Dashboard Peserta's Karya takes. Each has a page of its own at `/kategori/<slug>`; `number` is its place in the
+ * proposals. The order is `techLeague.categories`.
  */
 export const leagueCategories = [
   {
@@ -92,7 +91,7 @@ export const leagueCategories = [
       "Meningkatkan kemampuan analisis masalah dan kebutuhan pengguna.",
       "Menghasilkan rancangan produk digital yang inovatif dan berpotensi diimplementasikan.",
     ],
-    final: "Finalis akan mempresentasikan dan mendemokan hasil karyanya secara daring melalui platform yang disediakan oleh panitia. Pada sesi presentasi, peserta diberikan waktu 10 menit untuk pemaparan serta demonstrasi prototipe, lalu dilanjut 10 menit untuk sesi tanya jawab.",
+    final: "Pada Tahap Final, lima tim finalis mengumpulkan Pitch Deck serta melakukan pemaparan materi dan demonstrasi prototipe di hadapan dewan juri. Karya yang telah dikumpulkan pada Tahap Preliminary menjadi dasar penilaian dan tidak diperkenankan untuk diubah substansi utamanya. Pitch Deck diunggah melalui Dashboard Peserta sebelum 16 Januari 2027 pukul 23.59 WIB.",
     theme: "Tema ini berfokus pada pemanfaatan AI Agent sebagai agen cerdas yang mampu memahami instruksi, mengambil keputusan, dan menjalankan tugas secara mandiri untuk membantu manusia dalam menyelesaikan berbagai permasalahan di era ekonomi digital. Peserta diharapkan mampu mengeksplorasi integrasi AI Agent ke dalam produk digital melalui perancangan antarmuka dan pengalaman pengguna yang memungkinkan interaksi, kolaborasi, serta pembagian peran antara manusia dan agen AI. Dalam penerapannya, manusia tetap berperan sebagai pengarah dan pengendali, sementara AI Agent bertindak sebagai mitra yang mendukung otomatisasi dan pengambilan keputusan.",
     agentHeading: "Kriteria Wajib AI Agent pada UI/UX",
     agentRules: [
@@ -124,7 +123,7 @@ export const leagueCategories = [
         { aspect: "Kesesuaian Implementasi Prototipe dengan Proposal", weight: 15 },
         { aspect: "Ketepatan Waktu Presentasi", weight: 10 },
       ] }] },
-      note: "Pemenang ditentukan berdasarkan akumulasi nilai tahap Preliminary sebesar 60% dan nilai tahap Final sebesar 40%.",
+      note: "Pemenang ditentukan berdasarkan akumulasi nilai Tahap Preliminary sebesar 60% dan Tahap Final sebesar 40%.",
     },
     contact: { name: "Rifqi Adli Hernawan", phone: "+6282226234351" },
     templates: [originalityTemplate],
@@ -137,13 +136,13 @@ export const leagueCategories = [
     summary: "Rencana bisnis berbasis teknologi dan AI untuk kebutuhan pasar.",
     lead: "Peserta membentuk tim beranggotakan 2–4 orang untuk menganalisis peluang atau masalah, memvalidasi kebutuhan pelanggan, dan merancang model bisnis yang memadukan peran manusia dan agen AI.",
     background: "Perkembangan agen AI mengubah cara usaha beroperasi. Pekerjaan yang dulu sepenuhnya dikerjakan manusia, seperti melayani pelanggan, mengelola pesanan, dan menyusun laporan, kini dapat dijalankan bersama agen AI. Perubahan ini membuka peluang usaha baru dan efisiensi biaya. Namun, peluang tersebut baru bermakna jika pelanggannya jelas, kebutuhannya tervalidasi, dan usahanya layak secara finansial. Cabang Business Plan hadir sebagai ruang bagi pelajar dan mahasiswa untuk menguji gagasan usaha yang memadukan peran manusia dan AI, mulai dari analisis peluang hingga perhitungan kelayakan.",
-    description: "Peserta membentuk tim beranggotakan 2–4 orang untuk menganalisis peluang atau masalah, memvalidasi kebutuhan pelanggan, dan merancang model bisnis yang memadukan peran manusia dan agen AI. Selama periode pengerjaan, tim menyusun proposal bisnis, Business Model Canvas, dan model keuangan untuk horizon tiga tahun. Lima tim terbaik melaju ke babak Final untuk mempresentasikan pitch deck dan mempertahankan asumsi bisnisnya melalui tanya jawab di hadapan dewan juri.",
+    description: "Peserta membentuk tim beranggotakan 2–4 orang untuk menganalisis peluang atau masalah, memvalidasi kebutuhan pelanggan, dan merancang model bisnis yang memadukan peran manusia dan agen AI. Selama periode pengerjaan, tim menyusun Proposal, Business Model Canvas (BMC), Proyeksi Keuangan untuk horizon 3 tahun, Poster, dan Lembar Orisinalitas. Lima tim terbaik melaju ke babak Final untuk mempresentasikan pitch deck dan mempertahankan asumsi bisnisnya melalui tanya jawab di hadapan dewan juri.",
     goals: [
       "Menguji kemampuan peserta mengidentifikasi peluang, memvalidasi kebutuhan pelanggan, dan merancang model bisnis berbasis kolaborasi manusia dan AI.",
       "Mendorong lahirnya gagasan usaha yang layak secara finansial, dengan asumsi yang transparan dan dapat dipertanggungjawabkan.",
       "Menghasilkan rencana bisnis yang layak dikembangkan lebih lanjut dan dapat menjadi portofolio peserta.",
     ],
-    final: "Pada Tahap Final, finalis mengumpulkan pitch deck sebagai bahan presentasi di hadapan dewan juri. Pitch deck merupakan ringkasan dan penyajian kembali dari Proposal, Business Model Canvas, dan Model Keuangan yang telah dikumpulkan pada Tahap Preliminary. Dalam penyusunannya, finalis hanya diperkenankan menyempurnakan tampilan visual dan sistematika penyampaian materi tanpa mengubah substansi, data, proyeksi keuangan, maupun asumsi bisnis yang telah dikumpulkan pada Tahap Preliminary.",
+    final: "Pada Tahap Final, finalis mengumpulkan pitch deck sebagai bahan presentasi di hadapan dewan juri. Pitch deck merupakan ringkasan dan penyajian kembali dari Proposal, Business Model Canvas, dan Proyeksi Keuangan yang telah dikumpulkan pada Tahap Preliminary. Dalam penyusunannya, finalis hanya diperkenankan menyempurnakan tampilan visual dan sistematika penyampaian materi tanpa mengubah substansi, data, proyeksi keuangan, maupun asumsi bisnis yang telah dikumpulkan pada Tahap Preliminary. Pitch deck diunggah melalui Dashboard Peserta sebelum 16 Januari 2027 pukul 23.59 WIB.",
     theme: "Panitia tidak menetapkan kasus tertentu, sehingga peserta bebas memilih masalah atau peluang selama sesuai dengan tema. Setiap tim wajib menetapkan satu masalah utama, satu pelanggan utama, hipotesis yang jelas, dan ukuran keberhasilan usahanya. Dalam konteks kompetisi ini, usaha yang dirancang wajib menempatkan agen AI sebagai bagian nyata dari proposisi nilai atau operasional bisnis, dengan minimal satu tugas inti dijalankan oleh agen AI, dan memenuhi kriteria berikut:",
     agentRules: [
       { title: "Bukan Sekadar Label AI (Beyond the AI Buzzword)", text: "Usaha tidak cukup hanya menyebut diri \"berbasis AI\". Tim harus menjelaskan pekerjaan apa yang dikerjakan agen AI dan mengapa pekerjaan itu tidak cukup ditangani aplikasi biasa atau tenaga manusia saja." },

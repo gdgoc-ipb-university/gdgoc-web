@@ -8,7 +8,7 @@ import { catalystCohort } from "@/lib/cohort";
 import { pageSlice } from "@/lib/member-table";
 import { ProgramRoster } from "./program";
 import { ViewerContext, type DashboardViewer } from "./viewer";
-import { keysFor } from "./viewer.testing";
+import { keysFor, roleFor, type TestViewer } from "./viewer.testing";
 
 // The roster and its import against a fake Convex that serves one Catalyst cohort, its participants a page at a time.
 const cohort = { _id: "c1", slug: "catalyst-2026", name: "GDGoC Catalyst 2026/27", status: "setup", roles: catalystCohort.roles };
@@ -73,8 +73,8 @@ vi.mock("next/navigation", () => ({
   },
 }));
 
-const viewer: DashboardViewer = { id: "me" as DashboardViewer["id"], name: "Saya", email: "me@example.com", role: "admin", active: true, onboarded: true, permissions: keysFor("admin"), roles: ["Admin"], memberType: null, division: null, tagConfirmed: false, campus: "", studyProgram: "", instagram: "", doorHelper: false, photo: null, photoUploaded: false };
-const show = (role: DashboardViewer["role"] = "admin") => render(<ViewerContext.Provider value={{ ...viewer, role, permissions: keysFor(role) }}><ProgramRoster slug="catalyst-2026" /></ViewerContext.Provider>);
+const viewer: DashboardViewer = { id: "me" as DashboardViewer["id"], name: "Saya", email: "me@example.com", role: "member", active: true, onboarded: true, permissions: keysFor("admin"), roles: ["Admin"], memberType: null, division: null, tagConfirmed: false, campus: "", studyProgram: "", instagram: "", doorHelper: false, photo: null, photoUploaded: false };
+const show = (role: TestViewer = "admin") => render(<ViewerContext.Provider value={{ ...viewer, role: roleFor(role), permissions: keysFor(role) }}><ProgramRoster slug="catalyst-2026" /></ViewerContext.Provider>);
 const bodyRows = () => within(screen.getByRole("table")).getAllByRole("row").slice(1);
 
 beforeEach(() => {

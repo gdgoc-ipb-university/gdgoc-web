@@ -54,7 +54,7 @@ vi.mock("./loaded-query", async (importOriginal) => {
   return { ...await importOriginal<typeof import("./loaded-query")>(), useLoadedQuery: useQuery, useReloadLoaded: () => reloaded };
 });
 
-const viewer = { id: "me", name: "Saya", email: "me@example.com", role: "admin", active: true, onboarded: true, permissions: keysFor("admin"), roles: ["Admin"], memberType: null, division: null, tagConfirmed: false, campus: "", studyProgram: "", instagram: "", doorHelper: false, photo: null, photoUploaded: false } as unknown as DashboardViewer;
+const viewer = { id: "me", name: "Saya", email: "me@example.com", role: "member", active: true, onboarded: true, permissions: keysFor("admin"), roles: ["Admin"], memberType: null, division: null, tagConfirmed: false, campus: "", studyProgram: "", instagram: "", doorHelper: false, photo: null, photoUploaded: false } as unknown as DashboardViewer;
 const show = (path = "/dashboard/tech-league?tab=pembayaran") => {
   window.history.replaceState(null, "", path);
   return render(<ViewerContext.Provider value={viewer}><TechLeagueTeams /></ViewerContext.Provider>);

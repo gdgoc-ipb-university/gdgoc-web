@@ -81,7 +81,7 @@ describe("Pengajar", () => {
 
   it("shows admins the list without the controls", () => {
     results = { ...sees, "gogo:teachers": teachers };
-    show(<GogoTeachers />, { role: "admin" });
+    show(<GogoTeachers />, { role: "member" });
     expect(screen.queryByRole("button", { name: "Izinkan" })).toBeNull();
     expect(screen.queryByRole("button", { name: /Hapus pengajar/ })).toBeNull();
     expect(screen.getByText(/Hanya pemilik dan moderator Discord/)).toBeTruthy();

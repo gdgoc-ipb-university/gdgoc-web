@@ -8,7 +8,7 @@ import { instagramChangedLabel } from "@/lib/profile-edit";
 import { dateLabel } from "../appreciation/shared";
 import { MemberDetail } from "./member-detail";
 import { ViewerContext, type DashboardViewer } from "./viewer";
-import { keysFor } from "./viewer.testing";
+import { keysFor, roleFor, type TestViewer } from "./viewer.testing";
 
 type Member = NonNullable<FunctionReturnType<typeof api.dashboard.member>>;
 const instagramChangedAt = Date.UTC(2026, 10, 12, 3);
@@ -33,11 +33,11 @@ beforeEach(() => {
 });
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
-const viewer = (role: DashboardViewer["role"], id = "me"): DashboardViewer => ({
-  id: id as DashboardViewer["id"], name: "Saya", email: "me@example.com", role, active: true, onboarded: true, permissions: keysFor(role === "owner" ? "owner" : role === "admin" ? "admin" : "member"), roles: role === "admin" ? ["Admin"] : [], memberType: null, division: null, tagConfirmed: false,
+const viewer = (role: TestViewer, id = "me"): DashboardViewer => ({
+  id: id as DashboardViewer["id"], name: "Saya", email: "me@example.com", role: roleFor(role), active: true, onboarded: true, permissions: keysFor(role), roles: role === "admin" ? ["Admin"] : [], memberType: null, division: null, tagConfirmed: false,
   campus: "", studyProgram: "", instagram: "", doorHelper: false, photo: null, photoUploaded: false,
 });
-const show = (role: DashboardViewer["role"] = "admin", id = "me") => render(<ViewerContext.Provider value={viewer(role, id)}><MemberDetail ownerId="u1" /></ViewerContext.Provider>);
+const show = (role: TestViewer = "admin", id = "me") => render(<ViewerContext.Provider value={viewer(role, id)}><MemberDetail ownerId="u1" /></ViewerContext.Provider>);
 const correction = () => screen.queryByRole("region", { name: "Koreksi profil" });
 
 describe("Koreksi profil on the member page (#235)", () => {

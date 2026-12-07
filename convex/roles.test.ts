@@ -194,7 +194,7 @@ describe("roles (#701)", () => {
     expect(await keysOf(media)).not.toContain("games.moderate");
   });
 
-  it("writes the old grant beside a system role until #702, and never deletes a system role", async () => {
+  it("names whoever gave or took a role last on the member's page, writes no old grant (#702), and never deletes a system role", async () => {
     const t = setup();
     const owner = await account(t, "owner@example.com");
     const member = await account(t, "rania@example.com");
@@ -202,13 +202,16 @@ describe("roles (#701)", () => {
     const [admin, reviewer] = await Promise.all([systemRole(t, "admin"), systemRole(t, "appreciationReviewer")]);
     await owner.mutation(api.roles.assign, { roleId: admin, ownerId: member.id });
     await owner.mutation(api.roles.assign, { roleId: reviewer, ownerId: member.id });
-    // The seeding the fixture runs before each call keeps both, since it finds the old fields set.
-    expect(await member.query(api.dashboard.viewer)).toMatchObject({ role: "admin", roles: ["Admin", "Peninjau Apresiasi"] });
-    expect(await profileOf(t, member.id)).toMatchObject({ role: "admin", appreciationReviewer: true, accessUpdatedBy: owner.id });
+    expect(await member.query(api.dashboard.viewer)).toMatchObject({ role: "member", roles: ["Admin", "Peninjau Apresiasi"] });
+    const profile = await profileOf(t, member.id);
+    expect(profile).toMatchObject({ accessUpdatedBy: owner.id });
+    expect(profile).not.toHaveProperty("role");
+    expect(profile).not.toHaveProperty("appreciationReviewer");
+    await t.run(async (ctx) => ctx.db.patch(profile!._id, { accessUpdatedBy: undefined }));
     await owner.mutation(api.roles.unassign, { roleId: admin, ownerId: member.id });
     await owner.mutation(api.roles.unassign, { roleId: reviewer, ownerId: member.id });
     expect(await member.query(api.dashboard.viewer)).toMatchObject({ role: "member", permissions: [], roles: [] });
-    expect(await profileOf(t, member.id)).not.toHaveProperty("appreciationReviewer");
+    expect(await profileOf(t, member.id)).toMatchObject({ accessUpdatedBy: owner.id });
 
     await expect(owner.mutation(api.roles.remove, { id: admin })).rejects.toThrow("Peran bawaan tidak bisa dihapus");
     await owner.mutation(api.roles.update, { id: admin, name: "Pengurus", description: "Semua halaman pengurus.", permissions: ["members.view"], tagDivision: null });

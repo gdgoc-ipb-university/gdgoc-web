@@ -17,7 +17,7 @@ async function accountState(ctx: QueryCtx, userId: string) {
   const user = await authComponent.getAnyUserById(ctx, userId);
   if (!user?.emailVerified) return "missing" as const;
   const profile = await ctx.db.query("memberProfiles").withIndex("by_owner", (q) => q.eq("ownerId", userId)).unique();
-  return isActive(roleOf(user.email, user.emailVerified, profile), profile) ? "active" as const : "deactivated" as const;
+  return isActive(roleOf(user.email, user.emailVerified), profile) ? "active" as const : "deactivated" as const;
 }
 
 /**

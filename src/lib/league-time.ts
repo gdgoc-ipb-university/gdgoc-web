@@ -10,6 +10,9 @@ const dayIn = (timeZone: string) => new Intl.DateTimeFormat("id-ID", { weekday: 
 /** The last millisecond of a YYYY-MM-DD day, WIB, which reads as 23.59. */
 export const endOfDay = (date: string) => startOfDay(date) + 86400000 - 1;
 
+/** When a page is rendered, for a clock on it to start from until the browser's own takes over (`useMinute`). */
+export const renderTime = () => Date.now();
+
 /**
  * A window's close as a staging switch gives it (`LEAGUE_SUBMISSIONS_CLOSES_AT`, see the README): an ISO date-time with
  * its offset, "2026-12-08T15:00:00+07:00", as a time. Null when unset or not exactly that shape, so a typo never moves

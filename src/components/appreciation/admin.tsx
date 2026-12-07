@@ -1,6 +1,6 @@
 "use client";
 
-import { useDeferredValue, useRef, useState } from "react";
+import { useRef, useState } from "react";
 import { useMutation, usePaginatedQuery, useQuery } from "convex/react";
 import type { FunctionReturnType } from "convex/server";
 import { api } from "../../../convex/_generated/api";
@@ -13,10 +13,17 @@ import { Arrow } from "../icons";
 import { Select } from "../select";
 import { RichTextView } from "../rich-text-view";
 import { RichTextEditor } from "../dashboard/rich-text-editor";
+import { ListEmpty, ListSearch, StateTabs, useListParams } from "../dashboard/list-tools";
+import { useKeptResult } from "../dashboard/data-table";
+import type { ListSpec } from "@/lib/list-params";
 
-type QueueStatus = "submitted" | "reviewing" | "revision" | "published";
 type QueueRow = FunctionReturnType<typeof api.appreciations.queue>["page"][number];
-const noFilter: QueueFilter = { search: "", level: "", campus: "" };
+const queueStatuses = ["submitted", "reviewing", "revision", "published"] as const;
+type QueueStatus = (typeof queueStatuses)[number];
+type Level = "all" | (typeof achievementLevels)[number];
+// The tab, search and level live in the URL (#685): `?status=`, `?q=` and `?level=`.
+const listSpec: ListSpec<{ status: QueueStatus; level: Level }> = { status: queueStatuses, level: ["all", ...achievementLevels] };
+const levels = [{ value: "all", label: "Semua tingkat" }, ...achievementLevels.map((level) => ({ value: level, label: level }))] as const;
 
 /** Review queue for the Media & Creative reviewers, rendered inside the dashboard. */
 export function AppreciationReview() {
@@ -24,43 +31,42 @@ export function AppreciationReview() {
 }
 
 function ReviewQueue() {
-  const [status, setStatus] = useState<QueueStatus>("submitted");
-  const [filter, setFilter] = useState<QueueFilter>(noFilter);
-  // Typing updates the inputs at once; the query follows when React has a moment.
-  const applied = useDeferredValue(filter);
-  const filtering = isQueueFilterActive(applied);
-  const set = (field: keyof QueueFilter, value: string) => setFilter((current) => ({ ...current, [field]: value }));
-  return <section aria-label="Antrean apresiasi"><div className="review-filters" aria-label="Filter status">{(["submitted", "reviewing", "revision", "published"] as const).map((value) => <button key={value} aria-pressed={status === value} onClick={() => setStatus(value)}>{statusLabels[value]}</button>)}</div>
-    <div className="review-search" role="search" aria-label="Cari kiriman">
-      <div className="app-field"><label htmlFor="review-search">Cari prestasi atau pengirim</label><input id="review-search" type="search" maxLength={160} value={filter.search} onChange={(event) => set("search", event.target.value)} placeholder="Contoh: Juara 1 atau nama pengirim" /></div>
-      <Select id="review-level" label="Tingkat" value={filter.level || "all"} onChange={(level) => set("level", level === "all" ? "" : level)} options={[{ value: "all", label: "Semua tingkat" }, ...achievementLevels.map((level) => ({ value: level, label: level }))]} />
-      <div className="app-field"><label htmlFor="review-campus">Kampus</label><input id="review-campus" maxLength={150} value={filter.campus} onChange={(event) => set("campus", event.target.value)} placeholder="Contoh: IPB" /></div>
-      {isQueueFilterActive(filter) && <button type="button" className="text-button" onClick={() => setFilter(noFilter)}>Hapus filter</button>}
+  const list = useListParams(listSpec);
+  const { search, filters: { status, level } } = list.state;
+  const filter: QueueFilter = { search, level: level === "all" ? "" : level, campus: "" };
+  return <section aria-label="Antrean apresiasi">
+    <div className="dash-toolbar dash-review-toolbar" role="search" aria-label="Cari kiriman">
+      <ListSearch id="review-search" label="Cari prestasi, pengirim atau kampus" value={list.input} onChange={list.setInput} />
+      <Select variant="inline" id="review-level" label="Tingkat" value={level} onChange={(value) => list.filter("level", value)} options={levels} />
     </div>
-    {filtering ? <FilteredQueue status={status} filter={applied} /> : <PagedQueue status={status} />}
+    <StateTabs label="Status kiriman" value={status} onChange={(value) => list.filter("status", value)} tabs={queueStatuses.map((value) => ({ value, label: statusLabels[value] }))} />
+    {isQueueFilterActive(filter) ? <FilteredQueue status={status} filter={filter} onReset={list.reset} /> : <PagedQueue status={status} />}
   </section>;
 }
 
-function EmptyQueue({ status, filtered }: { status: QueueStatus; filtered: boolean }) {
-  return <div className="app-empty"><h2>{filtered ? "Tidak ada kiriman yang cocok." : "Belum ada kiriman di sini."}</h2><p>{filtered ? "Ubah kata kunci atau filter, atau periksa status lain." : `Kiriman dengan status ${statusLabels[status].toLowerCase()} akan muncul di daftar ini.`}</p></div>;
+function EmptyQueue({ status }: { status: QueueStatus }) {
+  return <ListEmpty title="Belum ada kiriman di sini.">Kiriman dengan status {statusLabels[status].toLowerCase()} akan muncul di daftar ini.</ListEmpty>;
 }
 
 function PagedQueue({ status }: { status: QueueStatus }) {
   const queue = usePaginatedQuery(api.appreciations.queue, { status }, { initialNumItems: 12 });
   return <>
-    {queue.status === "LoadingFirstPage" ? <LoadingPanel /> : !queue.results.length ? <EmptyQueue status={status} filtered={false} /> : <div className="review-queue">{queue.results.map((record) => <ReviewCard key={`${record._id}:${record.revision}`} record={record} />)}</div>}
+    {queue.status === "LoadingFirstPage" ? <LoadingPanel /> : !queue.results.length ? <EmptyQueue status={status} /> : <div className="review-queue">{queue.results.map((record) => <ReviewCard key={`${record._id}:${record.revision}`} record={record} />)}</div>}
     {queue.status === "CanLoadMore" && <button className="button button-quiet app-load-more" onClick={() => queue.loadMore(12)}>Muat lainnya</button>}
     {queue.status === "LoadingMore" && <p role="status">Memuat kiriman…</p>}
   </>;
 }
 
-function FilteredQueue({ status, filter }: { status: QueueStatus; filter: QueueFilter }) {
-  const found = useQuery(api.appreciations.search, { status, ...filter });
+function FilteredQueue({ status, filter, onReset }: { status: QueueStatus; filter: QueueFilter; onReset: () => void }) {
+  // The last results stay while the next search loads, so the cards don't flash away on each change.
+  const { data: found, reloading } = useKeptResult(useQuery(api.appreciations.search, { status, ...filter }));
   if (!found) return <LoadingPanel />;
-  return <>
-    <p className="app-small" role="status">{found.results.length} kiriman cocok{found.truncated ? ` · hanya ${queueSearchLimits.scanned} kiriman ${statusLabels[status].toLowerCase()} terbaru yang diperiksa dan ${queueSearchLimits.results} hasil pertama yang ditampilkan` : ""}.</p>
-    {!found.results.length ? <EmptyQueue status={status} filtered /> : <div className="review-queue">{found.results.map((record) => <ReviewCard key={`${record._id}:${record.revision}`} record={record} />)}</div>}
-  </>;
+  return <div aria-busy={reloading}>
+    {/* With no match the empty state below says so; the line stays for screen readers, which hear it change. */}
+    <p className={found.results.length ? "app-small" : "sr-only"} role="status">{found.results.length} kiriman cocok{found.truncated ? ` · hanya ${queueSearchLimits.scanned} kiriman ${statusLabels[status].toLowerCase()} terbaru yang diperiksa dan ${queueSearchLimits.results} hasil pertama yang ditampilkan` : ""}.</p>
+    {!found.results.length ? <ListEmpty title="Tidak ada kiriman yang cocok." onReset={onReset}>Tidak ada kiriman {statusLabels[status].toLowerCase()} yang cocok{filter.search && <> dengan “{filter.search}”</>}{filter.level && ` di tingkat ${filter.level}`}. Periksa tab lain, atau hapus pencarian dan filter.</ListEmpty>
+      : <div className="review-queue">{found.results.map((record) => <ReviewCard key={`${record._id}:${record.revision}`} record={record} />)}</div>}
+  </div>;
 }
 
 /** Every past review action on a submission, loaded when the reviewer opens it. */

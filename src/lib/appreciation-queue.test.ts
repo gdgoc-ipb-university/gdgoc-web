@@ -11,10 +11,11 @@ describe("review queue filter", () => {
     expect(isQueueFilterActive({ ...none, level: "Nasional" })).toBe(true);
   });
 
-  it("matches the achievement or either sender name, ignoring case, accents and extra spaces", () => {
+  it("matches the achievement, either sender name or the campus, ignoring case, accents and extra spaces", () => {
     expect(matchesQueueFilter(record, { ...none, search: "lomba  ui" })).toBe(true);
     expect(matchesQueueFilter(record, { ...none, search: "sari" })).toBe(true);
     expect(matchesQueueFilter(record, { ...none, search: "akun google" })).toBe(true);
+    expect(matchesQueueFilter(record, { ...none, search: "ipb univ" })).toBe(true);
     expect(matchesQueueFilter(record, { ...none, search: "hackathon" })).toBe(false);
   });
 

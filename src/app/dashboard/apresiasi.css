@@ -152,6 +152,8 @@
 .search-select-popover { width: var(--trigger-width); }
 .search-select-text { display: grid; gap: 1px; min-width: 0; overflow-wrap: anywhere; }
 .search-select-text small { font-size: 12px; line-height: 1.5; font-weight: 400; color: var(--muted); }
+/* An icon before the detail, such as the Discord mark before a username. */
+.search-select-text small svg { vertical-align: -1px; margin-right: 4px; }
 .select-option[data-focused] .search-select-text small { color: #3a5f9e; }
 .search-select-note { display: flex; align-items: center; margin: 0; padding: 10px; font-size: 13px; line-height: 1.6; color: var(--muted); }
 @media (pointer: coarse) { .select-option { min-height: 44px; } }
@@ -210,9 +212,6 @@
 .admin-intro { margin-bottom: 34px; }
 .admin-intro h1 { font: 600 clamp(46px, 6vw, 72px)/1.05 var(--font-pixel); letter-spacing: -.04em; margin-block: 18px; }
 .admin-intro > p:last-child { color: var(--muted); }
-.review-filters { display: flex; gap: 8px; flex-wrap: wrap; margin-block: 0 25px; }
-.review-filters button { background: transparent; border: 1px solid #bac6bc; color: var(--muted); font-size: 12px; padding: 9px 16px; }
-.review-filters button[aria-pressed="true"] { color: white; background: var(--blue); border-color: var(--blue); }
 .review-queue { display: grid; grid-template-columns: 1fr 1fr; gap: 24px; align-items: start; }
 .review-card h2 { font-size: 26px; overflow-wrap: anywhere; }
 .review-card .record-details dl > div { grid-template-columns: 1fr; gap: 4px; }
@@ -270,7 +269,6 @@
   .app-review-actions { flex-direction: column-reverse; align-items: stretch; gap: 16px; }
   .record-details dl > div { grid-template-columns: 1fr; gap: 5px; }
   .app-panel h2 { font-size: 29px; }
-  .review-filters button { padding: 8px 12px; font-size: 11px; }
 }
 @media(max-width:360px) {
   .app-intro h1 { font-size: 39px; }
@@ -281,10 +279,7 @@
 }
 
 /* Review queue search and history */
-.review-search { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr) minmax(0, 1fr) auto; gap: 12px 16px; align-items: end; margin-bottom: 22px; }
-.review-search .app-field { margin: 0; }
 .review-handler { color: var(--blue); font-weight: 600; }
 .review-history { margin-top: 12px; }
 .review-history ol { list-style: none; padding: 0; margin: 10px 0 0; display: grid; gap: 10px; }
 .review-history li { border-left: 2px solid #bac6bc; padding-left: 12px; font-size: 13px; overflow-wrap: anywhere; }
-@media (max-width: 760px) { .review-search { grid-template-columns: 1fr 1fr; } .review-search .app-field:first-child { grid-column: 1 / -1; } }

@@ -1906,10 +1906,10 @@ body:has(.osd) .footer-bottom {
 .league-category-work li span { display: grid; place-items: center; flex: none; width: 32px; height: 32px; background: var(--track); color: #fff; font: 400 16px/1 var(--font-vcr), var(--font-pixel), monospace; }
 .league-category[data-color="yellow"] .league-category-work li span { color: var(--ink); }
 .league-category-object { flex: none; }
-.league-category-chips { display: flex; flex-wrap: wrap; gap: 10px; margin: 16px 0 0; padding: 0; list-style: none; }
-.league-category-chips li { padding: 9px 14px 7px; border: 2px solid var(--ink); background: #fff; font: 400 15px/1 var(--font-vcr), var(--font-pixel), monospace; text-transform: uppercase; }
-.league-category-chips li:nth-child(4n + 1) { box-shadow: 3px 3px 0 var(--google-blue); } .league-category-chips li:nth-child(4n + 2) { box-shadow: 3px 3px 0 var(--red); }
-.league-category-chips li:nth-child(4n + 3) { box-shadow: 3px 3px 0 var(--yellow); } .league-category-chips li:nth-child(4n) { box-shadow: 3px 3px 0 var(--green); }
+.league-category-about { display: grid; gap: 10px; max-width: 760px; }
+.league-category-body .league-category-about h3 { margin: 18px 0 0; } .league-category-body .league-category-about h3:first-child { margin-top: 0; }
+.league-category-about p, .league-category-about ol { margin: 0; color: var(--muted); font-size: 16px; line-height: 1.65; }
+.league-category-about ol { display: grid; gap: 6px; padding-left: 22px; }
 .league-category-facts { display: grid; gap: 12px; margin: 0; }
 .league-category-facts div { padding: 16px 18px; border: 2px solid var(--ink); background: #fff; }
 .league-category-facts dt { margin-bottom: 8px; color: var(--muted); font: 400 12px/1 var(--font-vcr), var(--font-pixel), monospace; letter-spacing: .08em; text-transform: uppercase; }
@@ -1928,7 +1928,7 @@ body:has(.osd) .footer-bottom {
 .league-category-body h3 { margin: 28px 0 12px; font: 400 18px/1 var(--font-vcr), var(--font-pixel), monospace; letter-spacing: .04em; text-transform: uppercase; }
 .league-category-line strong, .league-category-note strong { color: var(--ink); }
 .league-category-rules { display: grid; gap: 12px; margin: 0; padding: 0; list-style: none; counter-reset: rule; }
-.league-category-rules li { display: grid; gap: 6px; padding: 16px 18px 16px 60px; position: relative; border: 2px solid var(--ink); background: #fff; color: var(--muted); font-size: 15px; line-height: 1.55; counter-increment: rule; }
+.league-category-rules li { display: grid; align-content: start; gap: 6px; padding: 16px 18px 16px 60px; position: relative; border: 2px solid var(--ink); background: #fff; color: var(--muted); font-size: 15px; line-height: 1.55; counter-increment: rule; }
 .league-category-rules li::before { position: absolute; top: 14px; left: 16px; display: grid; place-items: center; width: 30px; height: 30px; background: var(--track); color: #fff; font: 400 15px/1 var(--font-vcr), var(--font-pixel), monospace; content: counter(rule); }
 .league-category[data-color="yellow"] .league-category-rules li::before { color: var(--ink); }
 .league-category-rules strong { color: var(--ink); font-size: 16px; }
@@ -1938,6 +1938,7 @@ body:has(.osd) .footer-bottom {
 .league-category-criteria > p { color: var(--muted); font-size: 13px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; }
 .league-category-criteria div { display: grid; gap: 6px; }
 .league-category-criteria dt { font-size: 15px; font-weight: 500; line-height: 1.35; }
+.league-category-criteria dt small { display: block; margin-top: 4px; color: var(--muted); font-size: 13.5px; font-weight: 400; line-height: 1.5; }
 .league-category-criteria dd { display: flex; align-items: center; gap: 10px; margin: 0; font: 400 15px/1 var(--font-vcr), var(--font-pixel), monospace; }
 .league-category-criteria dd span { width: calc(var(--weight) * 80%); height: 12px; background: var(--track); box-shadow: 2px 2px 0 var(--ink); }
 .league-category-prizes { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; margin: 0; padding: 0; list-style: none; }
@@ -2033,7 +2034,7 @@ body:has(.osd) .footer-bottom {
 .league-partner-section h2::before { width: 40px; height: 6px; background: var(--google-blue); content: ""; }
 .league-partner-line { max-width: 66ch; margin-top: 16px; color: var(--muted); font-size: clamp(15px, 1.3vw, 18px); line-height: 1.6; }
 .league-partner-section h3 { margin: 44px 0 14px; font: 700 20px/1.2 var(--font-space), sans-serif; letter-spacing: -.01em; }
-.league-partner-figures, .league-partner-categories, .league-partner-chips, .league-partner-dates, .league-partner-targets, .league-partner-profile, .league-partner-reach { margin: 0; padding: 0; list-style: none; }
+.league-partner-figures, .league-partner-categories, .league-partner-dates, .league-partner-targets, .league-partner-profile, .league-partner-reach { margin: 0; padding: 0; list-style: none; }
 .league-partner-figures { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; margin-top: 32px; }
 .league-partner-figures li, .league-partner-stat, .league-partner-targets li { display: grid; align-content: start; gap: 4px; padding: clamp(16px, 2vw, 24px); background: var(--c); color: #fff; }
 .league-partner-figures li { min-height: clamp(150px, 16vw, 210px); }
@@ -2049,9 +2050,7 @@ body:has(.osd) .footer-bottom {
 .league-partner-categories strong { display: flex; align-items: center; gap: 8px; padding: 6px 18px 16px; background: var(--c); color: #fff; font-size: 18px; }
 .league-partner-categories [data-color="yellow"] b, .league-partner-categories [data-color="yellow"] strong { color: var(--ink); }
 .league-partner-categories span { padding: 14px 18px 18px; font-size: 15px; font-weight: 500; line-height: 1.5; }
-.league-partner-chips { display: flex; flex-wrap: wrap; gap: 10px; }
-.league-partner-chips li { padding: 14px 20px; background: var(--c); color: #fff; font-size: 15px; font-weight: 600; }
-.league-partner-chips [data-color="yellow"] { color: var(--ink); }
+.league-partner-theme { display: inline-block; margin: 0; padding: 14px 20px; background: var(--ink); color: #fff; font-size: 17px; font-weight: 600; line-height: 1.4; box-shadow: 4px 4px 0 var(--google-blue); }
 .league-partner-dates { display: grid; gap: 10px; margin-bottom: 20px; }
 .league-partner-dates li { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 14px; padding: 12px 16px 10px; border: 2px solid var(--ink); border-left-width: 8px; background: #fff; }
 .league-partner-dates time { color: var(--blue); font: 400 22px/1 var(--font-vcr), var(--font-pixel), monospace; text-transform: uppercase; }

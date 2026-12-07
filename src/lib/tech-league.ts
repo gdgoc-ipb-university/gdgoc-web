@@ -67,9 +67,17 @@ export const techLeague = {
    * The guidebooks (PRD 8.1, #512), each null until Program & Development share it: one per category by track, and
    * `general` for one that covers every category, which a category without its own falls back to. Setting one is one
    * line here. A Google Drive file's sharing link works as it is: "Lihat guidebook" opens it and "Unduh" downloads the
-   * file (`guidebookDownload`). The keys are the tracks (`LeagueTrack`), spelled out since that type reads this file.
+   * file (`guidebookDownload`), and so does a PDF in `public/`. The three categories' guidebooks are PDFs exported from
+   * Program & Development's Figma file (Documents page) on 7 December 2026, in `public/league/guidebook/` by category
+   * slug; a new edition is a new export there. The keys are the tracks (`LeagueTrack`), spelled out since that type
+   * reads this file.
    */
-  guidebooks: { general: null, software: null, uiux: null, business: null } as Record<"general" | "software" | "uiux" | "business", string | null>,
+  guidebooks: {
+    general: null,
+    software: "/league/guidebook/software-development.pdf",
+    uiux: "/league/guidebook/ui-ux-design.pdf",
+    business: "/league/guidebook/business-plan.pdf",
+  } as Record<"general" | "software" | "uiux" | "business", string | null>,
   /** The judging rubric (PRD 8.1). */
   rubricUrl: null as string | null,
   /** Program & Development's helpdesk form, where participants ask the committee (PRD 8.11). */

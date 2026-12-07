@@ -1,4 +1,5 @@
 import { Arrow } from "@/components/icons";
+import { PixelIcon } from "@/components/pixel-icons";
 import { leagueCategories } from "@/lib/league-categories";
 import { anyGuidebook, guidebookDownload, guidebookPending, type Guidebooks } from "@/lib/league-guidebook";
 import { leagueLinks, type LeagueLinkUrls } from "@/lib/league-status";
@@ -17,7 +18,8 @@ export function LeagueLinkRow({ urls = techLeague }: { urls?: LeagueLinkUrls }) 
 /**
  * One guidebook (#512): "Lihat guidebook" opens it in a new tab, and "Unduh" downloads it where a plain download exists
  * (`guidebookDownload`). While it is unset the line says it comes later and links nothing. `name` is its category,
- * for a screen reader where several show; `buttons` draws the two as the league's quiet buttons, for a row of actions.
+ * for a screen reader where several show; `buttons` draws the two as the league's quiet buttons, for a row of actions,
+ * the download then reading "Unduh PDF" where it is a PDF.
  */
 export function GuidebookLinks({ url, name, buttons = false }: { url: string | null; name?: string; buttons?: boolean }) {
   if (!url) return <span className="league-guidebook-pending">{guidebookPending}</span>;
@@ -25,7 +27,7 @@ export function GuidebookLinks({ url, name, buttons = false }: { url: string | n
   const look = buttons ? "button button-quiet" : undefined;
   const links = <>
     <a className={look} href={url} target="_blank" rel="noreferrer" aria-label={name ? `Lihat guidebook ${name}` : undefined}>Lihat guidebook{buttons && <> <Arrow external /></>}</a>
-    {download && <a className={look} href={download} download aria-label={`Unduh guidebook${name ? ` ${name}` : ""}`}>Unduh</a>}
+    {download && <a className={look} href={download} download aria-label={`Unduh guidebook${name ? ` ${name}` : ""}`}>{buttons ? <><PixelIcon name="download" size={18} /> {/(\.pdf|format=pdf)$/i.test(download) ? "Unduh PDF" : "Unduh"}</> : "Unduh"}</a>}
   </>;
   return buttons ? links : <span className="league-guidebook-links">{links}</span>;
 }

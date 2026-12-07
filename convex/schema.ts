@@ -346,10 +346,13 @@ export default defineSchema({
   // sign-in (access.requireParticipant). It is never a member profile, so a participant stays out of the member roster,
   // its counts, the Instagram step, Discord roles and the member card. A member's is prefilled from their member profile
   // and kept apart from it afterwards. `campus` holds the campus or the school, as in `memberProfiles`. Saved only
-  // complete, so a row means a complete profile. Deleted on 30 June 2027 with the season's files.
+  // complete, so a row means a complete profile. `removal` is set when a captain removes the participant from their
+  // team (#672): the team's name and the captain's at that moment, and when, for their Status Tim; forming or joining a
+  // team clears it. Deleted on 30 June 2027 with the season's files.
   leagueParticipants: defineTable({
     ownerId: v.string(), season: v.string(), fullName: v.string(), institutionKind, campus: v.string(), studyProgram: v.string(),
     completedAt: v.number(), updatedAt: v.number(),
+    removal: v.optional(v.object({ teamName: v.string(), captainName: v.string(), at: v.number() })),
   }).index("by_owner", ["ownerId", "season"]),
   // One attempt to pay a Tech League team's registration (#461, PRD 8.4), and where the team's paid state comes from: a
   // team is paid once it has a `paid` row. The captain's "Bayar pendaftaran" inserts a `claimed` row, and only then does

@@ -187,6 +187,29 @@ describe("Tech League roles in Discord", () => {
     expect(discord.rolesOf("222")).toEqual(roles("league", "league-software"));
   });
 
+  it("takes them off a member the captain removes before Daftar, and gives them back with another team's category (#672)", async () => {
+    const t = setup();
+    const discord = fakeDiscord();
+    const captain = await account(t, "kapten@example.com", { member: false });
+    await captain.mutation(api.league.create, { name: "Tim Hujan", track: "software" });
+    const member = await account(t, "anggota@example.com", { member: false });
+    await member.mutation(api.league.join, { code: (await teamOf(captain)).inviteCode! });
+    await linked(t, captain, "111");
+    await linked(t, member, "222");
+    expect(discord.rolesOf("222")).toEqual(roles("league", "league-software"));
+
+    await captain.mutation(api.league.removeMember, { memberId: (await teamOf(captain)).members.find((item) => !item.you)!._id });
+    await runDue(t);
+    expect(discord.rolesOf("222")).toEqual([]);
+    expect(discord.rolesOf("111")).toEqual(roles("league", "league-software"));
+
+    const other = await account(t, "lain@example.com", { member: false });
+    await other.mutation(api.league.create, { name: "Tim Lain", track: "business" });
+    await member.mutation(api.league.join, { code: (await teamOf(other)).inviteCode! });
+    await runDue(t);
+    expect(discord.rolesOf("222")).toEqual(roles("league", "league-business"));
+  });
+
   it("moves every member's category role when the captain changes the category", async () => {
     const t = setup();
     const discord = fakeDiscord();

@@ -18,6 +18,10 @@ describe("/privasi: Tech League", () => {
       /Rekan setim melihat namamu, tanpa isian lain dan tanpa email/, /Pemilik dan admin GDGoC IPB bisa melihat seluruh profil peserta/,
       /Profil peserta musim 2026\/27 dihapus pada 30 Juni 2027/, /Saat akunmu dihapus, profil pesertamu ikut terhapus/,
     ] },
+    { says: "what a captain's removal keeps on the removed member's profile, and when it goes (#672)", patterns: [
+      /kapten juga bisa mengeluarkan anggota: kode undangan lalu diganti, dokumen pendaftaran anggota itu ikut terhapus/,
+      /kami mencatat nama tim, nama kapten, dan kapan ia dikeluarkan/, /Catatan itu terhapus saat ia membentuk atau bergabung ke tim lagi, atau bersama profil pesertanya/,
+    ] },
     { says: "what registering a team keeps", patterns: [/gelombang pendaftaran dan biaya yang terkunci untuk tim, siapa yang mendaftarkan dan kapan/] },
     { says: "what goes to Ngonlenin for payment, and what never reaches the chapter (#461)", patterns: [
       /Ngonlenin \(ngonlenin\.id\)/, /tidak ada data anggota lain/, /kami tidak menerima nomor rekening, kartu, atau saldo dompet digitalmu/,

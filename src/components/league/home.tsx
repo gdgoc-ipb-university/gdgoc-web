@@ -50,7 +50,13 @@ export function teamHome(mine: Mine, forming: Forming, now: number) {
   const wave = waveAt(now, mine.openEarly);
   const canPay = paymentReady(mine.paymentConfigured, now, mine.paymentTest);
   let next: Next;
-  if (!team) {
+  if (!team && mine.removal) {
+    // A captain removed them (#672): who, from which team and when, then forming or joining another while teams still form.
+    const { teamName, captainName, at } = mine.removal;
+    const who = `${captainName}, kapten ${teamName}, mengeluarkanmu dari tim ${wibLabel(at)}. Dokumen pendaftaranmu di tim itu ikut terhapus.`;
+    next = forming === "closed" ? { step: "tim", title: `Kamu dikeluarkan dari ${teamName}`, text: `${who} Pendaftaran tim sudah ditutup, jadi kamu tidak bisa bergabung ke tim lain musim ini.` }
+      : { step: "tim", title: `Kamu dikeluarkan dari ${teamName}`, text: `${who} Kamu masih bisa membentuk tim baru atau bergabung ke tim lain dengan kode undangan dari kaptennya.`, at: registrationCloses, action: "Bentuk tim" };
+  } else if (!team) {
     next = forming === "upcoming" ? { step: "tim", title: "Bentuk tim mulai 7 Desember", text: "Formulir tim dan kotak kode undangan dibuka di sini. Sambil menunggu, ajak calon anggota timmu melengkapi profil peserta.", at: opensAtTime(techLeague.registration), opens: true }
       : forming === "open" ? { step: "tim", title: "Bentuk tim atau gabung ke tim", text: "Buat tim sebagai kapten, atau masukkan kode undangan dari kaptenmu.", at: registrationCloses, action: "Bentuk tim" }
         : { step: "tim", title: "Pendaftaran tim sudah ditutup", text: teamRegistrationClosed.closed };

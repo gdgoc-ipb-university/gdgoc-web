@@ -22,10 +22,14 @@ const editing = {
   members: [{ ownerId: "u1", name: "Rania Putri", active: true, since: 1 }, { ownerId: "u2", name: "Bima Sakti", active: true, since: 2 }],
   byTag: [],
 };
-const data: Record<string, unknown> = { "roles:list": listed, "roles:get": editing };
+const found = [{ ownerId: "u3", name: "Sari Wulandari", tag: "Core Team · Technical" }];
+const data: Record<string, unknown> = { "roles:list": listed, "roles:get": editing, "roles:candidates": found };
 const mutations: Record<string, ReturnType<typeof vi.fn>> = {
   "roles:create": vi.fn(async () => "r9"),
   "roles:update": vi.fn(async () => null),
+  "roles:assign": vi.fn(async () => null),
+  "roles:unassign": vi.fn(async () => null),
+  "roles:remove": vi.fn(async () => null),
 };
 const push = vi.fn();
 vi.mock("convex/react", () => ({
@@ -166,7 +170,7 @@ describe("a role's page", () => {
     });
     // Said in the bar by the button, where the eye is after saving a long form.
     expect(await screen.findByText("Tersimpan dan sudah berlaku.")).toBeTruthy();
-    expect(screen.getByRole("status").textContent).toBe("Tersimpan dan sudah berlaku.3 izin dipilih, 2 membuka data pribadi.");
+    expect(screen.getByText("Tersimpan dan sudah berlaku.").parentElement?.textContent).toBe("Tersimpan dan sudah berlaku.3 izin dipilih, 2 membuka data pribadi.");
     await userEvent.type(screen.getByLabelText(/Deskripsi/), "!");
     expect(screen.queryByText("Tersimpan dan sudah berlaku.")).toBeNull();
   });
@@ -196,6 +200,63 @@ describe("a role's page", () => {
     expect(alert.textContent).toBe("Sudah ada peran bernama “Admin”.");
     expect(alert.closest(".dash-role-savebar")).toBeTruthy();
     expect(screen.queryByText("Tersimpan dan sudah berlaku.")).toBeNull();
+  });
+
+  it("lists who holds the role, gives it to a member found by name, and takes it back", async () => {
+    const { container } = show(<RolePage id="r2" />);
+    const holders = screen.getByRole("region", { name: "Pemegang" });
+    expect(within(holders).getAllByRole("listitem").map((item) => item.textContent)).toEqual([
+      expect.stringMatching(/^Rania PutriSejak 1 Jan 1970/), expect.stringMatching(/^Bima SaktiSejak 1 Jan 1970/),
+    ]);
+    expect(within(holders).getByRole("link", { name: "Rania Putri" }).getAttribute("href")).toBe("/dashboard/anggota/u1");
+    await accessible(container);
+
+    await userEvent.click(screen.getByRole("button", { name: "Beri peran" }));
+    expect(screen.getByText("Cari lalu pilih anggota yang akan diberi peran ini.")).toBeTruthy();
+    await userEvent.type(screen.getByRole("combobox", { name: "Beri ke anggota" }), "Sar");
+    await userEvent.click(await screen.findByRole("option", { name: /Sari Wulandari/ }));
+    await userEvent.click(screen.getByRole("button", { name: "Beri peran" }));
+    expect(mutations["roles:assign"]).toHaveBeenCalledWith({ roleId: "r2", ownerId: "u3" });
+    expect(await within(holders).findByText("Peran diberikan ke Sari Wulandari.")).toBeTruthy();
+
+    await userEvent.click(screen.getByRole("button", { name: "Cabut peran dari Rania Putri" }));
+    await userEvent.click(within(await screen.findByRole("alertdialog")).getByRole("button", { name: "Cabut peran" }));
+    expect(mutations["roles:unassign"]).toHaveBeenCalledWith({ roleId: "r2", ownerId: "u1" });
+    expect(await within(holders).findByText("Peran dicabut dari Rania Putri.")).toBeTruthy();
+  });
+
+  it("lists a tag role's holders apart, and gives or takes it only by tag", () => {
+    data["roles:get"] = { ...editing, tagDivision: "Technical", members: [], byTag: [{ ownerId: "u4", name: "Dimas Teknis" }] };
+    show(<RolePage id="r2" />);
+    const holders = screen.getByRole("region", { name: "Pemegang" });
+    expect(holders.textContent).toContain("Otomatis untuk Core Team dan BoD Technical");
+    expect(within(holders).getByRole("link", { name: "Dimas Teknis" })).toBeTruthy();
+    expect(within(holders).queryByRole("combobox")).toBeNull();
+    expect(within(holders).queryByRole("button")).toBeNull();
+  });
+
+  it("locks giving, taking and deleting a role whose keys the viewer lacks", () => {
+    data["roles:get"] = { ...editing, permissions: ["members.view", "members.export"] };
+    show(<RolePage id="r2" />, manager);
+    const holders = screen.getByRole("region", { name: "Pemegang" });
+    expect(holders.textContent).toContain("kamu tidak memegang “Unduh data pribadi”");
+    expect(within(holders).queryByRole("combobox")).toBeNull();
+    expect(within(holders).queryByRole("button", { name: /Cabut/ })).toBeNull();
+    expect(screen.queryByRole("button", { name: /Hapus peran/ })).toBeNull();
+  });
+
+  it("deletes a custom role after asking, and never offers it for a system role", async () => {
+    show(<RolePage id="r2" />);
+    await userEvent.click(screen.getByRole("button", { name: "Hapus peran Humas Tech League" }));
+    const dialog = await screen.findByRole("alertdialog");
+    expect(dialog.textContent).toContain("2 anggota langsung kehilangan izinnya.");
+    await userEvent.click(within(dialog).getByRole("button", { name: "Hapus peran" }));
+    expect(mutations["roles:remove"]).toHaveBeenCalledWith({ id: "r2" });
+    expect(push).toHaveBeenCalledWith("/dashboard/peran");
+    cleanup();
+    data["roles:get"] = { ...editing, system: true };
+    show(<RolePage id="r2" />);
+    expect(screen.queryByRole("region", { name: "Hapus peran" })).toBeNull();
   });
 
   it("says when the role is gone", () => {

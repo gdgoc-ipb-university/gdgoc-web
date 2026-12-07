@@ -599,6 +599,8 @@ export default defineSchema({
       discordLinks: v.optional(v.number()),
       // Added with Tech League participant profiles (#458).
       leagueParticipants: v.optional(v.number()),
+      // Added with roles (#696): the account's role assignments.
+      roleAssignments: v.optional(v.number()),
     }),
   }).index("by_deleted", ["deletedAt"]),
 });

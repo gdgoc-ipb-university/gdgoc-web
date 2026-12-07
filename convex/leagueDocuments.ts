@@ -289,7 +289,8 @@ export const reviewTeams = query({
 /**
  * One team's documents for a reviewer, by the team's code: each current member with their three kinds (the file, where
  * it stands, the reason when asked again, and who decided), the team's own papers (its members' and its own withdrawal
- * statements, #589, where they stand; staff decide on those on the Tech League page), its payment, and whether it is
+ * statements, #589, and the captain's requests to remove a member, #672, with that member as `target`; where they
+ * stand; staff decide on those on the Tech League page), its payment, and whether it is
  * "Diterima". `own` says the reviewer is in this team, whose documents another reviewer decides. `next` is the code of
  * the team whose document has waited longest after this one's, for "Tim berikutnya". Null for no such team this season.
  */
@@ -330,7 +331,8 @@ export const reviewTeam = query({
       withdrawnAt: team.withdrawnAt ?? null, paid, accepted: !team.withdrawnAt && paid && progress.complete, progress,
       state: reviewStateOf(progress, Boolean(team.withdrawnAt)), own: rows.some((row) => row.ownerId === user._id), members,
       papers: await Promise.all(withdrawals.filter((row) => row.state === "waiting" || row.state === "confirmed" || row.state === "refused").map(async (row) => ({
-        _id: row._id, kind: row.kind, state: row.state, member: await nameOf(row.ownerId), askedAt: row.checkedAt ?? row.createdAt, decidedAt: row.decidedAt ?? null, reason: row.reason ?? null,
+        _id: row._id, kind: row.kind, state: row.state, member: await nameOf(row.ownerId), target: row.targetId ? await nameOf(row.targetId) : null,
+        askedAt: row.checkedAt ?? row.createdAt, decidedAt: row.decidedAt ?? null, reason: row.reason ?? null,
       }))),
       next: next ? (await ctx.db.get(next.teamId))?.code ?? null : null,
     };

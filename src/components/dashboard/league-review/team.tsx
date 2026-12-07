@@ -176,7 +176,7 @@ function TeamReview({ team }: { team: Team }) {
       <h2 id="review-papers">Surat pengunduran diri</h2>
       <p className="app-small">Staf memutuskan surat ini di halaman Tech League.</p>
       <ul>{papers.map((paper) => <li key={paper._id}>
-        <span>{leagueWithdrawals[paper.kind].label}{paper.kind === "member" && ` · ${paper.member}`}</span>
+        <span>{paper.kind === "removal" ? `Kapten mengeluarkan anggota · ${paper.target ?? "anggota"}` : paper.kind === "member" ? `${leagueWithdrawals.member.label} · ${paper.member}` : leagueWithdrawals.team.label}</span>
         <span className="app-status dash-status" data-status={paper.state === "waiting" ? "missing" : paper.state === "confirmed" ? "done" : "closed"}>{withdrawalLabels[paper.state]}</span>
         <span className="app-small">{dateLabel(paper.decidedAt ?? paper.askedAt)}{paper.reason && ` · ${paper.reason}`}</span>
       </li>)}</ul>

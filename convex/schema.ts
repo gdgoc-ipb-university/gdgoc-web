@@ -51,6 +51,11 @@ export const accessChange = v.union(
   v.literal("leagueWithdrawalDecision"), v.literal("leagueWithdrawalDownload"),
   // An owner granted or revoked Moderator Discord, which manages the Gogo page (#673, "on"/"off").
   v.literal("gogoModerator"),
+  // Roles (#696, ADR 0023), each with its `roleId`. Created: its name in `to`. Updated: its name before and after, and
+  // what else changed in `detail` ("+members.view,-league.view,description,tag:Technical"). Deleted: its name in `from`,
+  // how many members held it in `to`. None of these is about one member, so `targetId` is empty. Given to or taken from
+  // a member (the target): the role's name in `to` or `from`, the other side empty.
+  v.literal("roleCreated"), v.literal("roleUpdated"), v.literal("roleDeleted"), v.literal("roleAssigned"), v.literal("roleRemoved"),
 );
 export const gatheringStatus = v.union(v.literal("draft"), v.literal("open"), v.literal("closed"));
 export const rubricBreakdown = v.array(v.object({ name: v.string(), max: v.number(), points: v.number() }));
@@ -544,12 +549,28 @@ export default defineSchema({
   // last changed it. No row means closed (memberOprec.ts).
   memberOprec: defineTable({ open: v.boolean(), message: v.optional(v.string()), updatedBy: v.string(), updatedAt: v.number() }),
   // One row per access change made in the dashboard (accessLog.ts). Account IDs only: names are looked up when owners read it.
+  // Dashboard roles (#696, ADR 0023): each a set of permission keys from `src/lib/permissions.ts`, kept normalised there.
+  // `system` marks a role seeded to reproduce access from before roles ("admin", "techSupportHandler", …): it can be
+  // edited but not deleted, and the old setters find it by that key until they go. A role with `tagDivision` is held
+  // automatically by members whose Core Team or BoD tag in that division staff set or confirmed. At most
+  // `roleLimits.roles` rows, so a check reads only the few it needs.
+  roles: defineTable({
+    name: v.string(), description: v.string(), permissions: v.array(v.string()),
+    tagDivision: v.optional(v.string()), system: v.optional(v.string()),
+    updatedAt: v.number(), updatedBy: v.string(),
+  }).index("by_system", ["system"])
+    .index("by_tag_division", ["tagDivision"]),
+  // Who holds which role: one row per member and role, with who gave it and when. Tag roles are never assigned here.
+  roleAssignments: defineTable({ ownerId: v.string(), roleId: v.id("roles"), assignedBy: v.string(), assignedAt: v.number() })
+    .index("by_owner", ["ownerId", "roleId"])
+    .index("by_role", ["roleId"]),
   accessLog: defineTable({
     at: v.number(), actorId: v.string(), targetId: v.string(), change: accessChange,
     // The value before and after: "admin"/"member", "on"/"off", "active"/"deactivated", a community tag as "core:Technical",
     // or a cohort role key. Enrolment changes carry the cohort and enrolment; an unclaimed one has an empty `targetId`.
     from: v.string(), to: v.string(), assignmentId: v.optional(v.id("assignments")),
     cohortId: v.optional(v.id("cohorts")), enrolmentId: v.optional(v.id("enrolments")), gatheringId: v.optional(v.id("gatherings")),
+    roleId: v.optional(v.id("roles")), detail: v.optional(v.string()),
   })
     .index("by_at", ["at"])
     .index("by_target", ["targetId", "at"]),

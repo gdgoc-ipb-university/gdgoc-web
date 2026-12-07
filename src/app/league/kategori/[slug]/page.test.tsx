@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { cleanup, render, screen, within } from "@testing-library/react";
 import { categoryHref, leagueCategories, whatsapp } from "@/lib/league-categories";
+import { guidebookFor } from "@/lib/league-guidebook";
 import { techLeague } from "@/lib/tech-league";
 import CategoryPage, { generateMetadata } from "./page";
 
@@ -34,5 +35,14 @@ describe("a category's page (#549)", () => {
     expect(event.superEvent).toEqual({ "@id": `${techLeague.url}#event` });
     expect(event.url).toMatch(new RegExp(`/kategori/${category.slug}$`));
     expect((await generateMetadata(params(category.slug))).alternates?.canonical).toBe(event.url);
+  });
+
+  it.each(leagueCategories)("gives $name's theme and AI-agent criteria as its guidebook does, and its guidebook to open and download", async (category) => {
+    const { container } = render(await CategoryPage(params(category.slug)));
+    const theme = container.querySelector<HTMLElement>("[aria-labelledby='league-category-themes']")!;
+    expect(theme.textContent).toContain(category.theme);
+    expect(within(theme).getAllByRole("listitem").map((item) => item.querySelector("strong")?.textContent)).toEqual(category.agentRules.map((rule) => rule.title));
+    const book = guidebookFor(category.track);
+    if (book) expect(screen.getByRole("link", { name: `Unduh guidebook ${category.name}` }).getAttribute("href")).toBe(book);
   });
 });

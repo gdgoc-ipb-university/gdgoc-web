@@ -60,7 +60,7 @@ describe("league team home", () => {
     expect(within(next()).getByRole("link", { name: /^Daftarkan tim/ }).getAttribute("href")).toBe("/league/peserta/pendaftaran");
     const registration = step("Pendaftaran");
     expect(registration.textContent).toContain("Belum terdaftar");
-    expect(registration.textContent).toContain("Sekarang Gelombang awal, sampai Rabu, 9 Desember 2026, 23.59 WIB. Biaya per tim: Rp69.000.");
+    expect(registration.textContent).toContain("Sekarang Gelombang awal, sampai Rabu, 9 Desember 2026, 23.59 WIB. Biaya pendaftaran per tim: Rp69.000, belum termasuk biaya layanan pembayaran.");
     await user.click(within(registration).getByRole("button", { name: "Daftar" }));
     expect(register).not.toHaveBeenCalled();
     expect(within(registration).getByRole("alert").textContent).toContain("Centang persetujuan");
@@ -158,25 +158,30 @@ describe("league team home", () => {
     }
   });
 
-  it("asks the captain to confirm reading the guidebook only once its link is set, and links it", () => {
-    const url = techLeague.guidebookUrl;
+  it("asks the captain to confirm reading their category's guidebook only once its link is set, and links it (#512)", () => {
+    const books = { ...techLeague.guidebooks };
     show(mine());
     const consent = within(step("Pendaftaran")).getByRole("checkbox").closest("label")!;
-    expect(within(consent).queryByRole("link", { name: "guidebook" })).toBeNull();
+    expect(within(consent).queryByRole("link", { name: /guidebook/ })).toBeNull();
     cleanup();
-    Object.assign(techLeague, { guidebookUrl: "https://example.com/guidebook" });
     try {
+      // Another category's guidebook is not this team's.
+      Object.assign(techLeague.guidebooks, { uiux: "https://example.com/uiux.pdf" });
       show(mine());
-      const linked = within(step("Pendaftaran")).getByRole("checkbox", { name: "Kami sudah membaca guidebook dan Syarat Penggunaan." }).closest("label")!;
-      const guidebook = within(linked).getByRole("link", { name: "guidebook" });
-      expect([guidebook.getAttribute("href"), guidebook.getAttribute("target")]).toEqual(["https://example.com/guidebook", "_blank"]);
+      expect(within(step("Pendaftaran")).queryByRole("link", { name: /guidebook/ })).toBeNull();
+      cleanup();
+      Object.assign(techLeague.guidebooks, { software: "https://example.com/software.pdf" });
+      show(mine());
+      const linked = within(step("Pendaftaran")).getByRole("checkbox", { name: "Kami sudah membaca guidebook Software Development dan Syarat Penggunaan." }).closest("label")!;
+      const guidebook = within(linked).getByRole("link", { name: "guidebook Software Development" });
+      expect([guidebook.getAttribute("href"), guidebook.getAttribute("target")]).toEqual(["https://example.com/software.pdf", "_blank"]);
     } finally {
-      Object.assign(techLeague, { guidebookUrl: url });
+      Object.assign(techLeague.guidebooks, books);
     }
   });
 
   it("stands Gogo beside the next step by what it asks: something to do, waiting, done, or a closed door", () => {
-    const paid = { amount: 69000, paidAt: Date.parse("2026-12-10T10:00:00+07:00"), reference: "TL23456789ABCDEFGHJK", method: "qris" };
+    const paid = { amount: 71281, price: 69000, fee: 2281, paidAt: Date.parse("2026-12-10T10:00:00+07:00"), reference: "TL23456789ABCDEFGHJK", method: "qris" };
     const cases = [
       [mine(), "open", "gogo-megaphone.png", null],
       [mine({ team: { ...team, captain: false, lock: early } }), "open", "gogo-idle.png", null],
@@ -193,8 +198,8 @@ describe("league team home", () => {
     }
   });
 
-  it("links the guidebook, rubric and helpdesk once each is set (#460)", () => {
-    const urls = { guidebookUrl: techLeague.guidebookUrl, rubricUrl: techLeague.rubricUrl, helpdeskUrl: techLeague.helpdeskUrl };
+  it("links the rubric and helpdesk once each is set (#460)", () => {
+    const urls = { rubricUrl: techLeague.rubricUrl, helpdeskUrl: techLeague.helpdeskUrl };
     const { container } = show(mine());
     expect(container.querySelector(".league-actions")).toBeNull();
     cleanup();

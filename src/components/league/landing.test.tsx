@@ -42,6 +42,7 @@ describe("the league's home (#512)", () => {
     clock(when);
     render(<LeagueLanding />);
     expect(screen.queryByRole("heading", { name: /per tim$/ }) !== null).toBe(priced);
+    expect(screen.queryByText(/Belum termasuk biaya layanan pembayaran\.$/) !== null).toBe(priced);
   });
 
   it("writes a signpost's date short", () => {

@@ -46,6 +46,45 @@ export function discordReturnUrls(here: string) {
   return { callbackURL: back("terhubung"), errorCallbackURL: back("gagal") };
 }
 
+/**
+ * Starting a Discord link, per account (#329): a burst of five, then one more every 12 seconds. It replaces Better Auth's
+ * limit per IP address, which counted a whole room on one network together in one database row.
+ */
+export const discordLinkLimit = { tries: 5, refillMs: 12_000 } as const;
+export type LinkTryBucket = { tokens: number; tokensAt: number };
+
+/** Tries available now from the stored bucket; an account that never tried has the full bucket. Fractional while refilling. */
+export function linkTriesAvailable(bucket: LinkTryBucket | null, now: number) {
+  if (!bucket) return discordLinkLimit.tries;
+  return Math.min(discordLinkLimit.tries, bucket.tokens + Math.max(0, now - bucket.tokensAt) / discordLinkLimit.refillMs);
+}
+
+/** Milliseconds until the next try, given the tries available now (below one). */
+export function nextLinkTryIn(available: number) {
+  return Math.ceil((1 - available) * discordLinkLimit.refillMs);
+}
+
+/** The member's message when they started linking too often, with the wait in whole seconds. */
+export const linkBusyMessage = (seconds: number) => `Terlalu sering mencoba menghubungkan Discord. Coba lagi dalam ${seconds} detik.`;
+
+/** How many times the page starts the link again by itself when the site is busy, before it shows the error. */
+export const LINK_RETRIES = 3;
+
+/**
+ * How long the page waits before starting the link again after a refusal, or null to show the error instead (#329):
+ * Better Auth's wait for a 429, at most a minute, and 2, 5 and 10 seconds for an overloaded server. Any other refusal
+ * has a reason the member must read.
+ */
+export function linkRetryWait(status: number | undefined, retryAfterSeconds: unknown, attempt: number) {
+  if (attempt >= LINK_RETRIES) return null;
+  if (status === 429) {
+    const seconds = typeof retryAfterSeconds === "number" && retryAfterSeconds > 0 ? Math.ceil(retryAfterSeconds) : 15;
+    return seconds <= 60 ? seconds * 1000 : null;
+  }
+  if (status === 500 || status === 502 || status === 503 || status === 504) return [2_000, 5_000, 10_000][attempt];
+  return null;
+}
+
 /** The member's message for Better Auth's `error` code after a link attempt failed. */
 export function discordLinkError(code: string | null) {
   if (code === "account_already_linked_to_different_user") return "Akun Discord ini sudah terhubung ke akun member lain. Masuk ke Discord dengan akun lain, lalu hubungkan lagi.";

@@ -7,8 +7,9 @@ describe("the league's pages (#512)", () => {
     for (const to of Object.values(movedAnchors)) expect(paths).toContain(to.split("#")[0]);
   });
 
-  it("never lists Daftar for search engines", () => {
+  it("never lists Daftar for search engines, and lists the twibbon maker", () => {
     expect(leagueIndexablePaths).not.toContain("/daftar");
+    expect(leagueIndexablePaths).toContain("/twibbon");
   });
 
   it("gives a page its own canonical URL, title and description", () => {

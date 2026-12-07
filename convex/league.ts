@@ -11,10 +11,13 @@ import {
 import { normalizeEmail } from "../src/lib/cohort";
 import { normalizeParticipant, participantPrefill, validateParticipant } from "../src/lib/league-participant";
 import { documentProgress, documentsClosesAt, leagueDocuments } from "../src/lib/league-document";
+import { guidebookFor } from "../src/lib/league-guidebook";
 import { registrationBatch } from "../src/lib/league-import";
 import { submissionClosesAt } from "../src/lib/league-submission";
-import { closeOverride } from "../src/lib/league-time";
+import { closeOverride, wibLabel } from "../src/lib/league-time";
+import { opensAtTime } from "../src/lib/schedule";
 import { payByFor, payByOf, paymentOpen, teamRegistrationClosed, teamRegistrationState, techLeague, waveAt } from "../src/lib/tech-league";
+import { chargeOf } from "../src/lib/league-payment";
 import { ngonleninConfig } from "../src/lib/ngonlenin";
 import { teamLocked } from "../src/lib/league-withdrawal";
 
@@ -34,8 +37,9 @@ export const leagueTeamsOpenEarly = () => process.env.LEAGUE_TEAMS_OPEN === "tru
 const openEarly = leagueTeamsOpenEarly;
 
 /**
- * `LEAGUE_PAYMENT_TEST=true` opens payment before `techLeagueFees.payment.opensAt` and charges every team `testAmount`,
- * whatever its wave's price (#461), so payment can be tried on staging, for real, through its own Ngonlenin merchant.
+ * `LEAGUE_PAYMENT_TEST=true` opens payment before `techLeagueFees.payment.opensAt` and makes every team's registration
+ * fee `testAmount`, whatever its wave's price (#461), with the payment service fee on top as in production (#611), so
+ * payment can be tried on staging, for real, through its own Ngonlenin merchant.
  * Like `LEAGUE_TEAMS_OPEN`, it is for the development deployment behind staging only; production never sets it.
  */
 export const leaguePaymentTest = () => process.env.LEAGUE_PAYMENT_TEST === "true";
@@ -162,9 +166,12 @@ export async function paidAttempt(ctx: QueryCtx | MutationCtx, teamId: Id<"leagu
   return rows.filter((row) => row.status === "paid").sort((a, b) => (a.paidAt ?? a.updatedAt) - (b.paidAt ?? b.updatedAt))[0] ?? null;
 }
 
-/** The paid attempt as every member and staff see it: the amount, when it was paid, and our reference. */
+/**
+ * The paid attempt as every member and staff see it: the total paid (`amount`), the registration fee and the service
+ * fee in it, when it was paid, and our reference.
+ */
 function paidOf(row: Doc<"leaguePayments"> | null) {
-  return row ? { amount: row.amount, paidAt: row.paidAt ?? row.updatedAt, reference: row.reference, method: row.method } : null;
+  return row ? { amount: row.amount, price: chargeOf(row).price, fee: chargeOf(row).fee, paidAt: row.paidAt ?? row.updatedAt, reference: row.reference, method: row.method } : null;
 }
 
 /** "Daftar"'s lock as pages read it (#459), with its deadline to pay, without who pressed it or when the terms were accepted. */
@@ -206,12 +213,12 @@ export const mine = query({
   args: {},
   handler: async (ctx) => {
     const access = await participantAccess(ctx);
-    if (!access) return { eligible: false as const, reason: "signedOut" as const };
+    if (!access) return { eligible: false as const, reason: "signedOut" as const, openEarly: openEarly() };
     if (!access.active) return { eligible: false as const, reason: "deactivated" as const };
     const row = await membershipOf(ctx, access.user._id);
     const team = row && await ctx.db.get(row.teamId);
     if (!access.participant) {
-      return { eligible: false as const, reason: "profile" as const, prefill: participantPrefill(access.profile, access.user.name), teamName: team?.name ?? null };
+      return { eligible: false as const, reason: "profile" as const, openEarly: openEarly(), prefill: participantPrefill(access.profile, access.user.name), teamName: team?.name ?? null };
     }
     const { fullName, institutionKind, campus, studyProgram } = access.participant;
     const profile = { fullName, institutionKind, campus, studyProgram };
@@ -277,15 +284,25 @@ export const invite = query({
 });
 
 /**
+ * Whether this deployment opens the league before registration does (`LEAGUE_TEAMS_OPEN`, staging only), for Daftar,
+ * which reads it before anyone signs in: until 14.00 WIB on the first day it offers no sign-in, except on staging.
+ */
+export const opensEarly = query({ args: {}, handler: async () => openEarly() });
+
+/** What the server says while nobody can fill in a participant profile yet: the opening, to the minute. */
+export const profileClosed = `Pendaftaran Tech League dibuka ${wibLabel(opensAtTime(techLeague.registration))}. Profil peserta bisa diisi mulai saat itu.`;
+
+/**
  * Saves the caller's participant profile for this season (#458): name, level, campus or school, and study program or
  * major, with onboarding's rules. It writes only the participant row, never a member profile, so it makes no one a
- * member and leaves a member's member profile as it was. Open before team registration, so profiles are ready on
- * 7 December; saving again edits it and keeps `completedAt`.
+ * member and leaves a member's member profile as it was. Refused before registration opens (`PROFILE_CLOSED`), except
+ * where staging's `LEAGUE_TEAMS_OPEN` opens it early; saving again edits it and keeps `completedAt`.
  */
 export const saveProfile = mutation({
   args: { fullName: v.string(), institutionKind, campus: v.string(), studyProgram: v.string() },
   handler: async (ctx, args) => {
     const { user, participant } = await requireLeagueAccount(ctx);
+    if (teamRegistrationState(Date.now(), openEarly()) === "upcoming") fail("PROFILE_CLOSED", profileClosed);
     const values = normalizeParticipant(args);
     const errors = validateParticipant(values);
     if (Object.keys(errors).length) throw new ConvexError({ code: "VALIDATION", message: "Periksa isian yang ditandai, lalu simpan lagi.", fields: errors });
@@ -433,7 +450,7 @@ export const rename = mutation({
 /**
  * "Daftar" (#459, PRD 8.4, D22): the captain registers the team, inside team registration (#455), with 2 to 4 members
  * who each have a participant profile, and the captain's acceptance of the terms, and of the guidebook once
- * `techLeague.guidebookUrl` is set, so no one confirms reading a guidebook they cannot open. One write locks the wave of
+ * the guidebook of the team's category is set (`guidebookFor`), so no one confirms reading a guidebook they cannot open. One write locks the wave of
  * this moment on the server's clock, its price from `techLeagueFees` (null until set), the time of acceptance and
  * whether the guidebook was part of it.
  * Once payment is open it also stores the deadline to pay (`payByFor`); before that, the deadline is counted from the day
@@ -457,7 +474,7 @@ export const register = mutation({
     const missing: string[] = [];
     for (const row of rows) if (!(await participantOf(ctx, row.ownerId))) missing.push(await profileName(ctx, row.ownerId));
     if (missing.length) fail("INCOMPLETE", `Belum semua anggota melengkapi profil peserta: ${missing.join(", ")}.`);
-    const guidebookAccepted = techLeague.guidebookUrl !== null;
+    const guidebookAccepted = guidebookFor(team.track) !== null;
     if (!accepted) fail("VALIDATION", `Centang persetujuan ${guidebookAccepted ? "guidebook dan " : ""}Syarat Penggunaan untuk mendaftar.`);
     const registrationLock = { wave: wave.key, price: wave.price, ...(paymentOpen(now) && { payBy: payByFor(now) }), lockedAt: now, lockedBy: user._id, termsAcceptedAt: now, guidebookAccepted };
     await ctx.db.patch(team._id, { registrationLock, updatedAt: now });

@@ -5,16 +5,17 @@ import { PixelIcon } from "@/components/pixel-icons";
 import { leagueHref } from "@/lib/league";
 import { leagueArt } from "@/lib/league-art";
 import { categoryHref, leagueCategories, leagueEntrants, leaguePrizes, leagueTheme, leagueThemes, whatsapp, type LeagueCategory, type LeagueJudging } from "@/lib/league-categories";
+import { guidebookFor } from "@/lib/league-guidebook";
 import { rupiah } from "@/lib/league-prices";
 import { fileRule, leagueWorks } from "@/lib/league-submission";
-import { currentGuestAction } from "@/lib/league-status";
 import { leagueTeamSize } from "@/lib/league-team";
 import { dayLabel, rangeLabel } from "@/lib/schedule";
 import { techLeague, techLeagueFees } from "@/lib/tech-league";
 import { signDate } from "./landing";
-import { LeagueLinks } from "./links";
+import { GuidebookLinks, LeagueLinks } from "./links";
 import { LeagueActions } from "./main-action";
 import { PixelArt } from "./pixel-art";
+import { renderTime } from "@/lib/league-time";
 import { trackLooks } from "./tracks";
 
 const lower = (text: string) => text.charAt(0).toLowerCase() + text.slice(1);
@@ -27,7 +28,7 @@ function facts() {
   return [
     { label: "Peserta", value: `${leagueEntrants.charAt(0).toUpperCase()}${leagueEntrants.slice(1)}. Tidak harus member GDGoC IPB.` },
     { label: "Tim", value: `${leagueTeamSize.min} sampai ${leagueTeamSize.max} orang, termasuk kapten.` },
-    { label: "Biaya per tim", value: priced.length ? priced.map((wave) => `${rupiah(wave.price!)} untuk ${lower(wave.label)} (${rangeLabel(wave.start, wave.end)})`).join("; ") + "." : "Diumumkan setelah ditetapkan." },
+    { label: "Biaya per tim", value: priced.length ? priced.map((wave) => `${rupiah(wave.price!)} untuk ${lower(wave.label)} (${rangeLabel(wave.start, wave.end)})`).join("; ") + ", belum termasuk biaya layanan pembayaran." : "Diumumkan setelah ditetapkan." },
     { label: "Format", value: `Daring sampai final, ${dayLabel(final.start)}. Awarding dan talk show luring, ${dayLabel(awarding.start)}.` },
   ];
 }
@@ -40,15 +41,17 @@ function facts() {
  */
 export function LeagueCategoryPage({ category }: { category: LeagueCategory }) {
   const look = trackLooks[category.name];
-  const guest = currentGuestAction();
   const others = leagueCategories.filter((other) => other.slug !== category.slug);
+  const book = guidebookFor(category.track);
   return <div className="league-category" data-color={look.color}>
     <section className="league-category-hero" aria-labelledby="league-category-title">
       <div className="league-category-copy">
         <p className="league-category-eyebrow"><span>{category.number}</span> Kategori lomba Tech League</p>
         <h1 id="league-category-title">{category.name}</h1>
         <p className="league-category-lead">{category.description}</p>
-        <LeagueActions guest={guest && { ...guest, label: guest.label === "Daftar" ? "Daftar Sekarang" : guest.label }}><LeagueLinks /></LeagueActions>
+        <LeagueActions at={renderTime()} signInLabel="Daftar Sekarang">
+          {book && <GuidebookLinks url={book} name={category.name} buttons />}<LeagueLinks />
+        </LeagueActions>
       </div>
       <PixelArt art={look.scene} alt={look.alt} className="league-category-scene" priority="high" />
     </section>

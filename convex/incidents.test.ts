@@ -14,7 +14,8 @@ afterEach(() => { vi.useRealTimers(); vi.unstubAllEnvs(); });
 
 function harness(handler: (request: Request) => Promise<Response>) {
   let now = start;
-  const claim = vi.fn<(key: string, held: number) => Promise<{ post: boolean; suppressed: number }>>(async () => ({ post: true, suppressed: 0 }));
+  const claim = vi.fn<(key: string, held: number, ips: string[], ip: string | null) => Promise<{ post: boolean; suppressed: number; heldIps: string[] }>>(
+    async () => ({ post: true, suppressed: 0, heldIps: [] }));
   const post = vi.fn<(content: string) => Promise<number>>(async () => 204);
   const wrapped = alertingHandler(handler, { webhookUrl: "https://discord.example/x", host: "convex-site.example.org", claim, post, now: () => now }, new Map());
   return { wrapped, claim, post, advance: (ms: number) => { now += ms; } };
@@ -24,15 +25,23 @@ describe("incident alert throttle table", () => {
   it("posts a key once per window and carries the held-back count to the next post", async () => {
     vi.useFakeTimers({ now: start });
     const t = convexTest(schema, modules);
-    const claim = (held: number) => t.mutation(internal.incidents.claim, { key: "/api/auth/convex/jwks 429", held });
-    expect(await claim(0)).toEqual({ post: true, suppressed: 0 });
+    const claim = (held: number, ips: string[] = [], ip?: string) =>
+      t.mutation(internal.incidents.claim, { key: "/api/auth/convex/jwks 429", held, ips, ...(ip ? { ip } : {}) });
+    expect(await claim(0, [], "203.0.113.1")).toEqual({ post: true, suppressed: 0, heldIps: [] });
     vi.setSystemTime(start + 60_000);
-    expect(await claim(7)).toEqual({ post: false, suppressed: 0 });
+    expect(await claim(7, ["203.0.113.2"], "203.0.113.3")).toEqual({ post: false, suppressed: 0, heldIps: [] });
     vi.setSystemTime(start + 120_000);
-    expect(await claim(2)).toEqual({ post: false, suppressed: 0 });
+    expect(await claim(2, ["203.0.113.2"], "2001:db8::4")).toEqual({ post: false, suppressed: 0, heldIps: [] });
     vi.setSystemTime(start + ALERT_WINDOW_MS);
-    expect(await claim(3)).toEqual({ post: true, suppressed: 7 + 1 + 2 + 1 + 3 });
-    expect(await t.mutation(internal.incidents.claim, { key: "/api/auth/get-session 500", held: 0 })).toEqual({ post: true, suppressed: 0 });
+    // The posting failure's own IP goes on its IP line, not in the held-back list.
+    expect(await claim(3, ["198.51.100.5"], "198.51.100.6")).toEqual({
+      post: true, suppressed: 7 + 1 + 2 + 1 + 3, heldIps: ["203.0.113.2", "203.0.113.3", "2001:db8::4", "198.51.100.5"],
+    });
+    vi.setSystemTime(start + ALERT_WINDOW_MS + 60_000);
+    expect(await claim(0, [], "198.51.100.7")).toEqual({ post: false, suppressed: 0, heldIps: [] });
+    vi.setSystemTime(start + 2 * ALERT_WINDOW_MS);
+    expect(await claim(0)).toEqual({ post: true, suppressed: 1, heldIps: ["198.51.100.7"] });
+    expect(await t.mutation(internal.incidents.claim, { key: "/api/auth/get-session 500", held: 0 })).toEqual({ post: true, suppressed: 0, heldIps: [] });
   });
 });
 
@@ -53,7 +62,7 @@ describe("auth handler alerts", () => {
     expect(response.status).toBe(429);
     expect(response.headers.get(ALERTED_HEADER)).toBe("1");
     expect(await response.json()).toEqual({ message: "Too many requests. Please try again later." });
-    expect(claim).toHaveBeenCalledWith("/api/auth/convex/jwks 429", 0);
+    expect(claim).toHaveBeenCalledWith("/api/auth/convex/jwks 429", 0, [], null);
     // The message's layout is covered in incident-alert.test.ts.
     expect(post.mock.calls[0][0]).toContain("`GET /api/auth/convex/jwks` → 429");
     expect(post.mock.calls[0][0]).toContain("Too many requests. Please try again later.");
@@ -66,12 +75,27 @@ describe("auth handler alerts", () => {
     advance(CLAIM_EVERY_MS);
     await wrapped(new Request(`${site}/api/auth/get-session`));
     expect(claim).toHaveBeenCalledTimes(2);
-    expect(claim.mock.calls[1]).toEqual(["/api/auth/get-session 500", 3]);
+    expect(claim.mock.calls[1]).toEqual(["/api/auth/get-session 500", 3, [], null]);
+  });
+
+  it("shows the IP the limiter keys on, and hands the table the IPs it held back (#621)", async () => {
+    const { wrapped, claim, post, advance } = harness(async () => Response.json({ message: "Too many requests. Please try again later." }, { status: 429 }));
+    const from = (ip: string) => new Request(`${site}/api/auth/link-social`, { method: "POST", headers: { "x-gdgoc-client-ip": ip, "x-forwarded-for": `${ip}, 172.70.1.1` } });
+    await wrapped(from("203.0.113.45"));
+    expect(claim).toHaveBeenLastCalledWith("/api/auth/link-social 429", 0, [], "203.0.113.45");
+    expect(post.mock.calls[0][0]).toContain("IP: 203.0.113.45");
+    for (const ip of ["203.0.113.46", "203.0.113.46", "2001:db8::7"]) { advance(10_000); await wrapped(from(ip)); }
+    advance(CLAIM_EVERY_MS);
+    claim.mockResolvedValueOnce({ post: true, suppressed: 3, heldIps: ["203.0.113.46", "2001:db8::7"] });
+    await wrapped(from("198.51.100.8"));
+    expect(claim).toHaveBeenLastCalledWith("/api/auth/link-social 429", 3, ["203.0.113.46", "2001:db8::7"], "198.51.100.8");
+    expect(post.mock.calls[1][0]).toContain("IP: 198.51.100.8");
+    expect(post.mock.calls[1][0]).toContain("IPs since the last alert: 2 (203.0.113.46, 2001:db8::7)");
   });
 
   it("doesn't post when the table says the key was posted recently", async () => {
     const { wrapped, claim, post } = harness(async () => new Response(null, { status: 503 }));
-    claim.mockResolvedValueOnce({ post: false, suppressed: 0 });
+    claim.mockResolvedValueOnce({ post: false, suppressed: 0, heldIps: [] });
     await wrapped(new Request(`${site}/api/auth/get-session`));
     expect(post).not.toHaveBeenCalled();
   });
@@ -91,7 +115,7 @@ describe("auth handler alerts", () => {
     const server = harness(redirect("unable_to_get_user_info"));
     const response = await server.wrapped(new Request(`${site}/api/auth/callback/google?code=secret-code&state=s`));
     expect(response.status).toBe(302);
-    expect(server.claim).toHaveBeenCalledWith("/api/auth/callback/google unable_to_get_user_info", 0);
+    expect(server.claim).toHaveBeenCalledWith("/api/auth/callback/google unable_to_get_user_info", 0, [], null);
     expect(server.post.mock.calls[0][0]).toContain("unable_to_get_user_info");
     expect(server.post.mock.calls[0][0]).not.toContain("secret-code");
     const browser = harness(redirect("state_mismatch"));

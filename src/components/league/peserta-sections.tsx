@@ -10,13 +10,14 @@ import { communityLinks } from "@/lib/community";
 import { leagueHref, mainHref } from "@/lib/league";
 import { documentsOpensAt, documentsWindow, leagueDocuments } from "@/lib/league-document";
 import { fileRule, leagueWorks, submissionOpensAt, submissionWindow } from "@/lib/league-submission";
-import { registrationState } from "@/lib/league-team";
+import { guidebookFor } from "@/lib/league-guidebook";
+import { registrationState, type LeagueTrack } from "@/lib/league-team";
 import { countdownLabel, deviceLabel, wibLabel, windowLabels } from "@/lib/league-time";
 import { dayLabel } from "@/lib/schedule";
 import { leagueArt, type LeagueArt } from "@/lib/league-art";
 import { techLeague } from "@/lib/tech-league";
-import { DocumentsBoard } from "./documents";
-import { LeagueLinks } from "./links";
+import { DocumentsBoard, KindHint } from "./documents";
+import { GuidebookLinks, LeagueGuidebooks, LeagueLinks } from "./links";
 import { usePeserta } from "./peserta";
 import { gogoMoods, PesertaArt } from "./peserta-art";
 import { WorksForm, WorksReceipt } from "./works";
@@ -35,7 +36,11 @@ function Section({ id, title, status, art, children }: { id: string; title: stri
 }
 
 const statusTim = <Link href={leagueHref("/peserta")}>Bentuk atau gabung ke tim di Status Tim</Link>;
-const guidebook = () => techLeague.guidebookUrl ? <a href={techLeague.guidebookUrl} target="_blank" rel="noreferrer">guidebook</a> : null;
+/** The guidebook of a team's category as a word to link in a sentence, once it is set (#512). */
+const guidebook = (track: LeagueTrack | undefined) => {
+  const url = track ? guidebookFor(track) : null;
+  return url ? <a href={url} target="_blank" rel="noreferrer">guidebook</a> : null;
+};
 
 /**
  * Dokumen (#520, PRD 8.2): each member's three registration documents. It opens and closes with registration
@@ -56,7 +61,7 @@ export function PesertaDocuments() {
   const uploaded = progress ? progress.needed - progress.missing : 0;
   const status = team?.accepted ? "Diterima" : progress?.again ? "Diminta ulang" : progress?.complete ? "Dokumen lengkap" : progress?.submitted ? "Menunggu pemeriksaan"
     : state === "upcoming" ? `Dibuka ${dayLabel(leagueDocuments.window.opensAt)}` : state === "closed" ? "Sudah ditutup" : progress && uploaded ? `${uploaded} dari ${progress.needed} diunggah` : "Dibuka";
-  const book = guidebook();
+  const book = guidebook(team?.track);
   return <Section id="peserta-dokumen-title" title="Dokumen pendaftaran" status={status} art={team?.accepted ? gogoMoods.done : leagueArt.objectClipboard}>
     <p>{state === "upcoming" ? `Panitia memeriksa tiga dokumen dari setiap anggota sebelum tim dinyatakan diterima. Unggahannya ditutup ${wibLabel(closesAt)}.`
       : state === "open" ? `Panitia memeriksa tiga dokumen dari setiap anggota sebelum tim dinyatakan diterima. Kapten mengunggah dokumen semua anggota di sini sebelum ${wibLabel(closesAt)}.`
@@ -70,11 +75,11 @@ export function PesertaDocuments() {
         : progress?.again ? <p className="app-notice" role="status"><strong>{progress.again} dokumen diminta ulang.</strong> Baca alasan panitia di bawah{state === "open" && team?.captain ? ", lalu unggah berkas penggantinya." : "."}</p> : null}
     {!team ? <>
       <h3>Siapkan untuk setiap anggota</h3>
-      <ol className="league-peserta-list">{leagueDocuments.kinds.map((kind) => <li key={kind.key}>{kind.label}. {kind.hint}</li>)}</ol>
+      <ol className="league-peserta-list">{leagueDocuments.kinds.map((kind) => <li key={kind.key}>{kind.label}. <KindHint kind={kind} /></li>)}</ol>
       <p>Dokumen dikumpulkan per tim. {statusTim} dulu.</p>
     </> : state === "upcoming" ? <>
       <h3>Siapkan untuk setiap anggota</h3>
-      <ol className="league-peserta-list">{leagueDocuments.kinds.map((kind) => <li key={kind.key}>{kind.label}. {kind.hint}</li>)}</ol>
+      <ol className="league-peserta-list">{leagueDocuments.kinds.map((kind) => <li key={kind.key}>{kind.label}. <KindHint kind={kind} /></li>)}</ol>
       <p>{team.name} berisi {team.members.length} anggota. Kapten mengunggah dokumen semua anggota di sini begitu unggahan dibuka.</p>
     </> : documents === undefined ? <p role="status">Memuat dokumen timmu…</p> : documents && <>
       {state === "open" && !documents.uploadsReady && team.captain && <p className="app-notice" role="status">Unggahan berkas belum siap. Coba lagi nanti; daftar dokumennya sudah bisa dibaca di bawah.</p>}
@@ -107,7 +112,7 @@ export function PesertaWorks() {
   const at = state === "upcoming" ? submissionOpensAt : closesAt;
   const [countdown, device] = [countdownLabel(at, now), deviceLabel(at)];
   const registered = team ? registrationState(team, now) === "paid" : false;
-  const book = guidebook();
+  const book = team ? guidebookFor(team.track) : null;
   const fields = team ? leagueWorks[team.track] : [];
   const final = submission?.final ?? null;
   const [editing, setEditing] = useState(false);
@@ -155,7 +160,7 @@ export function PesertaWorks() {
       <h3>Yang dikumpulkan {team.trackName}</h3>
       <ul className="league-peserta-list">{fields.map((field) => <li key={field.key}>{field.label}{field.kind === "file" ? ` (${fileRule(field)})` : " (tautan)"}{!field.required && ", kalau ada"}</li>)}</ul>
     </>}
-    <p className="field-hint">Ketentuan lengkap tiap butir ada di {book ?? "guidebook, yang ditautkan di sini setelah terbit"}.</p>
+    <p className="field-hint">Ketentuan lengkap tiap butir ada di guidebook{team ? ` ${team.trackName}` : ""}. <GuidebookLinks url={book} name={team?.trackName} /></p>
   </Section>;
 }
 
@@ -171,6 +176,9 @@ export function PesertaHelp() {
       <Link className="button button-quiet" href={leagueHref("/faq")}>Buka Tanya jawab <Arrow /></Link>
       <LeagueLinks />
     </div>
+    <h3>Guidebook</h3>
+    {team ? <p>Aturan lengkap {team.trackName} ada di guidebook-nya. <GuidebookLinks url={guidebookFor(team.track)} name={team.trackName} /></p>
+      : <><p>Aturan lengkap tiap kategori ada di guidebook-nya.</p><LeagueGuidebooks /></>}
     <h3>Lapor masalah</h3>
     {techLeague.helpdeskUrl ? <p>Laporkan masalah pendaftaran, pembayaran, atau pengumpulan lewat formulir panitia di atas, dengan bukti seperti tangkapan layar.</p>
       : <p>Formulir laporan panitia sedang disiapkan dan ditautkan di sini setelah terbit. Sementara itu, kirim pertanyaanmu lewat pesan ke <a href={communityLinks.instagram} target="_blank" rel="noreferrer">Instagram @gdgoc.ipb</a>, dengan bukti seperti tangkapan layar.</p>}

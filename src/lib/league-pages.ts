@@ -10,6 +10,7 @@ export const leaguePages = [
   { path: "/faq", name: "Tanya jawab" },
   ...leagueCategories.map((category) => ({ path: `/kategori/${category.slug}` as const, name: category.name })),
   { path: "/partner", name: "Partner & Sponsor" },
+  { path: "/twibbon", name: "Twibbon" },
   { path: "/daftar", name: "Daftar" },
 ] as const;
 
@@ -28,7 +29,7 @@ export const movedAnchors: Record<string, string> = { "#jadwal": "/jadwal", "#bi
 export const leaguePageUrl = (path: LeaguePath) => (leagueUrl ? `${leagueUrl}${path}` : `${siteUrl}/league${path}`);
 
 /** The league's pages search engines may index beside its home; the sitemap lists exactly these. Daftar is not one. */
-export const leagueIndexablePaths = ["/jadwal", "/faq", ...leagueCategories.map((category) => `/kategori/${category.slug}` as const), "/partner"] as const satisfies readonly LeaguePath[];
+export const leagueIndexablePaths = ["/jadwal", "/faq", ...leagueCategories.map((category) => `/kategori/${category.slug}` as const), "/partner", "/twibbon"] as const satisfies readonly LeaguePath[];
 
 /** A league page's title, description and canonical; kept out of search where the league has no host, like its home. */
 export function leaguePageMetadata(path: LeaguePath, title: string, description: string): Metadata {

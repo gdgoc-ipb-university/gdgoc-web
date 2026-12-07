@@ -1,3 +1,5 @@
+import { CLIENT_IP_HEADER, clientIp } from "./client-ip";
+
 /**
  * Alerts to the Core Team's private incident channel when members can't sign in (#303). Convex and the site's auth route
  * both use these helpers; each posts to the Discord webhook in INCIDENT_WEBHOOK_URL and does nothing while it is unset.
@@ -51,6 +53,37 @@ export function wibTime(at: number) {
     + `${pad(date.getUTCHours())}:${pad(date.getUTCMinutes())}:${pad(date.getUTCSeconds())} WIB`;
 }
 
+/** Distinct IPs kept for the failures held back in one window, and how many of them a post lists (#621). */
+export const MAX_HELD_IPS = 50;
+export const MAX_LISTED_IPS = 10;
+
+/**
+ * An IP address as text, or null when the value holds anything but an address's characters (digits, hex letters, `.`
+ * and `:`), so nothing a client sends in a header can add Discord formatting to a post.
+ */
+export function safeIp(value: string | null | undefined) {
+  const ip = value?.trim();
+  return ip && /^[0-9a-f.:]{2,45}$/i.test(ip) && /[.:]/.test(ip) ? ip : null;
+}
+
+/**
+ * The IP Better Auth's rate limiter keys a request on in Convex (`ipAddressOptions` in `convex/auth.ts`): the header
+ * the site's auth route sets, then the first `x-forwarded-for` entry. A direct caller of the Convex site URL can set
+ * the header itself (#330), so this is the address the request claims.
+ */
+export const limiterIp = (headers: Headers) =>
+  safeIp(headers.get(CLIENT_IP_HEADER)) ?? safeIp(headers.get("x-forwarded-for")?.split(",")[0]);
+
+/** The visitor's IP as the site's auth route sees it, from Cloudflare's headers (`clientIp`). */
+export const visitorIp = (headers: Headers) => safeIp(clientIp(headers));
+
+/** `ips` with `more` added, each address once, at most MAX_HELD_IPS. */
+export function addIps(ips: readonly string[], more: readonly (string | null)[]) {
+  const all = new Set(ips);
+  for (const ip of more) if (ip && all.size < MAX_HELD_IPS) all.add(ip);
+  return [...all];
+}
+
 /** The throttle key: one per path and status, or per path and callback error. */
 export const alertKey = (path: string, kind: string | number) => `${path} ${kind}`.slice(0, 200);
 
@@ -60,15 +93,24 @@ export function hostOf(url: string | undefined) {
 }
 
 /** The Discord message. Every value is already scrubbed or fixed text. */
-export function alertMessage(input: { source: string; host: string; failure: Failure; at: number; suppressed: number }) {
-  const { source, host, failure, at, suppressed } = input;
+export function alertMessage(input: {
+  source: string; host: string; failure: Failure; at: number; suppressed: number; ip?: string | null; heldIps?: readonly string[];
+}) {
+  const { source, host, failure, at, suppressed, heldIps = [] } = input;
   const lines = [
     `**Sign-in alert** from ${source} · ${host}`,
     `\`${failure.method} ${failure.path}\` → ${failure.status}`,
+    `IP: ${safeIp(input.ip) ?? "unknown"}`,
     `Time: ${wibTime(at)}`,
     `Error: ${scrub(failure.error) || "(none)"}`,
   ];
   if (suppressed > 0) lines.push(`Also ${suppressed} more of these since the last alert.`);
+  const held = heldIps.map(safeIp).filter((ip): ip is string => Boolean(ip));
+  if (held.length > 0) {
+    const count = held.length >= MAX_HELD_IPS ? `${MAX_HELD_IPS} or more` : String(held.length);
+    const listed = held.slice(0, MAX_LISTED_IPS).join(", ") + (held.length > MAX_LISTED_IPS ? ", …" : "");
+    lines.push(`IPs since the last alert: ${count} (${listed})`);
+  }
   return lines.join("\n").slice(0, 1900);
 }
 
@@ -120,20 +162,22 @@ export async function postAlert(webhookUrl: string, content: string, fetcher: ty
 }
 
 /**
- * An in-memory throttle: `take` says whether to post now and how many were held back since the last post. It lives as
- * long as the process or isolate that holds it.
+ * An in-memory throttle: `take` says whether to post now, and how many were held back since the last post and from
+ * which IPs. It lives as long as the process or isolate that holds it.
  */
 export function createThrottle(windowMs = ALERT_WINDOW_MS) {
-  const keys = new Map<string, { lastAt: number; held: number }>();
+  const keys = new Map<string, { lastAt: number; held: number; ips: string[] }>();
   return {
-    take(key: string, now: number) {
+    /** `ip` is the failing request's address; the distinct addresses held back come out with the next post. */
+    take(key: string, now: number, ip: string | null = null) {
       const entry = keys.get(key);
       if (entry && now - entry.lastAt < windowMs) {
         entry.held += 1;
-        return { post: false, suppressed: 0 };
+        entry.ips = addIps(entry.ips, [ip]);
+        return { post: false, suppressed: 0, heldIps: [] as string[] };
       }
-      keys.set(key, { lastAt: now, held: 0 });
-      return { post: true, suppressed: entry?.held ?? 0 };
+      keys.set(key, { lastAt: now, held: 0, ips: [] });
+      return { post: true, suppressed: entry?.held ?? 0, heldIps: entry?.ips ?? [] };
     },
   };
 }

@@ -351,6 +351,7 @@ export const deleteAccount = mutation({
     // The member stays in the Discord server without the roles the site manages; the site's link goes, and the Discord
     // account row with the others below.
     counts.discordLinks = await removeLink(ctx, ownerId);
+    for (const tries of await ctx.db.query("discordLinkTries").withIndex("by_owner", (q) => q.eq("ownerId", ownerId)).collect()) await ctx.db.delete(tries._id);
     await deleteProfile(ctx, profile._id);
     counts.sessions = await deleteAuthRows(ctx, "session", ownerId);
     counts.accounts = await deleteAuthRows(ctx, "account", ownerId);

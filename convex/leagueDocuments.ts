@@ -18,7 +18,8 @@ import { attachment, inline, presign } from "../src/lib/s3-sign";
 // twibbon post. They are personal data, kept in the same private bucket as the works and through the same steps
 // (leagueUploads.ts): a signed `PUT` for one object, then the server reads it back and checks its size, first bytes
 // and SHA-256. The captain uploads for every member, inside the window on the server's clock. Every member sees every
-// member's status; a file opens only for the member it is about, the captain, and reviewers, who decide on each document in the queue at the end of this file.
+// member's status; a file opens only for the member it is about, the captain, and reviewers, who decide on each
+// document from its team's page (`reviewTeams`, `reviewTeam` and `decide`, at the end of this file).
 
 function fail(code: string, message: string): never { throw new ConvexError({ code, message }); }
 const notReady = "Unggahan berkas belum siap. Coba lagi nanti.";
@@ -231,36 +232,6 @@ export const download = action({
 });
 
 // ——— Review (#520) ———
-
-/**
- * Every stored document of the season for reviewers (`handlesLeagueDocuments`), the longest-waiting first: what it is,
- * whose, their team and whether it has paid, where it stands, and who decided. The page filters by state. A member who
- * left their team has no documents left, so everything here belongs to a current member.
- */
-export const queue = query({
-  args: {},
-  handler: async (ctx) => {
-    await requireLeagueDocumentReviewer(ctx);
-    const teams = new Map<Id<"leagueTeams">, { name: string; code: string; trackName: string; paid: boolean } | null>();
-    const rows = [];
-    for (const review of ["waiting", "again", "accepted"] as const) {
-      for (const document of await ctx.db.query("leagueDocuments").withIndex("by_review", (q) => q.eq("season", leagueSeason).eq("review", review)).collect()) {
-        if (document.status !== "stored") continue;
-        if (!teams.has(document.teamId)) {
-          const team = await ctx.db.get(document.teamId);
-          teams.set(document.teamId, team && { name: team.name, code: team.code, trackName: trackName(team.track), paid: await isRegistered(ctx, team) });
-        }
-        const team = teams.get(document.teamId);
-        if (!team) continue;
-        rows.push({
-          _id: document._id, kind: document.kind, review, reason: document.reason ?? null, uploadedAt: document.checkedAt ?? document.createdAt, name: document.name, size: document.size, type: document.type,
-          member: await profileName(ctx, document.ownerId), team, reviewedAt: document.reviewedAt ?? null, reviewedBy: document.reviewedBy ? await profileName(ctx, document.reviewedBy) : null,
-        });
-      }
-    }
-    return rows.sort((a, b) => a.uploadedAt - b.uploadedAt);
-  },
-});
 
 /**
  * The season's teams for reviewers (`handlesLeagueDocuments`), one row per team: its documents in numbers, where they

@@ -8,7 +8,7 @@ import { useQuery } from "convex/react";
 import type { FunctionReturnType } from "convex/server";
 import { api } from "../../../convex/_generated/api";
 import { divisions } from "@/lib/onboarding";
-import { accessLabels, activeFilterCount, communityLabels, DEFAULT_SORT, memberAccess, memberCommunity, noFilters, readsEveryMember, statusLabels, tagLabels, type MemberFilters } from "@/lib/member-table";
+import { activeFilterCount, communityLabels, DEFAULT_SORT, memberCommunity, NO_ROLE, noFilters, OWNER_ROLE, readsEveryMember, statusLabels, tagLabels, type MemberFilters } from "@/lib/member-table";
 import { PixelIcon } from "../pixel-icons";
 import { DashboardDialog, DialogContent, DialogFooter } from "./data-table";
 import { useLoadedQuery } from "./loaded-query";
@@ -23,11 +23,19 @@ export function FilterButton({ active, onPress }: { active: number; onPress: () 
   </button>;
 }
 
-/** Each facet that narrows the list, in words, with what clears it. */
-export function filterChips(filters: MemberFilters) {
+const roleLabels: Record<string, string> = { [OWNER_ROLE]: "Pemilik", [NO_ROLE]: "Tanpa peran" };
+
+/**
+ * Each facet that narrows the list, in words, with what clears it. Roles are named from `roles` (`dashboard.stats`); one
+ * not there, deleted or not loaded yet, is counted instead: "2 peran", or "1 peran lain" after the named ones.
+ */
+export function filterChips(filters: MemberFilters, roles: readonly { id: string; name: string }[] = []) {
   const chips: { key: string; label: string; clear: Partial<MemberFilters> }[] = [];
-  if (filters.access.length) chips.push({ key: "access", label: `Akses: ${filters.access.map((value) => accessLabels[value]).join(", ")}`, clear: { access: [] } });
-  if (filters.reviewer) chips.push({ key: "reviewer", label: "Peninjau apresiasi", clear: { reviewer: false } });
+  if (filters.roles.length) {
+    const named = filters.roles.map((value) => roleLabels[value] ?? roles.find((role) => role.id === value)?.name).filter((name) => name !== undefined);
+    const other = filters.roles.length - named.length;
+    chips.push({ key: "roles", label: `Peran: ${[...named, ...other ? [`${other} peran${named.length ? " lain" : ""}`] : []].join(", ")}`, clear: { roles: [] } });
+  }
   if (filters.community.length) chips.push({ key: "community", label: `Komunitas: ${filters.community.map((value) => communityLabels[value]).join(", ")}`, clear: { community: [] } });
   if (filters.divisions.length) chips.push({ key: "divisions", label: `Divisi: ${filters.divisions.join(", ")}`, clear: { divisions: [] } });
   if (filters.status !== "all") chips.push({ key: "status", label: `Status: ${statusLabels[filters.status]}`, clear: { status: "all" } });
@@ -37,8 +45,8 @@ export function filterChips(filters: MemberFilters) {
 }
 
 /** One removable chip per facet in use, then "Hapus semua". */
-export function ActiveFilters({ filters, onChange }: { filters: MemberFilters; onChange: (filters: MemberFilters) => void }) {
-  const chips = filterChips(filters);
+export function ActiveFilters({ filters, roles, onChange }: { filters: MemberFilters; roles?: Stats["roles"]; onChange: (filters: MemberFilters) => void }) {
+  const chips = filterChips(filters, roles);
   if (!chips.length) return null;
   return <ul className="dash-chips" aria-label="Filter aktif">
     {chips.map((chip) => <li key={chip.key} className="dash-chip"><span>{chip.label}</span>
@@ -72,8 +80,6 @@ function FilterForm({ initial, search, stats, onCancel, onApply }: { initial: Me
   const preview = whole ? loaded : live;
   const total = preview?.total;
   const counts = stats && {
-    access: { owner: stats.owners, admin: stats.admins, member: stats.members - stats.owners - stats.admins },
-    reviewer: { all: stats.members, only: stats.reviewers },
     community: { member: stats.members - stats.core - stats.bod, core: stats.core, bod: stats.bod },
     status: { all: stats.members, active: stats.members - stats.deactivated, deactivated: stats.deactivated },
     tag: { all: stats.core + stats.bod, confirmed: stats.core + stats.bod - stats.unconfirmed, unconfirmed: stats.unconfirmed },
@@ -82,10 +88,12 @@ function FilterForm({ initial, search, stats, onCancel, onApply }: { initial: Me
   return <form className="dash-dialog-form" onSubmit={(event) => { event.preventDefault(); onApply(draft); }}>
     <DialogContent>
       <div className="dash-filter-groups">
-        <MultiGroup label="Akses dashboard" value={draft.access} onChange={(access) => set({ access: access as MemberFilters["access"] })}
-          options={memberAccess.map((value) => ({ value, label: accessLabels[value], count: counts?.access[value] }))} />
-        <SingleGroup label="Peninjau apresiasi" hint="Diberi izin oleh pemilik, atau Core Team dan BoD Media & Creative yang terkonfirmasi." value={draft.reviewer ? "only" : "all"}
-          onChange={(value) => set({ reviewer: value === "only" })} options={[{ value: "all", label: "Semua", count: counts?.reviewer.all }, { value: "only", label: "Hanya peninjau", count: counts?.reviewer.only }]} />
+        <MultiGroup label="Peran" hint="Yang diberikan langsung. Peran otomatis mengikuti peran komunitas, divisi, dan konfirmasinya." value={draft.roles} onChange={(roles) => set({ roles })}
+          options={[
+            { value: OWNER_ROLE, label: roleLabels[OWNER_ROLE], count: stats?.owners },
+            ...(stats?.roles ?? []).map((role) => ({ value: role.id as string, label: role.name, count: role.members })),
+            { value: NO_ROLE, label: roleLabels[NO_ROLE], count: stats && stats.members - stats.owners - stats.withRoles },
+          ]} />
         <MultiGroup label="Peran komunitas" value={draft.community} onChange={(community) => set({ community: community as MemberFilters["community"] })}
           options={memberCommunity.map((value) => ({ value, label: communityLabels[value], count: counts?.community[value] }))} />
         <MultiGroup label="Divisi" hint="Untuk Core Team dan BoD." value={draft.divisions} onChange={(selected) => set({ divisions: selected })}

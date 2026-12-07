@@ -75,7 +75,7 @@ describe("flag tasks in Kelola tugas", () => {
     // A reviewer added before (only possible by hand) still gets no review view.
     await t.run((ctx) => ctx.db.patch(id, { reviewers: [b.id] }));
     expect(await b.query(api.assignments.reviewing)).toEqual([]);
-    await expect(b.query(api.assignments.submissions, { id, paginationOpts: { numItems: 10, cursor: null } })).rejects.toThrow("hanya untuk admin");
+    await expect(b.query(api.assignments.submissions, { id, paginationOpts: { numItems: 10, cursor: null } })).rejects.toThrow("hanya untuk pemegang izin");
     expect(await owner.query(api.assignments.missing, { id })).toEqual({ active: 0, submitted: 0, missing: [] });
   });
 

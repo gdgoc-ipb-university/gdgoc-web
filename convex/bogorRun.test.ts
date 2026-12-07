@@ -322,7 +322,7 @@ describe("Bogor Run standings", () => {
     const ranks = (board: { entries: { name: string; rank: number | null }[] }) => board.entries.map(({ name, rank }) => [name, rank]);
     expect(ranks(await t.query(api.bogorRun.leaderboard, { period: "week" }))).toEqual([["Cici L.", 1], ["Bima S.", 2], ["Rania P.", 2]]);
     const hideCici = (await owner.query(api.bogorRun.board, { period: "week" })).entries[0];
-    await expect(bima.mutation(api.bogorRun.setHidden, { entryId: hideCici.id, hidden: true })).rejects.toThrow("hanya untuk admin");
+    await expect(bima.mutation(api.bogorRun.setHidden, { entryId: hideCici.id, hidden: true })).rejects.toThrow("hanya untuk pemegang izin");
     await owner.mutation(api.bogorRun.setHidden, { entryId: hideCici.id, hidden: true });
 
     expect(ranks(await t.query(api.bogorRun.leaderboard, { period: "week" }))).toEqual([["Bima S.", 1], ["Rania P.", 1]]);
@@ -451,7 +451,7 @@ describe("Bogor Run moderation", () => {
     await expect(hide(admin, "Admin D.")).rejects.toThrow("Hanya pemilik");
     await expect(hide(admin, "Admin S.")).rejects.toThrow("skormu sendiri");
     await expect(hide(owner, "Pemilik S.")).rejects.toThrow("skormu sendiri");
-    await expect(hide(m1, "Anggota D.")).rejects.toThrow("hanya untuk admin");
+    await expect(hide(m1, "Anggota D.")).rejects.toThrow("hanya untuk pemegang izin");
     await hide(owner, "Pemilik K."); await hide(owner, "Admin D.");
     expect((await t.query(api.bogorRun.leaderboard, { period: "all" })).entries.map(({ name }) => name).sort()).toEqual(["Admin S.", "Anggota D.", "Anggota S.", "Pemilik S."]);
 

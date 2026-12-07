@@ -60,7 +60,7 @@ All rules are enforced in Convex (`convex/access.ts`, `convex/dashboard.ts`, `co
 
 ### Moving to roles (#696)
 
-Access is moving to roles kept in the database, each a set of permission keys from `src/lib/permissions.ts` ([ADR 0023](decisions/0023-roles-and-permissions-in-the-database.md)). The checks switch area by area (#699): members, access and cards check a key (the access matrix names it); the other areas follow the rules above until their step. In place since #698:
+Access is moving to roles kept in the database, each a set of permission keys from `src/lib/permissions.ts` ([ADR 0023](decisions/0023-roles-and-permissions-in-the-database.md)). The checks switch in two steps (#699): members, access, programs, tasks, gatherings, cards and games check a key (the access matrix names it); Tech League, Tech Support, Apresiasi and Gogo follow the rules above until the second step. In place since #698:
 
 - `roles` and `roleAssignments` hold the roles and who has them. `permissionsOf` in `convex/access.ts` gives an account's keys: every key for owners, none while deactivated or not onboarded, otherwise the union of its assigned roles and of the tag roles of its confirmed Core Team or BoD division. `requirePermission(ctx, key)` is the check staff functions will call; `requireMemberPermissions` and `can` serve pages that show staff more.
 - `npx convex run access:seedRoles` creates the seven system roles that reproduce the rules above (Admin, Peninjau Apresiasi, Pengelola Tech Support, Peninjau Dokumen Tech League, Moderator Discord, and the Media & Creative and Technical tag roles) and makes the grant roles' assignments match `role` and the four grants exactly. It is safe to run again. From then on the old setters write the matching assignment too (`mirrorGrant`), and deleting an account deletes its assignments.
@@ -72,17 +72,21 @@ Access is moving to roles kept in the database, each a set of permission keys fr
 | --- | --- |
 | `members.view` (Admin) | `dashboard.members`, `member`, `stats`; `discordRoles.health` |
 | `members.manage` (Admin) | `dashboard.setActive`, `setMemberType`, `correctProfile`; `photos.removeFor` |
-| `members.export` (owners) | `dashboard.exportMembers` |
+| `members.export` (owners) | `dashboard.exportMembers`; `cohorts.exportBevy`; the email column of `assignments.exportPage` |
 | `members.delete` (owners) | `dashboard.deleteAccount` |
 | `members.oprec` (owners) | `memberOprec.panel`, `set` |
 | `roles.manage` (owners) | `dashboard.setRole`, `setReviewer`, `setTechSupportHandler`, `setLeagueDocumentReviewer`, `setGogoModerator`, each only with every key the grant gives |
 | `accessLog.view` (owners) | `dashboard.accessLog` |
 | `discord.resync` (owners) | `discordRoles.resync` |
+| `assignments.manage` (Admin) | `assignments.adminList`, `slugPreview`, `create`, `update`, `setStatus`, `remove`, `setReviewer` |
+| `assignments.review` (Admin) | `flags.solves` |
+| `programs.view` (Admin) | `cohorts.list`, `roster` |
+| `programs.manage` (Admin) | `cohorts.create`, `update`, `importEnrolments`, `setRole`, `setStatus`, `setEmail`, `setMentor`, `createTeam`, `renameTeam`, `deleteTeam`, `setTeam` |
+| `gatherings.manage` (Admin) | `gatherings.create`, `update`, `setStatus`, `remove`, `setHelper`, `removeCheckIn` |
+| `gatherings.manage`, and door helpers of that gathering | `gatherings.list` (helpers: their gatherings), `get`, `checkIn` |
 | `cards.manage` (Admin) | `cards.setRevoked`, `printSelection`, `printCards`, `issueFor` |
-| Owner only | `cohorts.exportBevy` |
-| Staff, and door helpers of that gathering | `gatherings.list` (helpers: their gatherings), `get`, `checkIn` |
-| Staff (owner, admin) | `flags.solves`; `assignments.adminList`, `slugPreview`, `create`, `update`, `setStatus`, `remove`, `setReviewer`; `cohorts.list`, `roster`, `create`, `update`, `importEnrolments`, `setRole`, `setStatus`, `setEmail`, `setMentor`, `createTeam`, `renameTeam`, `deleteTeam`, `setTeam`; `gatherings.create`, `update`, `setStatus`, `remove`, `setHelper`, `removeCheckIn`; `bogorRun.setHidden` |
-| Staff, that assignment's reviewers, and its cohort roles' mentors | `assignments.submissions`, `exportPage`, `missing`, `review`, `requestRevision`, `cancelRevision` |
+| `games.moderate` (Admin) | `bogorRun.setHidden` |
+| `assignments.review`, that assignment's reviewers, and its cohort roles' mentors | `assignments.submissions`, `exportPage`, `missing`, `review`, `requestRevision`, `cancelRevision` |
 | Staff, granted Apresiasi reviewers, and confirmed Media & Creative Core Team and BoD | `appreciations.queue`, `search`, `history`, `review` |
 | Staff, granted Tech Support handlers, and confirmed Technical Core Team and BoD | `techSupport.queue`, `handle` |
 | Staff and granted Moderators Discord | `gogo.overview`, `facts`, `addFact`, `editFact`, `pinFact`, `removeFact`, `auditLog`, `teachers`, `channels`, `saveChannel`, `resetChannels`, `activity` |
@@ -371,7 +375,7 @@ The ranked table holds visible players only. Owners and admins also get a staff-
 Who may hide or restore whom is modelled on `dashboard.setActive`:
 
 - Nobody can hide or restore themselves.
-- Admins act only on members. Only owners act on admins and on other owners.
+- Moderators act only on accounts whose roles don't carry `members.manage`, `members.delete` or `roles.manage`. Only owners act on those (today, admins) and on other owners.
 - An admin cannot restore a player an owner hid. Hiding a player who is already hidden changes nothing, so the original hider (and their role) stays on record.
 - A player hidden only because their account is deactivated comes back when it is reactivated, and `setHidden` refuses to restore them (`INACTIVE`). Restoring a deactivated player whom staff also hid clears the staff hide; the score returns on reactivation, and the confirmation says so.
 
@@ -387,7 +391,7 @@ Who may hide or restore whom is modelled on `dashboard.setActive`:
 | `bogorRun.submitRun` | Verified, active account | Replays a crashed or finished run and saves its score |
 | `bogorRun.leaderboard` | Public query | Top 10 visible players and the viewer's own standing |
 | `bogorRun.board` | Members (`requireMember`) | Top 100 visible players with `achievedAt`, `canHide`, and player/run counts; staff also get `hiddenEntries` (up to 100, with the audit fields, `inactive`, and `canRestore`) and `canModerate` |
-| `bogorRun.setHidden` | Staff (`requireStaff`), under the rules above | Hides or restores a player on every board |
+| `bogorRun.setHidden` | `games.moderate`, under the rules above | Hides or restores a player on every board |
 | `bogorRun.pruneRuns` | Internal, daily cron | Deletes `gameRuns` rows older than 30 days |
 
 `submitRun` returns `{ ok: false, code, message }` for expected rejections (`UNAUTHENTICATED`, `DEACTIVATED`, `INVALID`, `TOO_EARLY`, `EXPIRED`, `USED`, `OUTDATED`) with an Indonesian message, instead of throwing. A rank is `null` when the player is hidden or past 1,000. `setHidden` throws a `ConvexError` with `{ code, message }`: `FORBIDDEN`, `INACTIVE`, or `NOT_FOUND`.

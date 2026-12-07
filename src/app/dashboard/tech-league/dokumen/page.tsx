@@ -1,6 +1,9 @@
 import type { Metadata } from "next";
-import { LeagueDocumentsQueue } from "@/components/dashboard/league-documents";
+import { Suspense } from "react";
+import { LoadingPanel } from "@/components/appreciation/shared";
+import { LeagueReviewList } from "@/components/dashboard/league-review/list";
 
 export const metadata: Metadata = { title: "Dokumen Tech League" };
 
-export default function Page() { return <LeagueDocumentsQueue />; }
+// The list reads its tab, track, search and page from the URL, so it renders below a Suspense boundary.
+export default function Page() { return <Suspense fallback={<LoadingPanel label="Memuat tim…" />}><LeagueReviewList /></Suspense>; }

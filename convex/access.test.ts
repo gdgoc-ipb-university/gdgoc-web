@@ -167,7 +167,6 @@ const queries: [string, Any, Role[], (ids: Ids) => object][] = [
   ["league.staffTeams", api.league.staffTeams, STAFF, () => ({})],
   ["leaguePayments.staffPayments", api.leaguePayments.staffPayments, STAFF, () => ({})],
   ["leagueSubmissions.staffSubmissions", api.leagueSubmissions.staffSubmissions, STAFF, () => ({})],
-  ["leagueDocuments.queue", api.leagueDocuments.queue, STAFF, () => ({})],
   ["leagueDocuments.reviewTeams", api.leagueDocuments.reviewTeams, STAFF, () => ({ search: "", state: "all", track: "all", page: 1, pageSize: 25 })],
   ["leagueDocuments.reviewTeam", api.leagueDocuments.reviewTeam, STAFF, () => ({ code: "K7M2Q9XA" })],
   ["leagueWithdrawals.staffList", api.leagueWithdrawals.staffList, STAFF, () => ({})],

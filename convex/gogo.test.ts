@@ -179,6 +179,26 @@ describe("trusted teachers", () => {
     expect((await auditRows(t)).map((row) => [row.action, row.target])).toEqual([["teacherAllowed", teacherId], ["teacherRemoved", teacherId], ["teacherAllowed", teacherId]]);
   });
 
+  it("finds members by Discord username as well as by name, once each, up to 10 (#673)", async () => {
+    const { t, owner, member, admin } = await gogoWorld();
+    const link = (ownerId: string, discordId: string, username: string, joinStatus: "joined" | "pending" = "joined") =>
+      t.run((ctx) => ctx.db.insert("discordLinks", { ownerId, discordId, username, linkedAt: 1, joinStatus, attempts: 1 }));
+    await link(member.id, teacherId, "rania_kopi");
+    await link(admin.id, "223456789012345678", "rania.admin", "pending");
+    const candidate = { discordId: teacherId, name: "Rania Member", username: "rania_kopi" };
+    expect(await owner.query(api.gogo.teacherCandidates, { search: "rania_ko" })).toEqual([candidate]);
+    // Rania matches by name and by username, and comes back once; the admin's link hasn't joined the server.
+    expect(await owner.query(api.gogo.teacherCandidates, { search: "Rania" })).toEqual([candidate]);
+    await owner.mutation(api.gogo.allowTeacher, { discordId: teacherId });
+    expect(await owner.query(api.gogo.teacherCandidates, { search: "rania_ko" })).toEqual([]);
+
+    for (let i = 0; i < 12; i++) {
+      const extra = await account(t, `nadia${i}@example.com`, `Peserta ${i}`);
+      await link(extra.id, `3${String(i).padStart(2, "0")}456789012345678`, `nadia${i}`);
+    }
+    expect(await owner.query(api.gogo.teacherCandidates, { search: "nadia" })).toHaveLength(10);
+  });
+
   it("names an Administrator who allowed a teacher in Discord", async () => {
     const { t, admin } = await gogoWorld();
     await t.run(async (ctx) => {
@@ -189,6 +209,67 @@ describe("trusted teachers", () => {
     expect((await admin.query(api.gogo.teachers, {})).teachers.map((row) => [row.name, row.allowedBy])).toEqual([
       ["Sari", { via: "discord", name: "Admin Discord" }], ["Raka", { via: "discord", name: "Admin Discord" }],
     ]);
+  });
+});
+
+describe("Moderator Discord (#673)", () => {
+  const accessRows = (t: Test) => t.run((ctx) => ctx.db.query("accessLog").collect());
+
+  it("is granted and revoked by owners only, logged each time, and never for an owner or an inactive account", async () => {
+    const { t, owner, admin, member } = await gogoWorld();
+    await expect(admin.mutation(api.dashboard.setGogoModerator, { ownerId: member.id, moderator: true })).rejects.toThrow(/Hanya pemilik/);
+    await expect(owner.mutation(api.dashboard.setGogoModerator, { ownerId: owner.id, moderator: true })).rejects.toThrow(/Pemilik sudah/);
+    await owner.mutation(api.dashboard.setActive, { ownerId: member.id, active: false });
+    await expect(owner.mutation(api.dashboard.setGogoModerator, { ownerId: member.id, moderator: true })).rejects.toThrow(/Aktifkan kembali/);
+    await owner.mutation(api.dashboard.setActive, { ownerId: member.id, active: true });
+
+    await owner.mutation(api.dashboard.setGogoModerator, { ownerId: member.id, moderator: true });
+    await owner.mutation(api.dashboard.setGogoModerator, { ownerId: member.id, moderator: true });
+    expect(await member.query(api.dashboard.viewer, {})).toMatchObject({ role: "member", gogo: true });
+    await owner.mutation(api.dashboard.setGogoModerator, { ownerId: member.id, moderator: false });
+    expect(await member.query(api.dashboard.viewer, {})).toMatchObject({ gogo: false });
+    expect((await accessRows(t)).filter((row) => row.change === "gogoModerator").map((row) => [row.actorId, row.targetId, row.from, row.to])).toEqual([
+      [owner.id, member.id, "off", "on"], [owner.id, member.id, "on", "off"],
+    ]);
+  });
+
+  it("manages the memory, channels and teachers, and loses it when revoked or deactivated", async () => {
+    const { t, owner, member } = await gogoWorld();
+    const moderator = member;
+    await expect(moderator.query(api.gogo.overview, {})).rejects.toThrow(/hanya untuk pengurus dan moderator/);
+    await owner.mutation(api.dashboard.setGogoModerator, { ownerId: moderator.id, moderator: true });
+
+    expect(await moderator.query(api.gogo.overview, {})).toMatchObject({ canManageTeachers: true });
+    const id = await moderator.mutation(api.gogo.addFact, fact);
+    expect((await moderator.query(api.gogo.facts, {}))[0]).toMatchObject({ id, addedBy: "Rania Member" });
+    await moderator.mutation(api.gogo.pinFact, { id, pinned: true });
+    await t.run((ctx) => ctx.db.insert("gogoChannels", channel("1571107405788618853", "ngobrol", true, 1)));
+    await moderator.mutation(api.gogo.saveChannel, { channelId: "1571107405788618853", ...settings, chimes: false });
+    await moderator.mutation(api.gogo.allowTeacher, { discordId: teacherId });
+    expect((await moderator.query(api.gogo.teachers, {})).teachers).toEqual([expect.objectContaining({ discordId: teacherId, allowedBy: { via: "dashboard", name: "Rania Member" } })]);
+    expect((await auditRows(t)).map((row) => [row.action, row.actorId])).toEqual([
+      ["factAdded", moderator.id], ["factPinned", moderator.id], ["channelChanged", moderator.id], ["teacherAllowed", moderator.id],
+    ]);
+    // Nothing else opens: the member list, a member's page and the access log stay staff's and owners'.
+    await expect(moderator.query(api.dashboard.members, { search: "", filters: {}, page: 1, pageSize: 25 })).rejects.toThrow(/hanya untuk admin/);
+    await expect(moderator.query(api.dashboard.member, { ownerId: owner.id })).rejects.toThrow(/hanya untuk admin/);
+    await expect(moderator.query(api.dashboard.accessLog, { paginationOpts: { numItems: 10, cursor: null } })).rejects.toThrow(/Hanya pemilik/);
+
+    await owner.mutation(api.dashboard.setActive, { ownerId: moderator.id, active: false });
+    await expect(moderator.query(api.gogo.facts, {})).rejects.toThrow(/dinonaktifkan/);
+    await owner.mutation(api.dashboard.setActive, { ownerId: moderator.id, active: true });
+    expect(await moderator.query(api.gogo.facts, {})).toHaveLength(1);
+    await owner.mutation(api.dashboard.setGogoModerator, { ownerId: moderator.id, moderator: false });
+    await expect(moderator.mutation(api.gogo.removeTeacher, { discordId: teacherId })).rejects.toThrow(/hanya untuk pengurus dan moderator/);
+  });
+
+  it("gives an admin the teachers, which the admin role alone does not", async () => {
+    const { owner, admin } = await gogoWorld();
+    await expect(admin.mutation(api.gogo.allowTeacher, { discordId: teacherId })).rejects.toThrow(/Hanya pemilik dan moderator/);
+    await owner.mutation(api.dashboard.setGogoModerator, { ownerId: admin.id, moderator: true });
+    expect(await admin.query(api.gogo.overview, {})).toMatchObject({ canManageTeachers: true });
+    await admin.mutation(api.gogo.allowTeacher, { discordId: teacherId });
+    expect((await admin.query(api.gogo.teachers, {})).teachers).toHaveLength(1);
   });
 });
 

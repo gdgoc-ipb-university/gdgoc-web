@@ -16,7 +16,7 @@ import { leagueSeason } from "../src/lib/league-team";
 
 const modules = import.meta.glob("./**/*.ts");
 const page = { numItems: 10, cursor: null };
-const ROLES = ["guest", "fresh", "entrant", "inactive", "member", "mediaSelf", "media", "apresiasi", "grader", "participant", "mentor", "handler", "technicalSelf", "technical", "admin", "owner"] as const;
+const ROLES = ["guest", "fresh", "entrant", "inactive", "member", "mediaSelf", "media", "apresiasi", "grader", "participant", "mentor", "handler", "technicalSelf", "technical", "moderator", "admin", "owner"] as const;
 type Role = typeof ROLES[number];
 /** Every message a guard throws; a refusal for any other reason would hide a broken matrix row. */
 const DENIED = /Masuk kembali|Selesaikan perkenalan|Lengkapi profil peserta|dinonaktifkan|hanya untuk|Hanya pemilik/;
@@ -26,7 +26,10 @@ const STAFF: Role[] = ["admin", "owner"];
 const GRADERS: Role[] = ["grader", "admin", "owner"];
 const APRESIASI: Role[] = ["apresiasi", "media", "admin", "owner"];
 const HANDLERS: Role[] = ["handler", "technical", "admin", "owner"];
-const MEMBERS: Role[] = ["member", "mediaSelf", "media", "apresiasi", "grader", "participant", "mentor", "handler", "technicalSelf", "technical", "admin", "owner"];
+/** The Gogo page (#673): staff and Moderator Discord; its teachers, owners and moderators but not admins. */
+const GOGO: Role[] = ["moderator", "admin", "owner"];
+const GOGO_TEACHERS: Role[] = ["moderator", "owner"];
+const MEMBERS: Role[] = ["member", "mediaSelf", "media", "apresiasi", "grader", "participant", "mentor", "handler", "technicalSelf", "technical", "moderator", "admin", "owner"];
 /** Flag tasks (#240): members solve them; staff set the flag, so they don't. */
 const SOLVERS: Role[] = MEMBERS.filter((role) => role !== "admin" && role !== "owner");
 /**
@@ -80,6 +83,8 @@ async function fixture() {
   // Technical Core Team: one self-declared, one confirmed by staff (which opens the Tech Support queue).
   const technicalSelf = await account(t, "technicalself@example.com", "Teknis Sendiri");
   const technical = await account(t, "technical@example.com", "Teknis Terkonfirmasi");
+  // A member granted Moderator Discord, which opens the Gogo page and nothing else (#673).
+  const moderator = await account(t, "moderator@example.com", "Moderator Discord");
   const cohort = await t.mutation(internal.cohorts.seedCatalyst, {});
   const enrolment = await t.run(async (ctx) => {
     const id = await ctx.db.insert("enrolments", { cohortId: cohort, email: "participant@example.com", name: "Peserta", role: "hacker", status: "active", importedAt: Date.now(), importedBy: "test" });
@@ -97,6 +102,7 @@ async function fixture() {
   await owner.mutation(api.dashboard.setRole, { ownerId: admin.id, role: "admin" });
   await owner.mutation(api.dashboard.setReviewer, { ownerId: apresiasi.id, reviewer: true });
   await owner.mutation(api.dashboard.setTechSupportHandler, { ownerId: handler.id, handler: true });
+  await owner.mutation(api.dashboard.setGogoModerator, { ownerId: moderator.id, moderator: true });
   await owner.mutation(api.dashboard.setActive, { ownerId: inactive.id, active: false });
   await owner.mutation(api.dashboard.setMemberType, { ownerId: media.id, memberType: "core", division: "Media & Creative" });
   await owner.mutation(api.dashboard.setMemberType, { ownerId: technical.id, memberType: "core", division: "Technical" });
@@ -134,7 +140,7 @@ async function fixture() {
     const leagueTeam = await ctx.db.insert("leagueTeams", { season: leagueSeason, name: "Tim Hujan", track: "software", code: "ABCDEF", inviteToken: "t", createdBy: member.id, createdAt: 1, updatedAt: 1, registrationLock: lock });
     return { submission, appreciation, entry, gogoFact, leagueTeam, draftRevision: (await ctx.db.get(draft))!.revision };
   });
-  const callers: Record<Role, Caller> = { guest: t, fresh, entrant, inactive, member, mediaSelf, media, apresiasi, grader, participant, mentor, handler, technicalSelf, technical, admin, owner };
+  const callers: Record<Role, Caller> = { guest: t, fresh, entrant, inactive, member, mediaSelf, media, apresiasi, grader, participant, mentor, handler, technicalSelf, technical, moderator, admin, owner };
   return { t, callers, ids: { member: member.id, request, gathering, draftGathering, gatheringValues, checkIn, cohort, enrolment, team, assignment, draft, flagTask, submission: ids.submission._id as Id<"assignmentSubmissions">, submissionRevision: ids.submission.revision, appreciation: ids.appreciation, entry: ids.entry, gogoFact: ids.gogoFact, leagueTeam: ids.leagueTeam, draftRevision: ids.draftRevision } };
 }
 type Fixture = Awaited<ReturnType<typeof fixture>>;
@@ -166,13 +172,13 @@ const queries: [string, Any, Role[], (ids: Ids) => object][] = [
   ["leagueWithdrawals.staffList", api.leagueWithdrawals.staffList, STAFF, () => ({})],
   ["gatherings.get", api.gatherings.get, STAFF, (ids) => ({ id: ids.gathering })],
   ["discordRoles.health", api.discordRoles.health, STAFF, () => ({})],
-  ["gogo.overview", api.gogo.overview, STAFF, () => ({})],
-  ["gogo.facts", api.gogo.facts, STAFF, () => ({})],
-  ["gogo.auditLog", api.gogo.auditLog, STAFF, () => ({ paginationOpts: page })],
-  ["gogo.teachers", api.gogo.teachers, STAFF, () => ({})],
-  ["gogo.teacherCandidates", api.gogo.teacherCandidates, OWNER, () => ({ search: "Rania" })],
-  ["gogo.channels", api.gogo.channels, STAFF, () => ({})],
-  ["gogo.activity", api.gogo.activity, STAFF, () => ({ days: 7 })],
+  ["gogo.overview", api.gogo.overview, GOGO, () => ({})],
+  ["gogo.facts", api.gogo.facts, GOGO, () => ({})],
+  ["gogo.auditLog", api.gogo.auditLog, GOGO, () => ({ paginationOpts: page })],
+  ["gogo.teachers", api.gogo.teachers, GOGO, () => ({})],
+  ["gogo.teacherCandidates", api.gogo.teacherCandidates, GOGO_TEACHERS, () => ({ search: "Rania" })],
+  ["gogo.channels", api.gogo.channels, GOGO, () => ({})],
+  ["gogo.activity", api.gogo.activity, GOGO, () => ({ days: 7 })],
   ["assignments.submissions", api.assignments.submissions, GRADERS, (ids) => ({ id: ids.assignment, paginationOpts: page })],
   ["assignments.exportPage", api.assignments.exportPage, GRADERS, (ids) => ({ id: ids.assignment, paginationOpts: page })],
   ["assignments.missing", api.assignments.missing, GRADERS, (ids) => ({ id: ids.assignment })],
@@ -196,6 +202,7 @@ const mutations: [string, Any, Role[], (ids: Ids) => object][] = [
   ["dashboard.setReviewer", api.dashboard.setReviewer, OWNER, (ids) => ({ ownerId: ids.member, reviewer: true })],
   ["dashboard.setTechSupportHandler", api.dashboard.setTechSupportHandler, OWNER, (ids) => ({ ownerId: ids.member, handler: true })],
   ["dashboard.setLeagueDocumentReviewer", api.dashboard.setLeagueDocumentReviewer, OWNER, (ids) => ({ ownerId: ids.member, reviewer: true })],
+  ["dashboard.setGogoModerator", api.dashboard.setGogoModerator, OWNER, (ids) => ({ ownerId: ids.member, moderator: true })],
   ["dashboard.deleteAccount", api.dashboard.deleteAccount, OWNER, (ids) => ({ ownerId: ids.member, confirmName: "Rania Putri" })],
   ["dashboard.setActive", api.dashboard.setActive, STAFF, (ids) => ({ ownerId: ids.member, active: false })],
   ["dashboard.setMemberType", api.dashboard.setMemberType, STAFF, (ids) => ({ ownerId: ids.member, memberType: "core", division: "Technical" })],
@@ -233,14 +240,14 @@ const mutations: [string, Any, Role[], (ids: Ids) => object][] = [
   ["appreciations.review", api.appreciations.review, APRESIASI, (ids) => ({ id: ids.appreciation, revision: 1, status: "reviewing", note: "", postUrl: "" })],
   ["discordRoles.resync", api.discordRoles.resync, OWNER, (ids) => ({ ownerId: ids.member })],
   ["memberOprec.set", api.memberOprec.set, OWNER, () => ({ open: true, message: "Batch 2 dibuka." })],
-  ["gogo.addFact", api.gogo.addFact, STAFF, () => ({ kind: "fact", text: "Rapat Core Team tiap Senin malam", topic: "acara", triggers: [], pinned: false })],
-  ["gogo.editFact", api.gogo.editFact, STAFF, (ids) => ({ id: ids.gogoFact, version: 1, kind: "fact", text: "Nongkrong tiap Jumat malam", topic: "acara", triggers: [] })],
-  ["gogo.pinFact", api.gogo.pinFact, STAFF, (ids) => ({ id: ids.gogoFact, pinned: true })],
-  ["gogo.removeFact", api.gogo.removeFact, STAFF, (ids) => ({ id: ids.gogoFact })],
-  ["gogo.allowTeacher", api.gogo.allowTeacher, OWNER, () => ({ discordId: "223456789012345678" })],
-  ["gogo.removeTeacher", api.gogo.removeTeacher, OWNER, () => ({ discordId: "123456789012345678" })],
-  ["gogo.saveChannel", api.gogo.saveChannel, STAFF, () => ({ channelId: "1571107405788618853", reads: false, chimes: false, liveliness: "quiet", paused: false, pausedUntil: null })],
-  ["gogo.resetChannels", api.gogo.resetChannels, STAFF, () => ({})],
+  ["gogo.addFact", api.gogo.addFact, GOGO, () => ({ kind: "fact", text: "Rapat Core Team tiap Senin malam", topic: "acara", triggers: [], pinned: false })],
+  ["gogo.editFact", api.gogo.editFact, GOGO, (ids) => ({ id: ids.gogoFact, version: 1, kind: "fact", text: "Nongkrong tiap Jumat malam", topic: "acara", triggers: [] })],
+  ["gogo.pinFact", api.gogo.pinFact, GOGO, (ids) => ({ id: ids.gogoFact, pinned: true })],
+  ["gogo.removeFact", api.gogo.removeFact, GOGO, (ids) => ({ id: ids.gogoFact })],
+  ["gogo.allowTeacher", api.gogo.allowTeacher, GOGO_TEACHERS, () => ({ discordId: "223456789012345678" })],
+  ["gogo.removeTeacher", api.gogo.removeTeacher, GOGO_TEACHERS, () => ({ discordId: "123456789012345678" })],
+  ["gogo.saveChannel", api.gogo.saveChannel, GOGO, () => ({ channelId: "1571107405788618853", reads: false, chimes: false, liveliness: "quiet", paused: false, pausedUntil: null })],
+  ["gogo.resetChannels", api.gogo.resetChannels, GOGO, () => ({})],
   ["league.importRegistrations", api.league.importRegistrations, STAFF, () => ({ rows: [{ email: "kapten@example.com", paid: true }] })],
   ["leaguePayments.markPaid", api.leaguePayments.markPaid, STAFF, (ids) => ({ teamId: ids.leagueTeam, amount: 150000, reason: "Transfer BCA diterima" })],
   ["leaguePayments.exportPayments", api.leaguePayments.exportPayments, STAFF, () => ({})],

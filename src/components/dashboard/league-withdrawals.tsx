@@ -16,7 +16,7 @@ const tone = { waiting: "submitted", confirmed: "done", refused: "missing" } as 
 
 /**
  * Tech League withdrawals for staff (#589), on the Tech League staff page: a member asking to leave a registered team,
- * or a captain withdrawing the whole team. The waiting ones first, the oldest at the top. "Unduh" opens the signed
+ * a captain withdrawing the whole team, or a captain asking to remove a member, with their reason (#672). The waiting ones first, the oldest at the top. "Unduh" opens the signed
  * statement by a short-lived address and leaves a line in the access log; "Konfirmasi" asks once more and then acts,
  * and "Tolak" needs a reason the one who asked reads. No refund is made here.
  */
@@ -38,7 +38,7 @@ function Withdrawal({ row }: { row: Row }) {
   const [reason, setReason] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  const what = `${row.kind === "team" ? "Tim mengundurkan diri" : "Anggota mengundurkan diri"} · ${row.kind === "team" ? row.team.name : row.member}`;
+  const what = row.kind === "team" ? `Tim mengundurkan diri · ${row.team.name}` : row.kind === "removal" ? `Kapten mengeluarkan anggota · ${row.target}` : `Anggota mengundurkan diri · ${row.member}`;
   const id = `league-withdrawal-${row._id}`;
 
   async function send(decision: "confirmed" | "refused") {
@@ -52,7 +52,8 @@ function Withdrawal({ row }: { row: Row }) {
       <h3 id={id}>{what}</h3>
       <span className="app-status" data-status={tone[row.state]}>{withdrawalLabels[row.state]}</span>
     </div>
-    <p className="app-small">{row.team.name} <span className="dash-league-code">{row.team.code}</span> · {row.team.trackName} · {row.team.members} anggota · {row.team.paid ? "lunas" : "belum bayar"} · diajukan {row.member}, {jakartaStamp(row.askedAt)}</p>
+    <p className="app-small">{row.team.name} <span className="dash-league-code">{row.team.code}</span> · {row.team.trackName} · {row.team.members} anggota · {row.team.paid ? "lunas" : "belum bayar"} · diajukan {row.member}{row.kind === "removal" && " (kapten)"}, {jakartaStamp(row.askedAt)}</p>
+    {row.captainReason && <p className="app-small">Alasan kapten: {row.captainReason}</p>}
     <p className="dash-league-doc-file"><span>{row.name} · {megabytes(row.size)}</span> <StatementDownload withdrawalId={row._id} label={`surat ${what}`} /></p>
     {row.state !== "waiting" && <p className="app-small">{withdrawalLabels[row.state]}{row.decidedBy && ` oleh ${row.decidedBy}`}{row.decidedAt && `, ${jakartaStamp(row.decidedAt)}`}.{row.reason && ` Alasan: ${row.reason}`}</p>}
     {row.state === "waiting" && (mode === "refuse" ? <form className="dash-league-doc-ask" onSubmit={(event) => { event.preventDefault(); void send("refused"); }} noValidate>
@@ -65,7 +66,7 @@ function Withdrawal({ row }: { row: Row }) {
         <button type="button" className="button button-quiet" disabled={busy} onClick={() => { setMode(null); setError(""); }}>Batal</button>
       </div>
     </form> : mode === "confirm" ? <div className="dash-league-doc-ask" role="group" aria-label={`Konfirmasi ${what}`}>
-      <p>{row.kind === "team" ? `${row.team.name} ditandai mengundurkan diri dan tidak bisa lagi mengumpulkan karya. Data, pembayaran, dan karyanya tetap tersimpan.` : `${row.member} dikeluarkan dari ${row.team.name}, dan dokumen pendaftarannya dihapus.`} Keputusan ini tidak bisa dibatalkan dari sini.</p>
+      <p>{row.kind === "team" ? `${row.team.name} ditandai mengundurkan diri dan tidak bisa lagi mengumpulkan karya. Data, pembayaran, dan karyanya tetap tersimpan.` : `${row.kind === "removal" ? row.target : row.member} dikeluarkan dari ${row.team.name}, dan dokumen pendaftarannya dihapus.${row.kind === "removal" ? " Kode undangan tim diganti." : ""}`} Keputusan ini tidak bisa dibatalkan dari sini.</p>
       <div className="app-actions">
         <button type="button" className="button button-blue" disabled={busy} onClick={() => void send("confirmed")}>{busy ? "Menyimpan…" : "Ya, konfirmasi"}</button>
         <button type="button" className="button button-quiet" disabled={busy} onClick={() => setMode(null)}>Batal</button>

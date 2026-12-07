@@ -1,6 +1,6 @@
 # Discord
 
-Members connect a Discord account to the account they signed in with through Google, and the site adds them to the chapter's Discord server (#242, epic #241). Discord and the WhatsApp group were equal community spaces, used together; since 5 December 2026 the WhatsApp group is full (a WhatsApp Community holds 2,000 members), so Discord is where the community gathers (#530). Google stays the only sign-in, and there is one server ([ADR 0009](decisions/0009-discord-linked-never-sign-in.md)).
+Members, and Tech League participants who aren't members, connect a Discord account to the account they signed in with through Google, and the site adds them to the chapter's Discord server (#242, #630, epic #241). Discord and the WhatsApp group were equal community spaces, used together; since 5 December 2026 the WhatsApp group is full (a WhatsApp Community holds 2,000 members), so Discord is where the community gathers (#530). Google stays the only sign-in, and there is one server ([ADR 0009](decisions/0009-discord-linked-never-sign-in.md)).
 
 ## Setup
 
@@ -33,10 +33,10 @@ The maintainer does this once; none of it is code.
 7. **Roles.** In **Server Settings → Roles**, check that each role the site will manage exists below the bot's role ("Member Team" is the Member role), and copy each ID: with Developer Mode on, right-click the role and choose **Copy Role ID**. Set them as one value on each deployment, `key=ID` pairs separated by commas:
 
    ```sh
-   pnpm exec convex env set DISCORD_ROLE_IDS 'member=<ID>,core=<ID>,bod=<ID>,program-development=<ID>,media-creative=<ID>,technical=<ID>,community-external=<ID>,secretary-treasurer=<ID>'
+   pnpm exec convex env set DISCORD_ROLE_IDS 'member=<ID>,core=<ID>,bod=<ID>,program-development=<ID>,media-creative=<ID>,technical=<ID>,community-external=<ID>,secretary-treasurer=<ID>,verified=<ID>,league=<ID>,league-software=<ID>,league-uiux=<ID>,league-business=<ID>'
    ```
 
-   Leave a key out to keep that role unmanaged. Role IDs aren't secret. Discord's onboarding must not hand out the Member role: only the site grants it.
+   Leave a key out to keep that role unmanaged. On the chapter server the #630 roles are `verified=1579309925639913643`, `league=1570610827721973821`, `league-software=1579310192120692766`, `league-uiux=1579310297800507442` and `league-business=1579310354121359553`; run the preview in [Turning a key on](#turning-a-key-on) before adding each. Role IDs aren't secret. Discord's onboarding must not hand out the Member role: only the site grants it.
 
    **One deployment per server.** Set `DISCORD_ROLE_IDS` only on the deployment whose members the server should follow, production for the chapter server. A development deployment whose `DISCORD_GUILD_ID` is the chapter server must never have it: it would sync the same Discord accounts from its own data and undo production's roles, for example taking Member from someone who hasn't onboarded on staging. Staging gets roles only with a test server of its own, and that server's role IDs.
 
@@ -45,6 +45,7 @@ Until all four values are set, Profil and onboarding say Discord isn't set up ye
 ## Where members see it
 
 - **Profil** (`/dashboard/profil`), beside the photo: "Hubungkan Discord"; once linked, the Discord username, the link date (WIB), the join status with Discord's last error, "Coba lagi" after a failure, "Buka server" (`https://discord.com/channels/<server ID>`) once in, and "Putuskan" after a confirmation.
+- **Dashboard Peserta**, Status Tim (`/peserta` on the league host, #630): the same card for any Tech League participant, member or not, with "Hubungkan Discord supaya kamu masuk kanal cabang lombamu." while unlinked. Once `league` is in `DISCORD_ROLE_IDS`, a linked participant's card names their category's channels. "Putuskan" asks once more in place. On the league host, Discord's return goes back to the league host (`discordReturnUrls` with the league origin, which Better Auth trusts through `LEAGUE_URL`); Discord's redirect URI itself stays on the main host.
 - **Onboarding**, screen 4 (Komunitas): a Discord card, beside the WhatsApp group's with the same weight while that group is open (`whatsappGroupOpen` in `src/lib/community.ts`; the group is full, so the card stands alone). Once linked, its "Terhubung sebagai" line follows the join status, with "Coba lagi" after a failure as on Profil. It can be skipped and done later from Profil.
 - **Anyone** can join through the server's permanent invite, `communityLinks.discord` in `src/lib/community.ts`, which never expires and opens the general channel (#264). It is the "Server Discord" card on `/bergabung`, beside the WhatsApp group's, and the Discord link beside Instagram in the site footer and the Tech League footer. The invite gives no member roles; those come from connecting Discord on Profil, so the copy around it promises none.
 - **Staff** (owners and admins) see the linked Discord username under the member's email on `/dashboard/anggota`, and a Discord fact on the member's page with the link date, the join status and the last error. The Discord ID stays on the server. Once the member is in the server and the role sync is on, the fact also lists the managed roles they held after the last sync, when it ran, and its error; owners get **Sinkronkan ulang** (`discordRoles.resync`), which runs it at once, even while a retry waits. While the sync is off because `DISCORD_ROLE_IDS` is malformed, the fact says why.
@@ -56,7 +57,7 @@ Until all four values are set, Profil and onboarding say Discord isn't set up ye
 "Hubungkan Discord" calls Better Auth's `linkSocial` for a signed-in member. Discord asks for two scopes only: `identify` (the account's ID and username) and `guilds.join` (leave to add it to the server). The site never asks for the email, the server list or messages. After the consent screen, Discord returns to `/api/auth/callback/discord` on the main host, Better Auth stores the account with its tokens encrypted (`encryptOAuthTokens`), and the member lands back where they started.
 
 - **One each way.** A member has at most one Discord account, and a Discord account belongs to one member. Better Auth refuses a Discord account that another member holds (`error=account_already_linked_to_different_user`, shown in Indonesian), `/link-social` refuses a member who has one, and the account trigger settles a race.
-- **Who may link.** `discord.linkProblem` answers `/link-social` first: Discord must be set up, and the account active (not deactivated). Onboarding counts, so a new member can link on the community screen.
+- **Who may link.** `discord.linkProblem` answers `/link-social` first: Discord must be set up, and the account active (not deactivated). No member profile is needed: onboarding counts, so a new member can link on the community screen, and so does a Tech League participant who isn't a member.
 - **Name and photo** stay Google's: linking copies nothing from Discord onto the account.
 
 ### Never a sign-in
@@ -84,7 +85,7 @@ Every Discord REST call, the join's and the role sync's, goes through `convex/di
 
 ## Roles
 
-The site gives linked members Discord roles from what it knows about them and keeps them in step (#243). It manages only the roles named in `DISCORD_ROLE_IDS` ([ADR 0017](decisions/0017-discord-role-ids-in-env.md)): a role staff give by hand, and any role outside the map, is never touched.
+The site gives linked accounts Discord roles from what it knows about them and keeps them in step (#243, #630). It manages only the roles named in `DISCORD_ROLE_IDS` ([ADR 0017](decisions/0017-discord-role-ids-in-env.md)): a role staff give by hand, and any role outside the map, is never touched.
 
 | Role | Key | Who holds it |
 | --- | --- | --- |
@@ -92,8 +93,11 @@ The site gives linked members Discord roles from what it knows about them and ke
 | Core Team | `core` | A Core Team tag staff set or confirmed (`tagConfirmedAt`) |
 | BoD | `bod` | A BoD tag staff set or confirmed |
 | A division | `program-development`, `media-creative`, `technical`, `community-external`, `secretary-treasurer` | A confirmed Core Team or BoD tag with that division |
+| Verified | `verified` | Every active member who finished onboarding, the same accounts as Member (#630) |
+| Tech League | `league` | Anyone in a Tech League team this season (`leagueSeason`) that hasn't withdrawn, member or not |
+| TL · Software Development, TL · UI/UX, TL · Business Plan | `league-software`, `league-uiux`, `league-business` | The same, by the team's category |
 
-A tag a member chose themselves before #156, never confirmed, gives Member only. A deactivated account holds no managed role. The rules are `wantedRoleKeys` in `src/lib/discord-roles.ts`.
+A tag a member chose themselves before #156, never confirmed, gives Member only. A participant who isn't a member gets the league roles only. A deactivated account holds no managed role. The rules are `wantedRoleKeys` in `src/lib/discord-roles.ts`; `discordRoles.roleFactsOf` reads the facts they take, which the bot API's status look-up reads too ([BOT_API.md](BOT_API.md)). The league roles open the private category channels set up in Discord by hand on 7 December 2026 (announcements and diskusi per category); the site creates no channel for them.
 
 **When.** Each of these asks for a sync of that member, which starts at once:
 
@@ -101,6 +105,7 @@ A tag a member chose themselves before #156, never confirmed, gives Member only.
 - onboarding finishes, for a member who linked Discord on the community screen;
 - staff set or confirm the community tag (`dashboard.setMemberType`);
 - staff deactivate the account, which takes every managed role away, or reactivate it, which gives them back (`dashboard.setActive`);
+- Tech League (#630): creating or joining a team (`league.create`, `league.join`); leaving, a captain's removal, a confirmed member withdrawal and account deletion, which all go through `league.removeRow`, including a team deleted with its last member; and, for every member of the team, a category change (`league.changeTrack`) and a confirmed team withdrawal (`leagueWithdrawals.decide`). A captain hand-over changes no role and asks for none;
 - the link goes, by unlink or account deletion, which takes every managed role away (below).
 
 **How.** `discordRoles.sync`, a Convex action, reads the member's roles with [Get Guild Member](https://discord.com/developers/docs/resources/guild#get-guild-member), then gives or takes away only the managed roles that differ, removals first, one [Add](https://discord.com/developers/docs/resources/guild#add-guild-member-role) or [Remove Guild Member Role](https://discord.com/developers/docs/resources/guild#remove-guild-member-role) call each. It never sends the whole role list, so a role staff give by hand during a sync survives. The server's audit log shows each change with the reason "Sinkronisasi peran dari website GDGoC IPB". A run reads the member as they are when it starts, so two runs for one member never overlap: a change while one runs asks for one more run after it.
@@ -113,11 +118,19 @@ A tag a member chose themselves before #156, never confirmed, gives Member only.
 
 **Turning it on.** A member's first sync, and the first reconcile, make Discord match the site: a managed role given by hand stays only where the site agrees. Before setting `DISCORD_ROLE_IDS` on production, confirm the tag of everyone who holds Core Team, BoD or a division role in Discord, or they lose it, and expect a linked account that hasn't finished onboarding to lose Member. A gentle start is `member=…` alone, then the other roles once tags are confirmed.
 
+<a id="turning-a-key-on"></a>**Turning a key on.** Only linked accounts in the server are ever touched, so who would lose a role given by hand is knowable beforehand. `discordRoles:preview` takes a key and the role's ID, reads each linked account the site wouldn't give that role with Get Guild Member, and lists those who hold it in Discord (Discord ID and username), plus any it couldn't read. It changes nothing and works while `DISCORD_ROLE_IDS` is unset or lacks the key. Run it where the key is about to go, with the self-hosted variables loaded for production:
+
+```sh
+pnpm exec convex run discordRoles:preview '{"key":"league","roleId":"1570610827721973821"}'
+```
+
+Expect `league` to list linked judges, mentors or staff given Tech League by hand, and `verified` linked accounts given Verified by hand that aren't active members who finished onboarding, such as a participant who isn't a member. Someone who never linked Discord keeps every role. Give them another role first, or accept that they lose it, then add the key.
+
 **Changing the map.** A new `DISCORD_ROLE_IDS` applies at once, and each member's roles follow at their next sync, at the latest the next reconcile. A role taken out of the map stays on the members who hold it, since the site no longer touches it: remove it in Discord by hand if it should go. A malformed value turns the whole sync off rather than managing some roles by a guess, and staff pages say why.
 
 ## Data
 
-`discordLinks` holds one row per linked member: the Discord user ID, the username (from Discord on the first sync), when it was linked, the server join status, how many join attempts were made, the last successful sync, and the last error. For the role sync it also keeps the managed roles the member held after the last sync, when that sync finished, its last error, and the run scheduled or running. Account triggers in `convex/auth.ts` write and remove it in the same transaction as Better Auth's account row, so the two never disagree. Staff views and the role sync (#243 to #245) read this table, never Better Auth's.
+`discordLinks` holds one row per linked account, member or Tech League participant: the Discord user ID, the username (from Discord on the first sync), when it was linked, the server join status, how many join attempts were made, the last successful sync, and the last error. For the role sync it also keeps the managed roles the member held after the last sync, when that sync finished, its last error, and the run scheduled or running. Account triggers in `convex/auth.ts` write and remove it in the same transaction as Better Auth's account row, so the two never disagree. Staff views and the role sync (#243 to #245) read this table, never Better Auth's.
 
 - **Unlink.** "Putuskan" (`discord.unlink`) removes the row and Better Auth's Discord account together. The member stays in the server without the roles the site manages.
 - **Deletion.** `dashboard.deleteAccount` removes the row (counted as `discordLinks`) and the Discord account with the other Better Auth accounts, and the managed roles come off as on unlink.

@@ -30,13 +30,14 @@ They are checked in this order, so nothing about a path is revealed without the 
 | 429 | `{"error":"rate_limited"}` | The key's bucket is empty. `Retry-After` gives the seconds to wait. |
 | 404 | `{"error":"not_found"}` | No such endpoint. |
 | 400 | `{"error":"bad_request","message":"since must be epoch milliseconds"}` | `/changes` without a whole, non-negative `since`. |
+| 400 | `{"error":"bad_request","message":"discordId must be a Discord user ID"}` | A [look-up by Discord ID](#look-ups-by-discord-id) whose ID isn't 17 to 20 digits. |
 | 400 | `{"error":"bad_request","message":"…"}` | `/memory/search` with a body that isn't JSON or lacks a usable `query` or `limit`; the message says which. |
 | 413 | `{"error":"too_large","message":"…"}` | `/memory/search` with a body over 4 KiB. |
 
 ## Limits and caching
 
 - **Rate limit.** One token bucket for the key, the memory search included: a burst of 60 requests, refilling one a second. A wrong key takes nothing from it.
-- **Caching.** Lists are sent with `Cache-Control: private, max-age=60`; `/changes`, the memory search and errors with `no-store`. Programs and events change only with a release of the site, so the bot can cache them for longer.
+- **Caching.** Lists are sent with `Cache-Control: private, max-age=60`; `/changes`, the look-ups by Discord ID, the memory search and errors with `no-store`. Programs and events change only with a release of the site, so the bot can cache them for longer.
 
 ## Endpoints
 
@@ -268,6 +269,64 @@ The site embeds the query with Voyage AI's `voyage-4` and takes the 16 nearest f
 
 A teacher's Discord id, the bot's `ref`, who added a fact and its audit trail are never sent. The query is not stored or logged; it goes to Voyage only to be embedded.
 
+## Look-ups by Discord ID
+
+Two routes answer about one Discord account, by the Discord user ID Gogo sees: `/status` for #verifikasi's "Cek status" (#630, gdgoc-bot#203) and `/member` for a linked member's own data (#450, gdgoc-bot#149). Both read only the account linked to that ID through [Hubungkan Discord](DISCORD.md), never list accounts, and answer the same way for an ID nobody linked, a deactivated account and a deleted one, so the answer never says which. Both are `no-store`, take a token from the one bucket, and answer 400 for an ID that isn't 17 to 20 digits.
+
+### `GET /bot/v1/discord/<discordId>/status`
+
+Whether the site knows this Discord account, and what decides its roles ([DISCORD.md](DISCORD.md#roles)): the same facts the role sync reads (`discordRoles.roleFactsOf`), so the answer and the roles agree.
+
+| Field | Type | Meaning |
+| --- | --- | --- |
+| `linked` | boolean | Linked to an active account; false for an unlinked ID, a deactivated account or a deleted one |
+| `member` | boolean | An active chapter member who finished onboarding, the accounts that get Verified |
+| `league` | object or null | The account's Tech League team this season: `{ category, categoryName }`, `category` one of `software`, `uiux`, `business`, `categoryName` as the site names it. Null with no team, or a team that withdrew |
+
+```json
+{
+  "status": { "linked": true, "member": false, "league": { "category": "uiux", "categoryName": "UI/UX Design" } },
+  "serverTime": 1796630400000
+}
+```
+
+When not linked: `{"status": {"linked": false, "member": false, "league": null}, "serverTime": …}`.
+
+### `GET /bot/v1/discord/<discordId>/member`
+
+A linked member's own data, for an active member who finished onboarding; `{"member": null, "serverTime": …}` for anyone else, a linked participant who isn't a member or someone still onboarding included.
+
+| Field | Type | Meaning |
+| --- | --- | --- |
+| `name` | string | Their full name, as on their member profile. Gogo may use it in channels |
+| `cohorts` | array | Their active cohort enrolments: `{ id, name, role: { key, name } }`. Gogo may use them in channels |
+| `tasks` | array | The open tasks they see on the site as a member (their cohort roles, or their community tag, Core Team tasks for a Core Team member), soonest deadline first, each [as `/tasks` gives it](#get-botv1tasks) plus `progress`. **Only for a DM with that member** |
+| `progress.submittedAt` | number or null | When they last handed it in, or solved a flag task; null when not yet |
+| `progress.late` | boolean | Handed in after the deadline |
+| `progress.reviewed` | boolean | Reviewed since they last handed it in; a solved flag task counts |
+| `progress.revisionRequested` | boolean | A reviewer asked for a revision they haven't sent yet |
+
+```json
+{
+  "member": {
+    "name": "Rania Putri",
+    "cohorts": [{ "id": "jh8a2b3c4d5e6f7g8h9i0j1k2l", "name": "GDGoC Catalyst 2026/27", "role": { "key": "hipster", "name": "Hipster" } }],
+    "tasks": [
+      {
+        "id": "jd7f3k2m9x1q8w4e6r5t0y2u3i", "title": "Wireframe halaman utama", "kind": "regular",
+        "cohort": { "id": "jh8a2b3c4d5e6f7g8h9i0j1k2l", "name": "GDGoC Catalyst 2026/27", "roles": ["hipster"] },
+        "dueAt": 1796144340000, "dueAtIso": "2026-12-01T16:59:00.000Z", "url": "https://www.gdgocipb.com/dashboard/tugas/wireframe-halaman-utama",
+        "publishedAt": 1794470400000, "updatedAt": 1794470400000,
+        "progress": { "submittedAt": 1796100000000, "late": false, "reviewed": false, "revisionRequested": false }
+      }
+    ]
+  },
+  "serverTime": 1796630400000
+}
+```
+
+No score, feedback, answer, file or email is sent.
+
 ## Never returned
 
-Responses are built field by field from an allowlist, never by spreading a stored row, and the tests assert the exact keys of every endpoint. No endpoint returns members' names, emails, phone numbers, account IDs or Discord IDs, enrolments, submissions, scores, solves, flag values, task descriptions, reviewers, Tech League teams and their codes, or the access log, including who opened or closed the member oprec. The tests also check that a flag value, a submission and the people in the test data never appear in any response.
+Responses are built field by field from an allowlist, never by spreading a stored row, and the tests assert the exact keys of every endpoint. No endpoint returns emails, phone numbers, account IDs or Discord IDs, submissions' contents, scores, feedback, flag values, task descriptions, reviewers, Tech League team names and codes, or the access log, including who opened or closed the member oprec. Members' names, enrolments and their own progress come only from the [look-ups by Discord ID](#look-ups-by-discord-id), each about the one linked account asked for, and never in a list. The tests also check that a flag value, a submission, a score and the people in the test data never appear in any response they shouldn't.

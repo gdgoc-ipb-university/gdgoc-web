@@ -6,6 +6,7 @@ import { getFunctionName, type FunctionReference } from "convex/server";
 import { catalystCohort } from "@/lib/cohort";
 import { ProgramRoster } from "./program";
 import { ViewerContext, type DashboardViewer } from "./viewer";
+import { keysFor } from "./viewer.testing";
 
 // The roster and its import against a fake Convex that serves one Catalyst cohort.
 const cohort = { _id: "c1", slug: "catalyst-2026", name: "GDGoC Catalyst 2026/27", status: "setup", roles: catalystCohort.roles };
@@ -36,8 +37,8 @@ vi.mock("convex/react", () => ({
 }));
 const exportBevy = vi.fn(async () => [{ email: "budi@gmail.com", name: "Budi Santoso" }, { email: "citra@gmail.com", name: "Citra" }]);
 
-const viewer: DashboardViewer = { id: "me" as DashboardViewer["id"], name: "Saya", email: "me@example.com", role: "admin", active: true, onboarded: true, reviewer: true, memberType: null, division: null, tagConfirmed: false, campus: "", studyProgram: "", instagram: "", doorHelper: false, photo: null, photoUploaded: false, techSupportHandler: false, leagueDocumentReviewer: false, gogo: true };
-const show = (role: DashboardViewer["role"] = "admin") => render(<ViewerContext.Provider value={{ ...viewer, role }}><ProgramRoster slug="catalyst-2026" /></ViewerContext.Provider>);
+const viewer: DashboardViewer = { id: "me" as DashboardViewer["id"], name: "Saya", email: "me@example.com", role: "admin", active: true, onboarded: true, permissions: keysFor("admin"), roles: ["Admin"], memberType: null, division: null, tagConfirmed: false, campus: "", studyProgram: "", instagram: "", doorHelper: false, photo: null, photoUploaded: false };
+const show = (role: DashboardViewer["role"] = "admin") => render(<ViewerContext.Provider value={{ ...viewer, role, permissions: keysFor(role) }}><ProgramRoster slug="catalyst-2026" /></ViewerContext.Provider>);
 const bodyRows = () => within(screen.getByRole("table")).getAllByRole("row").slice(1);
 
 afterEach(() => { cleanup(); importEnrolments.mockClear(); setMentor.mockClear(); setTeam.mockClear(); deleteTeam.mockClear(); });

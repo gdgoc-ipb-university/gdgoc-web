@@ -5,6 +5,7 @@ import axe from "axe-core";
 import { getFunctionName, type FunctionReference } from "convex/server";
 import { TechSupportQueue } from "./tech-support-queue";
 import { ViewerContext, type DashboardViewer } from "./viewer";
+import { keysFor } from "./viewer.testing";
 
 // The handlers' queue against a fake Convex, on Thursday 5 Nov 2026 at 10.00 WIB.
 const at = (value: string) => Date.parse(`${value}+07:00`);
@@ -30,7 +31,7 @@ vi.mock("convex/react", () => ({
   useMutation: (ref: FunctionReference<"mutation">) => mutations[getFunctionName(ref)] ?? vi.fn(async () => null),
 }));
 
-const viewer: DashboardViewer = { id: "me" as DashboardViewer["id"], name: "Saya", email: "me@example.com", role: "member", active: true, onboarded: true, reviewer: false, memberType: "core", division: "Community & External", tagConfirmed: false, campus: "", studyProgram: "", instagram: "", doorHelper: false, photo: null, photoUploaded: false, techSupportHandler: true, leagueDocumentReviewer: false, gogo: false };
+const viewer: DashboardViewer = { id: "me" as DashboardViewer["id"], name: "Saya", email: "me@example.com", role: "member", active: true, onboarded: true, permissions: keysFor("member", ["techSupport.handle"]), roles: [], memberType: "core", division: "Community & External", tagConfirmed: false, campus: "", studyProgram: "", instagram: "", doorHelper: false, photo: null, photoUploaded: false };
 const show = (extra: Partial<DashboardViewer> = {}) => render(<ViewerContext.Provider value={{ ...viewer, ...extra }}><TechSupportQueue /></ViewerContext.Provider>);
 const accessible = async (container: HTMLElement) => {
   const result = await axe.run(container, { runOnly: { type: "tag", values: ["wcag2a", "wcag2aa", "wcag21aa", "wcag22aa"] }, rules: { "color-contrast": { enabled: false } } });
@@ -108,8 +109,8 @@ describe("Tech Support queue", () => {
   });
 
   it("is closed to members who do not handle the queue", () => {
-    show({ techSupportHandler: false, leagueDocumentReviewer: false });
-    expect(screen.getByText("Khusus pengelola Tech Support.")).toBeTruthy();
+    show({ permissions: [] });
+    expect(screen.getByText("Belum ada akses ke halaman ini.")).toBeTruthy();
     expect(screen.queryByRole("region", { name: "Antrean permintaan" })).toBeNull();
   });
 

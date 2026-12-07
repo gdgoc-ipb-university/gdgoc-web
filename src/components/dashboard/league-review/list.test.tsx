@@ -36,7 +36,7 @@ vi.mock("../loaded-query", async (importOriginal) => ({
   },
 }));
 let reviewer = true;
-vi.mock("../viewer", () => ({ useDashboardViewer: () => ({ leagueDocumentReviewer: reviewer }), isStaff: () => false }));
+vi.mock("../viewer", () => ({ useDashboardViewer: () => ({ permissions: reviewer ? ["league.documents.review"] : [] }), can: (viewer: { permissions: string[] }, key: string) => viewer.permissions.includes(key) }));
 
 const page = (rows: object[], extra: object = {}) => ({ rows, counts, all: 63, total: rows.length, page: 1, pageSize: 25, pageCount: 1, ...extra });
 
@@ -102,7 +102,7 @@ describe("the team list for document reviewers", () => {
     asked.length = 0;
     answers.clear();
     render(<LeagueReviewList />);
-    expect(screen.getByRole("heading", { name: "Khusus pemeriksa dokumen Tech League." })).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "Belum ada akses ke halaman ini." })).toBeTruthy();
     expect(asked).toEqual([]);
   });
 });

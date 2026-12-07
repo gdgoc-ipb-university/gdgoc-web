@@ -24,6 +24,3 @@ const readList = () => { try { return sessionStorage.getItem(LIST_KEY) ?? ""; } 
 const noStore = () => () => {};
 export function useReviewListHref() { return `${reviewListPath}${useSyncExternalStore(noStore, readList, () => "")}`; }
 
-export function ReviewersOnly() {
-  return <div className="app-empty"><h1>Khusus pemeriksa dokumen Tech League.</h1><p>Halaman ini dibuka untuk admin dan anggota yang ditunjuk pemilik sebagai pemeriksa dokumen.</p></div>;
-}

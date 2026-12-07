@@ -226,9 +226,9 @@ describe("Moderator Discord (#673)", () => {
 
     await owner.mutation(api.dashboard.setGogoModerator, { ownerId: member.id, moderator: true });
     await owner.mutation(api.dashboard.setGogoModerator, { ownerId: member.id, moderator: true });
-    expect(await member.query(api.dashboard.viewer, {})).toMatchObject({ role: "member", gogo: true });
+    expect(await member.query(api.dashboard.viewer, {})).toMatchObject({ role: "member", permissions: expect.arrayContaining(["gogo.manage"]) });
     await owner.mutation(api.dashboard.setGogoModerator, { ownerId: member.id, moderator: false });
-    expect(await member.query(api.dashboard.viewer, {})).toMatchObject({ gogo: false });
+    expect(await member.query(api.dashboard.viewer, {})).toMatchObject({ permissions: expect.not.arrayContaining(["gogo.manage"]) });
     expect((await accessRows(t)).filter((row) => row.change === "gogoModerator").map((row) => [row.actorId, row.targetId, row.from, row.to])).toEqual([
       [owner.id, member.id, "off", "on"], [owner.id, member.id, "on", "off"],
     ]);

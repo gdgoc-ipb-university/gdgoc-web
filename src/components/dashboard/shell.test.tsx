@@ -1,10 +1,12 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { cleanup, render, screen, within } from "@testing-library/react";
-import { DashboardShell } from "./shell";
+import { DashboardShell, manageItems } from "./shell";
+import { permissions } from "@/lib/permissions";
 import type { DashboardViewer } from "./viewer";
+import { keysFor } from "./viewer.testing";
 
 // An owner with every Kelola permission, the longest sidebar there is.
-const viewer: DashboardViewer = { id: "me" as DashboardViewer["id"], name: "Saya", email: "me@example.com", role: "owner", active: true, onboarded: true, reviewer: true, memberType: "core", division: "Technical", tagConfirmed: false, campus: "", studyProgram: "", instagram: "", doorHelper: true, photo: null, photoUploaded: false, techSupportHandler: true, leagueDocumentReviewer: false, gogo: true };
+const viewer: DashboardViewer = { id: "me" as DashboardViewer["id"], name: "Saya", email: "me@example.com", role: "owner", active: true, onboarded: true, permissions: keysFor("owner"), roles: [], memberType: "core", division: "Technical", tagConfirmed: false, campus: "", studyProgram: "", instagram: "", doorHelper: true, photo: null, photoUploaded: false };
 
 vi.mock("convex/react", () => ({
   useConvexAuth: () => ({ isLoading: false, isAuthenticated: true }),
@@ -32,7 +34,7 @@ describe("dashboard sidebar", () => {
   });
 
   it("shows a Moderator Discord who isn't staff only Gogo under Kelola (#673)", () => {
-    current = { ...viewer, role: "member", reviewer: false, doorHelper: false, techSupportHandler: false, gogo: true };
+    current = { ...viewer, role: "member", doorHelper: false, permissions: ["gogo.manage", "gogo.teachers.manage"], roles: ["Moderator Discord"] };
     render(<DashboardShell><h1>Profil</h1></DashboardShell>);
     const nav = screen.getByRole("navigation", { name: "Navigasi dashboard" });
     expect(within(within(nav).getByRole("list", { name: "Kelola" })).getAllByRole("link").map((link) => link.textContent)).toEqual(["Gogo"]);
@@ -46,5 +48,40 @@ describe("dashboard sidebar", () => {
     current = viewer;
     const again = render(<DashboardShell><h1>Profil</h1></DashboardShell>);
     expect(again.container.querySelector(".dash-account-identity .account-avatar")?.textContent).toBe("S");
+  });
+
+  // Each key alone (#700): its Kelola item and nothing else, and no Kelola group for a key without a page of its own.
+  const kelola = () => {
+    const list = within(screen.getByRole("navigation", { name: "Navigasi dashboard" })).queryByRole("list", { name: "Kelola" });
+    return list ? within(list).getAllByRole("link").map((link) => link.textContent) : [];
+  };
+  it.each(permissions)("shows a role holding only %s just its own Kelola item", (permission) => {
+    current = { ...viewer, role: "member", doorHelper: false, permissions: [permission], roles: ["Peran Khusus"] };
+    render(<DashboardShell><h1>Profil</h1></DashboardShell>);
+    expect(kelola()).toEqual(manageItems.filter((item) => item.permission === permission).map((item) => item.label));
+  });
+
+  it("keeps Kehadiran for a door helper without a key, and shows a plain member no Kelola", () => {
+    current = { ...viewer, role: "member", doorHelper: true, permissions: [], roles: [] };
+    const { unmount } = render(<DashboardShell><h1>Profil</h1></DashboardShell>);
+    expect(kelola()).toEqual(["Kehadiran"]);
+    unmount();
+    current = { ...viewer, role: "member", doorHelper: false, permissions: [], roles: [] };
+    render(<DashboardShell><h1>Profil</h1></DashboardShell>);
+    expect(kelola()).toEqual([]);
+  });
+
+  it("names the account's roles in its badge, Pemilik for owners and Member without a role", () => {
+    const badge = () => document.querySelector(".dash-account-badges .dash-role")?.textContent;
+    const { unmount } = render(<DashboardShell><h1>Profil</h1></DashboardShell>);
+    expect(badge()).toBe("Pemilik");
+    unmount();
+    current = { ...viewer, role: "member", permissions: ["gogo.manage"], roles: ["Humas", "Moderator Discord", "Peninjau Apresiasi"] };
+    const again = render(<DashboardShell><h1>Profil</h1></DashboardShell>);
+    expect(badge()).toBe("Humas, Moderator Discord +1");
+    again.unmount();
+    current = { ...viewer, role: "member", permissions: [], roles: [] };
+    render(<DashboardShell><h1>Profil</h1></DashboardShell>);
+    expect(badge()).toBe("Member");
   });
 });

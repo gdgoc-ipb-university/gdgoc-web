@@ -4,6 +4,7 @@ import axe from "axe-core";
 import { getFunctionName, type FunctionReference } from "convex/server";
 import { DashboardOverview } from "./overview";
 import { ViewerContext, type DashboardViewer } from "./viewer";
+import { keysFor } from "./viewer.testing";
 
 // The member overview against a fake Convex: `cohorts.mine` is what the signed-in member's enrolment returns (#106).
 const day = 86400000;
@@ -21,7 +22,7 @@ vi.mock("convex/react", () => ({
   usePaginatedQuery: () => ({ status: "Exhausted", results: [], loadMore: () => {} }),
 }));
 
-const viewer: DashboardViewer = { id: "me" as DashboardViewer["id"], name: "Budi Santoso", email: "budi@example.com", role: "member", active: true, onboarded: true, reviewer: false, memberType: "member", division: null, tagConfirmed: false, campus: "", studyProgram: "", instagram: "", doorHelper: false, photo: null, photoUploaded: false, techSupportHandler: false, leagueDocumentReviewer: false, gogo: false };
+const viewer: DashboardViewer = { id: "me" as DashboardViewer["id"], name: "Budi Santoso", email: "budi@example.com", role: "member", active: true, onboarded: true, permissions: keysFor("member"), roles: [], memberType: "member", division: null, tagConfirmed: false, campus: "", studyProgram: "", instagram: "", doorHelper: false, photo: null, photoUploaded: false };
 const show = (programs: unknown[], list: unknown[] = []) => { mine = programs; assignments = list; return render(<ViewerContext.Provider value={viewer}><DashboardOverview /></ViewerContext.Provider>); };
 const card = () => screen.getByRole("region", { name: "GDGoC Catalyst 2026/27" });
 

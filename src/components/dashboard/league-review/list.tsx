@@ -13,8 +13,9 @@ import { Pagination, useKeptResult } from "../data-table";
 import { ListEmpty, ListSearch, StateTabs, useListParams, useServerPage } from "../list-tools";
 import { LoadedQueryScope, STAFF_RELOAD_MS, useLoadedQuery } from "../loaded-query";
 import { useNow } from "../shared";
-import { useDashboardViewer } from "../viewer";
-import { rememberReviewList, ReviewersOnly, ReviewStateBadge, reviewTeamPath } from "./shared";
+import { can, useDashboardViewer } from "../viewer";
+import { rememberReviewList, ReviewStateBadge, reviewTeamPath } from "./shared";
+import { NoAccess } from "../no-access";
 
 type Filters = { state: ReviewFilter; track: "all" | LeagueTrack };
 type Row = FunctionReturnType<typeof api.leagueDocuments.reviewTeams>["rows"][number];
@@ -45,14 +46,14 @@ function ReviewList() {
   const viewer = useDashboardViewer();
   const list = useListParams<Filters>(spec);
   const { search, filters, page, pageSize } = list.state;
-  const result = useLoadedQuery(api.leagueDocuments.reviewTeams, viewer.leagueDocumentReviewer ? { search, state: filters.state, track: filters.track, page, pageSize } : "skip", { everyMs: STAFF_RELOAD_MS });
+  const result = useLoadedQuery(api.leagueDocuments.reviewTeams, can(viewer, "league.documents.review") ? { search, state: filters.state, track: filters.track, page, pageSize } : "skip", { everyMs: STAFF_RELOAD_MS });
   const { data, reloading } = useKeptResult(result);
   useServerPage(list, data && !reloading ? data.page : undefined);
   const query = listParamsString(list.state, spec);
   useEffect(() => { rememberReviewList(query); }, [query]);
   const now = useNow();
   const top = useRef<HTMLDivElement>(null);
-  if (!viewer.leagueDocumentReviewer) return <ReviewersOnly />;
+  if (!can(viewer, "league.documents.review")) return <NoAccess permission="league.documents.review" />;
 
   const narrowed = Boolean(search) || filters.track !== "all";
   const tabs = reviewFilters.map((value) => ({ value, label: reviewFilterLabels[value], count: data && (value === "all" ? data.all : data.counts[value]) }));

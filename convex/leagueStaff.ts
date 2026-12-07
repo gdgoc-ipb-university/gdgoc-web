@@ -1,9 +1,8 @@
 import { v } from "convex/values";
-import { components } from "./_generated/api";
 import { query, type QueryCtx } from "./_generated/server";
 import type { Doc } from "./_generated/dataModel";
 import { can, requirePermission } from "./access";
-import { profileName, staffLockOf } from "./league";
+import { emailsOf, profileName, staffLockOf } from "./league";
 import { compareStaffTeams, registrationFilters, standingFilters } from "../src/lib/league-staff";
 import { countDocuments, matchesTeamSearch } from "../src/lib/league-review";
 import { pageSlice } from "../src/lib/member-table";
@@ -61,19 +60,6 @@ async function seasonNames(ctx: QueryCtx, season: Season) {
     if (participant.season === leagueSeason && owners.has(participant.ownerId)) names.set(participant.ownerId, participant.fullName);
   }
   return names;
-}
-
-/**
- * The emails of these accounts by id, in one call to the auth component rather than one per account, which costs
- * about 20 ms each (#684).
- */
-async function emailsOf(ctx: QueryCtx, ids: string[]) {
-  const wanted = [...new Set(ids)];
-  if (!wanted.length) return new Map<string, string>();
-  const { page }: { page: { _id: string; email: string }[] } = await ctx.runQuery(components.betterAuth.adapter.findMany, {
-    model: "user", where: [{ field: "_id", operator: "in", value: wanted }], select: ["_id", "email"], paginationOpts: { numItems: wanted.length, cursor: null },
-  });
-  return new Map(page.map((user) => [user._id, user.email]));
 }
 
 /**

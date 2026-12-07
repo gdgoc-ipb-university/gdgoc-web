@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { api, components, internal } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
 import schema from "./schema";
-import { chargeFor, claimTimeoutMs, paymentReferencePattern, testAmount } from "../src/lib/league-payment";
+import { chargeFor, claimTimeoutMs, merchantApiBanks, paymentReferencePattern, testAmount, vaBanks } from "../src/lib/league-payment";
 import { leagueSeason } from "../src/lib/league-team";
 import { signWebhook } from "../src/lib/ngonlenin";
 import { techLeagueFees } from "../src/lib/tech-league";
@@ -28,14 +28,45 @@ async function account(t: Test, email: string) {
   return Object.assign(t.withIdentity({ subject: user._id, sessionId: session._id, email }), { id: user._id as string });
 }
 
-/** A Ngonlenin that keeps its payments in memory: create answers like `Payment.Create.run`, read like `getByIdForApiKey`. */
+type FakePayment = { id: string; status: string; amount: number; method: string; expiresAt: number; paidAt?: number; reference?: string; bank?: string };
+
+/**
+ * A Ngonlenin that keeps its payments in memory. The old API answers create like `Payment.Create.run` and read like
+ * `getByIdForApiKey`; the merchant API (#755) like `initiateExternalPayment` and `findExternalPayment`, idempotent by
+ * `orderReference`, with each new payment in `merchantStatus`. `fail` may answer a call instead, or return null to let
+ * it through.
+ */
 function fakeNgonlenin() {
-  const payments = new Map<string, { id: string; status: string; amount: number; method: string; expiresAt: number; paidAt?: number }>();
-  const server = { payments, creates: [] as Record<string, unknown>[], reads: [] as string[], fail: null as null | (() => Response) };
+  const payments = new Map<string, FakePayment>();
+  const server = { payments, creates: [] as Record<string, unknown>[], reads: [] as string[], fail: null as null | (() => Response | null), merchantStatus: "awaiting_payment" };
+  const merchantView = (payment: FakePayment) => ({
+    id: payment.id, orderReference: payment.reference, amount: String(payment.amount), currency: "idr", status: payment.status, method: payment.method,
+    qrCode: payment.method === "qris" && payment.status !== "processing" ? `00020101021226${payment.id}6304ABCD` : null, paymentUrl: null,
+    vaNumber: payment.method === "va" && payment.status !== "processing" ? "8808200000000000" : null, bank: payment.bank ?? null, expiresAt: null,
+  });
+  const envelope = (data: object, status: number) => Response.json({ message: "ok", data, meta: { requestId: `req-${server.creates.length}` } }, { status });
   vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL, init: RequestInit = {}) => {
     const url = new URL(String(input));
     if (new Headers(init.headers).get("authorization") !== "Bearer ngk_test") return Response.json({ code: "UNAUTHORIZED", message: "API key tidak valid" }, { status: 401 });
-    if (server.fail) return server.fail();
+    const failed = server.fail?.();
+    if (failed) return failed;
+    const external = /^\/merchants\/([^/]+)\/external\/payments\/?([^/]*)$/.exec(url.pathname);
+    if (external && init.method === "POST") {
+      const body = JSON.parse(String(init.body));
+      server.creates.push(body);
+      const first = [...payments.values()].find((payment) => payment.reference === body.orderReference);
+      if (first) return first.amount === Number(body.amount) && first.method === body.method ? envelope(merchantView(first), 200) : Response.json({ message: "Order reference already used" }, { status: 409 });
+      const id = `0193a1b2-0000-7000-8000-${String(payments.size + 1).padStart(12, "0")}`;
+      const payment = { id, reference: body.orderReference, status: server.merchantStatus, amount: Number(body.amount), method: body.method, bank: body.bank, expiresAt: Date.now() + 60 * minute };
+      payments.set(id, payment);
+      return envelope(merchantView(payment), payment.status === "processing" ? 202 : 201);
+    }
+    if (external) {
+      const reference = decodeURIComponent(external[2]);
+      server.reads.push(reference);
+      const payment = [...payments.values()].find((item) => item.reference === reference);
+      return payment ? envelope(merchantView(payment), 200) : Response.json({ message: "External payment not found", data: {}, meta: { requestId: "req-404" } }, { status: 404 });
+    }
     if (init.method === "POST" && url.pathname === "/api/v1/payments") {
       const body = JSON.parse(String(init.body));
       server.creates.push(body);
@@ -566,5 +597,83 @@ describe("payments for staff", () => {
     const owner = await staff(t);
     expect(await owner.mutation(api.leaguePayments.exportPayments, {})).toBe(1);
     expect(await accessLog(t)).toMatchObject([{ actorId: owner.id, targetId: "", change: "leaguePaymentsExport", from: "", to: "1" }]);
+  });
+});
+
+describe("on Ngonlenin's merchant API (#755)", () => {
+  const merchantId = "0193f000-0000-7000-8000-00000000abcd";
+  beforeEach(() => {
+    vi.stubEnv("NGONLENIN_API_URL", "https://api.ngonlenin.test");
+    vi.stubEnv("NGONLENIN_MERCHANT_ID", merchantId);
+    vi.stubEnv("NGONLENIN_WEBHOOK_SECRET", secret);
+  });
+  /** Runs a create sent again after `createRetryMs`. */
+  const retry = async (t: Test) => { vi.advanceTimersByTime(5_000); await runDue(t); };
+
+  it("creates under the merchant with our reference, reads by it, and settles on the v1 webhook", async () => {
+    const { t, ngonlenin, captain, attempts } = await world();
+    await captain.mutation(api.leaguePayments.pay, { method: "qris" });
+    await runDue(t);
+    const [row] = await attempts();
+    expect(ngonlenin.creates).toEqual([{ orderReference: row.reference, amount: String(qris.total), method: "qris", customer: { name: "Nama kapten", email: "kapten@example.com" } }]);
+    expect(row).toMatchObject({ status: "pending", paymentTransactionId: "0193a1b2-0000-7000-8000-000000000001", qrCode: expect.stringContaining("000201") });
+    // An attempt whose create answer was lost has no id: the webhook's orderReference still finds it, and gives it the id.
+    await t.run((ctx) => ctx.db.patch(row._id, { paymentTransactionId: undefined }));
+    ngonlenin.pay("0193a1b2-0000-7000-8000-000000000001");
+    const paidAt = new Date(Date.now() - minute).toISOString();
+    const envelope = { id: "ev-1", type: "payment.paid", merchantId, createdAt: paidAt, data: { paymentTransactionId: "0193a1b2-0000-7000-8000-000000000001", orderReference: row.reference, status: "paid", amount: String(qris.total), orderId: null, paidAt } };
+    expect((await webhook(t, envelope)).status).toBe(200);
+    expect(ngonlenin.reads).toEqual([row.reference]);
+    expect(await attempts()).toMatchObject([{ status: "paid", confirmedVia: "webhook", paidAt: Date.parse(paidAt), paymentTransactionId: "0193a1b2-0000-7000-8000-000000000001" }]);
+    // Ngonlenin retries a delivery; the retry is answered as a duplicate.
+    expect(await (await webhook(t, envelope)).json()).toEqual({ ok: true, duplicate: true });
+    expect(await (await webhook(t, { id: "ev-2", type: "webhook.test", merchantId, data: {} }, { event: "webhook.test" })).json()).toEqual({ ok: true, test: true });
+  });
+
+  it("sends the same create again after a 503 and while the gateway is still processing, making one payment", async () => {
+    const { t, ngonlenin, captain, attempts } = await world();
+    let calls = 0;
+    ngonlenin.fail = () => ++calls === 1 ? Response.json({ message: "Service unavailable", data: {}, meta: { requestId: "req-503" } }, { status: 503 }) : null;
+    ngonlenin.merchantStatus = "processing";
+    await captain.mutation(api.leaguePayments.pay, { method: "qris" });
+    await runDue(t);
+    expect(await attempts()).toMatchObject([{ status: "claimed" }]);
+    await retry(t);
+    expect(await attempts()).toMatchObject([{ status: "claimed" }]);
+    ngonlenin.payments.get("0193a1b2-0000-7000-8000-000000000001")!.status = "awaiting_payment";
+    await retry(t);
+    expect(ngonlenin.creates).toHaveLength(2);
+    expect(ngonlenin.creates[1]).toEqual(ngonlenin.creates[0]);
+    expect(ngonlenin.payments.size).toBe(1);
+    expect(await attempts()).toMatchObject([{ status: "pending", paymentTransactionId: "0193a1b2-0000-7000-8000-000000000001" }]);
+  });
+
+  it("keeps what Ngonlenin said about a create that failed, and lets the captain try again", async () => {
+    const { t, ngonlenin, captain, attempts } = await world();
+    ngonlenin.merchantStatus = "failed";
+    await captain.mutation(api.leaguePayments.pay, { method: "qris" });
+    await runDue(t);
+    expect(await attempts()).toMatchObject([{ status: "failed", error: "Ngonlenin gagal membuat pembayaran (status failed, request req-1)." }]);
+    ngonlenin.merchantStatus = "awaiting_payment";
+    ngonlenin.fail = () => Response.json({ message: "amount: Invalid", data: { errors: [] }, meta: { requestId: "req-400" } }, { status: 400 });
+    await captain.mutation(api.leaguePayments.pay, { method: "qris" });
+    await runDue(t);
+    // A 400 is not sent again: the same request would fail the same way.
+    expect((await attempts()).map((row) => row.error)).toEqual(["Ngonlenin gagal membuat pembayaran (status failed, request req-1).", "amount: Invalid (HTTP 400, request req-400)"]);
+    ngonlenin.fail = () => new Response("down", { status: 502 });
+    await captain.mutation(api.leaguePayments.pay, { method: "qris" });
+    for (let round = 0; round <= 3; round++) await (round ? retry(t) : runDue(t));
+    expect((await attempts()).at(-1)).toMatchObject({ status: "failed", error: "Ngonlenin menjawab 502. (HTTP 502)" });
+  });
+
+  it("offers only the banks the merchant API takes", async () => {
+    const { t, ngonlenin, captain } = await world();
+    expect(await captain.query(api.leaguePayments.banks, {})).toEqual(merchantApiBanks);
+    await expect(captain.mutation(api.leaguePayments.pay, { method: "va", bank: "bca" })).rejects.toMatchObject(refused("VALIDATION"));
+    await captain.mutation(api.leaguePayments.pay, { method: "va", bank: "bni" });
+    await runDue(t);
+    expect(ngonlenin.creates).toMatchObject([{ method: "va", bank: "bni" }]);
+    vi.stubEnv("NGONLENIN_API_URL", apiUrl);
+    expect(await captain.query(api.leaguePayments.banks, {})).toEqual(vaBanks.map((bank) => bank.code));
   });
 });

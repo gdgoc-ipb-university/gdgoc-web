@@ -62,6 +62,8 @@ function MethodOption({ method, label, hint, price, checked, onChange }: { metho
 
 function PayForm({ price, last }: { price: number; last: Attempt | null }) {
   const pay = useMutation(api.leaguePayments.pay);
+  // The merchant API takes fewer banks than the old one (#755); until the list loads, every bank shows.
+  const offered = useQuery(api.leaguePayments.banks, {});
   const [method, setMethod] = useState<PaymentMethod>("qris");
   const [bank, setBank] = useState<VaBank | "">("");
   const [busy, setBusy] = useState(false);
@@ -85,7 +87,7 @@ function PayForm({ price, last }: { price: number; last: Attempt | null }) {
       </div>
     </fieldset>
     {method === "va" && <Select id="league-pay-bank" label="Bank" value={bank} placeholder="Pilih bank" required disabled={busy} error={bankError}
-      onChange={(code) => { setBank(code); setBankError(""); }} options={vaBanks.map((item) => ({ value: item.code, label: item.label }))} />}
+      onChange={(code) => { setBank(code); setBankError(""); }} options={vaBanks.filter((item) => !offered || offered.includes(item.code)).map((item) => ({ value: item.code, label: item.label }))} />}
     <button type="submit" className="button button-blue" disabled={busy}>{busy ? "Membuat kode…" : again ? "Buat ulang" : "Bayar pendaftaran"} <Arrow /></button>
     {error && <p className="field-error" role="alert">{error}</p>}
     <p className="field-hint">Pembayaran diproses Ngonlenin (ngonlenin.id). Biaya layanan pembayaran adalah biaya penyedia pembayaran, bukan biaya panitia, dan tidak dikembalikan.</p>

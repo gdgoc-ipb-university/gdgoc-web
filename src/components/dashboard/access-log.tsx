@@ -8,6 +8,7 @@ import { assignmentPath } from "@/lib/assignment";
 import { programPath } from "@/lib/cohort";
 import { LoadingPanel, dateLabel } from "../appreciation/shared";
 import { can, useDashboardViewer } from "./viewer";
+import { ListEmpty } from "./list-tools";
 import { NoAccess } from "./no-access";
 import { Breadcrumbs } from "./breadcrumbs";
 
@@ -15,7 +16,8 @@ import { Breadcrumbs } from "./breadcrumbs";
 export function AccessLogList({ ownerId, pageSize = 25 }: { ownerId?: string; pageSize?: number }) {
   const log = usePaginatedQuery(api.dashboard.accessLog, ownerId ? { ownerId } : {}, { initialNumItems: pageSize });
   if (log.status === "LoadingFirstPage") return <LoadingPanel label="Memuat riwayat akses…" />;
-  if (!log.results.length) return <p className="app-small">{ownerId ? "Belum ada perubahan akses untuk anggota ini." : "Belum ada perubahan akses yang tercatat."}</p>;
+  if (!log.results.length) return ownerId ? <p className="app-small">Belum ada perubahan akses untuk anggota ini.</p>
+    : <ListEmpty title="Belum ada perubahan akses yang tercatat." />;
   return <>
     <ul className="dash-member-activity dash-access-log">{log.results.map((entry) => <li key={entry._id}>
       <div><span>{accessSentence(entry)}</span><span className="app-small">{dateLabel(entry.at)}</span></div>

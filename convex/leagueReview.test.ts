@@ -66,7 +66,7 @@ describe("documents reviewed per team", () => {
     const early = await team(t, "early", { track: "uiux" });
     const asked = await team(t, "asked");
     const done = await team(t, "done");
-    const empty = await team(t, "empty", { size: 3 });
+    await team(t, "empty", { size: 3 }); // nothing uploaded yet
     const gone = await team(t, "gone", { withdrawn: true });
     await stored(t, late.teamId, late.people[0].id, "pelajar", "waiting", start + 30 * minute);
     await stored(t, early.teamId, early.people[1].id, "twibbon", "waiting", start + 10 * minute);

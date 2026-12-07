@@ -18,14 +18,14 @@ type Category = {
 };
 
 // The templates are the guidebooks' "Tautan Penting", at the short links Program & Development give there (#656), so
-// they can point one at a new document without a change here. The letters (surat) are the exception: P&D moved them to a
-// new view-only Drive folder on 7 December 2026, and the page links the folder, not each file.
-/** P&D's view-only berkas folder, where the statement letters are. */
+// they can point one at a new document without a change here. Their titles and order are P&D's revision of 7 December
+// 2026 (#656).
+/** P&D's view-only berkas folder, where the withdrawal letters are (`league-withdrawal.ts`). */
 export const berkasFolder = "https://ipb.link/berkas-tech-league";
 /** The statement of originality every team fills in. */
-export const originalityTemplate = { label: "Template Surat Pernyataan Orisinalitas", href: berkasFolder } as const;
+export const originalityTemplate = { label: "Template Surat Pernyataan Orisinalitas", href: "https://ipb.link/orisinalitas-tech-league" } as const;
 /** The proposal's cover, which every category's proposal uses. */
-export const coverTemplate = { label: "Template cover proposal", href: "https://ipb.link/cover-proposal-tech-league" } as const;
+export const coverTemplate = { label: "Template Cover Proposal", href: "https://ipb.link/cover-proposal-tech-league" } as const;
 
 /**
  * The three categories (#549, #559). `summary` is the proposals' one line (Partnership, 5 December 2026), which the
@@ -133,7 +133,7 @@ export const leagueCategories = [
       note: "Pemenang ditentukan berdasarkan akumulasi nilai Tahap Preliminary sebesar 60% dan Tahap Final sebesar 40%.",
     },
     contact: { name: "Rifqi Adli Hernawan", phone: "+6282226234351" },
-    templates: [originalityTemplate, { label: "Template proposal", href: "https://ipb.link/proposal-uiux-tech-league" }, coverTemplate],
+    templates: [originalityTemplate, coverTemplate, { label: "Template Proposal UIUX", href: "https://ipb.link/proposal-uiux-tech-league" }],
   },
   {
     slug: "business-plan",
@@ -178,10 +178,10 @@ export const leagueCategories = [
     contact: { name: "Radithya Dhiyaurrahman", phone: "+628211899027" },
     templates: [
       originalityTemplate,
-      { label: "Template proposal", href: "https://ipb.link/proposal-bpc-tech-league" },
       coverTemplate,
+      { label: "Template Proposal BPC", href: "https://ipb.link/proposal-bpc-tech-league" },
       { label: "Template Business Model Canvas", href: "https://ipb.link/bmc-tech-league" },
-      { label: "Template model keuangan", href: "https://ipb.link/modeluang-tech-league" },
+      { label: "Template Model Keuangan", href: "https://ipb.link/modeluang-tech-league" },
     ],
   },
 ] as const satisfies readonly Category[];

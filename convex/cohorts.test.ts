@@ -10,6 +10,8 @@ import { catalystCohort } from "../src/lib/cohort";
 
 const modules = import.meta.glob("./**/*.ts");
 const page = { numItems: 20, cursor: null };
+// Every submission on one page, for tests that read them all.
+const everySubmission = { search: "", review: "all", page: 1, pageSize: 100 } as const;
 const hour = 3600000;
 
 function setup() { const t = convexTest(schema, modules); betterAuthTest.register(t); return withSeededRoles(t); }
@@ -129,16 +131,16 @@ describe("cohorts", () => {
     });
     expect(await titles(hacker)).toEqual([]);
     expect(await hacker.query(api.assignments.get, { id: hackerTask })).toBeNull();
-    expect((await owner.query(api.assignments.submissions, { id: hackerTask, paginationOpts: page })).page).toHaveLength(1);
+    expect((await owner.query(api.assignments.submissions, { id: hackerTask, ...everySubmission })).rows).toHaveLength(1);
   });
 
   it("lets a role's mentors review that role's assignments, without emails or management", async () => {
     const { t, hacker, hackerMentor, cohort, hackerTask, allTask } = await world();
     await hacker.mutation(api.assignments.submit, { assignmentId: hackerTask, revision: 0, answer: "Selesai", fileIds: [] });
-    const submissions = await hackerMentor.query(api.assignments.submissions, { id: hackerTask, paginationOpts: page });
-    expect(submissions.page).toHaveLength(1);
-    expect(submissions.page[0].email).toBe("");
-    const submission = submissions.page[0];
+    const submissions = await hackerMentor.query(api.assignments.submissions, { id: hackerTask, ...everySubmission });
+    expect(submissions.rows).toHaveLength(1);
+    expect(submissions.rows[0].email).toBe("");
+    const submission = submissions.rows[0];
     await hackerMentor.mutation(api.assignments.review, { submissionId: submission._id, submissionRevision: submission.revision, score: 90, feedback: "Rapi." });
     expect((await hackerMentor.query(api.assignments.reviewing, {})).map((item) => item.title).sort()).toEqual(["Tugas Hacker", "Tugas semua peran"]);
     // Mentors are not participants: they review but do not get the tasks to submit.
@@ -149,8 +151,8 @@ describe("cohorts", () => {
     const hustlerMentor = await account(t, "mentor-hustler@example.com");
     await mentor(t, cohort, hustlerMentor.id, "hustler");
     expect((await hustlerMentor.query(api.assignments.reviewing, {})).map((item) => item.title)).toEqual(["Tugas semua peran"]);
-    await expect(hustlerMentor.query(api.assignments.submissions, { id: hackerTask, paginationOpts: page })).rejects.toThrow("penilai tugas ini");
-    expect((await hustlerMentor.query(api.assignments.submissions, { id: allTask, paginationOpts: page })).page).toHaveLength(0);
+    await expect(hustlerMentor.query(api.assignments.submissions, { id: hackerTask, ...everySubmission })).rejects.toThrow("penilai tugas ini");
+    expect((await hustlerMentor.query(api.assignments.submissions, { id: allTask, ...everySubmission })).rows).toHaveLength(0);
   });
 
   it("counts a cohort assignment's missing submissions from its participants, not community tags", async () => {
@@ -389,7 +391,7 @@ describe("role tasks and mentors (#105)", () => {
     expect(await t.run(async (ctx) => (await ctx.db.get(hackerTask))!.reviewers ?? [])).toEqual([]);
 
     await hacker.mutation(api.assignments.submit, { assignmentId: hackerTask, revision: 0, answer: "Selesai", fileIds: [] });
-    const [submission] = (await hackerMentor.query(api.assignments.submissions, { id: hackerTask, paginationOpts: page })).page;
+    const [submission] = (await hackerMentor.query(api.assignments.submissions, { id: hackerTask, ...everySubmission })).rows;
     await hackerMentor.mutation(api.assignments.requestRevision, { submissionId: submission._id, submissionRevision: submission.revision, note: "Tambahkan README." });
     expect(await hacker.query(api.assignments.get, { id: hackerTask })).toMatchObject({ submission: { feedback: "Tambahkan README.", revisionRequestedAt: expect.any(Number) } });
     await hacker.mutation(api.assignments.submit, { assignmentId: hackerTask, revision: 1, answer: "Sudah ada README.", fileIds: [] });
@@ -402,11 +404,11 @@ describe("role tasks and mentors (#105)", () => {
     const hipsterSubmission = await t.run(async (ctx) => (await ctx.db.query("assignmentSubmissions").withIndex("by_assignment_owner", (q) => q.eq("assignmentId", hipsterTask).eq("ownerId", hipster.id)).unique())!);
     expect(await hackerMentor.query(api.assignments.get, { id: hipsterTask })).toBeNull();
     expect((await hackerMentor.query(api.assignments.reviewing, {})).map((item) => item.title)).not.toContain("Tugas Hipster");
-    await expect(hackerMentor.query(api.assignments.submissions, { id: hipsterTask, paginationOpts: page })).rejects.toThrow("penilai tugas ini");
+    await expect(hackerMentor.query(api.assignments.submissions, { id: hipsterTask, ...everySubmission })).rejects.toThrow("penilai tugas ini");
     await expect(hackerMentor.query(api.assignments.missing, { id: hipsterTask })).rejects.toThrow("penilai tugas ini");
     await expect(hackerMentor.mutation(api.assignments.review, { submissionId: hipsterSubmission._id, submissionRevision: 1, score: 10, feedback: "" })).rejects.toThrow("penilai tugas ini");
     await expect(hackerMentor.mutation(api.assignments.requestRevision, { submissionId: hipsterSubmission._id, submissionRevision: 1, note: "Ulang." })).rejects.toThrow("penilai tugas ini");
-    expect((await hipsterMentor.query(api.assignments.submissions, { id: hipsterTask, paginationOpts: page })).page).toHaveLength(1);
+    expect((await hipsterMentor.query(api.assignments.submissions, { id: hipsterTask, ...everySubmission })).rows).toHaveLength(1);
   });
 
   it("lets staff add and remove a role's mentors by account, with the access log, and lists them on the roster", async () => {

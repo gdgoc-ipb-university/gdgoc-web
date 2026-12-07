@@ -189,7 +189,7 @@ const queries: [string, Any, Role[], (ids: Ids) => object][] = [
   ["gogo.teacherCandidates", api.gogo.teacherCandidates, GOGO_TEACHERS, () => ({ search: "Rania" })],
   ["gogo.channels", api.gogo.channels, GOGO, () => ({})],
   ["gogo.activity", api.gogo.activity, GOGO, () => ({ days: 7 })],
-  ["assignments.submissions", api.assignments.submissions, GRADERS, (ids) => ({ id: ids.assignment, paginationOpts: page })],
+  ["assignments.submissions", api.assignments.submissions, GRADERS, (ids) => ({ id: ids.assignment, search: "", review: "all", page: 1, pageSize: 10 })],
   ["assignments.exportPage", api.assignments.exportPage, GRADERS, (ids) => ({ id: ids.assignment, paginationOpts: page })],
   ["assignments.missing", api.assignments.missing, GRADERS, (ids) => ({ id: ids.assignment })],
   ["appreciations.queue", api.appreciations.queue, APRESIASI, () => ({ status: "submitted", paginationOpts: page })],

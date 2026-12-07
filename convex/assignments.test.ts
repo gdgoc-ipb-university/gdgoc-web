@@ -6,10 +6,12 @@ import { api, components, internal } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
 import schema from "./schema";
 import { giveRole, withSeededRoles } from "./roles.testing";
-import { fromJakartaInput, toJakartaInput } from "../src/lib/assignment";
+import { fromJakartaInput, toJakartaInput, type SubmissionFilter } from "../src/lib/assignment";
 
 const modules = import.meta.glob("./**/*.ts");
 const page = { numItems: 20, cursor: null };
+// Every submission on one page, for tests that read them all.
+const everySubmission = { search: "", review: "all", page: 1, pageSize: 100 } as const;
 const hour = 3600000;
 const values = (dueAt = Date.now() + 48 * hour) => ({ title: "Bangun landing page", description: "Buat landing page responsif untuk komunitas.", dueAt: toJakartaInput(dueAt) });
 
@@ -123,7 +125,7 @@ describe("tasks without a deadline (#276)", () => {
     await member.mutation(api.assignments.submit, { assignmentId: anytime, revision: 0, answer: "Lima hari kemudian.", fileIds: [] });
     expect((await member.query(api.assignments.get, { id: anytime }))?.submission).toMatchObject({ late: false });
     expect((await member.query(api.assignments.list)).find((item) => item._id === anytime)).toMatchObject({ late: false, submittedAt: expect.any(Number) });
-    expect((await owner.query(api.assignments.submissions, { id: anytime, paginationOpts: page })).page[0]).toMatchObject({ late: false });
+    expect((await owner.query(api.assignments.submissions, { id: anytime, ...everySubmission })).rows[0]).toMatchObject({ late: false });
     expect((await owner.query(api.assignments.adminList, { paginationOpts: page })).page.find((item) => item._id === anytime)).toMatchObject({ submissionCount: 1, lateCount: 0 });
   });
 });
@@ -184,13 +186,13 @@ describe("rich feedback and revision notes (#288)", () => {
     const { t, owner, member } = await world();
     const id = await owner.mutation(api.assignments.create, { values: values(), publish: true });
     await member.mutation(api.assignments.submit, { assignmentId: id, revision: 0, answer: "Versi 1", fileIds: [] });
-    const [row] = (await owner.query(api.assignments.submissions, { id, paginationOpts: page })).page;
+    const [row] = (await owner.query(api.assignments.submissions, { id, ...everySubmission })).rows;
     const link = paragraph("Lihat contoh", [{ type: "link", attrs: { href: "https://example.com/contoh" } }]);
     await owner.mutation(api.assignments.review, { submissionId: row._id, submissionRevision: 1, score: 90, feedback: "diabaikan", feedbackDoc: doc(paragraph("Rapi.", [{ type: "bold" }]), link, { type: "paragraph" }) });
     const reviewed = (await member.query(api.assignments.get, { id }))?.submission;
     expect(reviewed?.feedback).toBe("Rapi.\nLihat contoh");
     expect(JSON.parse(reviewed!.feedbackDoc!)).toEqual({ type: "doc", content: [paragraph("Rapi.", [{ type: "bold" }]), link] });
-    expect((await owner.query(api.assignments.submissions, { id, paginationOpts: page })).page[0].feedbackDoc).toBe(reviewed?.feedbackDoc);
+    expect((await owner.query(api.assignments.submissions, { id, ...everySubmission })).rows[0].feedbackDoc).toBe(reviewed?.feedbackDoc);
 
     await owner.mutation(api.assignments.requestRevision, { submissionId: row._id, submissionRevision: 1, note: "", noteDoc: doc(link) });
     expect((await member.query(api.assignments.get, { id }))?.submission).toMatchObject({ score: 90, feedback: "Lihat contoh", feedbackDoc: doc(link), revisionRequestedAt: expect.any(Number) });
@@ -205,7 +207,7 @@ describe("rich feedback and revision notes (#288)", () => {
     const { owner, member } = await world();
     const id = await owner.mutation(api.assignments.create, { values: values(), publish: true });
     await member.mutation(api.assignments.submit, { assignmentId: id, revision: 0, answer: "Versi 1", fileIds: [] });
-    const [row] = (await owner.query(api.assignments.submissions, { id, paginationOpts: page })).page;
+    const [row] = (await owner.query(api.assignments.submissions, { id, ...everySubmission })).rows;
     const lines = (count: number) => Array.from({ length: count }, () => paragraph("abcd"));
     const review = (feedbackDoc: string) => owner.mutation(api.assignments.review, { submissionId: row._id, submissionRevision: 1, feedback: "", feedbackDoc });
     // 500 lines of four characters is 2,000 for the editor, though the plain text adds 499 line breaks.
@@ -294,7 +296,7 @@ describe("assignment audience", () => {
     expect(await member.query(api.assignments.list)).toEqual([]);
     expect(await member.query(api.assignments.get, { id })).toBeNull();
     await expect(member.mutation(api.assignments.submit, { assignmentId: id, revision: 1, answer: "Lagi", fileIds: [] })).rejects.toThrow("tidak ditemukan");
-    expect((await owner.query(api.assignments.submissions, { id, paginationOpts: page })).page.map((row) => row.answer)).toEqual(["Sudah"]);
+    expect((await owner.query(api.assignments.submissions, { id, ...everySubmission })).rows.map((row) => row.answer)).toEqual(["Sudah"]);
     expect(await owner.query(api.assignments.missing, { id })).toMatchObject({ active: 1, submitted: 0, missing: [{ name: "Nama core" }] });
     expect(await core.query(api.assignments.list)).toHaveLength(1);
   });
@@ -341,11 +343,11 @@ describe("assignment submission", () => {
     expect(mine?.files).toEqual([expect.objectContaining({ name: "laporan.pdf", attached: true, url: expect.any(String) })]);
     expect((await other.query(api.assignments.get, { id }))?.submission).toBeNull();
     expect((await other.query(api.assignments.get, { id }))?.files).toEqual([]);
-    await expect(member.query(api.assignments.submissions, { id, paginationOpts: page })).rejects.toThrow("hanya untuk pemegang izin");
+    await expect(member.query(api.assignments.submissions, { id, ...everySubmission })).rejects.toThrow("hanya untuk pemegang izin");
 
     vi.useFakeTimers({ now: Date.now() + 2 * hour });
     await member.mutation(api.assignments.submit, { assignmentId: id, revision: 1, answer: "Revisi setelah tenggat.", fileIds: [fileId] });
-    const [row] = (await owner.query(api.assignments.submissions, { id, paginationOpts: page })).page;
+    const [row] = (await owner.query(api.assignments.submissions, { id, ...everySubmission })).rows;
     expect(row).toMatchObject({ name: "Nama member", email: "member@example.com", answer: "Revisi setelah tenggat.", late: true });
     expect(row.files).toHaveLength(1);
     expect((await owner.query(api.assignments.adminList, { paginationOpts: page })).page[0]).toMatchObject({ submissionCount: 1, lateCount: 1 });
@@ -356,7 +358,7 @@ describe("assignment submission", () => {
     const { t, owner, member, other } = await world();
     const id = await owner.mutation(api.assignments.create, { values: { ...values(), maxScore: "50" }, publish: true });
     await member.mutation(api.assignments.submit, { assignmentId: id, revision: 0, answer: "Versi 1", fileIds: [] });
-    const [first] = (await owner.query(api.assignments.submissions, { id, paginationOpts: page })).page;
+    const [first] = (await owner.query(api.assignments.submissions, { id, ...everySubmission })).rows;
     expect(first).toMatchObject({ revision: 1, score: null, feedback: null, reviewedAt: null, reviewerName: null, stale: false });
     await expect(member.mutation(api.assignments.review, { submissionId: first._id, submissionRevision: 1, score: 40, feedback: "" })).rejects.toThrow("hanya untuk pemegang izin");
     await expect(owner.mutation(api.assignments.review, { submissionId: first._id, submissionRevision: 1, score: 60, feedback: "" })).rejects.toThrow("0 sampai 50");
@@ -407,14 +409,14 @@ describe("assignment submission", () => {
     const detail = await member.query(api.assignments.get, { id });
     expect(detail?.assignment).toMatchObject({ maxScore: 100, rubric: [{ name: "Kejelasan masalah", max: 40 }, { name: "Eksekusi", max: 60 }] });
     await member.mutation(api.assignments.submit, { assignmentId: id, revision: 0, answer: "Brief", fileIds: [] });
-    const [row] = (await owner.query(api.assignments.submissions, { id, paginationOpts: page })).page;
+    const [row] = (await owner.query(api.assignments.submissions, { id, ...everySubmission })).rows;
     await expect(owner.mutation(api.assignments.review, { submissionId: row._id, submissionRevision: 1, score: 80, feedback: "" })).rejects.toThrow("memakai rubrik");
     await expect(owner.mutation(api.assignments.review, { submissionId: row._id, submissionRevision: 1, points: [30], feedback: "" })).rejects.toThrow("2 kriteria");
     await expect(owner.mutation(api.assignments.review, { submissionId: row._id, submissionRevision: 1, points: [30, 61], feedback: "" })).rejects.toThrow("Eksekusi");
     await owner.mutation(api.assignments.review, { submissionId: row._id, submissionRevision: 1, points: [30, 55], feedback: "Bagus." });
     const scored = [{ name: "Kejelasan masalah", max: 40, points: 30 }, { name: "Eksekusi", max: 60, points: 55 }];
     expect((await member.query(api.assignments.get, { id }))?.submission).toMatchObject({ score: 85, breakdown: scored, feedback: "Bagus." });
-    expect((await owner.query(api.assignments.submissions, { id, paginationOpts: page })).page[0]).toMatchObject({ score: 85, breakdown: scored });
+    expect((await owner.query(api.assignments.submissions, { id, ...everySubmission })).rows[0]).toMatchObject({ score: 85, breakdown: scored });
     // Editing the rubric later keeps the criteria the review was scored against.
     await owner.mutation(api.assignments.update, { id, revision: 0, values: { ...values(), rubric: [{ name: "Masalah", max: "50" }, { name: "Eksekusi", max: "50" }] } });
     expect((await member.query(api.assignments.get, { id }))?.submission).toMatchObject({ score: 85, breakdown: scored });
@@ -438,7 +440,7 @@ describe("assignment submission", () => {
     const fileId = await attach(member, t, id, "laporan.pdf");
     await member.mutation(api.assignments.submit, { assignmentId: id, revision: 0, answer: "Brief", fileIds: [fileId] });
     await other.mutation(api.assignments.submit, { assignmentId: id, revision: 0, answer: "Brief lain", fileIds: [] });
-    const [first] = (await owner.query(api.assignments.submissions, { id, paginationOpts: page })).page.filter((row) => row.email === "member@example.com");
+    const [first] = (await owner.query(api.assignments.submissions, { id, ...everySubmission })).rows.filter((row) => row.email === "member@example.com");
     await owner.mutation(api.assignments.review, { submissionId: first._id, submissionRevision: 1, points: [30, 50], feedback: "Rapi." });
 
     await expect(member.query(api.assignments.exportPage, { id, paginationOpts: page })).rejects.toThrow("hanya untuk pemegang izin");
@@ -461,7 +463,7 @@ describe("assignment submission", () => {
     const id = await owner.mutation(api.assignments.create, { values: values(), publish: true });
     await member.mutation(api.assignments.submit, { assignmentId: id, revision: 0, answer: "Versi pertama", fileIds: [] });
     await other.mutation(api.assignments.submit, { assignmentId: id, revision: 0, answer: "Versi lain", fileIds: [] });
-    const rows = (await owner.query(api.assignments.submissions, { id, paginationOpts: page })).page;
+    const rows = (await owner.query(api.assignments.submissions, { id, ...everySubmission })).rows;
     const mine = rows.find((row) => row.email === "member@example.com")!;
     await owner.mutation(api.assignments.review, { submissionId: mine._id, submissionRevision: 1, score: 70, feedback: "" });
 
@@ -504,7 +506,7 @@ describe("assignment submission", () => {
     await member.mutation(api.assignments.submit, { assignmentId: elsewhere, revision: 0, answer: "Jawaban lain", fileIds: [] });
 
     // Before the grant the mentor is an ordinary member.
-    await expect(mentor.query(api.assignments.submissions, { id, paginationOpts: page })).rejects.toThrow("penilai tugas ini");
+    await expect(mentor.query(api.assignments.submissions, { id, ...everySubmission })).rejects.toThrow("penilai tugas ini");
     await expect(mentor.mutation(api.assignments.setReviewer, { id, ownerId: mentor.id, reviewer: true })).rejects.toThrow("hanya untuk pemegang izin");
     await expect(owner.mutation(api.assignments.setReviewer, { id, ownerId: admin.id, reviewer: true })).rejects.toThrow("sudah bisa menilai");
     await expect(owner.mutation(api.assignments.setReviewer, { id, ownerId: "missing", reviewer: true })).rejects.toThrow("tidak ditemukan");
@@ -514,7 +516,7 @@ describe("assignment submission", () => {
 
     const detail = await mentor.query(api.assignments.get, { id });
     expect(detail).toMatchObject({ canManage: false, canReview: true, reviewers: [] });
-    const [row] = (await mentor.query(api.assignments.submissions, { id, paginationOpts: page })).page;
+    const [row] = (await mentor.query(api.assignments.submissions, { id, ...everySubmission })).rows;
     expect(row).toMatchObject({ name: "Nama member", email: "", answer: "Jawaban" });
     expect((await mentor.query(api.assignments.exportPage, { id, paginationOpts: page })).includesEmail).toBe(false);
     const missing = await mentor.query(api.assignments.missing, { id });
@@ -528,14 +530,14 @@ describe("assignment submission", () => {
     expect((await member.query(api.assignments.get, { id }))?.submission).toMatchObject({ score: 80, reviewerName: "Nama mentor", revisionRequestedAt: null });
 
     // Nothing beyond this assignment's reviews.
-    const [other_] = (await owner.query(api.assignments.submissions, { id: elsewhere, paginationOpts: page })).page;
+    const [other_] = (await owner.query(api.assignments.submissions, { id: elsewhere, ...everySubmission })).rows;
     await expect(mentor.mutation(api.assignments.review, { submissionId: other_._id, submissionRevision: 1, score: 10, feedback: "" })).rejects.toThrow("penilai tugas ini");
     await expect(mentor.mutation(api.assignments.setStatus, { id, revision: 0, status: "closed" })).rejects.toThrow("hanya untuk pemegang izin");
     await expect(mentor.mutation(api.assignments.update, { id, revision: 0, values: values() })).rejects.toThrow("hanya untuk pemegang izin");
 
     // Removing the grant ends access; deactivated members cannot be added.
     await owner.mutation(api.assignments.setReviewer, { id, ownerId: mentor.id, reviewer: false });
-    await expect(mentor.query(api.assignments.submissions, { id, paginationOpts: page })).rejects.toThrow("penilai tugas ini");
+    await expect(mentor.query(api.assignments.submissions, { id, ...everySubmission })).rejects.toThrow("penilai tugas ini");
     expect(await mentor.query(api.assignments.reviewing)).toEqual([]);
     await owner.mutation(api.dashboard.setActive, { ownerId: other.id, active: false });
     await expect(owner.mutation(api.assignments.setReviewer, { id, ownerId: other.id, reviewer: true })).rejects.toThrow("Aktifkan kembali");
@@ -588,7 +590,7 @@ describe("assignment submission", () => {
     const saved = (await member.query(api.assignments.get, { id }))?.submission;
     expect(saved?.answer).toBe("Hasil\nDemo");
     expect(JSON.parse(saved!.answerDoc!).content[1].content[0]).toEqual({ type: "text", text: "Demo", marks: [{ type: "bold" }] });
-    expect((await owner.query(api.assignments.submissions, { id, paginationOpts: page })).page[0].answerDoc).toBe(saved?.answerDoc);
+    expect((await owner.query(api.assignments.submissions, { id, ...everySubmission })).rows[0].answerDoc).toBe(saved?.answerDoc);
 
     await expect(member.mutation(api.assignments.submit, { assignmentId: id, revision: 1, answer: "", answerDoc: JSON.stringify({ type: "doc", content: [{ type: "image", attrs: { src: "https://x" } }] }), fileIds: [] })).rejects.toThrow("Format jawaban");
     const long = { type: "doc", content: [{ type: "paragraph", content: [{ type: "text", text: "x".repeat(5001) }] }] };
@@ -645,5 +647,39 @@ describe("Kelola tugas a page at a time (#685)", () => {
     expect(await list({ pageSize: 1, page: 2 })).toMatchObject({ total: 3, page: 2, pageCount: 3, rows: [expect.anything()] });
     expect(await list({ pageSize: 1, page: 9 })).toMatchObject({ page: 3 });
     await expect(member.query(api.assignments.staffList, { search: "", status: "all", page: 1, pageSize: 25 })).rejects.toThrow("hanya untuk pemegang izin");
+  });
+});
+
+describe("a task's submissions a page at a time (#685)", () => {
+  it("counts each review state after the name search, newest first, and pages", async () => {
+    const { t, owner, member, other } = await world();
+    const third = await account(t, "third@example.com");
+    const id = await owner.mutation(api.assignments.create, { values: values(), publish: true });
+    for (const who of [member, other, third]) await who.mutation(api.assignments.submit, { assignmentId: id, revision: 0, answer: "Selesai", fileIds: [] });
+    const list = (args: Partial<{ search: string; review: SubmissionFilter; page: number; pageSize: number }>) => owner.query(api.assignments.submissions, { id, ...everySubmission, ...args });
+    const names = async (args: Parameters<typeof list>[0]) => (await list(args)).rows.map((row) => row.name);
+
+    const all = await list({});
+    expect(all).toMatchObject({ total: 3, submitted: 3, late: 0, counts: { all: 3, waiting: 3, reviewed: 0, revision: 0 } });
+    expect(all.rows.map((row) => row.name)).toEqual(["Nama third", "Nama other", "Nama member"]);
+    const [, sent, first] = all.rows;
+    await owner.mutation(api.assignments.review, { submissionId: first._id, submissionRevision: 1, score: 90, feedback: "Rapi." });
+    await owner.mutation(api.assignments.requestRevision, { submissionId: sent._id, submissionRevision: 1, note: "Tambahkan README." });
+    expect((await list({})).counts).toEqual({ all: 3, waiting: 1, reviewed: 1, revision: 1 });
+    expect(await names({ review: "waiting" })).toEqual(["Nama third"]);
+    expect(await names({ review: "reviewed" })).toEqual(["Nama member"]);
+    expect(await names({ review: "revision" })).toEqual(["Nama other"]);
+
+    // A submission changed after its review waits for a new one; a resubmitted revision does too.
+    vi.useFakeTimers({ now: Date.now() + hour });
+    await member.mutation(api.assignments.submit, { assignmentId: id, revision: 1, answer: "Versi 2", fileIds: [] });
+    await other.mutation(api.assignments.submit, { assignmentId: id, revision: 1, answer: "Dengan README", fileIds: [] });
+    expect(await list({ review: "waiting" })).toMatchObject({ total: 3, counts: { waiting: 3, reviewed: 0, revision: 0 } });
+
+    expect(await list({ search: "other" })).toMatchObject({ total: 1, rows: [{ name: "Nama other" }], counts: { all: 1, waiting: 1 } });
+    expect(await list({ search: "tidak ada" })).toMatchObject({ total: 0, rows: [], counts: { all: 0 }, submitted: 3 });
+    expect(await list({ pageSize: 1, page: 2 })).toMatchObject({ total: 3, page: 2, pageCount: 3, rows: [expect.anything()] });
+    expect(await list({ pageSize: 1, page: 9 })).toMatchObject({ page: 3 });
+    await expect(member.query(api.assignments.submissions, { id, ...everySubmission })).rejects.toThrow("hanya untuk pemegang izin");
   });
 });

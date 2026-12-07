@@ -198,4 +198,15 @@ export function matchesAssignment(assignment: { title: string; slug?: string }, 
   const term = search.trim().toLowerCase();
   return !term || assignment.title.toLowerCase().includes(term) || (assignment.slug ?? "").toLowerCase().includes(term);
 }
+
+/** The tabs on a task's submissions (#685): all, waiting for a review, reviewed, or sent back for a revision. */
+export const submissionFilters = ["all", "waiting", "reviewed", "revision"] as const;
+export type SubmissionFilter = (typeof submissionFilters)[number];
+export const submissionFilterLabels: Record<SubmissionFilter, string> = { all: "Semua", waiting: "Belum dinilai", reviewed: "Dinilai", revision: "Revisi diminta" };
+
+/** Where a submission stands for its reviewers. One changed after its review waits for a new one. */
+export function submissionState(submission: { submittedAt: number; reviewedAt?: number | null; revisionRequestedAt?: number | null }): Exclude<SubmissionFilter, "all"> {
+  if (submission.revisionRequestedAt != null) return "revision";
+  return submission.reviewedAt != null && !isStaleReview(submission) ? "reviewed" : "waiting";
+}
 export const roleLabels = { owner: "Pemilik", admin: "Admin", member: "Member" } as const;

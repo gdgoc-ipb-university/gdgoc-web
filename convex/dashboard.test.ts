@@ -8,6 +8,8 @@ import { giveRole, systemRoleId, takeRole, withSeededRoles } from "./roles.testi
 
 const modules = import.meta.glob("./**/*.ts");
 const page = { numItems: 20, cursor: null };
+// Every submission on one page, for tests that read them all.
+const everySubmission = { search: "", review: "all", page: 1, pageSize: 100 } as const;
 const everyone = { search: "", filters: {}, page: 1, pageSize: 20 };
 
 function setup() { const t = convexTest(schema, modules); betterAuthTest.register(t); return withSeededRoles(t); }
@@ -118,7 +120,7 @@ describe("dashboard roles and member management", () => {
     const id = await owner.mutation(api.assignments.create, { values: task, publish: true });
     const reviewed = await owner.mutation(api.assignments.create, { values: { ...task, title: "Tugas mentor" }, publish: true });
     await member.mutation(api.assignments.submit, { assignmentId: id, revision: 0, answer: "Jawaban", fileIds: [] });
-    const [row] = (await owner.query(api.assignments.submissions, { id, paginationOpts: page })).page;
+    const [row] = (await owner.query(api.assignments.submissions, { id, ...everySubmission })).rows;
     await owner.mutation(api.assignments.review, { submissionId: row._id, submissionRevision: 1, score: 90, feedback: "" });
     await owner.mutation(api.assignments.setReviewer, { id: reviewed, ownerId: member.id, reviewer: true });
     const values = { fullName: "Anggota Satu", memberType: "Member", campus: "IPB University", studyProgram: "", instagram: "anggota", achievement: "Juara 1 UI/UX", eventName: "Lomba", organizer: "Panitia", level: "Nasional", participation: "Individu", teamName: "", teamMembers: "", eventDate: "2026-08-10", story: "Cerita", documentationLinks: "https://example.com", publicationConsent: true };
@@ -250,7 +252,7 @@ describe("dashboard roles and member management", () => {
     await keeper.mutation(api.assignments.submit, { assignmentId: id, revision: 0, answer: "Tetap", fileIds: [] });
     const pending = await t.run((ctx) => ctx.storage.store(new Blob([new Uint8Array(10)], { type: "application/pdf" })));
     await member.mutation(api.assignments.attachFile, { assignmentId: id, storageId: pending, name: "draft.pdf" });
-    const [row] = (await owner.query(api.assignments.submissions, { id, paginationOpts: page })).page.filter((entry) => entry.email === "member@example.com");
+    const [row] = (await owner.query(api.assignments.submissions, { id, ...everySubmission })).rows.filter((entry) => entry.email === "member@example.com");
     await owner.mutation(api.assignments.review, { submissionId: row._id, submissionRevision: 1, score: 70, feedback: "" });
     await owner.mutation(api.assignments.setReviewer, { id: other, ownerId: member.id, reviewer: true });
     await member.mutation(api.cards.ensure, {});
@@ -289,7 +291,7 @@ describe("dashboard roles and member management", () => {
     expect(await t.query(components.betterAuth.adapter.findOne, { model: "user", where: [{ field: "_id", operator: "eq", value: member.id }] })).toBeNull();
     // The account can no longer sign in, and other members' work is untouched.
     expect(await member.query(api.dashboard.viewer)).toBeNull();
-    expect((await owner.query(api.assignments.submissions, { id, paginationOpts: page })).page.map((entry) => entry.email)).toEqual(["keeper@example.com"]);
+    expect((await owner.query(api.assignments.submissions, { id, ...everySubmission })).rows.map((entry) => entry.email)).toEqual(["keeper@example.com"]);
     await expect(owner.mutation(api.dashboard.deleteAccount, { ownerId: member.id, confirmName: "Anggota Hapus" })).rejects.toThrow("tidak ditemukan");
   });
 

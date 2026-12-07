@@ -26,7 +26,7 @@ const accessible = async (container: HTMLElement) => {
   expect(result.violations.map(({ id, nodes }) => ({ id, elements: nodes.map((node) => node.html) }))).toEqual([]);
 };
 
-afterEach(() => { cleanup(); results = {}; Object.values(mutations).forEach((fn) => fn.mockClear()); });
+afterEach(() => { cleanup(); vi.unstubAllGlobals(); results = {}; Object.values(mutations).forEach((fn) => fn.mockClear()); });
 
 const teachers = {
   teachers: [
@@ -52,12 +52,18 @@ describe("Pengajar", () => {
 
   it("lets owners search members who linked Discord by name or Discord username and allow one", async () => {
     results = { ...manages, "gogo:teachers": teachers, "gogo:teacherCandidates": [{ discordId: "323456789012345678", name: "Sari Lestari", username: "sari.dev" }] };
+    vi.stubGlobal("ResizeObserver", class { observe() {} unobserve() {} disconnect() {} });
+    Element.prototype.scrollIntoView = vi.fn();
     show(<GogoTeachers />);
-    expect(screen.queryByRole("radio")).toBeNull();
-    expect(screen.getByRole("searchbox", { name: "Cari anggota" }).getAttribute("placeholder")).toBe("Nama atau username Discord");
-    await userEvent.type(screen.getByRole("searchbox", { name: "Cari anggota" }), "sari.d");
+    const search = screen.getByRole("combobox", { name: "Cari anggota" });
+    expect(search.getAttribute("placeholder")).toBe("Nama atau username Discord");
+    await userEvent.type(search, "sari.d");
     // The Discord username tells namesakes apart (#673), named for screen readers.
-    await userEvent.click(screen.getByRole("radio", { name: "Sari Lestari Discord: sari.dev" }));
+    const option = await screen.findByRole("option", { name: "Sari Lestari" });
+    expect(option.textContent).toBe("Sari LestariDiscord: sari.dev");
+    expect(document.getElementById(option.getAttribute("aria-describedby")!)?.textContent).toBe("Discord: sari.dev");
+    await userEvent.click(option);
+    expect((search as HTMLInputElement).value).toBe("Sari Lestari");
     await userEvent.click(screen.getByRole("button", { name: "Izinkan" }));
     expect(mutations["gogo:allowTeacher"]).toHaveBeenCalledWith({ discordId: "323456789012345678" });
   });

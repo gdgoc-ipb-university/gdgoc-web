@@ -8,7 +8,7 @@ import { readableError } from "@/lib/draft-session";
 import { isSnowflake } from "@/lib/gogo";
 import { dateLabel, LoadingPanel } from "../../appreciation/shared";
 import { ConfirmDialog, IconButton } from "../data-table";
-import { PixelIcon } from "../../pixel-icons";
+import { SearchableSelect, type SearchOption } from "../../searchable-select";
 
 type Teacher = FunctionReturnType<typeof api.gogo.teachers>["teachers"][number];
 
@@ -25,30 +25,27 @@ function AllowForm() {
   const allow = useMutation(api.gogo.allowTeacher);
   const [search, setSearch] = useState("");
   const candidates = useQuery(api.gogo.teacherCandidates, search.trim().length >= 2 ? { search } : "skip");
-  const [picked, setPicked] = useState("");
+  const [picked, setPicked] = useState<SearchOption | null>(null);
   const [typed, setTyped] = useState("");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
-  const discordId = typed.trim() || picked;
+  const discordId = typed.trim() || picked?.id || "";
+  const options = candidates?.map((candidate): SearchOption => ({
+    id: candidate.discordId, label: candidate.name, ...(candidate.username ? { detail: candidate.username, detailIcon: "discord", detailLabel: "Discord:" } : {}),
+  }));
   async function submit(event: FormEvent) {
     event.preventDefault();
     setError("");
     if (!isSnowflake(discordId)) { setError("Pilih anggota atau tulis ID Discord: 17 sampai 20 angka."); return; }
     setBusy(true);
-    try { await allow({ discordId }); setPicked(""); setTyped(""); setSearch(""); } catch (cause) { setError(readableError(cause)); } finally { setBusy(false); }
+    try { await allow({ discordId }); setPicked(null); setTyped(""); setSearch(""); } catch (cause) { setError(readableError(cause)); } finally { setBusy(false); }
   }
   return <form className="app-panel dash-gogo-allow" onSubmit={(event) => void submit(event)} noValidate>
     <h2>Izinkan pengajar</h2>
     <fieldset disabled={busy} className="dash-gogo-allow-fields">
-      <div className="app-field"><label htmlFor="gogo-teacher-search">Cari anggota</label>
-        <input id="gogo-teacher-search" type="search" value={search} onChange={(event) => { setSearch(event.target.value); setPicked(""); }} placeholder="Nama atau username Discord" autoComplete="off" aria-describedby="gogo-teacher-search-hint" />
-        <p className="field-hint" id="gogo-teacher-search-hint">Cari dengan nama atau username Discord. Hanya anggota yang sudah menautkan Discord dan bergabung ke server.</p>
-        {candidates !== undefined && <fieldset className="dash-gogo-candidates"><legend className="sr-only">Hasil pencarian</legend>
-          {candidates.length ? candidates.map((candidate) => <label key={candidate.discordId} className="dash-gogo-check">
-            <input type="radio" name="gogo-teacher" checked={picked === candidate.discordId} onChange={() => { setPicked(candidate.discordId); setTyped(""); }} />
-            <span className="dash-gogo-candidate">{candidate.name}{candidate.username && <>{" "}<small className="dash-discord-handle"><PixelIcon name="discord" size={12} /><span className="sr-only">Discord:</span>{" "}{candidate.username}</small></>}</span>
-          </label>) : <p className="app-small" role="status">Tidak ada anggota yang cocok.</p>}
-        </fieldset>}</div>
+      <SearchableSelect id="gogo-teacher-search" label="Cari anggota" search={search} onSearchChange={setSearch} options={options}
+        value={picked} onChange={(option) => { setPicked(option); if (option) setTyped(""); }} minSearch={2} placeholder="Nama atau username Discord"
+        hint="Cari dengan nama atau username Discord. Hanya anggota yang sudah menautkan Discord dan bergabung ke server." emptyText="Tidak ada anggota yang cocok." />
       <div className="app-field"><label htmlFor="gogo-teacher-id">Atau ID Discord</label>
         <input id="gogo-teacher-id" inputMode="numeric" value={typed} onChange={(event) => setTyped(event.target.value)} placeholder="123456789012345678" aria-describedby="gogo-teacher-id-hint" />
         <p className="field-hint" id="gogo-teacher-id-hint">Untuk anggota server yang belum menautkan Discord di situs.</p></div>

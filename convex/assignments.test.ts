@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { api, components, internal } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
 import schema from "./schema";
-import { withSeededRoles } from "./roles.testing";
+import { giveRole, withSeededRoles } from "./roles.testing";
 import { fromJakartaInput, toJakartaInput } from "../src/lib/assignment";
 
 const modules = import.meta.glob("./**/*.ts");
@@ -387,7 +387,7 @@ describe("assignment submission", () => {
     const { t, owner, member } = await world(); // `other` from world() is the one who never submits
     const idle = await account(t, "idle@example.com");
     const admin = await account(t, "admin@example.com");
-    await owner.mutation(api.dashboard.setRole, { ownerId: admin.id, role: "admin" });
+    await giveRole(t, owner, admin.id, "admin");
     await owner.mutation(api.dashboard.setActive, { ownerId: idle.id, active: false });
     const id = await owner.mutation(api.assignments.create, { values: values(), publish: true });
     await expect(member.query(api.assignments.missing, { id })).rejects.toThrow("hanya untuk pemegang izin");
@@ -433,10 +433,7 @@ describe("assignment submission", () => {
   it("exports every submission with its review for staff, with emails for owners only", async () => {
     const { t, owner, member, other } = await world();
     const admin = await account(t, "admin@example.com");
-    await t.run(async (ctx) => {
-      const profile = await ctx.db.query("memberProfiles").withIndex("by_owner", (q) => q.eq("ownerId", admin.id)).unique();
-      await ctx.db.patch(profile!._id, { role: "admin" });
-    });
+    await giveRole(t, owner, admin.id, "admin");
     const id = await owner.mutation(api.assignments.create, { values: { ...values(), rubric: [{ name: "Ide", max: "40" }, { name: "Eksekusi", max: "60" }] }, publish: true });
     const fileId = await attach(member, t, id, "laporan.pdf");
     await member.mutation(api.assignments.submit, { assignmentId: id, revision: 0, answer: "Brief", fileIds: [fileId] });
@@ -500,7 +497,7 @@ describe("assignment submission", () => {
     const { t, owner, member, other } = await world();
     const mentor = await account(t, "mentor@example.com");
     const admin = await account(t, "admin@example.com");
-    await owner.mutation(api.dashboard.setRole, { ownerId: admin.id, role: "admin" });
+    await giveRole(t, owner, admin.id, "admin");
     const id = await owner.mutation(api.assignments.create, { values: values(), publish: true });
     const elsewhere = await owner.mutation(api.assignments.create, { values: { ...values(), title: "Tugas lain" }, publish: true });
     await member.mutation(api.assignments.submit, { assignmentId: id, revision: 0, answer: "Jawaban", fileIds: [] });

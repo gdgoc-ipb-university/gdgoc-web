@@ -11,7 +11,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { api, components, internal } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
 import schema from "./schema";
-import { withSeededRoles } from "./roles.testing";
+import { giveRole, withSeededRoles } from "./roles.testing";
 import { toJakartaInput } from "../src/lib/assignment";
 import { leagueSeason } from "../src/lib/league-team";
 import { normalizePermissions, permissions, type Permission } from "../src/lib/permissions";
@@ -101,10 +101,10 @@ async function fixture() {
     const tech = await ctx.db.query("memberProfiles").withIndex("by_owner", (q) => q.eq("ownerId", technicalSelf.id)).unique();
     await ctx.db.patch(tech!._id, { memberType: "core", division: "Technical" });
   });
-  await owner.mutation(api.dashboard.setRole, { ownerId: admin.id, role: "admin" });
-  await owner.mutation(api.dashboard.setReviewer, { ownerId: apresiasi.id, reviewer: true });
-  await owner.mutation(api.dashboard.setTechSupportHandler, { ownerId: handler.id, handler: true });
-  await owner.mutation(api.dashboard.setGogoModerator, { ownerId: moderator.id, moderator: true });
+  await giveRole(t, owner, admin.id, "admin");
+  await giveRole(t, owner, apresiasi.id, "appreciationReviewer");
+  await giveRole(t, owner, handler.id, "techSupportHandler");
+  await giveRole(t, owner, moderator.id, "gogoModerator");
   await owner.mutation(api.dashboard.setActive, { ownerId: inactive.id, active: false });
   await owner.mutation(api.dashboard.setMemberType, { ownerId: media.id, memberType: "core", division: "Media & Creative" });
   await owner.mutation(api.dashboard.setMemberType, { ownerId: technical.id, memberType: "core", division: "Technical" });
@@ -182,7 +182,7 @@ const queries: [string, Any, Role[], (ids: Ids) => object][] = [
   ["gatherings.exportCheckIns", api.gatherings.exportCheckIns, STAFF, (ids) => ({ id: ids.gathering })],
   ["discordRoles.health", api.discordRoles.health, STAFF, () => ({})],
   ["gogo.overview", api.gogo.overview, GOGO, () => ({})],
-  ["gogo.facts", api.gogo.facts, GOGO, () => ({})],
+  ["gogo.facts", api.gogo.facts, GOGO, () => ({ search: "", filter: "all" as const, page: 1, pageSize: 25 })],
   ["gogo.auditLog", api.gogo.auditLog, GOGO, () => ({ paginationOpts: page })],
   ["gogo.teachers", api.gogo.teachers, GOGO, () => ({})],
   ["gogo.teacherCandidates", api.gogo.teacherCandidates, GOGO_TEACHERS, () => ({ search: "Rania" })],

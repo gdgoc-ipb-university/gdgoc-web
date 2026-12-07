@@ -4,8 +4,9 @@ import betterAuthTest from "@convex-dev/better-auth/test";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { api, components, internal } from "./_generated/api";
 import schema from "./schema";
-import { withSeededRoles } from "./roles.testing";
+import { giveRole, takeRole, withSeededRoles } from "./roles.testing";
 import { wibDay } from "../src/lib/gathering";
+import type { FactFilter } from "../src/lib/gogo";
 
 const modules = import.meta.glob("./**/*.ts");
 const hour = 3_600_000;
@@ -32,10 +33,12 @@ async function gogoWorld() {
   const owner = await account(t, "owner@example.com", "Pemilik");
   const admin = await account(t, "admin@example.com", "Admin Satu");
   const member = await account(t, "member@example.com", "Rania Member");
-  await owner.mutation(api.dashboard.setRole, { ownerId: admin.id, role: "admin" });
+  await giveRole(t, owner, admin.id, "admin");
   return { t, owner, admin, member };
 }
 
+/** Every live fact and rule on one page, as Ingatan opens. */
+const everything: { search: string; filter: FactFilter; page: number; pageSize: number } = { search: "", filter: "all", page: 1, pageSize: 100 };
 const fact = { kind: "fact" as const, text: "Nongkrong rutin tiap Jumat sore di Kantin Sapta", topic: "Acara", triggers: [] as string[], pinned: false };
 const state = (t: Test) => t.run((ctx) => ctx.db.query("gogoState").first());
 const auditRows = (t: Test) => t.run((ctx) => ctx.db.query("gogoAudit").collect());
@@ -47,7 +50,7 @@ describe("the memory", () => {
   it("adds a fact as staff's word, bumps the version and logs who added it, without the text", async () => {
     const { t, admin, owner } = await gogoWorld();
     const id = await admin.mutation(api.gogo.addFact, fact);
-    const [row] = await owner.query(api.gogo.facts, {});
+    const [row] = (await owner.query(api.gogo.facts, everything)).rows;
     expect(row).toMatchObject({ id, text: fact.text, topic: "acara", source: "staff", triggers: [], pinned: false, teacher: null, addedBy: "Admin Satu" });
     expect((await state(t))?.version).toBe(1);
     const [entry] = await auditRows(t);
@@ -71,7 +74,7 @@ describe("the memory", () => {
   it("adds a rule with triggers, pinned in the log too, refuses a member's name as a trigger, and stops at 300", async () => {
     const { t, admin, member } = await gogoWorld();
     const id = await admin.mutation(api.gogo.addFact, { kind: "rule", text: "Kalau ada yang bilang imphnen, jawab: ingin menjadi programmer handal namun enggan ngoding", topic: "lelucon", triggers: ["Imphnen"], pinned: true });
-    expect((await admin.query(api.gogo.facts, {}))[0]).toMatchObject({ kind: "rule", triggers: ["imphnen"], pinned: true });
+    expect((await admin.query(api.gogo.facts, everything)).rows[0]).toMatchObject({ kind: "rule", triggers: ["imphnen"], pinned: true });
     expect((await auditRows(t)).find((row) => row.target === id)?.detail).toBe("rule,pinned");
     await t.run((ctx) => ctx.db.insert("discordLinks", { ownerId: member.id, discordId: teacherId, username: "raniadev", linkedAt: 1, joinStatus: "joined", attempts: 1 }));
     for (const trigger of ["rania", "raniadev"]) {
@@ -96,10 +99,22 @@ describe("the memory", () => {
       await ctx.db.insert("discordLinks", { ownerId: member.id, discordId: teacherId, linkedAt: 1, joinStatus: "joined", attempts: 1 });
       await ctx.db.insert("gogoTeachers", { discordId: "223456789012345678", name: "Bima di Discord", allowedAt: 1, allowedBy: "discord:323456789012345678", version: 1 });
     });
-    const rows = await admin.query(api.gogo.facts, {});
+    const { rows, counts, stored } = await admin.query(api.gogo.facts, everything);
     expect(rows.map((row) => row.text)).toEqual(["sematan", "baru", "lama", "aturan", "aturan lain"]);
     expect(rows[3].teacher).toEqual({ discordId: teacherId, name: "Rania Member" });
     expect(rows[4].teacher).toEqual({ discordId: "223456789012345678", name: "Bima di Discord" });
+    expect(counts).toEqual({ all: 5, facts: 3, rules: 2, pinned: 1 });
+    expect(stored).toEqual({ facts: 3, rules: 2 });
+
+    // A page at a time by tab (#685), the search covering the text, topic and triggers, and the counts after the search.
+    const page = (args: Partial<typeof everything>) => admin.query(api.gogo.facts, { ...everything, ...args });
+    expect(await page({ pageSize: 2, page: 2 })).toMatchObject({ rows: [{ text: "lama" }, { text: "aturan" }], total: 5, page: 2, pageCount: 3 });
+    expect(await page({ pageSize: 2, page: 9 })).toMatchObject({ rows: [{ text: "aturan lain" }], page: 3 });
+    expect((await page({ filter: "rules" })).rows.map((row) => row.text)).toEqual(["aturan", "aturan lain"]);
+    expect((await page({ filter: "pinned" })).rows.map((row) => row.text)).toEqual(["sematan"]);
+    const found = await page({ search: "PALA batu" });
+    expect(found).toMatchObject({ rows: [{ text: "aturan lain" }], total: 1, counts: { all: 1, facts: 0, rules: 1, pinned: 0 }, stored: { facts: 3, rules: 2 } });
+    expect((await page({ search: "umum", filter: "facts" })).counts).toEqual({ all: 5, facts: 3, rules: 2, pinned: 1 });
   });
 
   it("edits from the version it opened as staff's word, keeps a rule's teacher, and logs only real changes", async () => {
@@ -131,7 +146,7 @@ describe("the memory", () => {
     await expect(admin.mutation(api.gogo.removeFact, { id })).rejects.toThrow(/sudah tidak ada/);
     await expect(admin.mutation(api.gogo.editFact, { id, version: 4, kind: "fact", text: fact.text, topic: fact.topic, triggers: [] })).rejects.toThrow(/sudah tidak ada/);
     expect(await t.run((ctx) => ctx.db.get(id))).toMatchObject({ text: "", topic: "", triggers: [], pinned: false, version: 4 });
-    expect(await admin.query(api.gogo.facts, {})).toEqual([]);
+    expect((await admin.query(api.gogo.facts, everything)).rows).toEqual([]);
     expect((await auditRows(t)).map((row) => row.action)).toEqual(["factAdded", "factPinned", "factUnpinned", "factDeleted"]);
   });
 });
@@ -238,11 +253,11 @@ describe("Moderator Discord (#673)", () => {
     const { t, owner, member } = await gogoWorld();
     const moderator = member;
     await expect(moderator.query(api.gogo.overview, {})).rejects.toThrow(/“Kelola Gogo”/);
-    await owner.mutation(api.dashboard.setGogoModerator, { ownerId: moderator.id, moderator: true });
+    await giveRole(t, owner, moderator.id, "gogoModerator");
 
     expect(await moderator.query(api.gogo.overview, {})).toMatchObject({ canManageTeachers: true });
     const id = await moderator.mutation(api.gogo.addFact, fact);
-    expect((await moderator.query(api.gogo.facts, {}))[0]).toMatchObject({ id, addedBy: "Rania Member" });
+    expect((await moderator.query(api.gogo.facts, everything)).rows[0]).toMatchObject({ id, addedBy: "Rania Member" });
     await moderator.mutation(api.gogo.pinFact, { id, pinned: true });
     await t.run((ctx) => ctx.db.insert("gogoChannels", channel("1571107405788618853", "ngobrol", true, 1)));
     await moderator.mutation(api.gogo.saveChannel, { channelId: "1571107405788618853", ...settings, chimes: false });
@@ -257,17 +272,17 @@ describe("Moderator Discord (#673)", () => {
     await expect(moderator.query(api.dashboard.accessLog, { paginationOpts: { numItems: 10, cursor: null } })).rejects.toThrow(/“Lihat riwayat akses”/);
 
     await owner.mutation(api.dashboard.setActive, { ownerId: moderator.id, active: false });
-    await expect(moderator.query(api.gogo.facts, {})).rejects.toThrow(/dinonaktifkan/);
+    await expect(moderator.query(api.gogo.facts, everything)).rejects.toThrow(/dinonaktifkan/);
     await owner.mutation(api.dashboard.setActive, { ownerId: moderator.id, active: true });
-    expect(await moderator.query(api.gogo.facts, {})).toHaveLength(1);
-    await owner.mutation(api.dashboard.setGogoModerator, { ownerId: moderator.id, moderator: false });
+    expect((await moderator.query(api.gogo.facts, everything)).rows).toHaveLength(1);
+    await takeRole(t, owner, moderator.id, "gogoModerator");
     await expect(moderator.mutation(api.gogo.removeTeacher, { discordId: teacherId })).rejects.toThrow(/“Kelola pengajar Gogo”/);
   });
 
   it("gives an admin the teachers, which the admin role alone does not", async () => {
-    const { owner, admin } = await gogoWorld();
+    const { t, owner, admin } = await gogoWorld();
     await expect(admin.mutation(api.gogo.allowTeacher, { discordId: teacherId })).rejects.toThrow(/“Kelola pengajar Gogo”/);
-    await owner.mutation(api.dashboard.setGogoModerator, { ownerId: admin.id, moderator: true });
+    await giveRole(t, owner, admin.id, "gogoModerator");
     expect(await admin.query(api.gogo.overview, {})).toMatchObject({ canManageTeachers: true });
     await admin.mutation(api.gogo.allowTeacher, { discordId: teacherId });
     expect((await admin.query(api.gogo.teachers, {})).teachers).toHaveLength(1);

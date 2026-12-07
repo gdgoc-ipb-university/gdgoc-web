@@ -4,7 +4,7 @@ import betterAuthTest from "@convex-dev/better-auth/test";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { api, components, internal } from "./_generated/api";
 import schema from "./schema";
-import { withSeededRoles } from "./roles.testing";
+import { giveRole, withSeededRoles } from "./roles.testing";
 import { toJakartaInput } from "../src/lib/assignment";
 
 const modules = import.meta.glob("./**/*.ts");
@@ -152,7 +152,7 @@ describe("gatherings", () => {
   it("refuses door helpers who are staff, inactive, or one too many", async () => {
     const { t, owner, gathering } = await world();
     const admin = await account(t, "admin@example.com", "Admin");
-    await owner.mutation(api.dashboard.setRole, { ownerId: admin.id, role: "admin" });
+    await giveRole(t, owner, admin.id, "admin");
     await expect(owner.mutation(api.gatherings.setHelper, { id: gathering, ownerId: admin.id, helper: true })).rejects.toThrow(/sudah bisa/);
     const helpers = await Promise.all(Array.from({ length: 11 }, (_, index) => account(t, `h${index}@example.com`, `Helper ${index}`)));
     for (const helper of helpers.slice(0, 10)) await owner.mutation(api.gatherings.setHelper, { id: gathering, ownerId: helper.id, helper: true });

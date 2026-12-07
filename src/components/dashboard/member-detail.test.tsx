@@ -14,8 +14,8 @@ type Member = NonNullable<FunctionReturnType<typeof api.dashboard.member>>;
 const instagramChangedAt = Date.UTC(2026, 10, 12, 3);
 const member: Member = {
   ownerId: "u1", fullName: "Rania Putri", campus: "IPB University", studyProgram: "Ilmu Komputer", instagram: "rania", instagramChangedAt, institutionKind: "campus", revision: 4,
-  email: "rania@example.com", role: "member", active: true, joinedAt: Date.UTC(2026, 8, 1), memberType: "member", division: null, reviewer: false, techSupportHandler: false, leagueDocumentReviewer: false, gogoModerator: false,
-  tagConfirmed: false, reviewsByTag: false, techSupportByTag: false, card: null, photo: null, photoUploaded: false, accessUpdatedBy: null, submissions: [], appreciations: [], drafts: 0, reviewing: [], discord: null, joinedVia: null,
+  email: "rania@example.com", role: "member", active: true, joinedAt: Date.UTC(2026, 8, 1), memberType: "member", division: null, roles: [], permissions: [], protected: false,
+  tagConfirmed: false, card: null, photo: null, photoUploaded: false, accessUpdatedBy: null, submissions: [], appreciations: [], drafts: 0, reviewing: [], discord: null, joinedVia: null,
   discordRoleSync: { configured: true, problem: null },
 };
 const mocks = vi.hoisted(() => ({ member: null as unknown, correct: vi.fn(), resync: vi.fn() }));
@@ -72,14 +72,15 @@ describe("Koreksi profil on the member page (#235)", () => {
     expect(within(correction()!).getByRole("status").textContent).toBe("");
   });
 
+  // A protected member holds a role that changes other people's access, such as Admin (#702).
   it.each([
-    { who: "an admin on a member", viewer: "admin", role: "member", id: "me", offered: "offered" },
-    { who: "an admin on an admin", viewer: "admin", role: "admin", id: "me", offered: "not offered" },
-    { who: "an owner on an admin", viewer: "owner", role: "admin", id: "me", offered: "offered" },
-    { who: "an owner on an owner", viewer: "owner", role: "owner", id: "me", offered: "not offered" },
-    { who: "an admin on their own page", viewer: "admin", role: "member", id: "u1", offered: "not offered" },
-  ] as const)("is $offered to $who, as the server allows", ({ viewer, role, id, offered }) => {
-    mocks.member = { ...member, role };
+    { who: "an admin on a member", viewer: "admin", role: "member", protect: false, id: "me", offered: "offered" },
+    { who: "an admin on a protected member", viewer: "admin", role: "member", protect: true, id: "me", offered: "not offered" },
+    { who: "an owner on a protected member", viewer: "owner", role: "member", protect: true, id: "me", offered: "offered" },
+    { who: "an owner on an owner", viewer: "owner", role: "owner", protect: false, id: "me", offered: "not offered" },
+    { who: "an admin on their own page", viewer: "admin", role: "member", protect: false, id: "u1", offered: "not offered" },
+  ] as const)("is $offered to $who, as the server allows", ({ viewer, role, protect, id, offered }) => {
+    mocks.member = { ...member, role, protected: protect };
     show(viewer, id);
     expect(correction() ? "offered" : "not offered").toBe(offered);
   });

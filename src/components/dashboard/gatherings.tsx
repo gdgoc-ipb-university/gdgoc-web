@@ -177,7 +177,7 @@ function DoorHelpers({ gathering }: { gathering: Detail }) {
     setBusy(true); setError("");
     try { await setHelper({ id: gathering._id, ownerId, helper }); if (helper) setSearch(""); } catch (cause) { setError(readableError(cause)); } finally { setBusy(false); }
   }
-  const candidates = (found?.rows ?? []).filter((row) => row.role === "member" && row.active && !gathering.helpers.some((helper) => helper.ownerId === row.ownerId));
+  const candidates = (found?.rows ?? []).filter((row) => row.active && !row.permissions.includes("gatherings.manage") && !gathering.helpers.some((helper) => helper.ownerId === row.ownerId));
   return <section className="dash-reviewers" aria-labelledby="helpers-title">
     <div className="app-section-heading"><div><p className="eyebrow">PENJAGA PINTU</p><h2 id="helpers-title">Penjaga pintu</h2></div><span className="app-small">Admin dan pemilik selalu bisa mencatat kehadiran.</span></div>
     <p className="app-small">Penjaga pintu bisa memindai kartu dan mencatat kehadiran untuk kegiatan ini saja, tanpa akses admin. Maksimal {maxHelpers} orang.</p>

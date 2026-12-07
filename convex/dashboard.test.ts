@@ -78,8 +78,8 @@ describe("dashboard roles and member management", () => {
     await expect(member.query(api.dashboard.exportMembers, { paginationOpts: page })).rejects.toThrow("“Unduh data pribadi”");
     const first = await owner.query(api.dashboard.exportMembers, { paginationOpts: { numItems: 2, cursor: null } });
     const rest = await owner.query(api.dashboard.exportMembers, { paginationOpts: { numItems: 2, cursor: first.continueCursor } });
-    const rows = [...first.page, ...rest.page].map((row) => [row.email, row.role, row.reviewer]).sort();
-    expect(rows).toEqual([["admin@example.com", "admin", true], ["member@example.com", "member", false], ["owner@example.com", "owner", true]]);
+    const rows = [...first.page, ...rest.page].map((row) => [row.email, row.role, row.roles, row.permissions.includes("appreciations.review")]).sort();
+    expect(rows).toEqual([["admin@example.com", "member", ["Admin"], true], ["member@example.com", "member", [], false], ["owner@example.com", "owner", [], true]]);
   });
 
   it("shows staff when a member last changed their Instagram username, in the list, the member page and the CSV (#235)", async () => {
@@ -162,9 +162,9 @@ describe("dashboard roles and member management", () => {
     await admin.mutation(api.dashboard.setMemberType, { ownerId: board.id, memberType: "bod", division: "Media & Creative" });
     expect(await board.query(api.dashboard.viewer)).toMatchObject({ permissions: expect.arrayContaining(["appreciations.review"]) });
     const reviewers = await admin.query(api.dashboard.members, { ...everyone, filters: { reviewer: true } });
-    expect(reviewers.rows.map((row) => [row.fullName, row.reviewer, row.reviewsByTag, row.tagConfirmed]).sort()).toEqual([["Bima BoD", false, true, true], ["Mira Media", false, true, true]]);
+    expect(reviewers.rows.map((row) => [row.fullName, row.roles, row.permissions.includes("appreciations.review"), row.tagConfirmed]).sort()).toEqual([["Bima BoD", [], true, true], ["Mira Media", [], true, true]]);
     expect(await admin.query(api.dashboard.stats)).toMatchObject({ reviewers: 2 });
-    expect((await owner.query(api.dashboard.exportMembers, { paginationOpts: page })).page.find((row) => row.fullName === "Mira Media")).toMatchObject({ reviewer: true });
+    expect((await owner.query(api.dashboard.exportMembers, { paginationOpts: page })).page.find((row) => row.fullName === "Mira Media")).toMatchObject({ permissions: expect.arrayContaining(["appreciations.review"]) });
 
     // Deactivation suspends it; reactivation brings it back.
     await admin.mutation(api.dashboard.setActive, { ownerId: media.id, active: false });
@@ -304,7 +304,7 @@ describe("dashboard roles and member management", () => {
     expect(await member.query(api.dashboard.viewer)).toMatchObject({ role: "member", permissions: expect.arrayContaining(["appreciations.review"]) });
     expect(await member.query(api.auth.viewer)).toMatchObject({ isAdmin: true });
     expect((await member.query(api.appreciations.queue, queue)).page).toEqual([]);
-    expect((await owner.query(api.dashboard.members, { ...everyone, filters: { reviewer: true } })).rows.map((row) => [row.email, row.reviewer])).toEqual([["member@example.com", true]]);
+    expect((await owner.query(api.dashboard.members, { ...everyone, filters: { reviewer: true } })).rows.map((row) => [row.email, row.roles])).toEqual([["member@example.com", ["Peninjau Apresiasi"]]]);
     expect(await owner.query(api.dashboard.stats)).toMatchObject({ reviewers: 1, admins: 1 });
 
     // Deactivation suspends review without clearing the grant; reactivation restores it.

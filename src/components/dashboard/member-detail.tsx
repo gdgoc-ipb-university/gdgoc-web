@@ -60,7 +60,7 @@ export function MemberDetail({ ownerId }: { ownerId: string }) {
     </dl>
     <MemberRoles ownerId={member.ownerId} name={member.fullName} />
     {/* The member hierarchy of the other tools here, which the server checks too (dashboard.correctProfile). */}
-    {can(viewer, "members.manage") && member.ownerId !== viewer.id && (member.role === "member" || (viewer.role === "owner" && member.role === "admin")) && <CorrectProfile member={member} />}
+    {can(viewer, "members.manage") && member.ownerId !== viewer.id && member.role !== "owner" && (!member.protected || viewer.role === "owner") && <CorrectProfile member={member} />}
 
     <section aria-labelledby="member-tasks"><div className="app-section-heading"><div><p className="eyebrow">TUGAS</p><h2 id="member-tasks">Kiriman tugas</h2></div><span className="app-small">{member.submissions.length} kiriman</span></div>
       {!member.submissions.length ? <p className="app-small">Belum ada kiriman tugas.</p>
@@ -87,7 +87,7 @@ export function MemberDetail({ ownerId }: { ownerId: string }) {
       <AccessLogList ownerId={member.ownerId} pageSize={10} />
     </section>}
 
-    {can(viewer, "members.delete") && member.role !== "owner" && (member.role === "member" || viewer.role === "owner") && member.ownerId !== viewer.id && <DeleteAccount ownerId={member.ownerId} fullName={member.fullName} />}
+    {can(viewer, "members.delete") && member.role !== "owner" && (!member.protected || viewer.role === "owner") && member.ownerId !== viewer.id && <DeleteAccount ownerId={member.ownerId} fullName={member.fullName} />}
   </>;
 }
 

@@ -170,26 +170,26 @@ describe("Tech Support requests", () => {
       await expect(caller.mutation(api.techSupport.handle, { id, status: "closed", mentorName: "Dika", note: "" })).rejects.toThrow(/“Kelola antrean Tech Support”/);
       expect(await caller.query(api.dashboard.viewer, {})).toMatchObject({ permissions: expect.not.arrayContaining(["techSupport.handle"]) });
     }
-    // Owners see the Technical members as handling it by tag, not as granted, and nothing was logged as a grant.
+    // Owners see the Technical members handling it by tag with no role given by hand, and nothing was logged as a grant.
     const row = async (ownerId: string) => {
       const found = await owner.query(api.dashboard.member, { ownerId });
-      return { techSupportHandler: found!.techSupportHandler, techSupportByTag: found!.techSupportByTag };
+      return { roles: found!.roles, handles: found!.permissions.includes("techSupport.handle") };
     };
-    expect(await row(core.id)).toEqual({ techSupportHandler: false, techSupportByTag: true });
-    expect(await row(self.id)).toEqual({ techSupportHandler: false, techSupportByTag: false });
+    expect(await row(core.id)).toEqual({ roles: [], handles: true });
+    expect(await row(self.id)).toEqual({ roles: [], handles: false });
     expect(await t.run((ctx) => ctx.db.query("accessLog").collect())).not.toContainEqual(expect.objectContaining({ targetId: core.id, change: "techSupportHandler" }));
 
     // Leaving Technical ends it, and coming back brings it back.
     await admin.mutation(api.dashboard.setMemberType, { ownerId: core.id, memberType: "core", division: "Community & External" });
     await expect(core.query(api.techSupport.queue, everything)).rejects.toThrow(/“Kelola antrean Tech Support”/);
-    expect(await row(core.id)).toEqual({ techSupportHandler: false, techSupportByTag: false });
+    expect(await row(core.id)).toEqual({ roles: [], handles: false });
     await admin.mutation(api.dashboard.setMemberType, { ownerId: core.id, memberType: "core", division: "Technical" });
     expect((await core.query(api.techSupport.queue, everything)).rows).toHaveLength(1);
     // So does deactivation, until the account is active again.
     await admin.mutation(api.dashboard.setActive, { ownerId: core.id, active: false });
     await expect(core.query(api.techSupport.queue, everything)).rejects.toThrow(/dinonaktifkan/);
     expect(await core.query(api.dashboard.viewer, {})).toMatchObject({ permissions: expect.not.arrayContaining(["techSupport.handle"]) });
-    expect(await row(core.id)).toEqual({ techSupportHandler: false, techSupportByTag: false });
+    expect(await row(core.id)).toEqual({ roles: [], handles: false });
     await admin.mutation(api.dashboard.setActive, { ownerId: core.id, active: true });
     expect(await core.query(api.dashboard.viewer, {})).toMatchObject({ permissions: expect.arrayContaining(["techSupport.handle"]) });
 
@@ -197,7 +197,7 @@ describe("Tech Support requests", () => {
     await owner.mutation(api.dashboard.setTechSupportHandler, { ownerId: bod.id, handler: true });
     await owner.mutation(api.dashboard.setMemberType, { ownerId: bod.id, memberType: "bod", division: "" });
     expect((await bod.query(api.techSupport.queue, everything)).rows).toHaveLength(1);
-    expect(await row(bod.id)).toEqual({ techSupportHandler: true, techSupportByTag: false });
+    expect(await row(bod.id)).toEqual({ roles: ["Pengelola Tech Support"], handles: true });
   });
 
   it("lets only owners grant the queue, to active members who are not staff, and logs each change", async () => {
@@ -210,7 +210,7 @@ describe("Tech Support requests", () => {
     await owner.mutation(api.dashboard.setTechSupportHandler, { ownerId: handler.id, handler: true });
     const log = await t.run((ctx) => ctx.db.query("accessLog").collect());
     expect(log.filter((row) => row.change === "techSupportHandler").map(({ targetId, from, to }) => ({ targetId, from, to }))).toEqual([{ targetId: handler.id, from: "off", to: "on" }]);
-    expect((await owner.query(api.dashboard.member, { ownerId: handler.id }))).toMatchObject({ techSupportHandler: true });
+    expect((await owner.query(api.dashboard.member, { ownerId: handler.id }))).toMatchObject({ roles: ["Pengelola Tech Support"] });
   });
 
   it("moves a request through its statuses, needs a mentor to match, and keeps the first match time", async () => {

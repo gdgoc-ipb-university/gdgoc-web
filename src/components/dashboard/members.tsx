@@ -380,7 +380,7 @@ export function MemberActions({ row, viewer, labelled = false }: { row: Pick<Row
         </Menu>
       </Popover>
     </MenuTrigger>
-    <ConfirmDialog open={pending !== null} title={pending ? `${pending.label}?` : ""} message={pending?.confirm} confirmLabel={pending ? `Ya, ${pending.label.toLowerCase()}` : ""}
+    <ConfirmDialog open={pending !== null} title={pending ? `${pending.label}?` : ""} message={pending?.confirm} confirmLabel={pending ? `Ya, ${pending.label.charAt(0).toLowerCase()}${pending.label.slice(1)}` : ""}
       danger={pending?.danger} busy={busy} error={error} onConfirm={() => void confirm()} onClose={() => { setPending(null); setError(""); }} />
     <DashboardDialog open={editing} onClose={() => setEditing(false)} title={`Peran komunitas ${row.fullName}`}>
       <CommunityRoleEditor row={row} onDone={() => setEditing(false)} />

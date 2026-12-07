@@ -223,7 +223,7 @@ describe("members table", () => {
     const dialog = await screen.findByRole("alertdialog");
     expect(dialog.textContent).toContain("Jadikan Dina moderator Discord?");
     expect(dialog.textContent).toContain("tidak mendapat akses pengurus lain");
-    await user.click(within(dialog).getByRole("button", { name: /Jadikan moderator Discord|Ya/ }));
+    await user.click(within(dialog).getByRole("button", { name: "Ya, jadikan moderator Discord" }));
     expect(setGogoModerator).toHaveBeenCalledWith({ ownerId: "u29", moderator: true });
     await user.click(screen.getByRole("button", { name: "Kelola Wati" }));
     expect(screen.getByRole("menuitem", { name: "Cabut moderator Discord" })).toBeTruthy();

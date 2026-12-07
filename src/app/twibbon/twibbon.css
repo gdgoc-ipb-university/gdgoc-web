@@ -18,6 +18,9 @@
 .twibbon-caption { padding: 20px; border: 1px solid var(--line); background: #fffefa; }
 .twibbon-page .twibbon-caption h2, .league-twibbon .twibbon-caption h2 { font-size: 20px; margin-bottom: 16px; }
 .twibbon-caption .app-field { margin-bottom: 14px; }
+/* Tech League's line asking a guest to sign in for their own caption (#654). */
+.twibbon-caption > .field-hint { margin: 0 0 10px; }
+.twibbon-caption > .field-hint a { color: var(--blue); text-decoration: underline; text-underline-offset: 3px; }
 .twibbon-caption-text { margin: 4px 0 14px; padding: 14px; border: 1px dashed var(--line); background: white; font-size: 13px; line-height: 1.7; white-space: pre-wrap; overflow-wrap: anywhere; }
 .twibbon-page section { margin-top: 48px; }
 .twibbon-page .twibbon-caption, .league-twibbon .twibbon-caption { margin-top: 0; }

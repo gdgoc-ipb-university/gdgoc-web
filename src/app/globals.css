@@ -2334,7 +2334,7 @@ body:has(.osd) .footer-bottom {
  * The league's maintenance popup: a sign on paper in the league's pixel world, ink border and the hard ink shadow its
  * countdown units carry, over a dimmed page. It rises once into place; with motion off it simply appears.
  */
-.league-maintenance { width: min(440px, calc(100vw - 32px)); max-height: calc(100svh - 32px); margin: auto; padding: 28px 24px 24px; overflow: auto; border: 2px solid var(--ink); background: var(--paper) var(--paper-grid); background-size: 20px 20px; color: var(--ink); box-shadow: 6px 6px 0 var(--ink); text-align: center; }
+.league-maintenance { width: min(440px, calc(100vw - 32px)); max-height: calc(100svh - 32px); margin: auto; padding: 28px 24px 24px; overflow: auto; border: 2px solid var(--ink); background-color: var(--paper); background-image: var(--paper-grid); background-size: 20px 20px; color: var(--ink); box-shadow: 6px 6px 0 var(--ink); text-align: center; }
 .league-maintenance::backdrop { background: #172d43a6; }
 .league-maintenance[open] { animation: league-maintenance-in .32s cubic-bezier(.16, 1, .3, 1) both; }
 @keyframes league-maintenance-in { from { opacity: 0; transform: translateY(12px); } }

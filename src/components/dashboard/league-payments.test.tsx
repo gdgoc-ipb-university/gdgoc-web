@@ -1,4 +1,5 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { useEffect, useReducer } from "react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import axe from "axe-core";
@@ -8,14 +9,24 @@ import { TechLeagueTeams } from "./tech-league";
 import { ViewerContext, type DashboardViewer } from "./viewer";
 import { keysFor } from "./viewer.testing";
 
-// Tech League payments for staff (#461), against a fake Convex.
+// Tech League payments for staff (#461), against a fake Convex, on the staff page's Pembayaran tab and "Tandai lunas" on its Tim tab.
+vi.mock("next/navigation", () => ({
+  usePathname: () => "/dashboard/tech-league",
+  useSearchParams: () => {
+    const [, rerender] = useReducer((count: number) => count + 1, 0);
+    useEffect(() => { window.addEventListener("test:url", rerender); return () => window.removeEventListener("test:url", rerender); }, []);
+    return new URLSearchParams(window.location.search);
+  },
+}));
 const at = (iso: string) => Date.parse(iso);
 const lock = { wave: "regular", price: 150000, lockedAt: at("2026-12-10T09:00:00+07:00"), payBy: at("2099-12-13T23:59:59.999+07:00") };
 const team = (id: string, name: string, code: string, extra: object = {}) => ({
-  _id: id, name, code, track: "software", trackName: "Software Development", standing: "complete", accepted: false, documents: { needed: 6, accepted: 0, waiting: 0, again: 0, missing: 6, complete: false, submitted: false }, createdAt: 1, submittedAt: null, registration: null, lock, paid: null,
-  captain: { name: "Rania Putri", email: `${id}@example.com` }, members: [{ ownerId: `${id}-c`, name: "Rania Putri", captain: true, member: false }], ...extra,
+  _id: id, name, code, track: "software", trackName: "Software Development", standing: "complete", registration: "pending", accepted: false, documents: { needed: 6, accepted: 0 }, withdrawnAt: null, submittedAt: null, lock,
+  captain: { name: "Rania Putri", email: `${id}@example.com` }, members: [{ ownerId: `${id}-c`, name: "Rania Putri", captain: true, member: false }], pendingRemovals: [], ...extra,
 });
-const teams = [team("t1", "Tim Hujan", "ABC234"), team("t2", "Tim Pelangi", "XYZ789", { paid: { amount: 150000, paidAt: at("2026-12-10T10:20:00+07:00") } })];
+const rows = [team("t1", "Tim Hujan", "ABC234"), team("t2", "Tim Pelangi", "XYZ789", { registration: "paid" })];
+const teams = { rows, counts: { none: 0, pending: 1, lapsed: 0, paid: 1 }, all: 2, total: 2, page: 1, pageSize: 25, pageCount: 1, season: { teams: 2, people: 2, tracks: [] } };
+const summary = { teams: 2, payments: { attempts: 3, check: 2 }, works: 0, withdrawals: { all: 0, waiting: 0, removals: 0 } };
 const attempt = (extra: object) => ({
   _id: "p1", team: { _id: "t2", name: "Tim Pelangi", code: "XYZ789" }, wave: "regular", price: 150000, fee: 4959, amount: 154959, method: "qris", bank: null, status: "paid", reference: "TL23456789ABCDEFGHJK",
   paymentTransactionId: "0193a1b2-0000-7000-8000-000000000001", createdAt: at("2026-12-10T10:15:00+07:00"), expiresAt: at("2026-12-10T11:15:00+07:00"),
@@ -32,7 +43,8 @@ const payments = {
 const markPaid = vi.fn(async () => "p9");
 const exportPayments = vi.fn(async () => 3);
 vi.mock("convex/react", () => ({
-  useQuery: (ref: FunctionReference<"query">) => ({ "league:staffTeams": teams, "leaguePayments:staffPayments": payments } as Record<string, unknown>)[getFunctionName(ref)],
+  useConvex: () => ({ query: vi.fn(async () => []) }),
+  useQuery: (ref: FunctionReference<"query">) => ({ "leagueStaff:summary": summary, "leagueStaff:teams": teams, "leaguePayments:staffPayments": payments } as Record<string, unknown>)[getFunctionName(ref)],
   useMutation: (ref: FunctionReference<"mutation">) => ({ "leaguePayments:markPaid": markPaid, "leaguePayments:exportPayments": exportPayments } as Record<string, unknown>)[getFunctionName(ref)] ?? vi.fn(async () => null),
 }));
 // The page's lists load once (#471); here they read the same fake as `useQuery`, and `reloaded` records each reload.
@@ -43,9 +55,19 @@ vi.mock("./loaded-query", async (importOriginal) => {
 });
 
 const viewer = { id: "me", name: "Saya", email: "me@example.com", role: "admin", active: true, onboarded: true, permissions: keysFor("admin"), roles: ["Admin"], memberType: null, division: null, tagConfirmed: false, campus: "", studyProgram: "", instagram: "", doorHelper: false, photo: null, photoUploaded: false } as unknown as DashboardViewer;
-const show = () => render(<ViewerContext.Provider value={viewer}><TechLeagueTeams /></ViewerContext.Provider>);
+const show = (path = "/dashboard/tech-league?tab=pembayaran") => {
+  window.history.replaceState(null, "", path);
+  return render(<ViewerContext.Provider value={viewer}><TechLeagueTeams /></ViewerContext.Provider>);
+};
 
-afterEach(() => { cleanup(); reloaded.mockClear(); markPaid.mockClear(); exportPayments.mockClear(); });
+beforeEach(() => {
+  for (const method of ["pushState", "replaceState"] as const) {
+    const original = window.history[method].bind(window.history);
+    vi.spyOn(window.history, method).mockImplementation((...args) => { original(...args); window.dispatchEvent(new Event("test:url")); });
+  }
+  vi.stubGlobal("ResizeObserver", class { observe() {} unobserve() {} disconnect() {} });
+});
+afterEach(() => { cleanup(); vi.restoreAllMocks(); vi.unstubAllGlobals(); reloaded.mockClear(); markPaid.mockClear(); exportPayments.mockClear(); });
 
 describe("Tech League payments for staff", () => {
   it("lists every attempt with its team, method, status and how it was confirmed, and the payments to check", async () => {
@@ -68,17 +90,15 @@ describe("Tech League payments for staff", () => {
     for (const row of [transfer, qris]) expect(row.textContent).toContain("Dibayar dua kali, perlu refund manual");
     expect(failed.textContent).not.toContain("Dibayar dua kali");
     expect(screen.getByText(/3 percobaan/).textContent).toBe("2 lunas · Rp300.000 · 3 percobaan");
-    // Paid teams count as lunas in their track, and only an unpaid team with a lock can be marked.
-    const teamsTable = screen.getByRole("table", { name: /^Tim Tech League/ });
-    expect(within(teamsTable).getByRole("button", { name: "Tandai Tim Hujan lunas" })).toBeTruthy();
-    expect(within(teamsTable).queryByRole("button", { name: "Tandai Tim Pelangi lunas" })).toBeNull();
+    // The payments have their own tab (#684): no teams table here.
+    expect(screen.queryByRole("table", { name: /^Tim Tech League/ })).toBeNull();
     const result = await axe.run(container, { runOnly: { type: "tag", values: ["wcag2a", "wcag2aa"] }, rules: { "color-contrast": { enabled: false } } });
     expect(result.violations.map((violation) => violation.id)).toEqual([]);
   });
 
-  it("marks a team paid with the amount due and a required reason", async () => {
+  it("marks a team paid from the Tim tab with the amount due and a required reason", async () => {
     const user = userEvent.setup();
-    show();
+    show("/dashboard/tech-league");
     await user.click(screen.getByRole("button", { name: "Tandai Tim Hujan lunas" }));
     const dialog = screen.getByRole("dialog", { name: "Tandai Tim Hujan lunas" });
     expect((within(dialog).getByRole("textbox", { name: "Jumlah diterima (Rp)" }) as HTMLInputElement).value).toBe("150000");

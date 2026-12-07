@@ -1,132 +1,210 @@
 "use client";
 
 import Link from "next/link";
-import { useMemo, useState } from "react";
-import { useMutation } from "convex/react";
+import { useMemo, useRef, useState } from "react";
+import { useConvex, useMutation } from "convex/react";
 import type { FunctionReturnType } from "convex/server";
 import { api } from "../../../convex/_generated/api";
 import { readableError } from "@/lib/draft-session";
 import { importLimits, parseDelimited } from "@/lib/enrolment-import";
 import { NO_COLUMN, guessRegistrationColumns, planRegistrations, registrationBatch, type RegistrationColumns } from "@/lib/league-import";
-import { jakartaStamp, leagueTeamSize, leagueTracks, priceLabel, registrationLabels, registrationState, standingLabels, teamsCsv, teamsFileName, type RegistrationState, type TeamStanding } from "@/lib/league-team";
+import { registrationFilterLabels, registrationFilters, staffTabLabels, staffTabs, standingFilterLabels, standingFilters, type RegistrationFilter, type StaffTab, type StandingFilter } from "@/lib/league-staff";
+import { jakartaStamp, leagueTeamSize, leagueTracks, priceLabel, registrationLabels, standingLabels, teamsCsv, teamsFileName, trackName, type LeagueTrack, type RegistrationState, type TeamStanding } from "@/lib/league-team";
+import { withdrawnLabel } from "@/lib/league-withdrawal";
+import type { ListSpec } from "@/lib/list-params";
 import { waveOf } from "@/lib/tech-league";
 import { LoadingPanel } from "../appreciation/shared";
 import { PixelIcon } from "../pixel-icons";
 import { Select } from "../select";
-import { NoAccess } from "./no-access";
-import { useNow } from "./shared";
-import { DashboardDialog, DialogContent, DialogFooter } from "./data-table";
+import { DashboardDialog, DialogContent, DialogFooter, Pagination, useKeptResult } from "./data-table";
 import { LeaguePayments, MarkPaid, downloadCsv } from "./league-payments";
-import { withdrawnLabel } from "@/lib/league-withdrawal";
 import { LeagueWithdrawals } from "./league-withdrawals";
 import { LeagueWorks } from "./league-works";
-import { can, useDashboardViewer } from "./viewer";
+import { ListEmpty, ListSearch, StateTabs, useListParams, useServerPage } from "./list-tools";
 import { LoadedQueryScope, STAFF_RELOAD_MS, useLoadedQuery, useReloadLoaded } from "./loaded-query";
+import { NoAccess } from "./no-access";
+import { can, useDashboardViewer } from "./viewer";
 
 export const techLeaguePath = "/dashboard/tech-league";
 
-type Team = FunctionReturnType<typeof api.league.staffTeams>[number];
+type Row = FunctionReturnType<typeof api.leagueStaff.teams>["rows"][number];
+type Summary = FunctionReturnType<typeof api.leagueStaff.summary>;
+type Filters = { tab: StaffTab; registration: RegistrationFilter; track: "all" | LeagueTrack; standing: StandingFilter };
+type List = ReturnType<typeof useListParams<Filters>>;
+const spec: ListSpec<Filters> = { tab: staffTabs, registration: registrationFilters, track: ["all", ...leagueTracks.map((track) => track.key)], standing: standingFilters };
+const tracks = [{ value: "all" as const, label: "Semua" }, ...leagueTracks.map((track) => ({ value: track.key, label: track.name }))];
+const standings = standingFilters.map((value) => ({ value, label: standingFilterLabels[value] }));
 const standingTone: Record<TeamStanding, string> = { complete: "done", forming: "missing", flagged: "late" };
 const registrationTone: Record<RegistrationState, string> = { paid: "done", pending: "missing", lapsed: "late", none: "closed" };
+const count = new Intl.NumberFormat("id-ID");
+
+/** What an empty registration tab says when no search or filter hides anything. */
+const emptyTabs: Record<RegistrationFilter, [string, string]> = {
+  all: ["Belum ada tim.", "Tim muncul di sini begitu peserta membentuknya di halaman Daftar Tech League."],
+  pending: ["Tidak ada tim yang menunggu pembayaran.", "Tim muncul di sini setelah kaptennya menekan Daftar, sampai pembayarannya lunas atau batas bayarnya lewat."],
+  lapsed: ["Tidak ada tim yang lewat batas bayar.", "Tim muncul di sini kalau batas bayarnya lewat sebelum lunas."],
+  paid: ["Belum ada tim yang terdaftar.", "Tim muncul di sini begitu pembayarannya lunas, lewat Ngonlenin, Tandai lunas, atau impor pendaftaran."],
+  none: ["Setiap tim sudah mendaftar.", "Tim muncul di sini selama kaptennya belum menekan Daftar."],
+};
 
 /**
- * Staff: every Tech League team of the season by track and status, with the captain as contact and a CSV of all of them,
- * then their payments (#461).
+ * Staff (#684): Tech League in four tabs, each with its count and its own link (`?tab=`): the teams a page at a time,
+ * the payments (#461), the works (#180) and the withdrawals (#589), the last for those who decide them. Above the tabs,
+ * what needs a person: paid payments to check and withdrawals waiting.
  */
 export function TechLeagueTeams() {
-  return <LoadedQueryScope><Teams /></LoadedQueryScope>;
+  return <LoadedQueryScope><TechLeague /></LoadedQueryScope>;
 }
 
-// Every list on this page reads the whole season (all teams, payments, works and withdrawals), so they load once, every
-// minute while in view, and after a change made here, instead of re-running on every team's write (#471).
-function Teams() {
+// The lists read the season on the server, so they load once, again every minute while in view, and after a change
+// made here, instead of re-running on every team's write (#471).
+function TechLeague() {
   const viewer = useDashboardViewer();
-  const teams = useLoadedQuery(api.league.staffTeams, can(viewer, "league.view") ? {} : "skip", { everyMs: STAFF_RELOAD_MS });
-  const reload = useReloadLoaded();
-  const [search, setSearch] = useState("");
-  const [track, setTrack] = useState("all");
-  const [standing, setStanding] = useState<"all" | TeamStanding>("all");
-  const [registration, setRegistration] = useState<"all" | RegistrationState>("all");
-  const [importing, setImporting] = useState(false);
-  const [marking, setMarking] = useState<Team | null>(null);
-  const now = useNow();
-  if (!can(viewer, "league.view")) return <NoAccess permission="league.view" />;
-  if (teams === undefined) return <LoadingPanel label="Memuat tim Tech League…" />;
-  const needle = search.trim().toLowerCase();
-  const shown = teams
-    .filter((team) => (track === "all" || team.track === track) && (standing === "all" || team.standing === standing) && (registration === "all" || registrationState(team, now) === registration))
-    .filter((team) => !needle || [team.name, team.code, team.captain?.name ?? "", team.captain?.email ?? "", ...team.members.map((member) => member.name)].some((value) => value.toLowerCase().includes(needle)))
-    .sort((a, b) => a.trackName.localeCompare(b.trackName) || a.name.localeCompare(b.name, "id", { numeric: true }));
-  const people = teams.reduce((sum, team) => sum + team.members.length, 0);
-
+  const list = useListParams<Filters>(spec);
+  const allowed = can(viewer, "league.view");
+  const summary = useLoadedQuery(api.leagueStaff.summary, allowed ? {} : "skip", { everyMs: STAFF_RELOAD_MS });
+  if (!allowed) return <NoAccess permission="league.view" />;
+  const { tab } = list.state.filters;
+  const decides = can(viewer, "league.withdrawals.review");
+  // A tab opens on its plain list: the teams' search and filters stay with the Tim tab.
+  const tabHref = (next: StaffTab) => list.href({ search: "", filters: { tab: next, registration: "all", track: "all", standing: "all" }, page: 1 });
+  const counts: Record<StaffTab, number | undefined> = { tim: summary?.teams, pembayaran: summary?.payments.attempts, karya: summary?.works, pengunduran: summary?.withdrawals?.all };
   return <>
-    <div className="dash-intro dash-intro-action"><div><p className="eyebrow">ADMIN · TECH LEAGUE</p><h1>Tech League.</h1>
-      <p>{teams.length} tim, {people} peserta. Tim dibentuk peserta di halaman Tech League; ukuran tim {leagueTeamSize.min}–{leagueTeamSize.max} orang. Kapten satu-satunya kontak tim untuk panitia.</p></div>
+    <div className="dash-intro"><p className="eyebrow">ADMIN · TECH LEAGUE</p><h1>Tech League.</h1>
+      <p>Tim dibentuk peserta di halaman Tech League; ukuran tim {leagueTeamSize.min}–{leagueTeamSize.max} orang. Kapten satu-satunya kontak tim untuk panitia.</p>
+      <NeedsAction summary={summary} href={tabHref} /></div>
+    <nav className="dash-tabs dash-league-tabs" aria-label="Bagian Tech League">
+      {staffTabs.filter((key) => key !== "pengunduran" || decides).map((key) => <Link key={key} className="dash-tab" href={tabHref(key)} scroll={false} aria-current={tab === key ? "page" : undefined}>
+        {staffTabLabels[key]}{counts[key] !== undefined && <> <span className="dash-state-count">{count.format(counts[key])}</span></>}
+      </Link>)}
+    </nav>
+    <div className="dash-league-panel">
+      {tab === "tim" ? <Teams list={list} removalsHref={decides ? tabHref("pengunduran") : null} />
+        : tab === "pembayaran" ? <LeaguePayments />
+        : tab === "karya" ? <LeagueWorks />
+        : decides ? <LeagueWithdrawals /> : <NoAccess permission="league.withdrawals.review" />}
+    </div>
+  </>;
+}
+
+/** What needs a person, each a link to its tab: paid payments to check, and withdrawals waiting for those who decide them. */
+function NeedsAction({ summary, href }: { summary: Summary | undefined; href: (tab: StaffTab) => string }) {
+  if (summary === undefined) return <p className="dash-league-needs" role="status">Memeriksa yang perlu ditangani…</p>;
+  const { payments, withdrawals } = summary;
+  const items = [
+    payments.check > 0 && <Link key="pembayaran" href={href("pembayaran")} scroll={false}>{payments.check} pembayaran perlu dicek</Link>,
+    withdrawals && withdrawals.waiting > 0 && <Link key="pengunduran" href={href("pengunduran")} scroll={false}>
+      {withdrawals.waiting} pengunduran diri menunggu keputusan{withdrawals.removals > 0 && `, termasuk ${withdrawals.removals} pengeluaran anggota`}</Link>,
+  ].filter(Boolean);
+  if (!items.length) return <p className="dash-league-needs" role="status"><span className="status-dot" /><span>Tidak ada pembayaran yang perlu dicek{withdrawals ? " atau pengunduran diri yang menunggu keputusan" : ""}.</span></p>;
+  return <p className="dash-league-needs" data-state="action" role="status"><span className="status-dot" /><span>Perlu ditangani: {items.flatMap((item, index) => index ? [" · ", item] : [item])}.</span></p>;
+}
+
+/**
+ * The season's teams a page at a time (#684): by registration state, each with its count, in a track and of a standing,
+ * found by name, code, member or the captain's email. A team whose captain asked to remove a member comes first.
+ * The CSV and the import read every team when asked.
+ */
+function Teams({ list, removalsHref }: { list: List; removalsHref: string | null }) {
+  const { search, filters, page, pageSize } = list.state;
+  const result = useLoadedQuery(api.leagueStaff.teams, { search, track: filters.track, standing: filters.standing, registration: filters.registration, page, pageSize }, { everyMs: STAFF_RELOAD_MS });
+  const { data, reloading } = useKeptResult(result);
+  useServerPage(list, data && !reloading ? data.page : undefined);
+  const reload = useReloadLoaded();
+  const [importing, setImporting] = useState(false);
+  const [marking, setMarking] = useState<Row | null>(null);
+  const top = useRef<HTMLDivElement>(null);
+  const narrowed = Boolean(search) || filters.track !== "all" || filters.standing !== "all";
+  const tabs = registrationFilters.map((value) => ({ value, label: registrationFilterLabels[value], count: data && (value === "all" ? data.all : data.counts[value]) }));
+  const where = [filters.track !== "all" && trackName(filters.track), filters.standing !== "all" && standingLabels[filters.standing].toLowerCase()].filter(Boolean).join(", ");
+
+  return <section aria-labelledby="league-teams-title">
+    <div className="app-section-heading"><div><h2 id="league-teams-title">Tim</h2>
+      {data && <p className="app-small">{count.format(data.season.teams)} tim, {count.format(data.season.people)} peserta.</p>}</div>
       <div className="dash-roster-actions">
-        <button type="button" className="button button-quiet" disabled={!teams.length} onClick={() => downloadCsv(teamsCsv(teams, Date.now()), teamsFileName(Date.now()))}><PixelIcon name="download" size={18} />Unduh CSV</button>
-        <button type="button" className="button button-blue" disabled={!teams.length} onClick={() => setImporting(true)}><PixelIcon name="upload" size={18} />Impor pendaftaran</button>
+        <ExportTeams disabled={!data?.season.teams} />
+        <button type="button" className="button button-blue" disabled={!data?.season.teams} onClick={() => setImporting(true)}><PixelIcon name="upload" size={18} />Impor pendaftaran</button>
       </div>
     </div>
+    {data && <ul className="dash-league-tracks" aria-label="Tim per kategori">{data.season.tracks.map((item) => <li key={item.track} className="app-panel">
+      <span className="app-small">{item.name}</span><strong>{count.format(item.teams)}</strong>
+      <span className="app-small">{item.paid} lunas · {item.forming} belum lengkap</span>
+    </li>)}</ul>}
 
-    <ul className="dash-league-tracks" aria-label="Tim per kategori">{leagueTracks.map((item) => {
-      const inTrack = teams.filter((team) => team.track === item.key);
-      return <li key={item.key} className="app-panel"><span className="app-small">{item.name}</span><strong>{inTrack.length}</strong>
-        <span className="app-small">{inTrack.filter((team) => registrationState(team, now) === "paid").length} lunas · {inTrack.filter((team) => team.standing === "forming").length} belum lengkap</span></li>;
-    })}</ul>
-
-    <div className="dash-toolbar dash-roster-toolbar" role="search" aria-label="Cari dan saring tim">
-      <div className="dash-search-control"><PixelIcon name="search" size={18} />
-        <input type="search" aria-label="Cari tim, kode, atau anggota" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Cari tim, kode, atau anggota" autoComplete="off" />
-      </div>
-      <Select variant="inline" label="Kategori" value={track} onChange={setTrack} options={[{ value: "all", label: "Semua" }, ...leagueTracks.map((item) => ({ value: item.key, label: item.name }))]} />
-      <Select variant="inline" label="Status" value={standing} onChange={setStanding} options={[{ value: "all", label: "Semua" }, ...(Object.keys(standingLabels) as TeamStanding[]).map((key) => ({ value: key, label: standingLabels[key] }))]} />
-      <Select variant="inline" label="Pendaftaran" value={registration} onChange={setRegistration} options={[{ value: "all", label: "Semua" }, ...(Object.keys(registrationLabels) as RegistrationState[]).map((key) => ({ value: key, label: registrationLabels[key] }))]} />
+    <div className="dash-toolbar dash-review-toolbar" role="search" aria-label="Cari dan saring tim">
+      <ListSearch id="league-search" label="Cari tim, kode, anggota, atau email kapten" value={list.input} onChange={list.setInput} />
+      <Select variant="inline" label="Kategori" value={filters.track} onChange={(track) => list.filter("track", track)} options={tracks} />
+      <Select variant="inline" label="Status" value={filters.standing} onChange={(standing) => list.filter("standing", standing)} options={standings} />
     </div>
+    <StateTabs label="Pendaftaran tim" tabs={tabs} value={filters.registration} onChange={(registration) => list.filter("registration", registration)} />
 
-    {!teams.length ? <div className="app-empty"><h2>Belum ada tim.</h2><p>Tim muncul di sini begitu peserta membentuknya di halaman Daftar Tech League.</p></div>
-      : !shown.length ? <div className="app-empty"><h2>Tidak ada tim yang cocok.</h2><p>Ubah pencarian atau filternya.</p></div>
-      : <div className="dash-table-wrap" role="region" aria-labelledby="league-caption" tabIndex={0}>
-        <table className="dash-table">
-          <caption id="league-caption" className="sr-only">Tim Tech League, {shown.length} dari {teams.length}</caption>
-          <thead><tr><th scope="col">Tim</th><th scope="col">Kategori</th><th scope="col">Anggota</th><th scope="col">Kapten</th><th scope="col">Status</th></tr></thead>
-          <tbody>{shown.map((team) => <TeamRow key={team._id} team={team} now={now} onMarkPaid={() => setMarking(team)} />)}</tbody>
-        </table>
-      </div>}
-
-    <LeaguePayments />
-
-    <LeagueWorks />
-
-    <LeagueWithdrawals />
+    {!data ? <LoadingPanel label="Memuat tim…" />
+      : !data.total ? (narrowed
+        ? <ListEmpty title="Tidak ada tim yang cocok." onReset={list.reset}>{search ? `Tidak ada tim, kode, anggota, atau email kapten yang cocok dengan “${search}”${where ? ` (${where})` : ""}` : `Tidak ada tim ${where}`} di tab “{registrationFilterLabels[filters.registration]}”.</ListEmpty>
+        : <ListEmpty title={emptyTabs[filters.registration][0]}>{emptyTabs[filters.registration][1]}</ListEmpty>)
+      : <>
+        <div ref={top} className="dash-table-wrap" role="region" aria-labelledby="league-caption" tabIndex={0}>
+          <table className="dash-table dash-table-cards dash-league-table" aria-busy={reloading}>
+            <caption id="league-caption" className="sr-only">Tim Tech League, {registrationFilterLabels[filters.registration]}, halaman {data.page} dari {data.pageCount}</caption>
+            <thead><tr><th scope="col">Tim</th><th scope="col">Kategori</th><th scope="col">Anggota</th><th scope="col">Kapten</th><th scope="col">Status</th></tr></thead>
+            <tbody>{data.rows.map((row) => <TeamRow key={row._id} row={row} removalsHref={removalsHref} onMarkPaid={() => setMarking(row)} />)}</tbody>
+          </table>
+        </div>
+        <Pagination label="Halaman tim" noun="tim" page={data.page} pageCount={data.pageCount} pageSize={data.pageSize} total={data.total}
+          onPage={(next) => list.turnPage(next, top)} onPageSize={(size) => list.go({ pageSize: size, page: 1 })} />
+      </>}
 
     <DashboardDialog open={Boolean(marking)} onClose={() => setMarking(null)} title={`Tandai ${marking?.name ?? "tim"} lunas`}>
       {marking && <MarkPaid team={marking} onDone={() => { setMarking(null); reload(); }} />}
     </DashboardDialog>
     <DashboardDialog open={importing} onClose={() => setImporting(false)} title="Impor pendaftaran Tech League" wide>
-      <ImportRegistrations teams={teams} onDone={() => { setImporting(false); reload(); }} />
+      {importing && <ImportRegistrations onDone={() => { setImporting(false); reload(); }} />}
     </DashboardDialog>
+  </section>;
+}
+
+/** "Unduh CSV": every team of the season, read from the server when pressed. */
+function ExportTeams({ disabled }: { disabled: boolean }) {
+  const convex = useConvex();
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  async function download() {
+    setBusy(true); setError("");
+    try {
+      const teams = await convex.query(api.leagueStaff.exportTeams, {});
+      const now = Date.now();
+      downloadCsv(teamsCsv(teams, now), teamsFileName(now));
+    } catch (cause) { setError(readableError(cause)); } finally { setBusy(false); }
+  }
+  return <>
+    <button type="button" className="button button-quiet" disabled={disabled || busy} onClick={() => void download()}><PixelIcon name="download" size={18} />{busy ? "Menyiapkan CSV…" : "Unduh CSV"}</button>
+    {error && <p className="field-error" role="alert">{error}</p>}
   </>;
 }
 
-function TeamRow({ team, now, onMarkPaid }: { team: Team; now: number; onMarkPaid: () => void }) {
-  const state = registrationState(team, now);
+function TeamRow({ row, removalsHref, onMarkPaid }: { row: Row; removalsHref: string | null; onMarkPaid: () => void }) {
   return <tr>
-    <th scope="row" className="dash-table-member"><span className="dash-table-stack">{team.name}<small className="dash-league-code">{team.code}</small></span></th>
-    <td>{team.trackName}</td>
-    <td><span className="dash-table-stack">{team.members.length} dari {leagueTeamSize.max}
-      <small>{team.members.map((member, index) => <span key={member.ownerId}>{index > 0 && ", "}{member.member ? <Link href={`/dashboard/anggota/${encodeURIComponent(member.ownerId)}`}>{member.name}</Link> : member.name}</span>)}</small></span></td>
-    <td>{team.captain ? <span className="dash-table-stack">{team.captain.name}{team.captain.email && <small title={team.captain.email}>{team.captain.email}</small>}</span> : <span className="app-small">Tanpa kapten</span>}</td>
-    <td><span className="dash-league-badges">
-      <span className="app-status dash-status" data-status={standingTone[team.standing]}>{standingLabels[team.standing]}</span>
-      <span className="app-status dash-status" data-status={registrationTone[state]}>{registrationLabels[state]}</span>
+    <th scope="row" className="dash-table-member"><span className="dash-table-stack">{row.name}<small className="dash-league-code">{row.code}</small></span>
+      {/* A captain's request to remove a member (#672) waits for staff, so the team comes first. */}
+      {row.pendingRemovals.map((removal) => <p key={removal.withdrawalId} className="dash-league-pending">
+        Kapten minta mengeluarkan {removal.member}, diajukan {jakartaStamp(removal.askedAt)}.{" "}
+        {removalsHref ? <Link href={removalsHref} scroll={false}>Putuskan di Pengunduran diri</Link> : "Menunggu keputusan panitia."}
+      </p>)}</th>
+    <td data-label="Kategori">{row.trackName}</td>
+    <td data-label="Anggota"><span className="dash-table-stack">{row.members.length} dari {leagueTeamSize.max}
+      <small>{row.members.map((member, index) => <span key={member.ownerId}>{index > 0 && ", "}{member.member ? <Link href={`/dashboard/anggota/${encodeURIComponent(member.ownerId)}`}>{member.name}</Link> : member.name}</span>)}</small></span></td>
+    <td data-label="Kapten">{row.captain ? <span className="dash-table-stack">{row.captain.name}{row.captain.email && <small title={row.captain.email}>{row.captain.email}</small>}</span> : <span className="app-small">Tanpa kapten</span>}</td>
+    <td data-label="Status"><div><span className="dash-league-badges">
+      <span className="app-status dash-status" data-status={standingTone[row.standing]}>{standingLabels[row.standing]}</span>
+      <span className="app-status dash-status" data-status={registrationTone[row.registration]}>{registrationLabels[row.registration]}</span>
       {/* Registration documents (#520): "Diterima" once paid and all accepted, else how many are. */}
-      <span className="app-status dash-status" data-status={team.accepted ? "done" : "missing"}>{team.accepted ? "Diterima" : `Dokumen ${team.documents.accepted}/${team.documents.needed}`}</span>
+      <span className="app-status dash-status" data-status={row.accepted ? "done" : "missing"}>{row.accepted ? "Diterima" : `Dokumen ${row.documents.accepted}/${row.documents.needed}`}</span>
       {/* The committee confirmed the team's withdrawal (#589). */}
-      {team.withdrawnAt && <span className="app-status dash-status" data-status="missing" title={`Dikonfirmasi ${jakartaStamp(team.withdrawnAt)}`}>{withdrawnLabel}</span>}
+      {row.withdrawnAt && <span className="app-status dash-status" data-status="missing" title={`Dikonfirmasi ${jakartaStamp(row.withdrawnAt)}`}>{withdrawnLabel}</span>}
     </span>
     {/* "Daftar"'s lock (#459): the wave and price it locked, when (and whether before the guidebook), and the deadline to pay. */}
-    {team.lock && <small className="dash-league-lock">{waveOf(team.lock.wave).label} · {priceLabel(team.lock.price)} · didaftarkan {jakartaStamp(team.lock.lockedAt)}{team.lock.guidebookAccepted === false && ", sebelum guidebook terbit"} · bayar sebelum {jakartaStamp(team.lock.payBy)}</small>}
-    {team.lock && state !== "paid" && <button type="button" className="text-button" aria-label={`Tandai ${team.name} lunas`} onClick={onMarkPaid}>Tandai lunas</button>}</td>
+    {row.lock && <small className="dash-league-lock">{waveOf(row.lock.wave).label} · {priceLabel(row.lock.price)} · didaftarkan {jakartaStamp(row.lock.lockedAt)}{row.lock.guidebookAccepted === false && ", sebelum guidebook terbit"} · bayar sebelum {jakartaStamp(row.lock.payBy)}</small>}
+    {row.lock && row.registration !== "paid" && <button type="button" className="text-button" aria-label={`Tandai ${row.name} lunas`} onClick={onMarkPaid}>Tandai lunas</button>}</div></td>
   </tr>;
 }
 
@@ -134,7 +212,8 @@ function TeamRow({ team, now, onMarkPaid }: { team: Team; now: number; onMarkPai
  * Program & Development's registration results into teams (#183): paste or upload, pick the captain-email and payment
  * columns, see each row matched to a team or listed as unmatched, then save. Nothing is written before "Simpan".
  */
-function ImportRegistrations({ teams, onDone }: { teams: Team[]; onDone: () => void }) {
+function ImportRegistrations({ onDone }: { onDone: () => void }) {
+  const teams = useLoadedQuery(api.leagueStaff.exportTeams, {});
   const importRows = useMutation(api.league.importRegistrations);
   const [text, setText] = useState("");
   const [table, setTable] = useState<string[][] | null>(null);
@@ -143,7 +222,7 @@ function ImportRegistrations({ teams, onDone }: { teams: Team[]; onDone: () => v
   const [error, setError] = useState("");
   const [result, setResult] = useState<{ registered: number; updated: number; unmatched: string[] } | null>(null);
   const headers = table?.[0] ?? [];
-  const byCaptain = useMemo(() => teams.map((team) => ({ code: team.code, name: team.name, captainEmail: team.captain?.email ?? null, registration: team.registration })), [teams]);
+  const byCaptain = useMemo(() => (teams ?? []).map((team) => ({ code: team.code, name: team.name, captainEmail: team.captain?.email ?? null, registration: team.registration })), [teams]);
   const plan = useMemo(() => table && columns.email !== NO_COLUMN ? planRegistrations(table.slice(1), columns, byCaptain) : null, [table, columns, byCaptain]);
   const changes = plan?.matched.filter((row) => row.change !== "same") ?? [];
 
@@ -174,6 +253,7 @@ function ImportRegistrations({ teams, onDone }: { teams: Team[]; onDone: () => v
     <DialogFooter><button className="dash-dialog-button" data-primary type="button" onClick={onDone}>Selesai</button></DialogFooter>
   </>;
 
+  if (teams === undefined) return <DialogContent><LoadingPanel label="Memuat tim dan email kapten…" /></DialogContent>;
   const columnOptions = (none: string) => [{ value: NO_COLUMN, label: none }, ...headers.map((header, index) => ({ value: index, label: header || `Kolom ${index + 1}` }))];
   return <>
     <DialogContent>

@@ -5,7 +5,7 @@ import type { Doc, Id } from "./_generated/dataModel";
 import { dashboardAccess, participantAccess, requireStaff } from "./access";
 import { logAccess } from "./accessLog";
 import { syncTeamRoles } from "./discordRoles";
-import { isLocked, myTeam, profileName, removeRow } from "./league";
+import { isLocked, myTeam, profileName, removeByCaptain, removeRow } from "./league";
 import { bucket, isRegistered } from "./leagueSubmissions";
 import { readBack } from "./leagueUploads";
 import { fileProblem, signedUrlSeconds } from "../src/lib/league-submission";
@@ -15,7 +15,7 @@ import { attachment, presign } from "../src/lib/s3-sign";
 import { leagueWithdrawalKind } from "./schema";
 
 // Withdrawing from a registered Tech League team (#589). A member who is not the captain asks to leave; the captain
-// asks to withdraw the whole team. Each uploads a signed statement, a PDF, through the same steps as the works and the
+// asks to withdraw the whole team, or to remove a member, with a reason (#672, D28). Each uploads a signed statement, a PDF, through the same steps as the works and the
 // registration documents (a signed `PUT`, then the server reads it back), into the same private bucket under the
 // team's code. The request then waits for staff, and the one who asked may take it back until they decide. Nothing
 // here moves money: the fee rules stay as the guidebooks state them.
@@ -26,28 +26,41 @@ const gone = "Pengajuan ini tidak ditemukan.";
 
 type Ctx = QueryCtx | MutationCtx;
 const requestsOf = (ctx: Ctx, teamId: Id<"leagueTeams">) => ctx.db.query("leagueWithdrawals").withIndex("by_team", (q) => q.eq("teamId", teamId)).collect();
-/** The request of this kind that still waits for staff: the member's own, or the team's one. */
-const waitingOf = (rows: Doc<"leagueWithdrawals">[], kind: WithdrawalKind, ownerId: string) => rows.find((row) => row.state === "waiting" && row.kind === kind && (kind === "team" || row.ownerId === ownerId)) ?? null;
+/** Whom a request takes out of the team: the member who asks to leave, or the member the captain asks to remove. */
+const leaverOf = (row: Doc<"leagueWithdrawals">) => row.kind === "removal" ? row.targetId : row.kind === "member" ? row.ownerId : undefined;
+/** The request of this kind that still waits for staff: the team's one, or the one about this member. */
+const waitingOf = (rows: Doc<"leagueWithdrawals">[], kind: WithdrawalKind, ownerId: string) => rows.find((row) => row.state === "waiting" && row.kind === kind && (kind === "team" || leaverOf(row) === ownerId)) ?? null;
+const membershipOf = (ctx: Ctx, ownerId: string, season: string) => ctx.db.query("leagueTeamMembers").withIndex("by_owner", (q) => q.eq("ownerId", ownerId).eq("season", season)).first();
 
 /**
  * Who may ask: a member of a locked team that has not withdrawn. Leaving is for a member who is not the captain, since
- * a team keeps a captain; withdrawing the team is the captain's. One waiting request of each at a time.
+ * a team keeps a captain; withdrawing the team, and removing another member (`targetId`, #672), are the captain's. One
+ * waiting request of each at a time, and one about each member: none to remove a member who already asked to leave.
  */
-async function asker(ctx: MutationCtx, kind: WithdrawalKind) {
+async function asker(ctx: MutationCtx, kind: WithdrawalKind, targetId?: string) {
   const mine = await myTeam(ctx);
   const captain = mine.team.captainId === mine.user._id;
   if (mine.team.withdrawnAt) fail("WITHDRAWN", "Timmu sudah mengundurkan diri.");
-  if (!(await isLocked(ctx, mine.team))) fail("NOT_LOCKED", "Timmu belum terdaftar, jadi belum perlu surat pernyataan. Pakai Keluar dari tim di bagian Tim.");
+  if (!(await isLocked(ctx, mine.team))) fail("NOT_LOCKED", kind === "removal" ? "Timmu belum terdaftar, jadi kapten bisa langsung mengeluarkan anggota di bagian Tim." : "Timmu belum terdaftar, jadi belum perlu surat pernyataan. Pakai Keluar dari tim di bagian Tim.");
   if (kind === "member" && captain) fail("CAPTAIN", "Serahkan peran kapten ke anggota lain dulu, lalu ajukan pengunduran dirimu.");
   if (kind === "team" && !captain) fail("FORBIDDEN", "Kapten timmu yang mengajukan pengunduran diri tim.");
-  if (waitingOf(await requestsOf(ctx, mine.team._id), kind, mine.user._id)) fail("OPEN", "Pengunduran diri ini sudah diajukan dan menunggu konfirmasi panitia.");
+  if (kind === "removal" && !captain) fail("FORBIDDEN", "Hanya kapten tim yang bisa mengajukan pengeluaran anggota.");
+  const rows = await requestsOf(ctx, mine.team._id);
+  if (kind === "removal") {
+    const target = targetId && targetId !== mine.user._id ? await membershipOf(ctx, targetId, mine.team.season) : null;
+    if (!target || target.teamId !== mine.team._id) fail("NOT_FOUND", "Anggota ini tidak ada di timmu.");
+    if (waitingOf(rows, "removal", target.ownerId)) fail("OPEN", "Pengeluaran anggota ini sudah diajukan dan menunggu konfirmasi panitia.");
+    if (waitingOf(rows, "member", target.ownerId)) fail("OPEN", "Anggota ini sudah mengajukan pengunduran dirinya sendiri dan menunggu konfirmasi panitia.");
+  } else if (waitingOf(rows, kind, mine.user._id)) fail("OPEN", "Pengunduran diri ini sudah diajukan dan menunggu konfirmasi panitia.");
   return mine;
 }
 
 /**
  * The caller's team's withdrawals, for every member: whether the team is locked and whether it has withdrawn, the
  * caller's own request to leave, and the team's request, each as it last stood (waiting, or refused with the reason).
- * The statement's file shows only to the one who asked. Null without a participant profile or a team.
+ * `removals` are the captain's requests to remove a member (#672), the latest about each member: all of them, with the
+ * captain's reason, for the captain; for anyone else only a waiting one about themselves, without the reason. The
+ * statement's file shows only to the one who asked. Null without a participant profile or a team.
  */
 export const current = query({
   args: {},
@@ -62,28 +75,47 @@ export const current = query({
       _id: row._id, state: row.state as "waiting" | "refused", reason: row.reason ?? null, askedAt: row.checkedAt ?? row.createdAt, decidedAt: row.decidedAt ?? null,
       by: await profileName(ctx, row.ownerId), own: row.ownerId === access.user._id, file: row.ownerId === access.user._id ? { name: row.name, size: row.size } : null,
     } : null;
+    const captain = team.captainId === access.user._id;
+    const removals = rows.filter((row) => row.kind === "removal" && row.targetId && (captain || (row.targetId === access.user._id && row.state === "waiting")))
+      .filter((row, index, all) => all.findIndex((other) => other.targetId === row.targetId) === index);
     return {
-      locked: await isLocked(ctx, team), uploadsReady: bucket() !== null, captain: team.captainId === access.user._id, withdrawnAt: team.withdrawnAt ?? null,
+      locked: await isLocked(ctx, team), uploadsReady: bucket() !== null, captain, withdrawnAt: team.withdrawnAt ?? null,
       member: await view(rows.find((row) => row.kind === "member" && row.ownerId === access.user._id)),
       team: await view(rows.find((row) => row.kind === "team")),
+      removals: await Promise.all(removals.map(async (row) => {
+        const still = await membershipOf(ctx, row.targetId!, team.season);
+        return { ...(await view(row))!, member: await profileName(ctx, row.targetId!), memberId: still?.teamId === team._id ? still._id : null, captainReason: captain ? row.captainReason ?? null : null };
+      })),
     };
   },
 });
 
-/** Checks who asks, the team and the statement's declared type and size, then records a pending upload. */
+/** What a removal asks with (#672): the member's row and the captain's reason. */
+const removalArgs = { memberId: v.optional(v.id("leagueTeamMembers")), reason: v.optional(v.string()) };
+
+/**
+ * Checks who asks, the team and the statement's declared type and size, and for a removal the member and the reason,
+ * then records a pending upload.
+ */
 export const claim = internalMutation({
-  args: { kind: leagueWithdrawalKind, name: v.string(), type: v.string(), size: v.number() },
+  args: { kind: leagueWithdrawalKind, name: v.string(), type: v.string(), size: v.number(), ...removalArgs },
   handler: async (ctx, args) => {
-    const { user, team } = await asker(ctx, args.kind);
+    const target = args.kind === "removal" && args.memberId ? await ctx.db.get(args.memberId) : null;
+    const { user, team } = await asker(ctx, args.kind, target?.ownerId);
+    const captainReason = args.kind === "removal" ? (args.reason ?? "").trim().replace(/\s+/g, " ") : undefined;
+    if (args.kind === "removal" && !captainReason) fail("VALIDATION", "Tulis alasan mengeluarkan anggota ini.");
+    if (captainReason && captainReason.length > maxRefusalLength) fail("VALIDATION", `Alasan maksimal ${maxRefusalLength} karakter.`);
     if (!bucket()) fail("UPLOADS_OFF", notReady);
     const problem = fileProblem(withdrawalStatement, args.type, args.size);
     if (problem) fail("VALIDATION", problem);
     const now = Date.now();
     const recent = await ctx.db.query("leagueWithdrawals").withIndex("by_team", (q) => q.eq("teamId", team._id).gt("createdAt", now - withdrawalLimits.windowMs)).collect();
     if (recent.length >= withdrawalLimits.uploadsPerHour) fail("RATE_LIMITED", "Timmu terlalu sering mengunggah. Coba lagi sebentar lagi.");
-    const key = `${leagueSeason.replace(/\W+/g, "-")}/${team.code}/pengunduran/${args.kind === "team" ? "tim" : "anggota"}/${crypto.randomUUID()}.pdf`;
+    const key = `${leagueSeason.replace(/\W+/g, "-")}/${team.code}/pengunduran/${{ team: "tim", member: "anggota", removal: "pengeluaran" }[args.kind]}/${crypto.randomUUID()}.pdf`;
     const name = args.name.replace(/[\u0000-\u001f]/g, "").trim().slice(0, 200) || "pernyataan.pdf";
-    const withdrawalId = await ctx.db.insert("leagueWithdrawals", { teamId: team._id, season: leagueSeason, ownerId: user._id, kind: args.kind, key, name, size: args.size, state: "pending", createdAt: now });
+    const withdrawalId = await ctx.db.insert("leagueWithdrawals", {
+      teamId: team._id, season: leagueSeason, ownerId: user._id, kind: args.kind, key, name, size: args.size, state: "pending", createdAt: now, ...(target && { targetId: target.ownerId, captainReason }),
+    });
     return { withdrawalId, key };
   },
 });
@@ -93,7 +125,7 @@ export const claim = internalMutation({
  * content type and the exact size the server accepted. `confirm` must follow the upload; the request exists only then.
  */
 export const request = action({
-  args: { kind: leagueWithdrawalKind, name: v.string(), type: v.string(), size: v.number() },
+  args: { kind: leagueWithdrawalKind, name: v.string(), type: v.string(), size: v.number(), ...removalArgs },
   handler: async (ctx, args): Promise<{ withdrawalId: Id<"leagueWithdrawals">; url: string }> => {
     const { withdrawalId, key } = await ctx.runMutation(internal.leagueWithdrawals.claim, args);
     const config = bucket();
@@ -140,7 +172,7 @@ export const settle = internalMutation({
       await ctx.db.patch(withdrawalId, { state: "rejected", error: error ?? "Tidak terbaca.", checkedAt: now });
       return { error: error ?? "Berkas ini tidak terbaca. Unggah ulang." };
     }
-    const { user, team } = await asker(ctx, row.kind);
+    const { user, team } = await asker(ctx, row.kind, row.targetId);
     if (row.ownerId !== user._id || row.teamId !== team._id) fail("NOT_FOUND", gone);
     await ctx.db.patch(withdrawalId, { state: "waiting", size, sha256, checkedAt: now });
     return {};
@@ -161,8 +193,9 @@ export const cancel = mutation({
   },
 });
 
-/** What a request is called, for staff and the log: "Pengunduran diri anggota · Nama, tim “…”". */
+/** What a request is called, for staff and the log: "Pengunduran diri anggota · Nama, tim “…”", or "Pengeluaran anggota · Nama oleh kapten Nama, tim “…”". */
 export async function withdrawalLabel(ctx: Ctx, row: Doc<"leagueWithdrawals">, team: Doc<"leagueTeams">) {
+  if (row.kind === "removal") return `Pengeluaran anggota · ${await profileName(ctx, row.targetId ?? "")} oleh kapten ${await profileName(ctx, row.ownerId)}, tim “${team.name}”`;
   return `Pengunduran diri ${leagueWithdrawals[row.kind].who} · ${await profileName(ctx, row.ownerId)}, tim “${team.name}”`;
 }
 
@@ -179,8 +212,8 @@ export const access = internalMutation({
     if (!caller?.active || !row || !team || (row.state !== "waiting" && row.state !== "refused" && row.state !== "confirmed")) fail("NOT_FOUND", gone);
     if (row.ownerId === caller.user._id) return { key: row.key, name: row.name };
     if (caller.role === "member" || !caller.profile?.completedAt) fail("NOT_FOUND", gone);
-    const name = withdrawalFileName(team.code, row.kind, await profileName(ctx, row.ownerId));
-    await logAccess(ctx, { actorId: caller.user._id, targetId: row.ownerId, change: "leagueWithdrawalDownload", from: await withdrawalLabel(ctx, row, team), to: name });
+    const name = withdrawalFileName(team.code, row.kind, await profileName(ctx, leaverOf(row) ?? row.ownerId));
+    await logAccess(ctx, { actorId: caller.user._id, targetId: leaverOf(row) ?? row.ownerId, change: "leagueWithdrawalDownload", from: await withdrawalLabel(ctx, row, team), to: name });
     return { key: row.key, name };
   },
 });
@@ -214,6 +247,8 @@ export const staffList = query({
         if (!team) continue;
         rows.push({
           _id: row._id, kind: row.kind, state, reason: row.reason ?? null, askedAt: row.checkedAt ?? row.createdAt, name: row.name, size: row.size, member: await profileName(ctx, row.ownerId),
+          // A captain's request to remove a member (#672): that member, and the captain's reason.
+          target: row.targetId ? await profileName(ctx, row.targetId) : null, captainReason: row.captainReason ?? null,
           team: { name: team.name, code: team.code, trackName: trackName(team.track), paid: await isRegistered(ctx, team), members: (await ctx.db.query("leagueTeamMembers").withIndex("by_team", (q) => q.eq("teamId", team._id)).collect()).length },
           decidedAt: row.decidedAt ?? null, decidedBy: row.decidedBy ? await profileName(ctx, row.decidedBy) : null,
         });
@@ -226,7 +261,9 @@ export const staffList = query({
 /**
  * Staff's decision on a waiting request: "Konfirmasi", or "Tolak" with a reason the one who asked reads. Confirming a
  * member's request takes them out of the team as leaving does, so their registration documents are deleted and leave
- * the count (league.removeRow). Confirming a team's marks it withdrawn: it keeps its record and payment, can no longer
+ * the count (league.removeRow). Confirming a captain's request to remove a member takes that member out as the
+ * captain's own "Keluarkan" does (league.removeByCaptain, #672), if they are still in the team and the one who asked is
+ * still its captain. Either closes any other waiting request about the same member. Confirming a team's marks it withdrawn: it keeps its record and payment, can no longer
  * hand in works, its members' own waiting requests are closed, and they lose the league roles in Discord (#630). Staff never decide on their own team's request.
  * Every decision is logged. No money moves here.
  */
@@ -251,6 +288,14 @@ export const decide = mutation({
       if (team.captainId === row.ownerId) fail("CAPTAIN", "Anggota ini sekarang kapten timnya. Ia perlu menyerahkan peran kapten dulu.");
       await removeRow(ctx, team, member);
     }
+    if (decision === "confirmed" && row.kind === "removal") {
+      const member = row.targetId ? await membershipOf(ctx, row.targetId, team.season) : null;
+      if (!member || member.teamId !== team._id) fail("STALE", "Anggota ini sudah tidak ada di tim itu. Tolak pengajuannya dengan alasan itu.");
+      if (team.captainId !== row.ownerId) fail("STALE", "Yang mengajukan sudah bukan kapten tim ini. Tolak pengajuannya dengan alasan itu.");
+      await removeByCaptain(ctx, team, member, row.ownerId);
+    }
+    const leaver = decision === "confirmed" ? leaverOf(row) : undefined;
+    if (leaver) for (const other of await requestsOf(ctx, team._id)) if (other._id !== row._id && other.state === "waiting" && leaverOf(other) === leaver) await ctx.db.patch(other._id, { state: "cancelled", decidedAt: now });
     if (decision === "confirmed" && row.kind === "team") {
       await ctx.db.patch(team._id, { withdrawnAt: now, updatedAt: now });
       for (const other of await requestsOf(ctx, team._id)) if (other._id !== row._id && other.state === "waiting") await ctx.db.patch(other._id, { state: "cancelled", decidedAt: now });
@@ -258,6 +303,6 @@ export const decide = mutation({
       await syncTeamRoles(ctx, team._id);
     }
     await ctx.db.patch(withdrawalId, { state: decision, reason: why, decidedBy: user._id, decidedAt: now });
-    await logAccess(ctx, { actorId: user._id, targetId: row.ownerId, change: "leagueWithdrawalDecision", from: label, to: why ? `refused: ${why}` : "confirmed" });
+    await logAccess(ctx, { actorId: user._id, targetId: leaverOf(row) ?? row.ownerId, change: "leagueWithdrawalDecision", from: label, to: why ? `refused: ${why}` : "confirmed" });
   },
 });

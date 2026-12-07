@@ -13,7 +13,7 @@ type Member = NonNullable<FunctionReturnType<typeof api.dashboard.member>>;
 const instagramChangedAt = Date.UTC(2026, 10, 12, 3);
 const member: Member = {
   ownerId: "u1", fullName: "Rania Putri", campus: "IPB University", studyProgram: "Ilmu Komputer", instagram: "rania", instagramChangedAt, institutionKind: "campus", revision: 4,
-  email: "rania@example.com", role: "member", active: true, joinedAt: Date.UTC(2026, 8, 1), memberType: "member", division: null, reviewer: false, techSupportHandler: false, leagueDocumentReviewer: false,
+  email: "rania@example.com", role: "member", active: true, joinedAt: Date.UTC(2026, 8, 1), memberType: "member", division: null, reviewer: false, techSupportHandler: false, leagueDocumentReviewer: false, gogoModerator: false,
   tagConfirmed: false, reviewsByTag: false, techSupportByTag: false, card: null, photo: null, photoUploaded: false, accessUpdatedBy: null, submissions: [], appreciations: [], drafts: 0, reviewing: [], discord: null, joinedVia: null,
   discordRoleSync: { configured: true, problem: null },
 };
@@ -34,7 +34,7 @@ afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
 const viewer = (role: DashboardViewer["role"], id = "me"): DashboardViewer => ({
   id: id as DashboardViewer["id"], name: "Saya", email: "me@example.com", role, active: true, onboarded: true, reviewer: true, memberType: null, division: null, tagConfirmed: false,
-  campus: "", studyProgram: "", instagram: "", doorHelper: false, photo: null, photoUploaded: false, techSupportHandler: false, leagueDocumentReviewer: false,
+  campus: "", studyProgram: "", instagram: "", doorHelper: false, photo: null, photoUploaded: false, techSupportHandler: false, leagueDocumentReviewer: false, gogo: role !== "member",
 });
 const show = (role: DashboardViewer["role"] = "admin", id = "me") => render(<ViewerContext.Provider value={viewer(role, id)}><MemberDetail ownerId="u1" /></ViewerContext.Provider>);
 const correction = () => screen.queryByRole("region", { name: "Koreksi profil" });

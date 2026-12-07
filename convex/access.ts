@@ -112,6 +112,34 @@ export async function requireLeagueDocumentReviewer(ctx: QueryCtx | MutationCtx)
   return access;
 }
 
+/**
+ * The Gogo page (#405, #673): owners, and active accounts that are admins or were granted `gogoModerator` (Moderator
+ * Discord) by an owner. The grant opens this page and nothing else; every other staff check stays `requireStaff`.
+ */
+export function managesGogo(role: DashboardRole, profile: Doc<"memberProfiles"> | null) {
+  if (role === "owner") return true;
+  if (!profile || profile.deactivatedAt) return false;
+  return role === "admin" || Boolean(profile.gogoModerator);
+}
+
+/** Gogo's trusted teachers: owners and active moderators. Admins see the list without the grant. */
+export function managesGogoTeachers(role: DashboardRole, profile: Doc<"memberProfiles"> | null) {
+  if (role === "owner") return true;
+  return Boolean(profile?.gogoModerator) && !profile?.deactivatedAt;
+}
+
+export async function requireGogoManager(ctx: QueryCtx | MutationCtx) {
+  const access = await requireMember(ctx);
+  if (!managesGogo(access.role, access.profile)) throw new ConvexError({ code: "FORBIDDEN", message: "Akses ini hanya untuk pengurus dan moderator Discord." });
+  return access;
+}
+
+export async function requireGogoTeacherManager(ctx: QueryCtx | MutationCtx) {
+  const access = await requireGogoManager(ctx);
+  if (!managesGogoTeachers(access.role, access.profile)) throw new ConvexError({ code: "FORBIDDEN", message: "Hanya pemilik dan moderator Discord yang bisa mengubah pengajar Gogo." });
+  return access;
+}
+
 /** Who can ask for a Tech Support mentor: any active, onboarded member, with no community tag required (#92). Narrow it here. */
 export async function requireTechSupportRequester(ctx: QueryCtx | MutationCtx) {
   return requireMember(ctx);

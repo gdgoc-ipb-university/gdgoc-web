@@ -22,6 +22,11 @@ describe("/privasi: Tech League", () => {
       /kapten juga bisa mengeluarkan anggota: kode undangan lalu diganti, dokumen pendaftaran anggota itu ikut terhapus/,
       /kami mencatat nama tim, nama kapten, dan kapan ia dikeluarkan/, /Catatan itu terhapus saat ia membentuk atau bergabung ke tim lagi, atau bersama profil pesertanya/,
     ] },
+    { says: "what a captain's request to remove a member of a registered team keeps, and who sees its reason (#672, D28)", patterns: [
+      /atau kapten meminta panitia mengeluarkan seorang anggota, surat pernyataan bertanda tangan/,
+      /Alasan yang ditulis kapten untuk mengeluarkan anggota disimpan bersama pengajuannya dan hanya terlihat oleh kapten itu serta pemilik dan admin GDGoC IPB/,
+      /anggota yang bersangkutan hanya melihat bahwa ada pengajuan yang menunggu keputusan/, /dengan catatan yang sama di profil pesertanya/,
+    ] },
     { says: "what registering a team keeps", patterns: [/gelombang pendaftaran dan biaya yang terkunci untuk tim, siapa yang mendaftarkan dan kapan/] },
     { says: "what goes to Ngonlenin for payment, and what never reaches the chapter (#461)", patterns: [
       /Ngonlenin \(ngonlenin\.id\)/, /tidak ada data anggota lain/, /kami tidak menerima nomor rekening, kartu, atau saldo dompet digitalmu/,

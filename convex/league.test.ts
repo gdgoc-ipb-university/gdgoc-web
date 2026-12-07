@@ -371,11 +371,11 @@ describe("a captain removes a member (#672)", () => {
     expect(await participantOf(t, member.id)).not.toHaveProperty("removal");
   });
 
-  it("refuses once the team is registered (D25), and changes nothing", async () => {
+  it("refuses once the team is registered, where the captain asks the committee instead (D28), and changes nothing", async () => {
     const { t, captain, third, teamId, code, rowOf } = await three();
     await captain.mutation(api.league.register, { accepted: true });
     const refused = captain.mutation(api.league.removeMember, { memberId: await rowOf(third.id) });
-    await expect(refused).rejects.toMatchObject({ data: { code: "LOCKED", message: expect.stringContaining("pengunduran diri") } });
+    await expect(refused).rejects.toMatchObject({ data: { code: "LOCKED", message: expect.stringContaining("surat pernyataan yang dikonfirmasi panitia") } });
     expect(await rowsOf(t, teamId)).toHaveLength(3);
     expect(await teamOf(captain)).toMatchObject({ inviteCode: code });
     expect(await participantOf(t, third.id)).not.toHaveProperty("removal");

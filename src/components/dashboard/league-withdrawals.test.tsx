@@ -39,6 +39,20 @@ describe("Tech League withdrawals for staff", () => {
     expect(within(section).queryByRole("listitem")).toBeNull();
   });
 
+  it("shows a captain's request to remove a member with the member, the captain's reason, and what confirming does (#672)", async () => {
+    rows = [row({ kind: "removal", member: "Rania Putri", target: "Bima Sakti", captainReason: "Tidak pernah ikut mengerjakan karya." })];
+    const { container } = render(<LeagueWithdrawals />);
+    const item = screen.getByRole("listitem");
+    expect(within(item).getByRole("heading").textContent).toBe("Kapten mengeluarkan anggota · Bima Sakti");
+    expect(item.textContent).toContain("diajukan Rania Putri (kapten)");
+    expect(item.textContent).toContain("Alasan kapten: Tidak pernah ikut mengerjakan karya.");
+    fireEvent.click(within(item).getByRole("button", { name: "Konfirmasi Kapten mengeluarkan anggota · Bima Sakti" }));
+    expect(within(item).getByRole("group").textContent).toContain("Bima Sakti dikeluarkan dari Tim Hujan, dan dokumen pendaftarannya dihapus. Kode undangan tim diganti.");
+    await accessible(container);
+    fireEvent.click(within(item).getByRole("button", { name: "Ya, konfirmasi" }));
+    await waitFor(() => expect(calls).toEqual([["leagueWithdrawals:decide", { withdrawalId: "w1", decision: "confirmed" }]]));
+  });
+
   it("confirms a member's request only after a second click that says what happens", async () => {
     rows = [row()];
     const { container } = render(<LeagueWithdrawals />);

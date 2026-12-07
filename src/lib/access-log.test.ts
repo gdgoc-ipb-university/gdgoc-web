@@ -110,6 +110,13 @@ describe("access log sentences", () => {
     ]);
   });
 
+  it("describes granting and revoking Moderator Discord (#673)", () => {
+    expect([entry("gogoModerator", "off", "on"), entry("gogoModerator", "on", "off")].map(accessSentence)).toEqual([
+      "Aldio Lisafron menjadikan Rania Putri moderator Discord, yang mengelola Gogo.",
+      "Aldio Lisafron mencabut akses moderator Discord dari Rania Putri.",
+    ]);
+  });
+
   it("describes staff removing a profile photo", () => {
     expect(accessSentence(entry("photo", "uploaded", "removed"))).toBe("Aldio Lisafron menghapus foto profil Rania Putri.");
   });

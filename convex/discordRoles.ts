@@ -253,7 +253,11 @@ export const removeRoles = internalAction({
 
 /** The reconcile's spacing between runs, so a day's sync of every member stays far below Discord's rate limits. */
 export const reconcileSpacingMs = 1_000;
-const reconcilePage = 100;
+/**
+ * Links one reconcile page asks to sync (#667). Each costs the page's mutation a read, a scheduled run and a patch, and a
+ * mutation has 1 second: 100 sat right at that limit on production, so a later page timed out and ended the chain.
+ */
+export const reconcilePage = 20;
 /** Removals one reconcile retries, so a pile of them can't push the run past Convex's limit on scheduled calls. */
 const reconcileRemovals = 200;
 

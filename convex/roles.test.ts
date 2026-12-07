@@ -140,6 +140,19 @@ describe("roles (#701)", () => {
     await expect(owner.mutation(api.roles.assign, { roleId: id, ownerId: "nobody" })).rejects.toThrow("Member tidak ditemukan");
   });
 
+  it("finds by name only the members a role can still be given to", async () => {
+    const t = setup();
+    const owner = await account(t, "owner@example.com", { profile: { fullName: "Rania Pemilik" } });
+    const given = await account(t, "rania.putri@example.com", { profile: { fullName: "Rania Putri" } });
+    const free = await account(t, "rania.sari@example.com", { profile: { fullName: "Rania Sari", memberType: "core", division: "Technical" } });
+    await account(t, "rania.nonaktif@example.com", { profile: { fullName: "Rania Nonaktif", deactivatedAt: 1 } });
+    await account(t, "rania.baru@example.com", { onboarded: false, profile: { fullName: "Rania Baru" } });
+    const id = await owner.mutation(api.roles.create, { name: "Panitia", ...plain, permissions: ["league.view"] });
+    await owner.mutation(api.roles.assign, { roleId: id, ownerId: given.id });
+    expect(await owner.query(api.roles.candidates, { roleId: id, search: "Rania" })).toEqual([{ ownerId: free.id, name: "Rania Sari", tag: "Core Team · Technical" }]);
+    expect(await owner.query(api.roles.candidates, { roleId: id, search: "R" })).toEqual([]);
+  });
+
   it("gives a tag role by tag only, lists its holders apart, and keeps by-tag and by-hand roles apart", async () => {
     const t = setup();
     const owner = await account(t, "owner@example.com");

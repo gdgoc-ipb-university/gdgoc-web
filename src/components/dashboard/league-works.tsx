@@ -2,8 +2,7 @@
 
 import { api } from "../../../convex/_generated/api";
 import { signedUrlSeconds } from "@/lib/league-submission";
-import { jakartaStamp } from "@/lib/league-team";
-import { LoadingPanel } from "../appreciation/shared";
+import { LoadingPanel, dateLabel } from "../appreciation/shared";
 import { WorksSummary } from "../league/works";
 import { STAFF_RELOAD_MS, useLoadedQuery } from "./loaded-query";
 
@@ -25,14 +24,14 @@ export function LeagueWorks() {
           <summary>
             <strong>{row.name}</strong> <span className="dash-league-code">{row.code}</span> <span>{row.trackName}</span>
             <span className="app-status dash-status" data-status="done">{row.history.length ? `Terkumpul, diubah ${row.history.length} kali` : "Terkumpul"}</span>
-            <span className="app-small">{jakartaStamp(row.final.submittedAt)}</span>
+            <span className="app-small">{dateLabel(row.final.submittedAt)}</span>
           </summary>
-          <p className="app-small">{row.history.length ? "Terakhir diubah" : "Dikumpulkan"} {jakartaStamp(row.final.submittedAt)} oleh {row.final.submittedBy}. Nomor tanda terima <span className="dash-league-code dash-league-id">{row.final.receipt}</span>. {row.history.length ? `Diubah ${row.history.length} kali sejak pertama dikumpulkan.` : "Belum pernah diubah."}</p>
+          <p className="app-small">{row.history.length ? "Terakhir diubah" : "Dikumpulkan"} {dateLabel(row.final.submittedAt)} oleh {row.final.submittedBy}. Nomor tanda terima <span className="dash-league-code dash-league-id">{row.final.receipt}</span>. {row.history.length ? `Diubah ${row.history.length} kali sejak pertama dikumpulkan.` : "Belum pernah diubah."}</p>
           <WorksSummary track={row.track} works={row.final} hashes />
           {row.history.length > 0 && <details className="dash-league-history">
             <summary>Riwayat ({row.history.length} simpanan sebelumnya)</summary>
             <ol>{row.history.map((past) => <li key={past.receipt}>
-              <p className="app-small">{jakartaStamp(past.submittedAt)} oleh {past.submittedBy}. Nomor tanda terima <span className="dash-league-code dash-league-id">{past.receipt}</span>.</p>
+              <p className="app-small">{dateLabel(past.submittedAt)} oleh {past.submittedBy}. Nomor tanda terima <span className="dash-league-code dash-league-id">{past.receipt}</span>.</p>
               <WorksSummary track={row.track} works={past} hashes />
             </li>)}</ol>
           </details>}

@@ -81,12 +81,12 @@ describe("Tech League payments for staff", () => {
     expect(qris.textContent).toContain("Tim PelangiXYZ789Rp150.000+ biaya layanan Rp4.959 · Gelombang reguler");
     expect(transfer.textContent).toContain("Rp150.000Gelombang reguler");
     expect(qris.textContent).toContain("LunasDikonfirmasi: Webhook");
-    expect(qris.textContent).toContain("lunas 2026-12-10 10:20 WIB");
+    expect(qris.textContent).toContain("lunas 10 Des 2026, 10.20 WIB");
     // On a phone each attempt is a card, its cells named (#686).
     expect([...qris.querySelectorAll("td")].map((cell) => cell.getAttribute("data-label"))).toEqual(["Jumlah", "Cara bayar", "Status", "Waktu", "ID Ngonlenin"]);
     const check = screen.getByText(/^Perlu dicek/).parentElement!;
     expect(check.textContent).toContain("Perlu dicek (2)");
-    expect(check.textContent).toContain("tx-lost · Rp150.000 · diterima 2026-12-10 12:00 WIB · tanpa percobaan");
+    expect(check.textContent).toContain("tx-lost · Rp150.000 · diterima 10 Des 2026, 12.00 WIB · tanpa percobaan");
     // Tim Pelangi paid by QRIS and was also marked paid by transfer: both rows and the list flag it for a refund.
     expect(check.textContent).toContain("Tim Pelangi XYZ789 · dibayar dua kali, perlu refund manual");
     for (const row of [transfer, qris]) expect(row.textContent).toContain("Dibayar dua kali, perlu refund manual");

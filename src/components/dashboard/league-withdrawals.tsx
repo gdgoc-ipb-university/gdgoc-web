@@ -6,7 +6,7 @@ import type { FunctionReturnType } from "convex/server";
 import { api } from "../../../convex/_generated/api";
 import { readableError } from "@/lib/draft-session";
 import { megabytes, signedUrlSeconds } from "@/lib/league-submission";
-import { jakartaStamp } from "@/lib/league-team";
+import { dateLabel } from "../appreciation/shared";
 import { maxRefusalLength, withdrawalLabels } from "@/lib/league-withdrawal";
 import { LoadingPanel } from "../appreciation/shared";
 import { StatementDownload } from "../league/withdrawal";
@@ -53,10 +53,10 @@ function Withdrawal({ row }: { row: Row }) {
       <h3 id={id}>{what}</h3>
       <span className="app-status" data-status={tone[row.state]}>{withdrawalLabels[row.state]}</span>
     </div>
-    <p className="app-small">{row.team.name} <span className="dash-league-code">{row.team.code}</span> · {row.team.trackName} · {row.team.members} anggota · {row.team.paid ? "lunas" : "belum bayar"} · diajukan {row.member}{row.kind === "removal" && " (kapten)"}, {jakartaStamp(row.askedAt)}</p>
+    <p className="app-small">{row.team.name} <span className="dash-league-code">{row.team.code}</span> · {row.team.trackName} · {row.team.members} anggota · {row.team.paid ? "lunas" : "belum bayar"} · diajukan {row.member}{row.kind === "removal" && " (kapten)"}, {dateLabel(row.askedAt)}</p>
     {row.captainReason && <p className="app-small">Alasan kapten: {row.captainReason}</p>}
     <p className="dash-league-doc-file"><span>{row.name} · {megabytes(row.size)}</span> <StatementDownload withdrawalId={row._id} label={`surat ${what}`} /></p>
-    {row.state !== "waiting" && <p className="app-small">{withdrawalLabels[row.state]}{row.decidedBy && ` oleh ${row.decidedBy}`}{row.decidedAt && `, ${jakartaStamp(row.decidedAt)}`}.{row.reason && ` Alasan: ${row.reason}`}</p>}
+    {row.state !== "waiting" && <p className="app-small">{withdrawalLabels[row.state]}{row.decidedBy && ` oleh ${row.decidedBy}`}{row.decidedAt && `, ${dateLabel(row.decidedAt)}`}.{row.reason && ` Alasan: ${row.reason}`}</p>}
     {row.state === "waiting" && (mode === "refuse" ? <form className="dash-league-doc-ask" onSubmit={(event) => { event.preventDefault(); void send("refused"); }} noValidate>
       <label htmlFor={`${id}-reason`}>Alasan menolak</label>
       <textarea id={`${id}-reason`} rows={3} maxLength={maxRefusalLength} value={reason} disabled={busy} onChange={(event) => { setReason(event.target.value); setError(""); }}

@@ -9,11 +9,11 @@ import { readableError } from "@/lib/draft-session";
 import { importLimits, parseDelimited } from "@/lib/enrolment-import";
 import { NO_COLUMN, guessRegistrationColumns, planRegistrations, registrationBatch, type RegistrationColumns } from "@/lib/league-import";
 import { registrationFilterLabels, registrationFilters, staffTabLabels, staffTabs, standingFilterLabels, standingFilters, type RegistrationFilter, type StaffTab, type StandingFilter } from "@/lib/league-staff";
-import { jakartaStamp, leagueTeamSize, leagueTracks, priceLabel, registrationLabels, standingLabels, teamsCsv, teamsFileName, trackName, type LeagueTrack, type RegistrationState, type TeamStanding } from "@/lib/league-team";
+import { leagueTeamSize, leagueTracks, priceLabel, registrationLabels, standingLabels, teamsCsv, teamsFileName, trackName, type LeagueTrack, type RegistrationState, type TeamStanding } from "@/lib/league-team";
 import { withdrawnLabel } from "@/lib/league-withdrawal";
 import type { ListSpec } from "@/lib/list-params";
 import { waveOf } from "@/lib/tech-league";
-import { LoadingPanel } from "../appreciation/shared";
+import { LoadingPanel, dateLabel } from "../appreciation/shared";
 import { PixelIcon } from "../pixel-icons";
 import { Select } from "../select";
 import { DashboardDialog, DialogContent, DialogFooter, Pagination, useKeptResult } from "./data-table";
@@ -187,7 +187,7 @@ function TeamRow({ row, removalsHref, onMarkPaid }: { row: Row; removalsHref: st
     <th scope="row" className="dash-table-member"><span className="dash-table-stack">{row.name}<small className="dash-league-code">{row.code}</small></span>
       {/* A captain's request to remove a member (#672) waits for staff, so the team comes first. */}
       {row.pendingRemovals.map((removal) => <p key={removal.withdrawalId} className="dash-league-pending">
-        Kapten minta mengeluarkan {removal.member}, diajukan {jakartaStamp(removal.askedAt)}.{" "}
+        Kapten minta mengeluarkan {removal.member}, diajukan {dateLabel(removal.askedAt)}.{" "}
         {removalsHref ? <Link href={removalsHref} scroll={false}>Putuskan di Pengunduran diri</Link> : "Menunggu keputusan panitia."}
       </p>)}</th>
     <td data-label="Kategori">{row.trackName}</td>
@@ -200,10 +200,10 @@ function TeamRow({ row, removalsHref, onMarkPaid }: { row: Row; removalsHref: st
       {/* Registration documents (#520): "Diterima" once paid and all accepted, else how many are. */}
       <span className="app-status dash-status" data-status={row.accepted ? "done" : "missing"}>{row.accepted ? "Diterima" : `Dokumen ${row.documents.accepted}/${row.documents.needed}`}</span>
       {/* The committee confirmed the team's withdrawal (#589). */}
-      {row.withdrawnAt && <span className="app-status dash-status" data-status="missing" title={`Dikonfirmasi ${jakartaStamp(row.withdrawnAt)}`}>{withdrawnLabel}</span>}
+      {row.withdrawnAt && <span className="app-status dash-status" data-status="missing" title={`Dikonfirmasi ${dateLabel(row.withdrawnAt)}`}>{withdrawnLabel}</span>}
     </span>
     {/* "Daftar"'s lock (#459): the wave and price it locked, when (and whether before the guidebook), and the deadline to pay. */}
-    {row.lock && <small className="dash-league-lock">{waveOf(row.lock.wave).label} · {priceLabel(row.lock.price)} · didaftarkan {jakartaStamp(row.lock.lockedAt)}{row.lock.guidebookAccepted === false && ", sebelum guidebook terbit"} · bayar sebelum {jakartaStamp(row.lock.payBy)}</small>}
+    {row.lock && <small className="dash-league-lock">{waveOf(row.lock.wave).label} · {priceLabel(row.lock.price)} · didaftarkan {dateLabel(row.lock.lockedAt)}{row.lock.guidebookAccepted === false && ", sebelum guidebook terbit"} · bayar sebelum {dateLabel(row.lock.payBy)}</small>}
     {row.lock && row.registration !== "paid" && <button type="button" className="text-button" aria-label={`Tandai ${row.name} lunas`} onClick={onMarkPaid}>Tandai lunas</button>}</div></td>
   </tr>;
 }

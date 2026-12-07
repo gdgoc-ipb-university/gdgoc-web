@@ -182,7 +182,7 @@ const queries: [string, Any, Role[], (ids: Ids) => object][] = [
   ["gatherings.exportCheckIns", api.gatherings.exportCheckIns, STAFF, (ids) => ({ id: ids.gathering })],
   ["discordRoles.health", api.discordRoles.health, STAFF, () => ({})],
   ["gogo.overview", api.gogo.overview, GOGO, () => ({})],
-  ["gogo.facts", api.gogo.facts, GOGO, () => ({})],
+  ["gogo.facts", api.gogo.facts, GOGO, () => ({ search: "", filter: "all" as const, page: 1, pageSize: 25 })],
   ["gogo.auditLog", api.gogo.auditLog, GOGO, () => ({ paginationOpts: page })],
   ["gogo.teachers", api.gogo.teachers, GOGO, () => ({})],
   ["gogo.teacherCandidates", api.gogo.teacherCandidates, GOGO_TEACHERS, () => ({ search: "Rania" })],

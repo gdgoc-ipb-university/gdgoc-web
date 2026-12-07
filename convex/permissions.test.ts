@@ -1,6 +1,5 @@
 /**
- * Permissions from roles (#698, #702): the check, the seeded system roles, and clearing the fields the old grants kept,
- * which give nothing since #702.
+ * Permissions from roles (#698, #702): the check and the seeded system roles.
  */
 import { convexTest } from "convex-test";
 import betterAuthTest from "@convex-dev/better-auth/test";
@@ -81,14 +80,13 @@ const keysOf = (caller: Caller) => caller.run(async (ctx) => {
 describe("seedRoles (#698, #702)", () => {
   it("creates the seven system roles, gives no one a role, and keeps roles edited since", async () => {
     const t = setup();
-    // A field the old grants kept gives no role any more.
-    const admin = await account(t, "admin@example.com", "Admin", { role: "admin", appreciationReviewer: true });
+    const member = await account(t, "rania@example.com", "Rania");
     expect(await t.mutation(internal.access.seedRoles, {})).toEqual({ created: systemRoles.map((role) => role.system) });
     const roles = await t.run((ctx) => ctx.db.query("roles").collect());
     expect(roles.map(({ name, permissions, tagDivision, system }) => ({ name, permissions, tagDivision, system })))
       .toEqual(systemRoles.map(({ name, permissions, system, ...role }) => ({ name, permissions, tagDivision: "tagDivision" in role ? role.tagDivision : undefined, system })));
     expect(await t.run((ctx) => ctx.db.query("roleAssignments").collect())).toEqual([]);
-    expect(await keysOf(admin)).toEqual([]);
+    expect(await keysOf(member)).toEqual([]);
 
     await t.run(async (ctx) => ctx.db.patch((await ctx.db.query("roles").withIndex("by_system", (q) => q.eq("system", "admin")).unique())!._id, { name: "Pengurus Inti" }));
     expect(await t.mutation(internal.access.seedRoles, {})).toEqual({ created: [] });
@@ -155,24 +153,5 @@ describe("permissions from roles (#698)", () => {
     const counts = await accounts.owner.mutation(api.dashboard.deleteAccount, { ownerId: accounts.everything.id, confirmName: "Semua" });
     expect(counts.roleAssignments).toBe(4);
     expect(await t.run((ctx) => ctx.db.query("roleAssignments").filter((q) => q.eq(q.field("ownerId"), accounts.everything.id)).collect())).toEqual([]);
-  });
-});
-
-describe("unsetOldGrants (#702)", () => {
-  it("clears the old grant fields from every profile that has one, changing no one's access, and finds none the second time", async () => {
-    const { t, accounts } = await fixture();
-    const old = { role: "admin" as const, appreciationReviewer: true, techSupportHandler: true, leagueDocumentReviewer: true, gogoModerator: true };
-    await t.run(async (ctx) => {
-      for (const [caller, fields] of [[accounts.admin, { role: "admin" as const }], [accounts.everything, old], [accounts.adminInactive, { role: "admin" as const, gogoModerator: true }]] as const) {
-        const profile = (await ctx.db.query("memberProfiles").withIndex("by_owner", (q) => q.eq("ownerId", caller.id)).unique())!;
-        await ctx.db.patch(profile._id, fields);
-      }
-    });
-    const before = await Promise.all(Object.values(accounts).map(keysOf));
-    expect(await t.mutation(internal.access.unsetOldGrants, {})).toEqual({ checked: 16, cleared: 3 });
-    const profiles = await t.run((ctx) => ctx.db.query("memberProfiles").collect());
-    for (const field of Object.keys(old)) expect(profiles.filter((profile) => field in profile), field).toEqual([]);
-    expect(await Promise.all(Object.values(accounts).map(keysOf))).toEqual(before);
-    expect(await t.mutation(internal.access.unsetOldGrants, {})).toEqual({ checked: 16, cleared: 0 });
   });
 });

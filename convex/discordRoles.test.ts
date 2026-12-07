@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { api, components, internal } from "./_generated/api";
 import schema from "./schema";
 import { retryDelays } from "./discordApi";
+import { reconcilePage, reconcileSpacingMs } from "./discordRoles";
 
 const modules = import.meta.glob("./**/*.ts");
 const guild = "900000000000000001";
@@ -447,6 +448,26 @@ describe("the daily reconcile", () => {
     await wait(t, 1000);
     expect(discord.rolesOf("222")).toEqual([...roles("member", "core", "technical"), handGiven].sort());
     expect(discord.calls.filter((call) => call.method === "GET").map((call) => call.path.split("/").pop())).toEqual(["111", "222"]);
+  });
+
+  it("reaches every linked member across pages, each page small enough for one mutation (#667)", async () => {
+    const t = setup();
+    const discord = fakeDiscord();
+    const count = reconcilePage + 1;
+    for (let index = 0; index < count; index++) {
+      const member = await account(t, `anggota${index}@example.com`);
+      await linkDiscord(t, member.id, String(1000 + index));
+    }
+    await runDue(t);
+    // By hand in Discord: Member taken from everyone.
+    for (let index = 0; index < count; index++) discord.members.get(String(1000 + index))!.delete(ids.member);
+
+    await t.mutation(internal.discordRoles.reconcile, {});
+    expect(await t.run(async (ctx) => (await ctx.db.system.query("_scheduled_functions").collect())
+      .filter((job) => job.state.kind === "pending" && job.name.includes("sync")).length)).toBe(reconcilePage);
+    await wait(t, (count + 1) * reconcileSpacingMs);
+    await wait(t, (count + 1) * reconcileSpacingMs);
+    for (let index = 0; index < count; index++) expect(discord.rolesOf(String(1000 + index))).toEqual(roles("member"));
   });
 
   it("moves a member's waiting run up when the site changes them", async () => {

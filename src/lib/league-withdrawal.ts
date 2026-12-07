@@ -1,3 +1,4 @@
+import { berkasFolder } from "./league-categories";
 import { maxReasonLength } from "./league-document";
 import type { FileField } from "./league-submission";
 import { registrationState } from "./league-team";
@@ -12,12 +13,12 @@ export type WithdrawalState = "pending" | "rejected" | "waiting" | "confirmed" |
 
 /**
  * The two withdrawals: the button's words, and Program & Development's template for the statement with the title they
- * give it. The templates are Google Docs in P&D's berkas folder (ipb.link/berkas-tech-league, "Surat Pernyataan"),
- * reached through their short links, so P&D can replace a document without a change here (#656).
+ * give it. The templates are in P&D's view-only berkas folder (ipb.link/berkas-tech-league, "Surat Pernyataan"), which
+ * both link to, so P&D can replace a document there without a change here (#656).
  */
 export const leagueWithdrawals: Record<WithdrawalKind, { label: string; template: string; templateTitle: string; who: string }> = {
-  member: { label: "Mengundurkan diri dari tim", template: "https://ipb.link/pengunduran-anggota-tech-league", templateTitle: "Template Surat Pernyataan Pengunduran Diri Anggota Tim", who: "anggota" },
-  team: { label: "Tim mengundurkan diri", template: "https://ipb.link/pengunduran-tim-tech-league", templateTitle: "Template Surat Pernyataan Pengunduran Tim", who: "tim" },
+  member: { label: "Mengundurkan diri dari tim", template: berkasFolder, templateTitle: "Template Surat Pernyataan Pengunduran Diri Anggota Tim", who: "anggota" },
+  team: { label: "Tim mengundurkan diri", template: berkasFolder, templateTitle: "Template Surat Pernyataan Pengunduran Tim", who: "tim" },
 };
 
 /** The signed statement: one PDF, at most 2 MB, from the template. */

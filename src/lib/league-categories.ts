@@ -18,9 +18,12 @@ type Category = {
 };
 
 // The templates are the guidebooks' "Tautan Penting", at the short links Program & Development give there (#656), so
-// they can point one at a new document without a change here.
+// they can point one at a new document without a change here. The letters (surat) are the exception: P&D moved them to a
+// new view-only Drive folder on 7 December 2026, and the page links the folder, not each file.
+/** P&D's view-only berkas folder, where the statement letters are. */
+export const berkasFolder = "https://ipb.link/berkas-tech-league";
 /** The statement of originality every team fills in. */
-export const originalityTemplate = { label: "Template Surat Pernyataan Orisinalitas", href: "https://ipb.link/orisinalitas-tech-league" } as const;
+export const originalityTemplate = { label: "Template Surat Pernyataan Orisinalitas", href: berkasFolder } as const;
 /** The proposal's cover, which every category's proposal uses. */
 export const coverTemplate = { label: "Template cover proposal", href: "https://ipb.link/cover-proposal-tech-league" } as const;
 

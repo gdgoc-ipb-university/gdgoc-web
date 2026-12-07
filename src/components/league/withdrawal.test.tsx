@@ -63,7 +63,7 @@ describe("withdrawing from a registered team", () => {
     const form = within(panel()).getByRole("form", { name: "Mengundurkan diri dari tim" });
     expect(document.activeElement?.textContent).toBe("Mengundurkan diri dari tim");
     expect(form.textContent).toContain("Biaya pendaftaran dan biaya layanan pembayaran tidak dikembalikan.");
-    expect(within(form).getByRole("link", { name: "Template Surat Pernyataan Pengunduran Diri Anggota Tim" }).getAttribute("href")).toBe("https://ipb.link/pengunduran-anggota-tech-league");
+    expect(within(form).getByRole("link", { name: "Template Surat Pernyataan Pengunduran Diri Anggota Tim" }).getAttribute("href")).toBe("https://ipb.link/berkas-tech-league");
     expect(form.textContent).toContain("PDF, maksimal 2 MB");
     await accessible(container);
     // Nothing is sent without a statement, or with a file that is not a PDF.
@@ -111,7 +111,7 @@ describe("withdrawing from a registered team", () => {
     expect(panel().textContent).toContain("Untuk keluar sendiri, serahkan peran kapten ke anggota lain dulu.");
     fireEvent.click(within(panel()).getByRole("button", { name: "Tim mengundurkan diri" }));
     const form = within(panel()).getByRole("form", { name: "Tim mengundurkan diri" });
-    expect(within(form).getByRole("link", { name: "Template Surat Pernyataan Pengunduran Tim" }).getAttribute("href")).toBe("https://ipb.link/pengunduran-tim-tech-league");
+    expect(within(form).getByRole("link", { name: "Template Surat Pernyataan Pengunduran Tim" }).getAttribute("href")).toBe("https://ipb.link/berkas-tech-league");
     expect(form.textContent).toContain("Biaya pendaftaran dan biaya layanan pembayaran tidak dikembalikan.");
     await accessible(container);
     fireEvent.change(within(form).getByLabelText(/Surat pernyataan pengunduran diri/), { target: { files: [pdf()] } });
@@ -125,8 +125,8 @@ describe("withdrawing from a registered team", () => {
   });
 
   describe("the resignation letter template (#656)", () => {
-    const memberTemplate = { name: "Template Surat Pernyataan Pengunduran Diri Anggota Tim", href: "https://ipb.link/pengunduran-anggota-tech-league" };
-    const teamTemplate = { name: "Template Surat Pernyataan Pengunduran Tim", href: "https://ipb.link/pengunduran-tim-tech-league" };
+    const memberTemplate = { name: "Template Surat Pernyataan Pengunduran Diri Anggota Tim", href: "https://ipb.link/berkas-tech-league" };
+    const teamTemplate = { name: "Template Surat Pernyataan Pengunduran Tim", href: "https://ipb.link/berkas-tech-league" };
     const links = () => within(panel()).queryAllByRole("link").filter((link) => /^Template Surat Pernyataan Pengunduran/.test(link.textContent ?? "")).map((link) => ({ name: link.textContent?.trim(), href: link.getAttribute("href"), target: link.getAttribute("target") }));
     // Registered and not yet paid: "Daftar" pressed, its deadline to pay still ahead.
     const unpaid = { paid: null, lock: { wave: "regular", price: 79000, payBy: Date.now() + 86_400_000, lockedAt: Date.now() } };

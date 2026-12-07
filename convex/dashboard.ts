@@ -5,7 +5,7 @@ import { components } from "./_generated/api";
 import type { Doc } from "./_generated/dataModel";
 import { authComponent, isOwner, isReviewer, reviewsByTag } from "./auth";
 import { logAccess, tagValue } from "./accessLog";
-import { dashboardAccess, handlesLeagueDocuments, handlesTechSupport, handlesTechSupportByTag, isActive, requireMember, requireStaff, roleOf } from "./access";
+import { dashboardAccess, handlesLeagueDocuments, handlesTechSupport, handlesTechSupportByTag, isActive, managesGogo, requireMember, requireStaff, roleOf } from "./access";
 import { memberType } from "./schema";
 import { syncBoardVisibility } from "./bogorRun";
 import { clearPhoto, photoUrl } from "./photos";
@@ -32,6 +32,8 @@ export const viewer = query({
       techSupportHandler: handlesTechSupport(access.role, access.profile),
       // Reviews Tech League registration documents (#520): owners, admins, and members an owner granted it.
       leagueDocumentReviewer: handlesLeagueDocuments(access.role, access.profile),
+      // The Gogo page (#673): staff and Moderator Discord. Who changes its teachers comes with `gogo.overview`.
+      gogo: managesGogo(access.role, access.profile),
       memberType: access.profile?.memberType ?? null, division: access.profile?.division ?? null,
       tagConfirmed: Boolean(access.profile?.tagConfirmedAt),
       campus: access.profile?.campus ?? "", studyProgram: access.profile?.studyProgram ?? "", instagram: access.profile?.instagram ?? "",
@@ -63,6 +65,8 @@ async function memberRow(ctx: QueryCtx | MutationCtx, profile: Doc<"memberProfil
     techSupportHandler: Boolean(profile.techSupportHandler),
     // The granted review of Tech League registration documents only (#520); owners and admins review by role.
     leagueDocumentReviewer: Boolean(profile.leagueDocumentReviewer),
+    // The granted Moderator Discord (#673): the Gogo page with its teachers. Admins manage the rest of Gogo by role.
+    gogoModerator: Boolean(profile.gogoModerator),
     // "league" for a member who finished the kenalan through Tech League's path (#464), which the closed member oprec lets in.
     joinedVia: profile.joinedVia ?? null,
     // Staff set or confirmed the community tag; a confirmed Media & Creative Core Team or BoD tag reviews Apresiasi too.
@@ -464,6 +468,24 @@ export const setLeagueDocumentReviewer = mutation({
     if (args.reviewer && !row.active) throw new ConvexError("Aktifkan kembali akun ini sebelum menjadikannya pemeriksa dokumen.");
     await patchProfile(ctx, profile._id, { leagueDocumentReviewer: args.reviewer ? true : undefined, accessUpdatedBy: actor.user._id });
     await logAccess(ctx, { actorId: actor.user._id, targetId: args.ownerId, change: "leagueDocumentReviewer", from: args.reviewer ? "off" : "on", to: args.reviewer ? "on" : "off" });
+  },
+});
+
+/**
+ * Owners grant or revoke Moderator Discord (#673): the Gogo page, its teachers included, for an active member or admin
+ * (admins manage the rest of Gogo by role, but not the teachers). It opens nothing else. Logged like the other grants.
+ */
+export const setGogoModerator = mutation({
+  args: { ownerId: v.string(), moderator: v.boolean() },
+  handler: async (ctx, args) => {
+    const actor = await requireMember(ctx);
+    if (actor.role !== "owner") throw new ConvexError({ code: "FORBIDDEN", message: "Hanya pemilik yang bisa mengatur moderator Discord." });
+    const { profile, row } = await target(ctx, args.ownerId);
+    if (args.moderator && row.role === "owner") throw new ConvexError("Pemilik sudah bisa mengelola Gogo.");
+    if (row.gogoModerator === args.moderator) return;
+    if (args.moderator && !row.active) throw new ConvexError("Aktifkan kembali akun ini sebelum menjadikannya moderator Discord.");
+    await patchProfile(ctx, profile._id, { gogoModerator: args.moderator ? true : undefined, accessUpdatedBy: actor.user._id });
+    await logAccess(ctx, { actorId: actor.user._id, targetId: args.ownerId, change: "gogoModerator", from: args.moderator ? "off" : "on", to: args.moderator ? "on" : "off" });
   },
 });
 

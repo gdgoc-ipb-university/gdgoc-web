@@ -267,7 +267,7 @@ const mutations: [string, Any, Role[], (ids: Ids) => object][] = [
  */
 const KEYS: Record<string, [Permission, ...Permission[]]> = {
   "dashboard.members": ["members.view"], "dashboard.member": ["members.view"], "dashboard.stats": ["members.view"], "discordRoles.health": ["members.view"],
-  "dashboard.exportMembers": ["members.export"],
+  "dashboard.exportMembers": ["members.export"], "cohorts.exportBevy": ["members.export"],
   "dashboard.accessLog": ["accessLog.view"], "dashboard.deleteAccount": ["members.delete"],
   "dashboard.setActive": ["members.manage"], "dashboard.correctProfile": ["members.manage"], "photos.removeFor": ["members.manage"],
   "dashboard.setMemberType": ["members.manage", "techSupport.handle"],
@@ -276,6 +276,14 @@ const KEYS: Record<string, [Permission, ...Permission[]]> = {
   "dashboard.setLeagueDocumentReviewer": ["roles.manage", "league.documents.review"], "dashboard.setGogoModerator": ["roles.manage", "gogo.teachers.manage"],
   "memberOprec.panel": ["members.oprec"], "memberOprec.set": ["members.oprec"], "discordRoles.resync": ["discord.resync"],
   "cards.printSelection": ["cards.manage"], "cards.printCards": ["cards.manage"], "cards.issueFor": ["cards.manage"], "cards.setRevoked": ["cards.manage"],
+  "assignments.adminList": ["assignments.manage"], "assignments.slugPreview": ["assignments.manage"], "assignments.create": ["assignments.manage"],
+  "assignments.update": ["assignments.manage"], "assignments.setStatus": ["assignments.manage"], "assignments.remove": ["assignments.manage"],
+  "assignments.setReviewer": ["assignments.manage"], "flags.solves": ["assignments.review"],
+  "cohorts.list": ["programs.view"], "cohorts.roster": ["programs.view"],
+  ...Object.fromEntries(["create", "update", "importEnrolments", "setRole", "setStatus", "setEmail", "setMentor", "createTeam", "renameTeam", "deleteTeam", "setTeam"]
+    .map((name) => [`cohorts.${name}`, ["programs.manage"]])),
+  ...Object.fromEntries(["get", "create", "update", "setStatus", "remove", "setHelper", "removeCheckIn"].map((name) => [`gatherings.${name}`, ["gatherings.manage"]])),
+  "bogorRun.setHidden": ["games.moderate"],
 };
 
 /** An account holding one custom role with exactly these keys, stored as given (not normalised). */

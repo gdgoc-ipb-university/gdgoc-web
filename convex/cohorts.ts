@@ -3,7 +3,7 @@ import { internalMutation, mutation, query, type MutationCtx, type QueryCtx } fr
 import { components } from "./_generated/api";
 import type { Doc, Id } from "./_generated/dataModel";
 import { authComponent, isOwner } from "./auth";
-import { requireMember, requireStaff } from "./access";
+import { holdsByRole, requireMember, requirePermission } from "./access";
 import { logAccess } from "./accessLog";
 import { cohortRole, cohortStatus } from "./schema";
 import { catalystCohort, inCohortRoles, normalizeCohort, normalizeEmail, normalizeTeamName, teamNameProblem, validateCohort, type CohortValues } from "../src/lib/cohort";
@@ -50,7 +50,7 @@ export function mentors(assignment: Pick<Doc<"assignments">, "cohortId" | "cohor
 export const create = mutation({
   args: { values: cohortInput },
   handler: async (ctx, { values }) => {
-    const { user } = await requireStaff(ctx);
+    const { user } = await requirePermission(ctx, "programs.manage");
     const clean = cleanCohort(values);
     if (await slugTaken(ctx, clean.slug)) throw new ConvexError({ code: "VALIDATION", message: "Slug ini sudah dipakai cohort lain.", fields: { slug: "Slug ini sudah dipakai cohort lain." } });
     const now = Date.now();
@@ -62,7 +62,7 @@ export const create = mutation({
 export const update = mutation({
   args: { id: v.id("cohorts"), values: cohortInput, status: cohortStatus },
   handler: async (ctx, { id, values, status }) => {
-    await requireStaff(ctx);
+    await requirePermission(ctx, "programs.manage");
     const cohort = await ctx.db.get(id);
     if (!cohort) notFound();
     const clean = cleanCohort(values);
@@ -130,7 +130,7 @@ async function accountFor(ctx: MutationCtx, email: string) {
 export const list = query({
   args: {},
   handler: async (ctx) => {
-    await requireStaff(ctx);
+    await requirePermission(ctx, "programs.view");
     const cohorts = await ctx.db.query("cohorts").order("desc").collect();
     return Promise.all(cohorts.map(async (cohort) => {
       const rows = await ctx.db.query("enrolments").withIndex("by_cohort_email", (q) => q.eq("cohortId", cohort._id)).collect();
@@ -144,7 +144,7 @@ export const list = query({
 export const roster = query({
   args: { slug: v.string() },
   handler: async (ctx, { slug }) => {
-    await requireStaff(ctx);
+    await requirePermission(ctx, "programs.view");
     const cohort = await ctx.db.query("cohorts").withIndex("by_slug", (q) => q.eq("slug", slug)).first();
     if (!cohort) return null;
     const rows = await ctx.db.query("enrolments").withIndex("by_cohort_email", (q) => q.eq("cohortId", cohort._id)).collect();
@@ -179,7 +179,7 @@ export const roster = query({
 export const importEnrolments = mutation({
   args: { cohortId: v.id("cohorts"), rows: v.array(v.object({ email: v.string(), name: v.string(), role: v.string() })) },
   handler: async (ctx, { cohortId, rows }) => {
-    const { user } = await requireStaff(ctx);
+    const { user } = await requirePermission(ctx, "programs.manage");
     const cohort = await ctx.db.get(cohortId);
     if (!cohort) notFound();
     if (rows.length > importBatch) invalid(`Maksimal ${importBatch} baris sekali kirim.`);
@@ -218,7 +218,7 @@ export const importEnrolments = mutation({
 export const setRole = mutation({
   args: { id: v.id("enrolments"), role: v.string() },
   handler: async (ctx, { id, role }) => {
-    const { user } = await requireStaff(ctx);
+    const { user } = await requirePermission(ctx, "programs.manage");
     const { enrolment, cohort } = await enrolmentFor(ctx, id);
     if (!cohort.roles.some((item) => item.key === role)) invalid(`Peran “${role}” tidak ada di ${cohort.name}.`);
     if (enrolment.role === role) return;
@@ -231,7 +231,7 @@ export const setRole = mutation({
 export const setStatus = mutation({
   args: { id: v.id("enrolments"), status: v.union(v.literal("active"), v.literal("withdrawn")) },
   handler: async (ctx, { id, status }) => {
-    const { user } = await requireStaff(ctx);
+    const { user } = await requirePermission(ctx, "programs.manage");
     const { enrolment, cohort } = await enrolmentFor(ctx, id);
     if (enrolment.status === status) return;
     await ctx.db.patch(id, status === "withdrawn" ? { status, withdrawnAt: Date.now(), withdrawnBy: user._id } : { status, withdrawnAt: undefined, withdrawnBy: undefined });
@@ -246,7 +246,7 @@ export const setStatus = mutation({
 export const setEmail = mutation({
   args: { id: v.id("enrolments"), email: v.string() },
   handler: async (ctx, args) => {
-    const { user } = await requireStaff(ctx);
+    const { user } = await requirePermission(ctx, "programs.manage");
     const { enrolment, cohort } = await enrolmentFor(ctx, args.id);
     const email = normalizeEmail(args.email);
     if (!isEmail(email)) invalid("Isi email yang valid.");
@@ -261,14 +261,13 @@ export const setEmail = mutation({
 });
 
 /**
- * A cohort's active participants as name and email, for the chapter's member import on gdg.community.dev (Bevy). Owners
- * only, like the members CSV: it is personal data leaving the site. The profile name wins once a participant signed in.
+ * A cohort's active participants as name and email, for the chapter's member import on gdg.community.dev (Bevy). For
+ * `members.export`, like the members CSV: it is personal data leaving the site. The profile name wins once a participant signed in.
  */
 export const exportBevy = query({
   args: { cohortId: v.id("cohorts") },
   handler: async (ctx, { cohortId }) => {
-    const actor = await requireMember(ctx);
-    if (actor.role !== "owner") throw new ConvexError({ code: "FORBIDDEN", message: "Hanya pemilik yang bisa mengunduh data peserta untuk Bevy." });
+    await requirePermission(ctx, "members.export");
     const rows = await ctx.db.query("enrolments").withIndex("by_cohort_email", (q) => q.eq("cohortId", cohortId)).collect();
     return Promise.all(rows.filter((row) => row.status === "active").map(async (row) => {
       const profile = row.ownerId ? await ctx.db.query("memberProfiles").withIndex("by_owner", (q) => q.eq("ownerId", row.ownerId!)).unique() : null;
@@ -296,14 +295,14 @@ export const myInvitation = query({
 export const maxMentors = 10;
 
 /**
- * Staff add or remove a mentor of one role, like `assignments.setReviewer`: an active, onboarded member who is not staff
+ * Holders of `programs.manage` add or remove a mentor of one role, like `assignments.setReviewer`: an active, onboarded member who doesn't review every task by role
  * and not a participant of this cohort. A mentor reviews every task of the cohort that includes their role and sees that
  * role's participants by name. Both changes go to the access log.
  */
 export const setMentor = mutation({
   args: { cohortId: v.id("cohorts"), ownerId: v.string(), role: v.string(), mentor: v.boolean() },
   handler: async (ctx, args) => {
-    const { user } = await requireStaff(ctx);
+    const { user } = await requirePermission(ctx, "programs.manage");
     const cohort = await ctx.db.get(args.cohortId);
     if (!cohort) notFound();
     if (!cohort.roles.some((role) => role.key === args.role)) invalid(`Peran “${args.role}” tidak ada di ${cohort.name}.`);
@@ -321,7 +320,9 @@ export const setMentor = mutation({
     if (!profile?.completedAt) throw new ConvexError({ code: "NOT_FOUND", message: "Member tidak ditemukan." });
     if (profile.deactivatedAt) invalid("Aktifkan kembali akun ini sebelum menjadikannya mentor.");
     const account = await authComponent.getAnyUserById(ctx, args.ownerId);
-    if (profile.role === "admin" || isOwner(account?.email ?? "", Boolean(account?.emailVerified))) invalid("Admin dan pemilik sudah bisa menilai semua tugas.");
+    if (isOwner(account?.email ?? "", Boolean(account?.emailVerified)) || await holdsByRole(ctx, args.ownerId, profile, "assignments.review")) {
+      invalid("Anggota ini sudah bisa menilai semua tugas lewat perannya.");
+    }
     const enrolled = await ctx.db.query("enrolments").withIndex("by_owner", (q) => q.eq("ownerId", args.ownerId)).collect();
     if (enrolled.some((row) => row.cohortId === cohort._id && row.status === "active")) invalid(`Peserta ${cohort.name} tidak bisa menjadi mentornya.`);
     if (rows.length >= maxMentors) invalid(`Maksimal ${maxMentors} mentor per peran.`);
@@ -377,7 +378,7 @@ async function teamName(ctx: MutationCtx, cohortId: Id<"cohorts">, raw: string, 
 export const createTeam = mutation({
   args: { cohortId: v.id("cohorts"), name: v.string() },
   handler: async (ctx, args) => {
-    const { user } = await requireStaff(ctx);
+    const { user } = await requirePermission(ctx, "programs.manage");
     if (!(await ctx.db.get(args.cohortId))) notFound();
     const now = Date.now();
     return ctx.db.insert("teams", { cohortId: args.cohortId, name: await teamName(ctx, args.cohortId, args.name), createdBy: user._id, createdAt: now, updatedAt: now });
@@ -387,7 +388,7 @@ export const createTeam = mutation({
 export const renameTeam = mutation({
   args: { id: v.id("teams"), name: v.string() },
   handler: async (ctx, args) => {
-    await requireStaff(ctx);
+    await requirePermission(ctx, "programs.manage");
     const team = await teamFor(ctx, args.id);
     await ctx.db.patch(team._id, { name: await teamName(ctx, team.cohortId, args.name, team._id), updatedAt: Date.now() });
   },
@@ -397,7 +398,7 @@ export const renameTeam = mutation({
 export const deleteTeam = mutation({
   args: { id: v.id("teams") },
   handler: async (ctx, { id }) => {
-    await requireStaff(ctx);
+    await requirePermission(ctx, "programs.manage");
     const team = await teamFor(ctx, id);
     for (const row of await ctx.db.query("enrolments").withIndex("by_team", (q) => q.eq("teamId", team._id)).collect()) await ctx.db.patch(row._id, { teamId: undefined });
     await ctx.db.delete(team._id);
@@ -408,7 +409,7 @@ export const deleteTeam = mutation({
 export const setTeam = mutation({
   args: { id: v.id("enrolments"), teamId: v.union(v.id("teams"), v.null()) },
   handler: async (ctx, args) => {
-    await requireStaff(ctx);
+    await requirePermission(ctx, "programs.manage");
     const { enrolment, cohort } = await enrolmentFor(ctx, args.id);
     if (args.teamId === null) {
       if (enrolment.teamId) await ctx.db.patch(enrolment._id, { teamId: undefined });

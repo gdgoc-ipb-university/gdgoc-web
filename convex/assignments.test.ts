@@ -48,7 +48,7 @@ afterEach(() => { vi.unstubAllEnvs(); vi.useRealTimers(); });
 describe("assignment management", () => {
   it("lets only admins create, edit, and publish; members never see drafts", async () => {
     const { owner, member } = await world();
-    await expect(member.mutation(api.assignments.create, { values: values(), publish: true })).rejects.toThrow("hanya untuk admin");
+    await expect(member.mutation(api.assignments.create, { values: values(), publish: true })).rejects.toThrow("hanya untuk pemegang izin");
     await expect(owner.mutation(api.assignments.create, { values: { ...values(), title: " " }, publish: true })).rejects.toThrow("Lengkapi");
     const id = await owner.mutation(api.assignments.create, { values: values(), publish: false });
     expect(await member.query(api.assignments.list)).toEqual([]);
@@ -61,7 +61,7 @@ describe("assignment management", () => {
     const [listed] = await member.query(api.assignments.list);
     expect(listed).toMatchObject({ title: "Landing page komunitas", status: "published", submittedAt: null });
     expect((await member.query(api.assignments.get, { id }))?.canManage).toBe(false);
-    await expect(member.mutation(api.assignments.setStatus, { id, revision: 2, status: "closed" })).rejects.toThrow("hanya untuk admin");
+    await expect(member.mutation(api.assignments.setStatus, { id, revision: 2, status: "closed" })).rejects.toThrow("hanya untuk pemegang izin");
   });
 
   it("keeps assignments with submissions out of draft and deletion", async () => {
@@ -310,7 +310,7 @@ describe("assignment slugs", () => {
     expect(Object.fromEntries(await slugs())).toEqual({ [first]: "bangun-landing-page", [second]: "bangun-landing-page-2", [reserved]: "baru-2" });
     expect(await owner.query(api.assignments.slugPreview, { slug: "Bangun Landing Page" })).toBe("bangun-landing-page-3");
     expect(await owner.query(api.assignments.slugPreview, { slug: "bangun-landing-page", id: first })).toBe("bangun-landing-page");
-    await expect(member.query(api.assignments.slugPreview, { slug: "x" })).rejects.toThrow("hanya untuk admin");
+    await expect(member.query(api.assignments.slugPreview, { slug: "x" })).rejects.toThrow("hanya untuk pemegang izin");
 
     expect(await owner.mutation(api.assignments.update, { id: first, revision: 0, values: { ...values(), slug: "Landing Komunitas" } })).toBe("landing-komunitas");
     expect((await member.query(api.assignments.get, { id: "landing-komunitas" }))?.assignment._id).toBe(first);
@@ -341,7 +341,7 @@ describe("assignment submission", () => {
     expect(mine?.files).toEqual([expect.objectContaining({ name: "laporan.pdf", attached: true, url: expect.any(String) })]);
     expect((await other.query(api.assignments.get, { id }))?.submission).toBeNull();
     expect((await other.query(api.assignments.get, { id }))?.files).toEqual([]);
-    await expect(member.query(api.assignments.submissions, { id, paginationOpts: page })).rejects.toThrow("hanya untuk admin");
+    await expect(member.query(api.assignments.submissions, { id, paginationOpts: page })).rejects.toThrow("hanya untuk pemegang izin");
 
     vi.useFakeTimers({ now: Date.now() + 2 * hour });
     await member.mutation(api.assignments.submit, { assignmentId: id, revision: 1, answer: "Revisi setelah tenggat.", fileIds: [fileId] });
@@ -358,7 +358,7 @@ describe("assignment submission", () => {
     await member.mutation(api.assignments.submit, { assignmentId: id, revision: 0, answer: "Versi 1", fileIds: [] });
     const [first] = (await owner.query(api.assignments.submissions, { id, paginationOpts: page })).page;
     expect(first).toMatchObject({ revision: 1, score: null, feedback: null, reviewedAt: null, reviewerName: null, stale: false });
-    await expect(member.mutation(api.assignments.review, { submissionId: first._id, submissionRevision: 1, score: 40, feedback: "" })).rejects.toThrow("hanya untuk admin");
+    await expect(member.mutation(api.assignments.review, { submissionId: first._id, submissionRevision: 1, score: 40, feedback: "" })).rejects.toThrow("hanya untuk pemegang izin");
     await expect(owner.mutation(api.assignments.review, { submissionId: first._id, submissionRevision: 1, score: 60, feedback: "" })).rejects.toThrow("0 sampai 50");
     await expect(owner.mutation(api.assignments.review, { submissionId: first._id, submissionRevision: 1, score: 4.5, feedback: "" })).rejects.toThrow("bilangan bulat");
     await expect(owner.mutation(api.assignments.review, { submissionId: first._id, submissionRevision: 1, feedback: "  " })).rejects.toThrow("Isi nilai");
@@ -390,7 +390,7 @@ describe("assignment submission", () => {
     await owner.mutation(api.dashboard.setRole, { ownerId: admin.id, role: "admin" });
     await owner.mutation(api.dashboard.setActive, { ownerId: idle.id, active: false });
     const id = await owner.mutation(api.assignments.create, { values: values(), publish: true });
-    await expect(member.query(api.assignments.missing, { id })).rejects.toThrow("hanya untuk admin");
+    await expect(member.query(api.assignments.missing, { id })).rejects.toThrow("hanya untuk pemegang izin");
     expect(await owner.query(api.assignments.missing, { id })).toMatchObject({ active: 2, submitted: 0 });
     await member.mutation(api.assignments.submit, { assignmentId: id, revision: 0, answer: "Selesai", fileIds: [] });
     const result = await admin.query(api.assignments.missing, { id });
@@ -444,7 +444,7 @@ describe("assignment submission", () => {
     const [first] = (await owner.query(api.assignments.submissions, { id, paginationOpts: page })).page.filter((row) => row.email === "member@example.com");
     await owner.mutation(api.assignments.review, { submissionId: first._id, submissionRevision: 1, points: [30, 50], feedback: "Rapi." });
 
-    await expect(member.query(api.assignments.exportPage, { id, paginationOpts: page })).rejects.toThrow("hanya untuk admin");
+    await expect(member.query(api.assignments.exportPage, { id, paginationOpts: page })).rejects.toThrow("hanya untuk pemegang izin");
     const firstPage = await owner.query(api.assignments.exportPage, { id, paginationOpts: { numItems: 1, cursor: null } });
     expect(firstPage).toMatchObject({ includesEmail: true, isDone: false });
     const rest = await owner.query(api.assignments.exportPage, { id, paginationOpts: { numItems: 1, cursor: firstPage.continueCursor } });
@@ -468,7 +468,7 @@ describe("assignment submission", () => {
     const mine = rows.find((row) => row.email === "member@example.com")!;
     await owner.mutation(api.assignments.review, { submissionId: mine._id, submissionRevision: 1, score: 70, feedback: "" });
 
-    await expect(member.mutation(api.assignments.requestRevision, { submissionId: mine._id, submissionRevision: 1, note: "Revisi" })).rejects.toThrow("hanya untuk admin");
+    await expect(member.mutation(api.assignments.requestRevision, { submissionId: mine._id, submissionRevision: 1, note: "Revisi" })).rejects.toThrow("hanya untuk pemegang izin");
     await expect(owner.mutation(api.assignments.requestRevision, { submissionId: mine._id, submissionRevision: 1, note: "  " })).rejects.toThrow("perlu direvisi");
     await expect(owner.mutation(api.assignments.requestRevision, { submissionId: mine._id, submissionRevision: 0, note: "Revisi" })).rejects.toThrow("Muat ulang");
     await owner.mutation(api.assignments.requestRevision, { submissionId: mine._id, submissionRevision: 1, note: "Tambahkan pengujian." });
@@ -508,7 +508,7 @@ describe("assignment submission", () => {
 
     // Before the grant the mentor is an ordinary member.
     await expect(mentor.query(api.assignments.submissions, { id, paginationOpts: page })).rejects.toThrow("penilai tugas ini");
-    await expect(mentor.mutation(api.assignments.setReviewer, { id, ownerId: mentor.id, reviewer: true })).rejects.toThrow("hanya untuk admin");
+    await expect(mentor.mutation(api.assignments.setReviewer, { id, ownerId: mentor.id, reviewer: true })).rejects.toThrow("hanya untuk pemegang izin");
     await expect(owner.mutation(api.assignments.setReviewer, { id, ownerId: admin.id, reviewer: true })).rejects.toThrow("sudah bisa menilai");
     await expect(owner.mutation(api.assignments.setReviewer, { id, ownerId: "missing", reviewer: true })).rejects.toThrow("tidak ditemukan");
     await owner.mutation(api.assignments.setReviewer, { id, ownerId: mentor.id, reviewer: true });
@@ -533,8 +533,8 @@ describe("assignment submission", () => {
     // Nothing beyond this assignment's reviews.
     const [other_] = (await owner.query(api.assignments.submissions, { id: elsewhere, paginationOpts: page })).page;
     await expect(mentor.mutation(api.assignments.review, { submissionId: other_._id, submissionRevision: 1, score: 10, feedback: "" })).rejects.toThrow("penilai tugas ini");
-    await expect(mentor.mutation(api.assignments.setStatus, { id, revision: 0, status: "closed" })).rejects.toThrow("hanya untuk admin");
-    await expect(mentor.mutation(api.assignments.update, { id, revision: 0, values: values() })).rejects.toThrow("hanya untuk admin");
+    await expect(mentor.mutation(api.assignments.setStatus, { id, revision: 0, status: "closed" })).rejects.toThrow("hanya untuk pemegang izin");
+    await expect(mentor.mutation(api.assignments.update, { id, revision: 0, values: values() })).rejects.toThrow("hanya untuk pemegang izin");
 
     // Removing the grant ends access; deactivated members cannot be added.
     await owner.mutation(api.assignments.setReviewer, { id, ownerId: mentor.id, reviewer: false });

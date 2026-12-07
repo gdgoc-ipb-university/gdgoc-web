@@ -3,7 +3,7 @@ import { internal } from "./_generated/api";
 import { internalMutation, mutation, query, type MutationCtx, type QueryCtx } from "./_generated/server";
 import type { Doc } from "./_generated/dataModel";
 import { authComponent } from "./auth";
-import { isActive, requireMember, requireStaff, roleOf, type DashboardRole } from "./access";
+import { can, isActive, protectedAccounts, protectedRefusal, requireMemberPermissions, requirePermission, roleOf } from "./access";
 import { newNonce, signToken, verifyToken } from "./bogorRunToken";
 import { ENGINE_VERSION, LIMITS, TICK_RATE, replayRun } from "../src/lib/bogor-run/engine";
 import { BOARD_SIZE, LEADERBOARD_SIZE, RANK_CAP, isWeekKey, shortName, unpackInputs, weekKey } from "../src/lib/bogor-run/leaderboard";
@@ -63,14 +63,19 @@ async function playerAccess(ctx: QueryCtx | MutationCtx, ownerId: string) {
   return { user, role, profile, inactive: !isActive(role, profile) };
 }
 
+type Moderated = { id: string; owner: boolean; protected: boolean };
+type HiddenBy = "owner" | "admin";
+
 /**
- * Moderation follows dashboard.setActive: nobody acts on themselves, admins only on members, owners on anyone else.
- * An admin also cannot undo a hide an owner set. Returns the refusal, or null when allowed.
+ * Moderation follows dashboard.setActive: nobody acts on themselves; owners on anyone else; holders of `games.moderate`
+ * on everyone but owners and accounts that change other people's access (`protectedAccounts`). Only an owner undoes a
+ * hide an owner set. Returns the refusal, or null when allowed.
  */
-function moderationRefusal(actor: { id: string; role: DashboardRole }, target: { id: string; role: DashboardRole }, undo: DashboardRole | null) {
+function moderationRefusal(actor: { id: string; owner: boolean }, target: Moderated, undo: HiddenBy | null) {
   if (actor.id === target.id) return "Kamu tidak bisa menyembunyikan atau menampilkan skormu sendiri.";
-  if (actor.role === "owner") return null;
-  if (target.role !== "member") return "Hanya pemilik yang bisa menyembunyikan atau menampilkan skor admin dan pemilik.";
+  if (actor.owner) return null;
+  if (target.owner) return "Hanya pemilik yang bisa menyembunyikan atau menampilkan skor pemilik.";
+  if (target.protected) return protectedRefusal;
   if (undo === "owner") return "Pemain ini disembunyikan pemilik, jadi hanya pemilik yang bisa menampilkannya lagi.";
   return null;
 }
@@ -215,14 +220,19 @@ export const leaderboard = query({
 export const board = query({
   args: { period, week: v.optional(v.string()) },
   handler: async (ctx, args) => {
-    const access = await requireMember(ctx);
-    const key = periodKey(args), staff = access.role !== "member", viewer = access.user._id, actor = { id: viewer, role: access.role };
+    const access = await requireMemberPermissions(ctx);
+    const key = periodKey(args), staff = can(access, "games.moderate"), viewer = access.user._id, actor = { id: viewer, owner: access.role === "owner" };
     const { ranked, you } = await standings(ctx, key, BOARD_SIZE, viewer);
     const players = new Map<string, ReturnType<typeof playerAccess>>();
     const accessOf = (ownerId: string) => players.get(ownerId) ?? players.set(ownerId, playerAccess(ctx, ownerId)).get(ownerId)!;
-    // Owners may hide anyone but themselves, so only an admin's view needs each player's role.
-    const allowed = async (ownerId: string, undo: DashboardRole | null) => staff
-      && !moderationRefusal(actor, { id: ownerId, role: access.role === "owner" || ownerId === viewer ? "member" : (await accessOf(ownerId)).role }, undo);
+    // Owners may hide anyone but themselves, so only a moderator's view needs to know who is protected, read once.
+    const isProtected = staff && !actor.owner ? await protectedAccounts(ctx) : () => false;
+    const moderated = async (ownerId: string): Promise<Moderated> => {
+      if (actor.owner || ownerId === viewer) return { id: ownerId, owner: false, protected: false };
+      const target = await accessOf(ownerId);
+      return { id: ownerId, owner: target.role === "owner", protected: isProtected(ownerId, target.profile) };
+    };
+    const allowed = async (ownerId: string, undo: HiddenBy | null) => staff && !moderationRefusal(actor, await moderated(ownerId), undo);
     const entries = await Promise.all(ranked.map(async ({ row, rank }) => ({
       id: row._id, rank, name: row.name, score: row.score, achievedAt: row.achievedAt, hidden: false, you: row.ownerId === viewer,
       canHide: await allowed(row.ownerId, null),
@@ -237,7 +247,7 @@ export const board = query({
         id: row._id, rank: null, name: row.name, score: row.score, achievedAt: row.achievedAt, hidden: true, you: row.ownerId === viewer,
         hiddenAt, hiddenBy: hider ? shortName(hider.profile?.fullName || hider.user?.name || "") : null, hiddenByRole, inactive: target.inactive,
         // Reactivating the account is the only way back for a player hidden just for being deactivated.
-        canRestore: (hiddenAt !== null || !target.inactive) && !moderationRefusal(actor, { id: row.ownerId, role: target.role }, hiddenByRole),
+        canRestore: (hiddenAt !== null || !target.inactive) && await allowed(row.ownerId, hiddenByRole),
       };
     }));
     const stats = await statsOf(ctx, key);
@@ -246,19 +256,22 @@ export const board = query({
 });
 
 /**
- * Hides or restores a player on every board, including bests they set later, under the setActive hierarchy (see
+ * For `games.moderate`: hides or restores a player on every board, including bests they set later, under the setActive rule (see
  * moderationRefusal). gamePlayers keeps who hid them last (and as which role) and who restored them last, and when.
  * A player hidden only because their account is deactivated comes back when it is reactivated, not here.
  */
 export const setHidden = mutation({
   args: { entryId: v.id("gameBests"), hidden: v.boolean() },
   handler: async (ctx, { entryId, hidden }) => {
-    const actor = await requireStaff(ctx);
+    const actor = await requirePermission(ctx, "games.moderate");
     const entry = await ctx.db.get(entryId);
     if (!entry) throw new ConvexError({ code: "NOT_FOUND", message: "Skor ini tidak ditemukan." });
     const [player, target] = await Promise.all([playerOf(ctx, entry.ownerId), playerAccess(ctx, entry.ownerId)]);
     const undo = !hidden && player?.hiddenAt ? player.hiddenByRole ?? "admin" : null;
-    const refusal = moderationRefusal({ id: actor.user._id, role: actor.role }, { id: entry.ownerId, role: target.role }, undo);
+    const owner = actor.role === "owner";
+    const refusal = moderationRefusal({ id: actor.user._id, owner }, {
+      id: entry.ownerId, owner: target.role === "owner", protected: !owner && (await protectedAccounts(ctx))(entry.ownerId, target.profile),
+    }, undo);
     if (refusal) throw new ConvexError({ code: "FORBIDDEN", message: refusal });
     if (!hidden && !player?.hiddenAt && target.inactive) {
       throw new ConvexError({ code: "INACTIVE", message: "Akun pemain ini sedang dinonaktifkan. Skornya tampil lagi setelah akunnya diaktifkan kembali." });
@@ -266,7 +279,7 @@ export const setHidden = mutation({
     const now = Date.now();
     if (hidden && !player?.hiddenAt) {
       // A hide already in place keeps its author, so hiding again can't turn an owner's decision into an admin's.
-      const record = { hiddenAt: now, hiddenBy: actor.user._id, hiddenByRole: actor.role === "owner" ? "owner" as const : "admin" as const };
+      const record = { hiddenAt: now, hiddenBy: actor.user._id, hiddenByRole: owner ? "owner" as const : "admin" as const };
       if (player) await ctx.db.patch(player._id, record);
       else await ctx.db.insert("gamePlayers", { ownerId: entry.ownerId, ...record });
     } else if (!hidden && player?.hiddenAt) {

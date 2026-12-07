@@ -138,7 +138,7 @@ describe("cohorts", () => {
     expect((await hackerMentor.query(api.assignments.reviewing, {})).map((item) => item.title).sort()).toEqual(["Tugas Hacker", "Tugas semua peran"]);
     // Mentors are not participants: they review but do not get the tasks to submit.
     expect(await titles(hackerMentor)).toEqual([]);
-    await expect(hackerMentor.mutation(api.assignments.update, { id: hackerTask, revision: 0, values: { title: "Ubah", description: "x", dueAt: new Date(Date.now() + 9 * hour).toISOString().slice(0, 16) } })).rejects.toThrow("hanya untuk admin");
+    await expect(hackerMentor.mutation(api.assignments.update, { id: hackerTask, revision: 0, values: { title: "Ubah", description: "x", dueAt: new Date(Date.now() + 9 * hour).toISOString().slice(0, 16) } })).rejects.toThrow("hanya untuk pemegang izin");
 
     // A Hustler mentor gets the all-roles task but not the Hacker one.
     const hustlerMentor = await account(t, "mentor-hustler@example.com");
@@ -292,7 +292,7 @@ describe("roster and import (#104)", () => {
     expect((await owner.query(api.cohorts.exportBevy, { cohortId: cohort })).sort((a, b) => a.email.localeCompare(b.email))).toEqual([
       { email: "budi@example.com", name: "Budi" }, { email: "rania@example.com", name: "Nama rania" },
     ]);
-    await expect(admin.query(api.cohorts.exportBevy, { cohortId: cohort })).rejects.toThrow("Hanya pemilik");
+    await expect(admin.query(api.cohorts.exportBevy, { cohortId: cohort })).rejects.toThrow("“Unduh data pribadi”");
   });
 
   it("returns null for an unknown cohort", async () => {

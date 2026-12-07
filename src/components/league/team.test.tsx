@@ -20,7 +20,7 @@ const queries: Record<string, unknown> = {};
 const asked: Record<string, unknown> = {};
 const mutations: Record<string, ReturnType<typeof vi.fn>> = {
   "league:create": vi.fn(async () => "t2"), "league:join": vi.fn(async () => "t1"), "league:handOver": vi.fn(async () => null), "league:leave": vi.fn(async () => null),
-  "league:rotateInvite": vi.fn(async () => "WXYZ6789"),
+  "league:rotateInvite": vi.fn(async () => "WXYZ6789"), "league:removeMember": vi.fn(async () => null),
 };
 vi.mock("convex/react", () => ({
   useQuery: (ref: FunctionReference<"query">, args: unknown) => { asked[getFunctionName(ref)] = args; return args === "skip" ? undefined : queries[getFunctionName(ref)]; },
@@ -48,6 +48,34 @@ describe("league team area", () => {
     await userEvent.click(within(bima).getByRole("button", { name: "Ya, serahkan" }));
     expect(mutations["league:handOver"]).toHaveBeenCalledWith({ memberId: "m2" });
     await accessible(container);
+  });
+
+  it("names the member the captain removes and what goes with them, then says the invite code changed (#672)", async () => {
+    queries["league:mine"] = { eligible: true, team };
+    const { container } = render(<LeagueTeamArea invite={null} onInvite={() => {}} registration="open" />);
+    const bima = within(screen.getByRole("region", { name: "Tim Hujan" })).getAllByRole("listitem")[1];
+    await userEvent.click(within(bima).getByRole("button", { name: "Keluarkan" }));
+    expect(within(bima).getByRole("group").textContent).toContain("Keluarkan Bima Sakti? Dokumen pendaftarannya ikut terhapus dan kode undangan diganti.");
+    expect(mutations["league:removeMember"]).not.toHaveBeenCalled();
+    await accessible(container);
+    await userEvent.click(within(bima).getByRole("button", { name: "Ya, keluarkan" }));
+    expect(mutations["league:removeMember"]).toHaveBeenCalledWith({ memberId: "m2" });
+    expect(screen.getByText("Bima Sakti dikeluarkan dari tim.").closest("[role=status]")?.textContent).toContain("Kode undangan sudah diganti");
+  });
+
+  it("gives the captain of a registered team no Keluarkan, and says how a member leaves instead (D25)", () => {
+    const lock = { wave: "early", price: null, payBy: Date.now() + 86_400_000, lockedAt: Date.now() };
+    queries["league:mine"] = { eligible: true, team: { ...team, lock, registration: null, paid: null } };
+    render(<LeagueTeamArea invite={null} onInvite={() => {}} registration="open" />);
+    const panel = screen.getByRole("region", { name: "Tim Hujan" });
+    expect(within(panel).queryByRole("button", { name: "Keluarkan" })).toBeNull();
+    expect(within(panel).getByRole("button", { name: "Jadikan kapten" })).toBeTruthy();
+    expect(panel.textContent).toContain("Timmu sudah terdaftar, jadi kapten tidak bisa mengeluarkan anggota. Anggota yang mundur mengajukan pengunduran diri sendiri dengan surat pernyataan.");
+    cleanup();
+    // A teammate never sees it.
+    queries["league:mine"] = { eligible: true, team: { ...team, lock, registration: null, paid: null, captain: false } };
+    render(<LeagueTeamArea invite={null} onInvite={() => {}} registration="open" />);
+    expect(screen.queryByText(/kapten tidak bisa mengeluarkan/)).toBeNull();
   });
 
   it("gives the captain the invite code and link to copy, and replaces both after a second click", async () => {

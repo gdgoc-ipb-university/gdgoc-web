@@ -181,6 +181,8 @@ const standingLabels = { forming: `Belum lengkap: minimal ${leagueTeamSize.min} 
 function TeamPanel({ team }: { team: Team }) {
   const [leave, handOver, remove] = [useMutation(api.league.leave), useMutation(api.league.handOver), useMutation(api.league.removeMember)];
   const action = useAction();
+  // Who the captain just removed (#672), for the line that confirms it and says the invite code changed.
+  const [removed, setRemoved] = useState<string | null>(null);
   // Locked once "Daftar" is pressed (and not lapsed) or paid, or withdrawn: the server refuses leaving and removal then.
   const locked = teamLocked(team, useNow()) || Boolean(team.withdrawnAt);
   return <section className="app-panel league-team" aria-labelledby="league-team-title">
@@ -199,9 +201,13 @@ function TeamPanel({ team }: { team: Team }) {
       {!member.profile && <span className="app-status" data-status="revision">Profil peserta belum lengkap</span>}
       {team.captain && !member.you && <span className="league-member-actions">
         <Confirm label="Jadikan kapten" question={`${member.name} jadi kapten?`} confirm="Ya, serahkan" busy={action.busy} onConfirm={() => void action.run(() => handOver({ memberId: member._id }))} />
-        {!locked && <Confirm label="Keluarkan" question={`Keluarkan ${member.name}?`} confirm="Ya, keluarkan" danger busy={action.busy} onConfirm={() => void action.run(() => remove({ memberId: member._id }))} />}
+        {!locked && <Confirm label="Keluarkan" question={`Keluarkan ${member.name}? Dokumen pendaftarannya ikut terhapus dan kode undangan diganti.`} confirm="Ya, keluarkan" danger busy={action.busy}
+          onConfirm={() => void action.run(async () => { setRemoved(null); await remove({ memberId: member._id }); setRemoved(member.name); })} />}
       </span>}
     </li>)}</ol>
+    {/* Once registered, a member leaves only by their own withdrawal statement (D25), so the captain has no "Keluarkan". */}
+    {team.captain && locked && !team.withdrawnAt && team.members.length > 1 && <p className="field-hint">Timmu sudah terdaftar, jadi kapten tidak bisa mengeluarkan anggota. Anggota yang mundur mengajukan pengunduran diri sendiri dengan surat pernyataan.</p>}
+    {removed && <p className="app-notice" role="status"><strong>{removed} dikeluarkan dari tim.</strong> Kode undangan sudah diganti, jadi kirim kode baru di bawah ke anggota yang belum bergabung.</p>}
     {action.errorLine}
 
     {team.captain && <InvitePanel code={team.inviteCode} full={team.members.length >= team.size.max} message={inviteMessage(team)} />}

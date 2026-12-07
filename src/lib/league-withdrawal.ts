@@ -10,10 +10,14 @@ export type WithdrawalKind = "member" | "team";
 /** Where a request stands: its statement still uploading, waiting for the committee, decided, or taken back. */
 export type WithdrawalState = "pending" | "rejected" | "waiting" | "confirmed" | "refused" | "cancelled";
 
-/** The two withdrawals: the button's words and Program & Development's template for the statement. */
-export const leagueWithdrawals: Record<WithdrawalKind, { label: string; template: string; who: string }> = {
-  member: { label: "Mengundurkan diri dari tim", template: "https://ipb.link/pengunduran-anggota-tech-league", who: "anggota" },
-  team: { label: "Tim mengundurkan diri", template: "https://ipb.link/pengunduran-tim-tech-league", who: "tim" },
+/**
+ * The two withdrawals: the button's words, and Program & Development's template for the statement with the title they
+ * give it. The templates are Google Docs in P&D's berkas folder (ipb.link/berkas-tech-league, "Surat Pernyataan"),
+ * reached through their short links, so P&D can replace a document without a change here (#656).
+ */
+export const leagueWithdrawals: Record<WithdrawalKind, { label: string; template: string; templateTitle: string; who: string }> = {
+  member: { label: "Mengundurkan diri dari tim", template: "https://ipb.link/pengunduran-anggota-tech-league", templateTitle: "Template Surat Pernyataan Pengunduran Diri Anggota Tim", who: "anggota" },
+  team: { label: "Tim mengundurkan diri", template: "https://ipb.link/pengunduran-tim-tech-league", templateTitle: "Template Surat Pernyataan Pengunduran Tim", who: "tim" },
 };
 
 /** The signed statement: one PDF, at most 2 MB, from the template. */

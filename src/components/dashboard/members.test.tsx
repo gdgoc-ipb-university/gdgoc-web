@@ -29,11 +29,9 @@ rows[22] = { ...rows[22], gogoModerator: true };
 
 const setActive = vi.fn(async () => null);
 const setCardRevoked = vi.fn(async () => null);
-const setTechSupportHandler = vi.fn(async () => null);
 const removePhoto = vi.fn(async () => null);
 const setOprec = vi.fn(async () => null);
-const setGogoModerator = vi.fn(async () => null);
-const mutations: Record<string, ReturnType<typeof vi.fn>> = { "dashboard:setActive": setActive, "cards:setRevoked": setCardRevoked, "dashboard:setTechSupportHandler": setTechSupportHandler, "photos:removeFor": removePhoto, "memberOprec:set": setOprec, "dashboard:setGogoModerator": setGogoModerator };
+const mutations: Record<string, ReturnType<typeof vi.fn>> = { "dashboard:setActive": setActive, "cards:setRevoked": setCardRevoked, "photos:removeFor": removePhoto, "memberOprec:set": setOprec };
 // Like Convex, the same arguments return the same object, so results can be compared by reference.
 const results = new Map<string, unknown>();
 // Filtered and name-sorted views load once through the client rather than subscribing (#471); `loads` counts those reads.
@@ -195,7 +193,7 @@ describe("members table", () => {
     show("owner");
     await user.click(screen.getByRole("button", { name: "Kelola Dina" }));
     const menu = screen.getByRole("menu", { name: "Kelola Dina" });
-    expect(within(within(menu).getByRole("group", { name: "Akses" })).getAllByRole("menuitem").map((item) => item.textContent)).toEqual(["Jadikan admin", "Jadikan peninjau apresiasi", "Jadikan pengelola Tech Support", "Jadikan pemeriksa dokumen Tech League", "Jadikan moderator Discord"]);
+    expect(within(within(menu).getByRole("group", { name: "Akses" })).getAllByRole("menuitem").map((item) => item.textContent)).toEqual(["Atur peran"]);
     await user.click(within(within(menu).getByRole("group", { name: "Status" })).getByRole("menuitem", { name: "Nonaktifkan" }));
     const dialog = await screen.findByRole("alertdialog", { name: "Nonaktifkan?" });
     expect(dialog.textContent).toContain("Nonaktifkan Dina?");
@@ -204,33 +202,17 @@ describe("members table", () => {
     await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
   });
 
-  it("lets owners grant the Tech Support queue, after asking", async () => {
-    const user = userEvent.setup();
-    show("owner");
-    await user.click(screen.getByRole("button", { name: "Kelola Dina" }));
-    await user.click(screen.getByRole("menuitem", { name: "Jadikan pengelola Tech Support" }));
-    const dialog = await screen.findByRole("alertdialog");
-    expect(dialog.textContent).toContain("Jadikan Dina pengelola Tech Support?");
-    await user.click(within(dialog).getByRole("button", { name: /Jadikan pengelola Tech Support|Ya/ }));
-    expect(setTechSupportHandler).toHaveBeenCalledWith({ ownerId: "u29", handler: true });
-  });
-
-  it("lets owners make a member Moderator Discord, after asking, and badges one (#673)", async () => {
+  // Roles are given on the member's page now (#701); the menu only leads there.
+  it("leads owners from the menu to the member's roles, and badges a Moderator Discord (#673)", async () => {
     const user = userEvent.setup();
     show("owner");
     expect(within(screen.getByRole("row", { name: /Wati/ })).getByText("Moderator Discord")).toBeTruthy();
     await user.click(screen.getByRole("button", { name: "Kelola Dina" }));
-    await user.click(screen.getByRole("menuitem", { name: "Jadikan moderator Discord" }));
-    const dialog = await screen.findByRole("alertdialog");
-    expect(dialog.textContent).toContain("Jadikan Dina moderator Discord?");
-    expect(dialog.textContent).toContain("tidak mendapat akses pengurus lain");
-    await user.click(within(dialog).getByRole("button", { name: "Ya, jadikan moderator Discord" }));
-    expect(setGogoModerator).toHaveBeenCalledWith({ ownerId: "u29", moderator: true });
-    await user.click(screen.getByRole("button", { name: "Kelola Wati" }));
-    expect(screen.getByRole("menuitem", { name: "Cabut moderator Discord" })).toBeTruthy();
+    await user.click(screen.getByRole("menuitem", { name: "Atur peran" }));
+    expect(push).toHaveBeenCalledWith("/dashboard/anggota/u29#peran");
   });
 
-  it("shows confirmed Technical members handling Tech Support by division, without offering the grant", async () => {
+  it("shows confirmed Technical members handling Tech Support by division", async () => {
     // Yusuf's Technical Core Team tag is confirmed by staff, so he handles it by tag; Xena chose hers and is not yet confirmed.
     const [yusuf, xena] = [rows[24], rows[23]];
     rows[24] = { ...yusuf, memberType: "core", division: "Technical", tagConfirmed: true, techSupportByTag: true };
@@ -243,7 +225,7 @@ describe("members table", () => {
       expect(within(row("Xena")).queryByText(/Tech Support/)).toBeNull();
       await user.click(screen.getByRole("button", { name: "Kelola Yusuf" }));
       const menu = screen.getByRole("menu", { name: "Kelola Yusuf" });
-      expect(within(within(menu).getByRole("group", { name: "Akses" })).getAllByRole("menuitem").map((item) => item.textContent)).toEqual(["Jadikan admin", "Jadikan peninjau apresiasi", "Jadikan pemeriksa dokumen Tech League", "Jadikan moderator Discord"]);
+      expect(within(within(menu).getByRole("group", { name: "Akses" })).getAllByRole("menuitem").map((item) => item.textContent)).toEqual(["Atur peran"]);
       await user.keyboard("{Escape}");
       // Confirming a self-declared Technical tag says what it opens.
       await user.click(screen.getByRole("button", { name: "Kelola Xena" }));
@@ -319,13 +301,13 @@ describe("members table", () => {
     expect(screen.getByText(/^Sinkronisasi peran Discord mati\./).textContent).toBe("Sinkronisasi peran Discord mati. DISCORD_ROLE_IDS tidak valid: peran core disebut dua kali.");
   });
 
-  it("offers admins no access changes, and links every row to the member's page", async () => {
+  it("offers admins, who don't manage roles, no access changes, and links every row to the member's page", async () => {
     const user = userEvent.setup();
     show("admin");
     expect(screen.getByRole("link", { name: "Lihat detail Dina" }).getAttribute("href")).toBe("/dashboard/anggota/u29");
     await user.click(screen.getByRole("button", { name: "Kelola Dina" }));
     const menu = screen.getByRole("menu", { name: "Kelola Dina" });
-    expect(within(menu).queryByRole("menuitem", { name: "Jadikan admin" })).toBeNull();
+    expect(within(menu).queryByRole("group", { name: "Akses" })).toBeNull();
     expect(within(menu).getByRole("menuitem", { name: "Nonaktifkan" })).toBeTruthy();
     await act(async () => { await user.keyboard("{Escape}"); });
     expect(screen.queryByRole("menu")).toBeNull();

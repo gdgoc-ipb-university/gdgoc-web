@@ -1148,7 +1148,10 @@ html:has(.dash-role-savebar) { scroll-padding-bottom: 140px; }
 .dash-holder-add .search-select { flex: 1 1 280px; margin: 0; }
 /* Level with the field below its label. */
 .dash-holder-add > .button { margin-top: 27px; }
-.dash-holders > p[role="status"]:empty { margin: 0; }
+.dash-holders > p[role="status"]:empty, .dash-member-roles > p[role="status"]:empty { margin: 0; }
+.dash-member-roles .app-section-heading { margin-block: 34px 10px; }
+.dash-member-roles > p { margin-bottom: 14px; }
+.dash-member-roles .dash-holder-add .select-field { flex: 1 1 280px; margin: 0; }
 @media (max-width: 760px) {
   .dash-holder-add > .button { margin-top: 0; }
 }

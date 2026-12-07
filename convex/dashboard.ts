@@ -3,7 +3,7 @@ import { ConvexError, v } from "convex/values";
 import { mutation, query, type MutationCtx, type QueryCtx } from "./_generated/server";
 import { components } from "./_generated/api";
 import type { Doc } from "./_generated/dataModel";
-import { authComponent, isOwner, reviewsByTag } from "./auth";
+import { authComponent, isOwner } from "./auth";
 import { logAccess, tagValue } from "./accessLog";
 import {
   combinePermissions, dashboardAccess, grantPermissions, isActive, mirrorGrant, ownerIds, requireHolds, requireNotProtected, requirePermission,
@@ -24,7 +24,7 @@ import { countedStats, deleteProfile, memberTotal, patchProfile, type MemberStat
 import { divisions, validateStaffRole } from "../src/lib/onboarding";
 import { normalizeEmail } from "../src/lib/cohort";
 import { assignmentMaxScore, isLate, isStaleReview } from "../src/lib/assignment";
-import { activeFilterCount, compareMembers, DEFAULT_SORT, matchesFilters, noFilters, pageSlice } from "../src/lib/member-table";
+import { activeFilterCount, compareMembers, DEFAULT_SORT, matchesFilters, noFilters, pageSlice, type MemberFilters } from "../src/lib/member-table";
 
 export const viewer = query({
   args: {},
@@ -93,23 +93,38 @@ async function memberRow(ctx: QueryCtx | MutationCtx, profile: Doc<"memberProfil
   };
 }
 
-/** The filter facts of one onboarded profile; `access` treats an owner's profile as owner whatever its stored role. */
-export function filterFacts(profile: Doc<"memberProfiles">, owners: Set<string>) {
-  const access = owners.has(profile.ownerId) ? "owner" as const : profile.role === "admin" ? "admin" as const : "member" as const;
+type FilterContext = { owners: Set<string>; assigned: Map<string, string[]> };
+
+/**
+ * What the filter needs beside the profiles, read only while the Peran facet is in use (#702): the owners, and the roles
+ * given by hand to whom, from every assignment (one row per member and role, a small table).
+ */
+export async function filterContext(ctx: QueryCtx, filters: Pick<MemberFilters, "roles">): Promise<FilterContext> {
+  if (!filters.roles.length) return { owners: new Set(), assigned: new Map() };
+  const [owners, rows] = await Promise.all([ownerIds(ctx), ctx.db.query("roleAssignments").collect()]);
+  const assigned = new Map<string, string[]>();
+  for (const row of rows) assigned.set(row.ownerId, [...assigned.get(row.ownerId) ?? [], row.roleId]);
+  return { owners, assigned };
+}
+
+/** The filter facts of one onboarded profile; an owner's profile counts as an owner's whatever roles it holds. */
+export function filterFacts(profile: Doc<"memberProfiles">, { owners, assigned }: FilterContext) {
+  const owner = owners.has(profile.ownerId);
   return {
-    access, memberType: profile.memberType, division: profile.division, active: access === "owner" || !profile.deactivatedAt,
-    tagConfirmed: Boolean(profile.tagConfirmedAt), reviewer: Boolean(profile.appreciationReviewer) || reviewsByTag(profile),
-    league: profile.joinedVia === "league",
+    owner, roles: assigned.get(profile.ownerId) ?? [], memberType: profile.memberType, division: profile.division,
+    active: owner || !profile.deactivatedAt, tagConfirmed: Boolean(profile.tagConfirmedAt), league: profile.joinedVia === "league",
   };
 }
 
 export const filtersValidator = v.object({
-  access: v.optional(v.array(v.union(v.literal("owner"), v.literal("admin"), v.literal("member")))),
+  // `owner`, `none` or a role's ID (#702).
+  roles: v.optional(v.array(v.string())),
+  // From pages loaded before #702, which still send the Akses and Peninjau apresiasi facets: accepted and ignored.
+  access: v.optional(v.array(v.string())), reviewer: v.optional(v.boolean()),
   community: v.optional(v.array(v.union(v.literal("member"), v.literal("core"), v.literal("bod")))),
   divisions: v.optional(v.array(v.string())),
   status: v.optional(v.union(v.literal("all"), v.literal("active"), v.literal("deactivated"))),
   tag: v.optional(v.union(v.literal("all"), v.literal("confirmed"), v.literal("unconfirmed"))),
-  reviewer: v.optional(v.boolean()),
   league: v.optional(v.boolean()),
 });
 
@@ -140,13 +155,13 @@ export const members = query({
         return { rows, total, page: slice.page, pageSize: slice.pageSize, pageCount: slice.pageCount };
       }
     }
-    const [profiles, owners] = await Promise.all([
+    const [profiles, context] = await Promise.all([
       term
         ? ctx.db.query("memberProfiles").withSearchIndex("search_name", (q) => q.search("fullName", term)).take(1024)
         : ctx.db.query("memberProfiles").withIndex("by_completed", (q) => q.gt("completedAt", 0)).collect(),
-      filters.access.length ? ownerIds(ctx) : new Set<string>(),
+      filterContext(ctx, filters),
     ]);
-    const matching = profiles.filter((profile) => profile.completedAt && matchesFilters(filterFacts(profile, owners), filters));
+    const matching = profiles.filter((profile) => profile.completedAt && matchesFilters(filterFacts(profile, context), filters));
     if (order) {
       const compare = compareMembers(order);
       matching.sort((a, b) => compare({ fullName: a.fullName, joinedAt: a.completedAt! }, { fullName: b.fullName, joinedAt: b.completedAt! }));
@@ -365,26 +380,40 @@ export const deleteAccount = mutation({
  */
 export const stats = query({
   args: {},
-  handler: async (ctx): Promise<MemberStats> => {
+  handler: async (ctx) => {
     await requirePermission(ctx, "members.view");
     const owners = await ownerIds(ctx);
-    return await countedStats(ctx, owners) ?? await scanStats(ctx, owners);
+    const [counted, roles] = await Promise.all([countedStats(ctx, owners), roleStats(ctx, owners)]);
+    return { ...counted ?? await scanStats(ctx, owners), ...roles };
   },
 });
+
+/**
+ * The Peran facet's counts (#702): each role that is given by hand (tag roles are not), by name, with how many members
+ * hold it, and how many hold any. Owners hold every key without a role, so their rows don't count. Reads the roles (at
+ * most 50) and every assignment.
+ */
+async function roleStats(ctx: QueryCtx, owners: Set<string>) {
+  const [roles, rows] = await Promise.all([ctx.db.query("roles").collect(), ctx.db.query("roleAssignments").collect()]);
+  const held = rows.filter((row) => !owners.has(row.ownerId));
+  return {
+    roles: roles.filter((role) => !role.tagDivision).map((role) => ({ id: role._id, name: role.name, members: new Set(held.filter((row) => row.roleId === role._id).map((row) => row.ownerId)).size }))
+      .sort((a, b) => a.name.localeCompare(b.name, "id")),
+    withRoles: new Set(held.map((row) => row.ownerId)).size,
+  };
+}
 
 /** The counts from every onboarded profile: what `stats` did before #471, and the reference `memberCounts` is tested against. */
 export async function scanStats(ctx: QueryCtx, owners: Set<string>): Promise<MemberStats> {
   const profiles = await ctx.db.query("memberProfiles").withIndex("by_completed", (q) => q.gt("completedAt", 0)).collect();
-  const facts = profiles.map((profile) => filterFacts(profile, owners));
+  const facts = profiles.map((profile) => filterFacts(profile, { owners, assigned: new Map() }));
   const count = (test: (fact: (typeof facts)[number]) => boolean) => facts.filter(test).length;
   return {
     members: profiles.length,
-    admins: count((fact) => fact.access === "admin"),
-    reviewers: count((fact) => fact.reviewer),
     core: count((fact) => fact.memberType === "core"),
     bod: count((fact) => fact.memberType === "bod"),
     deactivated: count((fact) => !fact.active),
-    owners: count((fact) => fact.access === "owner"),
+    owners: count((fact) => fact.owner),
     unconfirmed: count((fact) => (fact.memberType === "core" || fact.memberType === "bod") && !fact.tagConfirmed),
     league: count((fact) => fact.league),
     divisions: Object.fromEntries(divisions.map((division) => [division, count((fact) => fact.division === division)])),

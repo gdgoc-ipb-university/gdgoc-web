@@ -6,7 +6,7 @@ import { authComponent } from "./auth";
 import { dashboardAccess, isActive, permissionsOf, requireMember, requireNotProtected, requirePermission, roleOf } from "./access";
 import { logAccess } from "./accessLog";
 import { photoUrl } from "./photos";
-import { filterFacts, filtersValidator, ownerIds } from "./dashboard";
+import { filterContext, filterFacts, filtersValidator } from "./dashboard";
 import { newNonce } from "./bogorRunToken";
 import { chapterPeriod, inChapterPeriod } from "../src/lib/chapter";
 import { runsToday } from "../src/lib/gathering";
@@ -198,8 +198,8 @@ export const printSelection = query({
       : ctx.db.query("memberProfiles").withIndex("by_completed", (q) => q.gt("completedAt", 0))).paginate(paginationOpts);
     const picked = selection.kind === "picked" ? new Set(selection.ownerIds) : null;
     const filters = selection.kind === "filters" ? { ...noFilters, ...selection.filters } : noFilters;
-    const owners = !picked && filters.access.length ? await ownerIds(ctx) : new Set<string>();
-    const chosen = result.page.filter((profile) => profile.completedAt && (picked ? picked.has(profile.ownerId) : matchesFilters(filterFacts(profile, owners), filters)));
+    const context = await filterContext(ctx, picked ? noFilters : filters);
+    const chosen = result.page.filter((profile) => profile.completedAt && (picked ? picked.has(profile.ownerId) : matchesFilters(filterFacts(profile, context), filters)));
     return {
       ...result,
       page: await Promise.all(chosen.map(async (profile) => {

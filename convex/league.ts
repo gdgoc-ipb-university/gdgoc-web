@@ -192,7 +192,7 @@ const lockedLeave = "Timmu sudah terdaftar, jadi anggota keluar lewat pengundura
 const lockedRemove = "Timmu sudah terdaftar, jadi pengeluaran anggota perlu surat pernyataan yang dikonfirmasi panitia. Ajukan lewat Keluarkan di bagian Tim.";
 
 /** The lock for staff, with whether the guidebook was part of what the captain accepted: null on locks from before it was kept. */
-function staffLockOf(team: Doc<"leagueTeams">) {
+export function staffLockOf(team: Doc<"leagueTeams">) {
   const lock = lockOf(team);
   return lock && { ...lock, guidebookAccepted: team.registrationLock?.guidebookAccepted ?? null };
 }

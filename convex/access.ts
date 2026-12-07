@@ -1,8 +1,12 @@
-import { ConvexError } from "convex/values";
-import type { MutationCtx, QueryCtx } from "./_generated/server";
-import type { Doc } from "./_generated/dataModel";
-import { authComponent, confirmedInDivision, isOwner } from "./auth";
+import { ConvexError, v } from "convex/values";
+import { internalAction, internalMutation, internalQuery, type MutationCtx, type QueryCtx } from "./_generated/server";
+import { components, internal } from "./_generated/api";
+import type { Doc, Id } from "./_generated/dataModel";
+import { authComponent, confirmedInDivision, isOwner, isReviewer } from "./auth";
 import { leagueSeason } from "../src/lib/league-team";
+import {
+  adminPermissions, isPermission, permissionCatalog, permissions as everyPermission, systemRoles, type Permission, type SystemRole,
+} from "../src/lib/permissions";
 
 export type DashboardRole = "owner" | "admin" | "member";
 
@@ -144,3 +148,208 @@ export async function requireGogoTeacherManager(ctx: QueryCtx | MutationCtx) {
 export async function requireTechSupportRequester(ctx: QueryCtx | MutationCtx) {
   return requireMember(ctx);
 }
+
+/**
+ * Account IDs of the owners, from the APPRECIATION_ADMIN_EMAILS allowlist (one or two addresses), so a check over many
+ * profiles does not look up every member's sign-in account.
+ */
+export async function ownerIds(ctx: QueryCtx) {
+  // Better Auth stores emails lowercased.
+  const emails = (process.env.APPRECIATION_ADMIN_EMAILS ?? "").split(",").map((email) => email.trim().toLowerCase()).filter(Boolean);
+  const users = await Promise.all(emails.map((email) => ctx.runQuery(components.betterAuth.adapter.findOne, { model: "user", where: [{ field: "email", operator: "eq", value: email }] })));
+  return new Set(users.filter((user) => user && isOwner(String(user.email), Boolean(user.emailVerified))).map((user) => String(user!._id)));
+}
+
+// ── Permissions from roles (#696, ADR 0023) ────────────────────────────────────────────────────────────────────────────
+
+type Holder = { role: DashboardRole; active: boolean; profile: Doc<"memberProfiles"> | null };
+
+/** The division whose tag roles an account holds: that of a Core Team or BoD tag staff set or confirmed, else none. */
+export function tagDivisionOf(profile: Doc<"memberProfiles"> | null) {
+  const tagged = profile?.tagConfirmedAt && (profile.memberType === "core" || profile.memberType === "bod");
+  return tagged && profile.division ? profile.division : null;
+}
+
+/**
+ * What an account's roles add up to. Owners hold every key; an account that is deactivated or not onboarded holds none,
+ * whatever roles it keeps. Keys a role still stores after leaving the catalog count for nothing.
+ */
+export function combinePermissions(holder: Holder, roles: readonly (Doc<"roles"> | null)[]): Set<Permission> {
+  if (holder.role === "owner") return new Set(everyPermission);
+  if (!holder.active || !holder.profile?.completedAt) return new Set();
+  return new Set(roles.flatMap((role) => role?.permissions ?? []).filter(isPermission));
+}
+
+/**
+ * The roles an account holds: its assignments, and the tag roles of its confirmed division. By index only: the member's
+ * few assignments, a `get` per role, and that division's tag roles only when the tag is a confirmed Core Team or BoD.
+ */
+export async function rolesOf(ctx: QueryCtx | MutationCtx, ownerId: string, profile: Doc<"memberProfiles"> | null) {
+  const division = tagDivisionOf(profile);
+  const [assignments, tagged] = await Promise.all([
+    ctx.db.query("roleAssignments").withIndex("by_owner", (q) => q.eq("ownerId", ownerId)).collect(),
+    division ? ctx.db.query("roles").withIndex("by_tag_division", (q) => q.eq("tagDivision", division)).collect() : [],
+  ]);
+  const assigned = await Promise.all(assignments.map((assignment) => ctx.db.get(assignment.roleId)));
+  return [...new Map([...assigned, ...tagged].filter((role) => role !== null).map((role) => [role._id, role])).values()];
+}
+
+/** An account's permissions. Owners, and accounts that hold nothing anyway, read no roles. */
+export async function permissionsOf(ctx: QueryCtx | MutationCtx, access: Holder & { user: { _id: string } }) {
+  if (access.role === "owner" || !access.active || !access.profile?.completedAt) return combinePermissions(access, []);
+  return combinePermissions(access, await rolesOf(ctx, access.user._id, access.profile));
+}
+
+const forbidden = (permission: Permission) =>
+  new ConvexError({ code: "FORBIDDEN", message: `Akses ini hanya untuk pemegang izin “${permissionCatalog[permission].label}”.`, permission });
+
+/** An active, onboarded member with their permissions, for pages that show staff more (`can`) without needing a key. */
+export async function requireMemberPermissions(ctx: QueryCtx | MutationCtx) {
+  const access = await requireMember(ctx);
+  return { ...access, permissions: await permissionsOf(ctx, access) };
+}
+
+/** Every staff function's check: an active, onboarded member holding `permission`, or an owner. Denied by default. */
+export async function requirePermission(ctx: QueryCtx | MutationCtx, permission: Permission) {
+  const access = await requireMemberPermissions(ctx);
+  if (!access.permissions.has(permission)) throw forbidden(permission);
+  return access;
+}
+
+export function can(access: { permissions: ReadonlySet<Permission> }, permission: Permission) {
+  return access.permissions.has(permission);
+}
+
+// ── Moving from the old grants (#698); this section goes in #702 ───────────────────────────────────────────────────────
+
+/** Each old grant and the system role that reproduces it. */
+const grantRoles = {
+  admin: (profile) => profile.role === "admin",
+  appreciationReviewer: (profile) => Boolean(profile.appreciationReviewer),
+  techSupportHandler: (profile) => Boolean(profile.techSupportHandler),
+  leagueDocumentReviewer: (profile) => Boolean(profile.leagueDocumentReviewer),
+  gogoModerator: (profile) => Boolean(profile.gogoModerator),
+} satisfies Partial<Record<SystemRole, (profile: Doc<"memberProfiles">) => boolean>>;
+
+/**
+ * Access as the rules before roles gave it, from the same helpers the checks use today: the oracle `previewRoles` and
+ * the parity tests compare `permissionsOf` against.
+ */
+export function legacyPermissions(role: DashboardRole, profile: Doc<"memberProfiles"> | null): Set<Permission> {
+  if (role === "owner") return new Set(everyPermission);
+  if (!profile?.completedAt || !isActive(role, profile)) return new Set();
+  const held: Permission[] = role === "admin" ? [...adminPermissions] : [];
+  // isReviewer with an email that is no owner's: the rule for every verified account that is not an owner.
+  if (isReviewer("", true, profile)) held.push("appreciations.review");
+  if (handlesTechSupport(role, profile)) held.push("techSupport.handle");
+  if (handlesLeagueDocuments(role, profile)) held.push("league.documents.review");
+  if (managesGogo(role, profile)) held.push("gogo.manage");
+  if (managesGogoTeachers(role, profile)) held.push("gogo.teachers.manage");
+  return new Set(held);
+}
+
+/**
+ * Keeps the system role's assignment in step with the old grant it reproduces, once `seedRoles` created that role. The
+ * old setters call it, so the preview stays clean between seeding and switching the checks.
+ */
+export async function mirrorGrant(ctx: MutationCtx, ownerId: string, system: keyof typeof grantRoles, held: boolean, actorId: string) {
+  const role = await ctx.db.query("roles").withIndex("by_system", (q) => q.eq("system", system)).unique();
+  if (!role) return;
+  const rows = await ctx.db.query("roleAssignments").withIndex("by_owner", (q) => q.eq("ownerId", ownerId).eq("roleId", role._id)).collect();
+  if (held && !rows.length) await ctx.db.insert("roleAssignments", { ownerId, roleId: role._id, assignedBy: actorId, assignedAt: Date.now() });
+  if (!held) for (const row of rows) await ctx.db.delete(row._id);
+}
+
+/**
+ * Creates the system roles that are missing, and makes the assignments of the grant roles match the old grants exactly:
+ * every profile with the grant holds the role once, and nobody else. Safe to run again. Changes no one's access, so it
+ * writes no log lines; the grants it maps are in the log already.
+ * `npx convex run access:seedRoles`
+ */
+export const seedRoles = internalMutation({
+  args: {},
+  handler: async (ctx) => {
+    const now = Date.now(), created: string[] = [], ids = new Map<string, Id<"roles">>();
+    for (const role of systemRoles) {
+      const existing = await ctx.db.query("roles").withIndex("by_system", (q) => q.eq("system", role.system)).unique();
+      if (existing) { ids.set(role.system, existing._id); continue; }
+      const { system, name, description, permissions } = role;
+      ids.set(system, await ctx.db.insert("roles", {
+        name, description, permissions: [...permissions], ...("tagDivision" in role ? { tagDivision: role.tagDivision } : {}), system, updatedAt: now, updatedBy: "",
+      }));
+      created.push(system);
+    }
+    const profiles = await ctx.db.query("memberProfiles").collect();
+    let added = 0, removed = 0;
+    for (const [system, holds] of Object.entries(grantRoles)) {
+      const roleId = ids.get(system)!;
+      const wanted = new Set(profiles.filter(holds).map((profile) => profile.ownerId));
+      for (const row of await ctx.db.query("roleAssignments").withIndex("by_role", (q) => q.eq("roleId", roleId)).collect()) {
+        // Kept once for each holder; a second row for the same member, or a row for someone without the grant, goes.
+        if (wanted.delete(row.ownerId)) continue;
+        await ctx.db.delete(row._id); removed++;
+      }
+      for (const ownerId of wanted) { await ctx.db.insert("roleAssignments", { ownerId, roleId, assignedBy: "", assignedAt: now }); added++; }
+    }
+    return { created, added, removed };
+  },
+});
+
+/** One page of the preview: each profile's permissions under the old rules and from roles, for `previewRoles`. */
+export const previewPage = internalQuery({
+  args: { cursor: v.union(v.string(), v.null()), numItems: v.number() },
+  handler: async (ctx, { cursor, numItems }) => {
+    const [owners, roles, assignments] = await Promise.all([
+      ownerIds(ctx), ctx.db.query("roles").collect(), ctx.db.query("roleAssignments").collect(),
+    ]);
+    const byId = new Map(roles.map((role) => [role._id as string, role]));
+    const held = new Map<string, Doc<"roles">[]>();
+    for (const row of assignments) held.set(row.ownerId, [...held.get(row.ownerId) ?? [], ...[byId.get(row.roleId)].filter((role) => role !== undefined)]);
+    const result = await ctx.db.query("memberProfiles").paginate({ cursor, numItems });
+    return {
+      isDone: result.isDone, continueCursor: result.continueCursor,
+      seeded: systemRoles.filter((role) => roles.some((row) => row.system === role.system)).map((role) => role.system),
+      accounts: result.page.map((profile) => {
+        const role: DashboardRole = owners.has(profile.ownerId) ? "owner" : profile.role === "admin" ? "admin" : "member";
+        const division = tagDivisionOf(profile);
+        const tagged = division ? roles.filter((row) => row.tagDivision === division) : [];
+        return {
+          ownerId: profile.ownerId, owner: role === "owner",
+          before: [...legacyPermissions(role, profile)],
+          after: [...combinePermissions({ role, active: isActive(role, profile), profile }, [...held.get(profile.ownerId) ?? [], ...tagged])],
+        };
+      }),
+    };
+  },
+});
+
+/**
+ * The read-only preview before the checks switch (#698): for every profile, owners included, today's permissions
+ * against those its roles give. Reports how many accounts hold each key both ways and, per difference, the account ID
+ * and the keys lost or gained, without names. It must report no differences.
+ * `npx convex run access:previewRoles`
+ */
+export const previewRoles = internalAction({
+  args: { pageSize: v.optional(v.number()) },
+  handler: async (ctx, { pageSize }) => {
+    const keys = Object.fromEntries(everyPermission.map((key) => [key, { before: 0, after: 0 }]));
+    const differences: { ownerId: string; lost: string[]; gained: string[] }[] = [];
+    let cursor: string | null = null, accounts = 0, owners = 0, seeded: string[] = [];
+    for (;;) {
+      const page: { isDone: boolean; continueCursor: string; seeded: string[]; accounts: { ownerId: string; owner: boolean; before: string[]; after: string[] }[] } =
+        await ctx.runQuery(internal.access.previewPage, { cursor, numItems: pageSize ?? 500 });
+      seeded = page.seeded;
+      for (const account of page.accounts) {
+        accounts++; if (account.owner) owners++;
+        for (const key of account.before) keys[key].before++;
+        for (const key of account.after) keys[key].after++;
+        const lost = account.before.filter((key) => !account.after.includes(key)), gained = account.after.filter((key) => !account.before.includes(key));
+        if (lost.length || gained.length) differences.push({ ownerId: account.ownerId, lost, gained });
+      }
+      if (page.isDone) break;
+      cursor = page.continueCursor;
+    }
+    const missing = systemRoles.map((role) => role.system).filter((system) => !seeded.includes(system));
+    return { accounts, owners, missingSystemRoles: missing, differences: differences.length, keys, accountsWithDifferences: differences };
+  },
+});

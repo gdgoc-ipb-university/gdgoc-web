@@ -79,7 +79,7 @@ function PayForm({ price, last }: { price: number; last: Attempt | null }) {
   }
   return <form className="league-register league-pay" onSubmit={(event) => void submit(event)} noValidate>
     {note && <p className="app-notice" role="status">{note}</p>}
-    <p>Kapten membayar sekali, untuk seluruh tim: biaya pendaftaran ditambah biaya layanan pembayaran, yang besarnya tergantung cara bayar. Kode pembayarannya berlaku 60 menit.</p>
+    <p>Kapten membayar sekali, untuk seluruh tim: biaya pendaftaran ditambah biaya layanan pembayaran, yang besarnya tergantung cara bayar. Kode QRIS berlaku 2,5 menit, nomor virtual account 60 menit.</p>
     <fieldset className="league-track-field" disabled={busy}><legend>Cara bayar</legend>
       <div className="league-tracks league-pay-methods">
         <MethodOption method="qris" label="QRIS" hint="Pindai dengan aplikasi bank atau dompet digital" price={price} checked={method === "qris"} onChange={() => setMethod("qris")} />

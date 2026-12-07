@@ -4,11 +4,12 @@ import { internal } from "./_generated/api";
 import type { Doc } from "./_generated/dataModel";
 import { reply } from "./botApi";
 import { ngonlenin } from "./leaguePayments";
-import { finalCheckAfterMs } from "../src/lib/league-payment";
+import { lateReadsMs } from "../src/lib/league-payment";
+import { paidAttempt } from "./league";
 import { checkSignature, paymentState, readPayment, webhookEvent, webhookHeaders } from "../src/lib/ngonlenin";
 
 // How a Tech League payment becomes paid (#461, PRD 8.4): Ngonlenin's `payment.paid` webhook makes it fast, and a cron
-// that reads every pending payment each minute makes it sure, since the webhook is sent once, with a 10-second timeout
+// that reads every pending payment each minute, until ten minutes after it expires, makes it sure, since the webhook is sent once, with a 10-second timeout
 // and no retry on the old API (the merchant API retries it, #755). Either way only Ngonlenin's own read marks an attempt
 // paid, and only for the attempt's amount.
 
@@ -27,6 +28,10 @@ const rupiah = (amount: number) => `Rp${amount.toLocaleString("id-ID")}`;
  * at; failed, cancelled, reversed or refunded fails it; expired or superseded expires it. `final` is the read after
  * expiry: still pending there means expired. A read that failed (null) changes nothing, so the next minute tries again.
  * The merchant API's read has no paid time, so the webhook's `paidAt` stands in for it.
+ *
+ * A team is settled once (#675): its paid state is its earliest paid attempt (`paidAttempt`). Should a second code of
+ * the same team be paid too, as when an old QR is paid while a new one is made, that attempt is still recorded paid,
+ * with a reason telling staff to return it, and changes nothing for the team.
  */
 async function settleAttempt(ctx: MutationCtx, row: Doc<"leaguePayments">, result: Read, via: "webhook" | "poll", final: boolean, paidAt?: number) {
   if (row.status === "paid") return "paid" as const;
@@ -39,7 +44,9 @@ async function settleAttempt(ctx: MutationCtx, row: Doc<"leaguePayments">, resul
       await ctx.db.patch(row._id, { ...checked, status: "failed", error: `Ngonlenin mencatat lunas ${rupiah(result.amount)}, bukan ${rupiah(row.amount)}.` });
       return "mismatch" as const;
     }
-    await ctx.db.patch(row._id, { ...checked, status: "paid", paidAt: result.paidAt ?? paidAt ?? now, confirmedVia: via, error: undefined });
+    const earlier = await paidAttempt(ctx, row.teamId);
+    const reason = earlier ? `Pembayaran kedua: tim ini sudah lunas lewat ${earlier.reference}. Kembalikan ${rupiah(row.amount)} ke kapten.` : undefined;
+    await ctx.db.patch(row._id, { ...checked, status: "paid", paidAt: result.paidAt ?? paidAt ?? now, confirmedVia: via, error: undefined, ...(reason ? { reason } : {}) });
     return "paid" as const;
   }
   if (row.status === "pending" && state === "failed") {
@@ -111,30 +118,34 @@ export const webhook = httpAction(async (ctx, request) => {
   return reply(200, { ok: true });
 });
 
-/** Pending attempts to read at `now`: each until it expires, then once `finalCheckAfterMs` after, oldest read first. */
+/**
+ * Pending attempts to read at `now`, oldest read first: each until `lateReadsMs` after it expires, the read past that
+ * being its last (`final`).
+ */
 export const due = internalQuery({
   args: { now: v.number() },
   handler: async (ctx, { now }) => {
     const rows = await ctx.db.query("leaguePayments").withIndex("by_status", (q) => q.eq("status", "pending")).collect();
     return rows
-      .filter((row) => row.paymentTransactionId && row.expiresAt !== undefined && (now < row.expiresAt || now >= row.expiresAt + finalCheckAfterMs))
+      .filter((row) => row.paymentTransactionId && row.expiresAt !== undefined)
       .sort((a, b) => (a.checkedAt ?? 0) - (b.checkedAt ?? 0))
       .slice(0, 200)
-      .map((row) => ({ _id: row._id, paymentTransactionId: row.paymentTransactionId!, reference: row.reference, final: now >= row.expiresAt! }));
+      .map((row) => ({ _id: row._id, paymentTransactionId: row.paymentTransactionId!, reference: row.reference, final: now >= row.expiresAt! + lateReadsMs }));
   },
 });
 
+/** Applies a read to an attempt, for the poll and for the check before a new code (`leaguePayments.create`). */
 export const settle = internalMutation({
   args: { paymentId: v.id("leaguePayments"), read, final: v.boolean() },
   handler: async (ctx, { paymentId, read: result, final }) => {
     const row = await ctx.db.get(paymentId);
-    if (row) await settleAttempt(ctx, row, result, "poll", final);
+    return row ? await settleAttempt(ctx, row, result, "poll", final) : null;
   },
 });
 
 /**
- * Every minute (crons.ts): reads each pending payment at Ngonlenin until it expires and once after, so a lost webhook
- * only delays "Terdaftar". Ten reads at a time.
+ * Every minute (crons.ts): reads each pending payment at Ngonlenin until ten minutes after it expires, so a lost
+ * webhook only delays "Terdaftar". Ten reads at a time.
  */
 export const poll = internalAction({
   args: {},

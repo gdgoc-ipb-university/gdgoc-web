@@ -186,3 +186,22 @@
 /* The section's own parts, as the frame sets them: room above the team's status line under the next step. */
 .league-peserta .league-next + .league-team-state { margin-top: 36px; }
 .peserta-account .motion-switch { border-color: var(--ink); }
+
+/* Discord on Status Tim (#630), in the league's own colours: Discord's blue only on its mark, as on Profil. */
+.league-peserta-discord { margin-top: 24px; }
+.league-peserta-discord h2 { display: flex; align-items: center; gap: 12px; margin-block: 0 12px; }
+.league-peserta-discord-mark { display: grid; place-items: center; width: 36px; height: 36px; flex: none; color: #3940a0; background: #e4e6fb; border: 2px solid var(--ink); }
+.league-peserta-discord > p { max-width: 62ch; }
+.league-peserta-discord .button svg { flex: none; }
+.league-peserta-discord .discord-notice { margin-block: 12px; padding: 12px 16px; font-size: 14px; background: #e3efdd; border: 2px solid #2e692e; color: #1f4a1f; }
+.league-peserta-discord .discord-notice[data-tone="error"] { background: #fbe9e5; border-color: #9b3024; color: #7a2117; }
+.league-peserta-discord-nudge { padding: 12px 16px; background: var(--pass); border: 2px solid var(--ink); }
+.league-peserta-discord-facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 12px 20px; margin: 8px 0 16px; }
+.league-peserta-discord-facts > div { display: grid; gap: 4px; align-content: start; }
+.league-peserta-discord-facts dt { font-size: 12px; color: var(--muted); }
+.league-peserta-discord-facts dd { display: grid; gap: 6px; justify-items: start; margin: 0; font-size: 14px; overflow-wrap: anywhere; }
+.league-peserta-discord-status { display: inline-block; font-size: 12px; font-weight: 500; padding: 3px 9px; background: #fff0c5; color: #6d4d0c; }
+.league-peserta-discord-status[data-status="joined"] { background: #dfeedd; color: #2e692e; }
+.league-peserta-discord-status[data-status="failed"] { background: #fbe4df; color: #9b3024; }
+.league-peserta-discord-confirm { padding: 12px 16px; border: 2px solid var(--ink); background: var(--pass); }
+.league-peserta-discord-confirm p { margin: 0; }

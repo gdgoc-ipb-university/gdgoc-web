@@ -1,13 +1,16 @@
 import { ConvexError, v, type Infer } from "convex/values";
 import { internalAction, internalMutation, internalQuery, mutation, query, type MutationCtx, type QueryCtx } from "./_generated/server";
 import { internal } from "./_generated/api";
-import type { Doc } from "./_generated/dataModel";
+import type { Doc, Id } from "./_generated/dataModel";
 import { authComponent } from "./auth";
 import { isActive, requireMember, requireStaff, roleOf } from "./access";
 import { isRetryable, memberRoles, retryAfter, setMemberRole, type DiscordFailure } from "./discordApi";
 import { linkOf, scheduleRoleRemoval } from "./discordLinks";
 import { discordSettings, type DiscordEnv } from "../src/lib/discord";
-import { discordRoleKeys, discordRoleLabels, discordRoleMap, managedRoleKeys, roleChanges, wantedRoleKeys, type DiscordRoleKey, type DiscordRoleMap } from "../src/lib/discord-roles";
+import {
+  discordRoleKeys, discordRoleLabels, discordRoleMap, managedRoleKeys, roleChanges, wantedRoleKeys, type DiscordRoleFacts, type DiscordRoleKey, type DiscordRoleMap,
+} from "../src/lib/discord-roles";
+import { leagueSeason } from "../src/lib/league-team";
 
 /**
  * The role sync (#243): the site gives each linked member the Discord roles their account calls for (src/lib/discord-roles.ts)
@@ -60,17 +63,39 @@ export async function syncRolesOf(ctx: MutationCtx, ownerId: string) {
   if (link) await requestRoleSync(ctx, link);
 }
 
-/** The managed roles an account should hold now: none for an account that is gone or not verified. */
-async function wantedFor(ctx: QueryCtx, ownerId: string) {
+/** After a change to a Tech League team (#630): a sync of every member's roles, for those who linked Discord. */
+export async function syncTeamRoles(ctx: MutationCtx, teamId: Id<"leagueTeams">) {
+  for (const row of await ctx.db.query("leagueTeamMembers").withIndex("by_team", (q) => q.eq("teamId", teamId)).collect()) await syncRolesOf(ctx, row.ownerId);
+}
+
+/** The track of an account's team this season, or null when it has none or the team withdrew (#589). */
+export async function leagueTrackOf(ctx: QueryCtx, ownerId: string) {
+  const row = await ctx.db.query("leagueTeamMembers").withIndex("by_owner", (q) => q.eq("ownerId", ownerId).eq("season", leagueSeason)).first();
+  const team = row && await ctx.db.get(row.teamId);
+  return team && !team.withdrawnAt ? team.track : null;
+}
+
+/**
+ * What decides an account's roles, which the bot API's status reads too (#630): null for an account that is gone or
+ * not verified. An account without a member profile is active unless it is a member account staff deactivated.
+ */
+export async function roleFactsOf(ctx: QueryCtx, ownerId: string): Promise<DiscordRoleFacts | null> {
   const [user, profile] = await Promise.all([
     authComponent.getAnyUserById(ctx, ownerId),
     ctx.db.query("memberProfiles").withIndex("by_owner", (q) => q.eq("ownerId", ownerId)).unique(),
   ]);
-  if (!user?.emailVerified || !profile) return [];
-  return wantedRoleKeys({
-    onboarded: Boolean(profile.completedAt), active: isActive(roleOf(user.email, user.emailVerified, profile), profile),
-    memberType: profile.memberType, division: profile.division, tagConfirmed: Boolean(profile.tagConfirmedAt),
-  });
+  if (!user?.emailVerified) return null;
+  return {
+    onboarded: Boolean(profile?.completedAt), active: isActive(roleOf(user.email, user.emailVerified, profile), profile),
+    memberType: profile?.memberType, division: profile?.division, tagConfirmed: Boolean(profile?.tagConfirmedAt),
+    leagueTrack: await leagueTrackOf(ctx, ownerId),
+  };
+}
+
+/** The managed roles an account should hold now: none for an account that is gone or not verified. */
+async function wantedFor(ctx: QueryCtx, ownerId: string) {
+  const facts = await roleFactsOf(ctx, ownerId);
+  return facts ? wantedRoleKeys(facts) : [];
 }
 
 export const syncTarget = internalQuery({
@@ -256,6 +281,54 @@ export const reconcile = internalMutation({
   },
 });
 
+export const previewPage = internalQuery({
+  args: { cursor: v.union(v.string(), v.null()) },
+  handler: async (ctx, { cursor }) => {
+    const page = await ctx.db.query("discordLinks").paginate({ numItems: reconcilePage, cursor });
+    const links = await Promise.all(page.page.filter((link) => link.joinStatus === "joined").map(async (link) => ({
+      discordId: link.discordId, username: link.username ?? null, wanted: await wantedFor(ctx, link.ownerId),
+    })));
+    return { links, cursor: page.isDone ? null : page.continueCursor };
+  },
+});
+
+/**
+ * Before a key goes into `DISCORD_ROLE_IDS` (#630): the linked accounts in the server that hold `roleId` in Discord but
+ * that the site would take it from, by Discord ID and username, read with Get Guild Member and changing nothing. Only
+ * linked accounts count, since the sync never touches anyone else. Run it on a deployment with the Discord settings,
+ * for example `convex run discordRoles:preview '{"key":"league","roleId":"…"}'`; it works with `DISCORD_ROLE_IDS` unset.
+ */
+export const preview = internalAction({
+  args: { key: v.string(), roleId: v.string() },
+  handler: async (ctx, { key, roleId }) => {
+    const settings = discordSettings(process.env);
+    if (!settings) throw new ConvexError("Discord belum disiapkan di deployment ini.");
+    if (!(discordRoleKeys as readonly string[]).includes(key)) throw new ConvexError(`Peran "${key}" tidak dikenal. Pilihannya: ${discordRoleKeys.join(", ")}.`);
+    if (!/^\d{17,20}$/.test(roleId)) throw new ConvexError("roleId bukan ID Discord.");
+    const wouldLose: { discordId: string; username: string | null }[] = [];
+    const unread: { discordId: string; error: string }[] = [];
+    let checked = 0;
+    let cursor: string | null = null;
+    do {
+      const page: { links: { discordId: string; username: string | null; wanted: DiscordRoleKey[] }[]; cursor: string | null } = await ctx.runQuery(internal.discordRoles.previewPage, { cursor });
+      for (const link of page.links.filter((item) => !item.wanted.includes(key as DiscordRoleKey))) {
+        checked++;
+        let held = await memberRoles({ guildId: settings.guildId, userId: link.discordId, botToken: settings.botToken });
+        // Only a rate limit is worth waiting for here; anything else is reported.
+        for (let attempt = 0; !held.ok && held.status === 429 && attempt < 3; attempt++) {
+          const waitMs = Math.max(held.retryAfterMs ?? 0, 1_000);
+          await new Promise((resolve) => setTimeout(resolve, waitMs));
+          held = await memberRoles({ guildId: settings.guildId, userId: link.discordId, botToken: settings.botToken });
+        }
+        if (!held.ok) { if (held.code !== 10007) unread.push({ discordId: link.discordId, error: roleFailure(held) }); continue; }
+        if (held.data.includes(roleId)) wouldLose.push({ discordId: link.discordId, username: link.username });
+      }
+      cursor = page.cursor;
+    } while (cursor !== null);
+    return { key, checked, wouldLose, unread };
+  },
+});
+
 /**
  * "Sinkronkan ulang" on a member's page: an owner runs that member's role sync now, even while a retry waits. Returns a
  * message for the page; a member who can't be synced yet is told apart from an error.
@@ -291,7 +364,9 @@ export const health = query({
     ]);
     const members = await Promise.all(failing.map(async (link) => ({
       ownerId: link.ownerId,
-      name: (await ctx.db.query("memberProfiles").withIndex("by_owner", (q) => q.eq("ownerId", link.ownerId)).unique())?.fullName ?? "Member",
+      // A Tech League participant who isn't a member goes by their participant profile's name (#630).
+      name: (await ctx.db.query("memberProfiles").withIndex("by_owner", (q) => q.eq("ownerId", link.ownerId)).unique())?.fullName
+        ?? (await ctx.db.query("leagueParticipants").withIndex("by_owner", (q) => q.eq("ownerId", link.ownerId).eq("season", leagueSeason)).unique())?.fullName ?? "Member",
     })));
     return {
       ...setup, failing: failing.length, failingMembers: members.sort((a, b) => a.name.localeCompare(b.name, "id")).slice(0, 5),

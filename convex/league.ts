@@ -4,6 +4,7 @@ import { internal } from "./_generated/api";
 import type { Doc, Id } from "./_generated/dataModel";
 import { participantAccess, requireLeagueAccount, requireParticipant, requireStaff } from "./access";
 import { authComponent } from "./auth";
+import { syncRolesOf, syncTeamRoles } from "./discordRoles";
 import { institutionKind, leagueTrack } from "./schema";
 import {
   inviteCodeFrom, inviteCodePattern, leagueSeason, leagueTeamSize, newInviteCode, newTeamCode, normalizeTeamName, teamNameProblem, teamStanding, trackName,
@@ -326,6 +327,8 @@ export const create = mutation({
       captainId: user._id, createdBy: user._id, createdAt: now, updatedAt: now,
     });
     await ctx.db.insert("leagueTeamMembers", { teamId, season: leagueSeason, ownerId: user._id, joinedAt: now });
+    // Tech League and the category's role in Discord, for a creator who linked it (#630).
+    await syncRolesOf(ctx, user._id);
     return teamId;
   },
 });
@@ -350,6 +353,7 @@ export const join = mutation({
     await ctx.db.insert("leagueTeamMembers", { teamId: team._id, season: leagueSeason, ownerId: user._id, joinedAt: now });
     // A team flagged without a captain (removeRow) gets the first member back as captain.
     await ctx.db.patch(team._id, { updatedAt: now, ...(team.captainId ? {} : { captainId: user._id }) });
+    await syncRolesOf(ctx, user._id);
     return team._id;
   },
 });
@@ -372,10 +376,12 @@ export const leave = mutation({
  * Takes one member row out of its team and keeps the team valid: the earliest other member becomes captain when the
  * captain went. With no one left, an unregistered team is deleted; a registered one (imported, or locked by "Daftar")
  * stays, flagged without a captain, so staff see that a registered team lost its members. The member's registration
- * documents are deleted with the row. Leaving, removal and account deletion all come here.
+ * documents are deleted with the row, and their league roles in Discord come off (#630). Leaving, removal, a confirmed
+ * withdrawal and account deletion all come here.
  */
 export async function removeRow(ctx: MutationCtx, team: Doc<"leagueTeams">, row: Doc<"leagueTeamMembers">) {
   await ctx.db.delete(row._id);
+  await syncRolesOf(ctx, row.ownerId);
   // The member's registration documents go with them (#520): the rows now, the files right after.
   const documents = (await ctx.db.query("leagueDocuments").withIndex("by_team", (q) => q.eq("teamId", team._id)).collect()).filter((item) => item.ownerId === row.ownerId);
   for (const document of documents) await ctx.db.delete(document._id);
@@ -482,13 +488,15 @@ export const register = mutation({
   },
 });
 
-/** Moves the team to another track while nothing is submitted; the team code stays. */
+/** Moves the team to another track while nothing is submitted; the team code stays, and its members' category role moves (#630). */
 export const changeTrack = mutation({
   args: { track: leagueTrack },
   handler: async (ctx, { track }) => {
     const { team } = await captainTeam(ctx);
     if (team.submittedAt) fail("LOCKED", "Kategori tidak bisa diganti setelah timmu mengumpulkan karya.");
-    if (team.track !== track) await ctx.db.patch(team._id, { track, updatedAt: Date.now() });
+    if (team.track === track) return;
+    await ctx.db.patch(team._id, { track, updatedAt: Date.now() });
+    await syncTeamRoles(ctx, team._id);
   },
 });
 

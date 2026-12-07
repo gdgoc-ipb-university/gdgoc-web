@@ -8,7 +8,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { api, components, internal } from "./_generated/api";
 import type { Doc } from "./_generated/dataModel";
 import schema from "./schema";
-import { dashboardAccess, legacyPermissions, permissionsOf, requireMemberPermissions, requirePermission, rolesOf } from "./access";
+import { dashboardAccess, legacyPermissions, legacyRoleOf, permissionsOf, requireMemberPermissions, requirePermission, rolesOf } from "./access";
 import { adminPermissions, permissions, systemRoles } from "../src/lib/permissions";
 import { giveRole, takeRole } from "./roles.testing";
 
@@ -69,7 +69,7 @@ type Caller = Awaited<ReturnType<typeof account>>;
 const both = (caller: Caller) => caller.run(async (ctx) => {
   const access = await dashboardAccess(ctx);
   if (!access) throw new Error("signed out");
-  return { after: [...await permissionsOf(ctx, access)].sort(), before: [...legacyPermissions(access.role, access.profile)].sort() };
+  return { after: [...await permissionsOf(ctx, access)].sort(), before: [...legacyPermissions(legacyRoleOf(access.role, access.profile), access.profile)].sort() };
 });
 
 describe("seedRoles (#698)", () => {

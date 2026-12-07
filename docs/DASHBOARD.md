@@ -43,7 +43,7 @@ Icons are [Pixelarticons](https://pixelarticons.com) (MIT) path data copied into
 ## Roles
 
 - **Owner:** a verified Google email in the Convex `APPRECIATION_ADMIN_EMAILS` allowlist. Owners are permanent: they cannot be demoted or deactivated from the dashboard, and they always review Apresiasi. Owners hold `roles.manage`, which gives and takes every role, Admin included, on the Peran page or in a member's Peran section (see [Editing roles](#editing-roles-701)).
-- **Admin:** a member given the Admin role, which until #702 also writes `memberProfiles.role = "admin"`. Admins manage assignments, see all submissions, review Apresiasi, and can deactivate or reactivate members (not admins or owners). Demoting an admin to member ends the review access that came with the role.
+- **Admin:** a member given the Admin role. Since #702 the dashboard knows only owners and members (`roleOf` in `convex/access.ts`), and the Admin role gives its holder the admin keys like any other role; until the old grant fields go, giving it also writes `memberProfiles.role = "admin"`, which only the parity preview reads. Admins manage assignments, see all submissions, review Apresiasi, and can deactivate or reactivate members (not admins or owners). Demoting an admin to member ends the review access that came with the role.
 - **Assignment reviewer:** an active member staff added to one assignment's `reviewers` (see *Assignment reviewers*). Not a role: it applies to that assignment only.
 - **Door helper:** an active member staff added to one gathering's `helpers` (see [Gatherings](#gatherings)). Not a role either: they check people in at that gathering only.
 - **Cohort mentor:** an active member staff made a mentor of one role in a cohort (see [Cohorts](#cohorts)). Not a role either: they review that role's assignments in that cohort only, and see that role's participants by name.
@@ -142,7 +142,7 @@ Owners come from the `APPRECIATION_ADMIN_EMAILS` environment variable on the Con
 
 - **Why:** the chapter has one or two owners a year, and they change at the handover. A database owner role would need its own guard against the last owner removing themselves, and a stolen admin session could not promote itself to owner. The allowlist needs neither.
 - **Cost:** changing owners needs someone with Convex dashboard or CLI access to edit the variable. The handover checklist should include it.
-- **How to change:** set `APPRECIATION_ADMIN_EMAILS` on the production deployment to the comma-separated Google emails (see `docs/APRESIASI.md`). The change applies on the next request; no deploy is needed. An owner who is removed becomes a member, or an admin if `memberProfiles.role` is still set.
+- **How to change:** set `APPRECIATION_ADMIN_EMAILS` on the production deployment to the comma-separated Google emails (see `docs/APRESIASI.md`). The change applies on the next request; no deploy is needed. An owner who is removed becomes a member with whatever roles they hold, usually none, since owners are given no roles.
 
 ### Member counts
 

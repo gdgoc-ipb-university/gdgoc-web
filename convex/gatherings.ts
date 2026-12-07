@@ -274,7 +274,7 @@ export const checkIn = mutation({
     } else throw new ConvexError("Pindai kartu atau pilih anggota yang hadir.");
     const profile = await profileOf(ctx, holderId);
     const user = profile && await authComponent.getAnyUserById(ctx, holderId);
-    if (!profile?.completedAt || !isActive(roleOf(user?.email ?? "", Boolean(user?.emailVerified), profile), profile)) {
+    if (!profile?.completedAt || !isActive(roleOf(user?.email ?? "", Boolean(user?.emailVerified)), profile)) {
       throw new ConvexError({ code: "NOT_FOUND", message: "Anggota ini tidak aktif." });
     }
     const existing = await ctx.db.query("checkIns").withIndex("by_gathering_owner", (q) => q.eq("gatheringId", id).eq("ownerId", holderId)).unique();

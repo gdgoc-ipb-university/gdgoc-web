@@ -9,12 +9,11 @@ import {
   type SystemRole,
 } from "../src/lib/permissions";
 
-export type DashboardRole = "owner" | "admin" | "member";
+export type DashboardRole = "owner" | "member";
 
-/** Owners are the configured allowlist; admins are promoted in the dashboard. Apresiasi review is a separate permission (auth.isReviewer). */
-export function roleOf(email: string, verified: boolean, profile: Doc<"memberProfiles"> | null): DashboardRole {
-  if (isOwner(email, verified)) return "owner";
-  return profile?.role === "admin" ? "admin" : "member";
+/** Owners are the configured allowlist and hold every key; everyone else is a member whose roles give their keys (ADR 0023). */
+export function roleOf(email: string, verified: boolean): DashboardRole {
+  return isOwner(email, verified) ? "owner" : "member";
 }
 
 export function isActive(role: DashboardRole, profile: Doc<"memberProfiles"> | null) {
@@ -25,7 +24,7 @@ export async function dashboardAccess(ctx: QueryCtx | MutationCtx) {
   const user = await authComponent.safeGetAuthUser(ctx);
   if (!user?.emailVerified) return null;
   const profile = await ctx.db.query("memberProfiles").withIndex("by_owner", (q) => q.eq("ownerId", user._id)).unique();
-  const role = roleOf(user.email, user.emailVerified, profile);
+  const role = roleOf(user.email, user.emailVerified);
   return { user, profile, role, active: isActive(role, profile) };
 }
 
@@ -70,6 +69,13 @@ export async function requireParticipant(ctx: QueryCtx | MutationCtx) {
   return { ...access, participant: access.participant };
 }
 
+/** The role the old rules knew: owners, the admins `memberProfiles.role` marks, and everyone else. Only the parity preview uses it. */
+type LegacyRole = "owner" | "admin" | "member";
+
+export function legacyRoleOf(role: DashboardRole, profile: Doc<"memberProfiles"> | null): LegacyRole {
+  return role === "member" && profile?.role === "admin" ? "admin" : role;
+}
+
 /** The division that supplies Tech Support's mentors; its Core Team and BoD handle the queue by tag, as Media & Creative review Apresiasi. */
 export const TECH_SUPPORT_DIVISION = "Technical";
 
@@ -83,7 +89,7 @@ export function handlesTechSupportByTag(profile: Doc<"memberProfiles"> | null) {
  * tag, or were granted `techSupportHandler` by an owner (anyone else, such as Community & External staff). Leaving
  * Technical or being deactivated ends it. Since #699 and #700 only the parity preview uses it.
  */
-export function handlesTechSupport(role: DashboardRole, profile: Doc<"memberProfiles"> | null) {
+export function handlesTechSupport(role: LegacyRole, profile: Doc<"memberProfiles"> | null) {
   if (role === "owner") return true;
   if (!profile || profile.deactivatedAt) return false;
   return role === "admin" || Boolean(profile.techSupportHandler) || handlesTechSupportByTag(profile);
@@ -93,7 +99,7 @@ export function handlesTechSupport(role: DashboardRole, profile: Doc<"memberProf
  * Review of Tech League registration documents (#520): owners, and active accounts that are admins or were granted
  * `leagueDocumentReviewer` by an owner. Since #699 and #700 only the parity preview uses it.
  */
-export function handlesLeagueDocuments(role: DashboardRole, profile: Doc<"memberProfiles"> | null) {
+export function handlesLeagueDocuments(role: LegacyRole, profile: Doc<"memberProfiles"> | null) {
   if (role === "owner") return true;
   if (!profile || profile.deactivatedAt) return false;
   return role === "admin" || Boolean(profile.leagueDocumentReviewer);
@@ -103,14 +109,14 @@ export function handlesLeagueDocuments(role: DashboardRole, profile: Doc<"member
  * The Gogo page (#405, #673): owners, and active accounts that are admins or were granted `gogoModerator` (Moderator
  * Discord) by an owner. Since #699 and #700 only the parity preview uses it.
  */
-export function managesGogo(role: DashboardRole, profile: Doc<"memberProfiles"> | null) {
+export function managesGogo(role: LegacyRole, profile: Doc<"memberProfiles"> | null) {
   if (role === "owner") return true;
   if (!profile || profile.deactivatedAt) return false;
   return role === "admin" || Boolean(profile.gogoModerator);
 }
 
 /** Gogo's trusted teachers: owners and active moderators. Admins see the list without the grant. */
-export function managesGogoTeachers(role: DashboardRole, profile: Doc<"memberProfiles"> | null) {
+export function managesGogoTeachers(role: LegacyRole, profile: Doc<"memberProfiles"> | null) {
   if (role === "owner") return true;
   return Boolean(profile?.gogoModerator) && !profile?.deactivatedAt;
 }
@@ -270,9 +276,9 @@ const grantRoles = {
  * Access as the rules before roles gave it, from the same helpers the checks use today: the oracle `previewRoles` and
  * the parity tests compare `permissionsOf` against.
  */
-export function legacyPermissions(role: DashboardRole, profile: Doc<"memberProfiles"> | null): Set<Permission> {
+export function legacyPermissions(role: LegacyRole, profile: Doc<"memberProfiles"> | null): Set<Permission> {
   if (role === "owner") return new Set(everyPermission);
-  if (!profile?.completedAt || !isActive(role, profile)) return new Set();
+  if (!profile?.completedAt || profile.deactivatedAt) return new Set();
   const held: Permission[] = role === "admin" ? [...adminPermissions] : [];
   // isReviewer with an email that is no owner's: the rule for every verified account that is not an owner.
   if (isReviewer("", true, profile)) held.push("appreciations.review");
@@ -333,12 +339,12 @@ export const previewPage = internalQuery({
       isDone: result.isDone, continueCursor: result.continueCursor,
       seeded: systemRoles.filter((role) => roles.some((row) => row.system === role.system)).map((role) => role.system),
       accounts: result.page.map((profile) => {
-        const role: DashboardRole = owners.has(profile.ownerId) ? "owner" : profile.role === "admin" ? "admin" : "member";
+        const role: DashboardRole = owners.has(profile.ownerId) ? "owner" : "member";
         const division = tagDivisionOf(profile);
         const tagged = division ? roles.filter((row) => row.tagDivision === division) : [];
         return {
           ownerId: profile.ownerId, owner: role === "owner",
-          before: [...legacyPermissions(role, profile)],
+          before: [...legacyPermissions(legacyRoleOf(role, profile), profile)],
           after: [...combinePermissions({ role, active: isActive(role, profile), profile }, [...held.get(profile.ownerId) ?? [], ...tagged])],
         };
       }),

@@ -1,27 +1,24 @@
 "use client";
 
-import { useMemo, useState, type FormEvent } from "react";
+import { useRef, useState, type FormEvent } from "react";
 import { useMutation, useQuery } from "convex/react";
 import type { FunctionReturnType } from "convex/server";
 import { api } from "../../../../convex/_generated/api";
 import { readableError } from "@/lib/draft-session";
-import { FACT_LIMIT, FACT_TEXT_LIMIT, kindLabels, sourceLabels, TOPIC_LIMIT, TRIGGER_LENGTH, TRIGGER_LIMIT, type FactKind } from "@/lib/gogo";
+import { FACT_LIMIT, FACT_TEXT_LIMIT, factFilterLabels, factFilters, kindLabels, sourceLabels, TOPIC_LIMIT, TRIGGER_LENGTH, TRIGGER_LIMIT, type FactFilter, type FactKind } from "@/lib/gogo";
 import { dateLabel, LoadingPanel } from "../../appreciation/shared";
 import { PixelIcon } from "../../pixel-icons";
 import { Select } from "../../select";
-import { ConfirmDialog, DashboardDialog, DialogContent, DialogFooter, IconButton } from "../data-table";
+import { ConfirmDialog, DashboardDialog, DialogContent, DialogFooter, IconButton, Pagination, useKeptResult } from "../data-table";
+import { ListEmpty, ListSearch, StateTabs, useListParams, useServerPage } from "../list-tools";
 
-type Fact = FunctionReturnType<typeof api.gogo.facts>[number];
-type Filter = "all" | "facts" | "rules" | "pinned";
-const filters: { value: Filter; label: string }[] = [
-  { value: "all", label: "Semua" }, { value: "facts", label: "Fakta" }, { value: "rules", label: "Aturan" }, { value: "pinned", label: "Disematkan" },
-];
-
-/** Whether a fact matches the search, in its text, topic or triggers, ignoring case. */
-export function matchesSearch(fact: Pick<Fact, "text" | "topic" | "triggers">, search: string) {
-  const words = search.trim().toLowerCase();
-  return !words || [fact.text, fact.topic, ...fact.triggers].some((part) => part.toLowerCase().includes(words));
-}
+type Fact = FunctionReturnType<typeof api.gogo.facts>["rows"][number];
+const listSpec = { show: factFilters };
+const emptyTabs: Record<Exclude<FactFilter, "all">, [string, string]> = {
+  facts: ["Belum ada fakta.", "Fakta yang dipelajari Gogo di Discord atau ditambahkan pengurus muncul di sini."],
+  rules: ["Belum ada aturan.", "Aturan dari pengajar atau pengurus muncul di sini."],
+  pinned: ["Belum ada yang disematkan.", "Ingatan yang disematkan tidak kedaluwarsa. Sematkan dari tab Semua."],
+};
 
 /** Who a fact came from, as staff read it. */
 function sourceLine(fact: Fact) {
@@ -95,50 +92,60 @@ function PinButton({ fact }: { fact: Fact }) {
   </>;
 }
 
-/** Gogo's memory: every fact and rule, pinned first, searchable and filtered, with add, edit, pin and delete. */
+/**
+ * Gogo's memory: a page of facts and rules at a time (#685), pinned first, by tab with counts and searchable, with add,
+ * edit, pin and delete. The search, tab and page are in the URL.
+ */
 export function GogoMemory() {
-  const facts = useQuery(api.gogo.facts, {});
+  const list = useListParams(listSpec);
+  const { search, filters: { show }, page, pageSize } = list.state;
+  const { data, reloading } = useKeptResult(useQuery(api.gogo.facts, { search, filter: show, page, pageSize }));
+  useServerPage(list, data && !reloading ? data.page : undefined);
   const remove = useMutation(api.gogo.removeFact);
-  const [search, setSearch] = useState("");
-  const [filter, setFilter] = useState<Filter>("all");
   const [editing, setEditing] = useState<Fact | "new" | null>(null);
   const [deleting, setDeleting] = useState<Fact | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  const rows = useMemo(() => (facts ?? []).filter((fact) => matchesSearch(fact, search) && (filter === "all"
-    || (filter === "facts" && fact.kind === "fact") || (filter === "rules" && fact.kind === "rule") || (filter === "pinned" && fact.pinned))), [facts, search, filter]);
-  if (facts === undefined) return <LoadingPanel label="Memuat ingatan Gogo…" />;
-  const rules = facts.filter((fact) => fact.kind === "rule").length;
+  const top = useRef<HTMLDivElement>(null);
+  if (data === undefined) return <LoadingPanel label="Memuat ingatan Gogo…" />;
+  const stored = data.stored.facts + data.stored.rules;
   async function confirmDelete() {
     if (!deleting) return;
     setBusy(true); setError("");
     try { await remove({ id: deleting.id }); setDeleting(null); } catch (cause) { setError(readableError(cause)); } finally { setBusy(false); }
   }
   return <>
-    <div className="dash-toolbar" role="search" aria-label="Cari dan saring ingatan">
-      <div className="dash-search-control"><PixelIcon name="search" size={18} />
-        <input type="search" aria-label="Cari isi, topik, atau kata pemicu" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Cari isi, topik, atau kata pemicu" autoComplete="off" />
-      </div>
-      <Select variant="inline" label="Tampilkan" value={filter} onChange={setFilter} options={filters} />
-      <button type="button" className="button button-blue dash-gogo-add" onClick={() => setEditing("new")} disabled={facts.length >= FACT_LIMIT}><PixelIcon name="plus" size={18} />Tambah</button>
+    <div className="dash-toolbar" role="search" aria-label="Cari ingatan">
+      <ListSearch id="gogo-search" label="Cari isi, topik, atau kata pemicu" value={list.input} onChange={list.setInput} />
+      <button type="button" className="button button-blue dash-gogo-add" onClick={() => setEditing("new")} disabled={stored >= FACT_LIMIT}><PixelIcon name="plus" size={18} />Tambah</button>
     </div>
-    <p className="app-small" role="status">{facts.length - rules} fakta dan {rules} aturan, dari paling banyak {FACT_LIMIT}. Yang tidak disematkan hilang 90 hari setelah terakhir dipakai Gogo.</p>
-    {!rows.length ? <div className="app-empty"><h2>{facts.length ? "Tidak ada ingatan yang cocok." : "Gogo belum punya ingatan."}</h2><p>{facts.length ? "Ubah pencarian atau pilihan tampilan." : "Fakta yang dipelajari Gogo di Discord muncul di sini setelah Gogo tersambung. Pengurus juga bisa menambahkannya."}</p></div>
-      : <div className="dash-table-wrap" tabIndex={0} role="region" aria-label="Ingatan Gogo"><table className="dash-table dash-gogo-table">
-        <thead><tr><th scope="col">Isi</th><th scope="col">Sumber</th><th scope="col">Terakhir dipakai</th><th scope="col"><span className="sr-only">Aksi</span></th></tr></thead>
-        <tbody>{rows.map((fact) => <tr key={fact.id}>
-          <td><p className="dash-gogo-text">{fact.text}</p>
-            <span className="dash-badges"><span className="dash-role">{fact.topic}</span>
-              {fact.kind === "rule" && <span className="dash-role" data-role="reviewer">Aturan</span>}
-              {fact.pinned && <span className="dash-role" data-role="owner">Disematkan</span>}
-              {fact.triggers.map((trigger) => <span key={trigger} className="dash-role" data-role="admin">Pemicu: {trigger}</span>)}</span></td>
-          <td>{sourceLine(fact)}</td>
-          <td>{dateLabel(fact.lastUsedAt)}</td>
-          <td><span className="app-inline-badges"><PinButton fact={fact} />
-            <IconButton icon="pencil" label={`Ubah: ${fact.text}`} onClick={() => setEditing(fact)} />
-            <IconButton icon="trash" tone="danger" label={`Hapus: ${fact.text}`} onClick={() => { setError(""); setDeleting(fact); }} /></span></td>
-        </tr>)}</tbody>
-      </table></div>}
+    <p className="app-small dash-gogo-size" role="status">{data.stored.facts} fakta dan {data.stored.rules} aturan, dari paling banyak {FACT_LIMIT}. Yang tidak disematkan hilang 90 hari setelah terakhir dipakai Gogo.</p>
+    {!stored ? <ListEmpty title="Gogo belum punya ingatan.">Fakta yang dipelajari Gogo di Discord muncul di sini setelah Gogo tersambung. Pengurus juga bisa menambahkannya.</ListEmpty> : <>
+      <StateTabs label="Jenis ingatan" value={show} onChange={(value) => list.filter("show", value)}
+        tabs={factFilters.map((value) => ({ value, label: factFilterLabels[value], count: data.counts[value] }))} />
+      {!data.total ? (search || show === "all"
+        ? <ListEmpty title="Tidak ada ingatan yang cocok." onReset={list.reset}>Tidak ada isi, topik, atau kata pemicu yang cocok dengan “{search}”{show !== "all" && ` di tab “${factFilterLabels[show]}”`}.</ListEmpty>
+        : <ListEmpty title={emptyTabs[show][0]}>{emptyTabs[show][1]}</ListEmpty>)
+        : <>
+          <div ref={top} className="dash-table-wrap" tabIndex={0} role="region" aria-label="Ingatan Gogo"><table className="dash-table dash-table-cards dash-gogo-table" aria-busy={reloading}>
+            <thead><tr><th scope="col">Isi</th><th scope="col">Sumber</th><th scope="col">Terakhir dipakai</th><th scope="col"><span className="sr-only">Aksi</span></th></tr></thead>
+            <tbody>{data.rows.map((fact) => <tr key={fact.id}>
+              <th scope="row" className="dash-table-member"><p className="dash-gogo-text">{fact.text}</p>
+                <span className="dash-badges"><span className="dash-role">{fact.topic}</span>
+                  {fact.kind === "rule" && <span className="dash-role" data-role="reviewer">Aturan</span>}
+                  {fact.pinned && <span className="dash-role" data-role="owner">Disematkan</span>}
+                  {fact.triggers.map((trigger) => <span key={trigger} className="dash-role" data-role="admin">Pemicu: {trigger}</span>)}</span></th>
+              <td data-label="Sumber">{sourceLine(fact)}</td>
+              <td data-label="Terakhir dipakai">{dateLabel(fact.lastUsedAt)}</td>
+              <td className="dash-gogo-actions"><span className="app-inline-badges"><PinButton fact={fact} />
+                <IconButton icon="pencil" label={`Ubah: ${fact.text}`} onClick={() => setEditing(fact)} />
+                <IconButton icon="trash" tone="danger" label={`Hapus: ${fact.text}`} onClick={() => { setError(""); setDeleting(fact); }} /></span></td>
+            </tr>)}</tbody>
+          </table></div>
+          <Pagination label="Halaman ingatan" noun="ingatan" page={data.page} pageCount={data.pageCount} pageSize={data.pageSize} total={data.total}
+            onPage={(next) => list.turnPage(next, top)} onPageSize={(size) => list.go({ pageSize: size, page: 1 })} />
+        </>}
+    </>}
     <DashboardDialog open={editing !== null} onClose={() => setEditing(null)} title={editing === "new" ? "Tambah ingatan" : "Ubah ingatan"}>
       {editing !== null && <FactForm key={editing === "new" ? "new" : editing.id} fact={editing === "new" ? null : editing} onClose={() => setEditing(null)} />}
     </DashboardDialog>

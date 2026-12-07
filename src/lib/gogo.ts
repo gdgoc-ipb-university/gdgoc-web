@@ -29,6 +29,22 @@ export const livelinessLevels = ["quiet", "normal", "lively"] as const;
 export type Liveliness = (typeof livelinessLevels)[number];
 
 export const kindLabels: Record<"fact" | "rule", string> = { fact: "Fakta", rule: "Aturan" };
+
+/** The tabs of Ingatan on the staff page (#685), "all" first as the default. */
+export const factFilters = ["all", "facts", "rules", "pinned"] as const;
+export type FactFilter = (typeof factFilters)[number];
+export const factFilterLabels: Record<FactFilter, string> = { all: "Semua", facts: "Fakta", rules: "Aturan", pinned: "Disematkan" };
+
+/** Whether a fact or rule belongs in a tab of Ingatan. */
+export function inFactFilter(fact: { kind: "fact" | "rule"; pinned: boolean }, filter: FactFilter) {
+  return filter === "all" || (filter === "facts" && fact.kind === "fact") || (filter === "rules" && fact.kind === "rule") || (filter === "pinned" && fact.pinned);
+}
+
+/** Whether a fact matches a staff search, in its text, topic or triggers, ignoring case. */
+export function matchesFact(fact: { text: string; topic: string; triggers: readonly string[] }, search: string) {
+  const words = search.trim().toLowerCase();
+  return !words || [fact.text, fact.topic, ...fact.triggers].some((part) => part.toLowerCase().includes(words));
+}
 export const sourceLabels: Record<FactSource, string> = { staff: "Pengurus", trusted: "Pengajar", member: "Member" };
 export const livelinessLabels: Record<Liveliness, string> = { quiet: "Kalem", normal: "Biasa", lively: "Ramai" };
 

@@ -58,7 +58,7 @@ describe("Tech League withdrawals for staff", () => {
     const { container } = render(<LeagueWithdrawals />);
     const item = screen.getByRole("listitem");
     expect(item.textContent).toContain("Anggota mengundurkan diri · Bima Sakti");
-    expect(item.textContent).toContain("Tim Hujan K7M2Q9XA · Software Development · 3 anggota · lunas · diajukan Bima Sakti, 2026-12-20 10:00 WIB");
+    expect(item.textContent).toContain("Tim Hujan K7M2Q9XA · Software Development · 3 anggota · lunas · diajukan Bima Sakti, 20 Des 2026, 10.00 WIB");
     await accessible(container);
     fireEvent.click(within(item).getByRole("button", { name: "Konfirmasi Anggota mengundurkan diri · Bima Sakti" }));
     expect(calls).toEqual([]);
@@ -92,7 +92,7 @@ describe("Tech League withdrawals for staff", () => {
     rows = [row({ state: "refused", reason: "Surat belum ditandatangani.", decidedAt: Date.parse("2026-12-21T09:00:00+07:00"), decidedBy: "Panitia Uji" })];
     render(<LeagueWithdrawals />);
     const item = screen.getByRole("listitem");
-    expect(item.textContent).toContain("Ditolak oleh Panitia Uji, 2026-12-21 09:00 WIB. Alasan: Surat belum ditandatangani.");
+    expect(item.textContent).toContain("Ditolak oleh Panitia Uji, 21 Des 2026, 09.00 WIB. Alasan: Surat belum ditandatangani.");
     expect(within(item).queryByRole("button", { name: /Konfirmasi|Tolak/ })).toBeNull();
   });
 });

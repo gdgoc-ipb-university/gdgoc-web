@@ -67,7 +67,7 @@ export const leaguePaymentVia = v.union(v.literal("webhook"), v.literal("poll"),
 export const leagueUploadStatus = v.union(v.literal("pending"), v.literal("stored"), v.literal("rejected"));
 // A member's registration document (#520): the upload's state, as for `leagueUploads`, plus `replaced` once a newer file
 // took its place; and where the committee stands on a stored one.
-export const leagueWithdrawalKind = v.union(v.literal("member"), v.literal("team"));
+export const leagueWithdrawalKind = v.union(v.literal("member"), v.literal("team"), v.literal("removal"));
 export const leagueWithdrawalState = v.union(v.literal("pending"), v.literal("rejected"), v.literal("waiting"), v.literal("confirmed"), v.literal("refused"), v.literal("cancelled"));
 export const leagueDocumentStatus = v.union(v.literal("pending"), v.literal("stored"), v.literal("rejected"), v.literal("replaced"));
 export const leagueDocumentReview = v.union(v.literal("waiting"), v.literal("accepted"), v.literal("again"));
@@ -433,9 +433,11 @@ export default defineSchema({
   // captain withdrawing the whole team ("team"), each with a signed statement, a PDF in the submissions bucket under the
   // team's code. `ownerId` asked. "pending" until the server has read the upload back ("rejected" when it refused it),
   // then "waiting" for staff, who make it "confirmed" or "refused" with a `reason`; the one who asked may make a waiting
-  // request "cancelled", which deletes the statement.
+  // request "cancelled", which deletes the statement. "removal" (#672, D28) is the captain asking to remove a member:
+  // `targetId` is that member and `captainReason` the captain's reason, which staff and the captain read.
   leagueWithdrawals: defineTable({
     teamId: v.id("leagueTeams"), season: v.string(), ownerId: v.string(), kind: leagueWithdrawalKind, key: v.string(), name: v.string(), size: v.number(),
+    targetId: v.optional(v.string()), captainReason: v.optional(v.string()),
     state: leagueWithdrawalState, sha256: v.optional(v.string()), error: v.optional(v.string()),
     reason: v.optional(v.string()), decidedBy: v.optional(v.string()), decidedAt: v.optional(v.number()), createdAt: v.number(), checkedAt: v.optional(v.number()),
   })

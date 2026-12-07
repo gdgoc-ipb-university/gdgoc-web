@@ -9,7 +9,7 @@ import { Arrow } from "@/components/icons";
 import { readableError } from "@/lib/draft-session";
 import { acceptOf, declaredType, fileProblem, fileRule, megabytes } from "@/lib/league-submission";
 import { wibLabel } from "@/lib/league-time";
-import { leagueWithdrawals, noRefund, withdrawalLabels, withdrawalStatement, withdrawnLabel, type WithdrawalKind } from "@/lib/league-withdrawal";
+import { leagueWithdrawals, noRefund, withdrawalLabels, withdrawalStatement, withdrawnLabel, type OwnWithdrawalKind } from "@/lib/league-withdrawal";
 import { putFile } from "@/lib/upload";
 
 type Current = NonNullable<FunctionReturnType<typeof api.leagueWithdrawals.current>>;
@@ -25,7 +25,7 @@ type Request = NonNullable<Current["member"]>;
  */
 export function LeagueWithdrawal({ team }: { team: { name: string; captain: boolean; withdrawnAt: number | null } }) {
   const current = useQuery(api.leagueWithdrawals.current, {});
-  const [open, setOpen] = useState<WithdrawalKind | null>(null);
+  const [open, setOpen] = useState<OwnWithdrawalKind | null>(null);
   const opener = useRef<HTMLButtonElement>(null);
   const wasOpen = useRef(false);
   // Closing the form gives focus back to the button that opened it.
@@ -35,7 +35,7 @@ export function LeagueWithdrawal({ team }: { team: { name: string; captain: bool
     <p className="app-notice" role="status"><strong>{team.name} {withdrawnLabel.toLowerCase()}.</strong> Panitia mengonfirmasinya {wibLabel(team.withdrawnAt)}. Tim ini tidak lagi mengikuti Tech League dan tidak bisa mengumpulkan karya.</p>
   </div>;
   if (!current) return null;
-  const kind: WithdrawalKind = team.captain ? "team" : "member";
+  const kind: OwnWithdrawalKind = team.captain ? "team" : "member";
   const request = team.captain ? current.team : current.member;
   return <div className="league-leave league-withdrawal">
     <h3>Pengunduran diri</h3>
@@ -54,7 +54,7 @@ export function LeagueWithdrawal({ team }: { team: { name: string; captain: bool
 }
 
 /** A request that waits for the committee: when it was sent, the statement for the one who asked, and "Batalkan". */
-function Waiting({ kind, request }: { kind: WithdrawalKind; request: Request }) {
+function Waiting({ kind, request }: { kind: OwnWithdrawalKind; request: Request }) {
   const cancel = useMutation(api.leagueWithdrawals.cancel);
   const [asking, setAsking] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -91,7 +91,7 @@ export function StatementDownload({ withdrawalId, label = "surat pernyataan" }: 
  * The form of one withdrawal: the template, the signed statement, the fee rule, and for the team a box to tick. The
  * statement uploads when the form is sent, straight to the bucket; the server reads it back before the request exists.
  */
-function WithdrawalForm({ kind, teamName, ready, onClose }: { kind: WithdrawalKind; teamName: string; ready: boolean; onClose: () => void }) {
+function WithdrawalForm({ kind, teamName, ready, onClose }: { kind: OwnWithdrawalKind; teamName: string; ready: boolean; onClose: () => void }) {
   const request = useAction(api.leagueWithdrawals.request);
   const confirm = useAction(api.leagueWithdrawals.confirm);
   const [file, setFile] = useState<File | null>(null);

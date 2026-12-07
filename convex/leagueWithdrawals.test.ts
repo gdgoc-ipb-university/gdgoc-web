@@ -225,3 +225,105 @@ describe("Tech League withdrawals", () => {
     expect((await t.run((ctx) => ctx.db.get(teamId)))!.withdrawnAt).toBeUndefined();
   });
 });
+
+describe("a captain's request to remove a member of a registered team (#672, D28)", () => {
+  async function staff(t: Test) {
+    vi.stubEnv("APPRECIATION_ADMIN_EMAILS", "owner@example.com");
+    const who = await account(t, "owner@example.com");
+    await t.run((ctx) => ctx.db.insert("memberProfiles", { ownerId: who.id, fullName: "Nama owner", campus: "IPB University", studyProgram: "Ilmu Komputer", nextStep: 4, revision: 1, updatedAt: Date.now(), memberType: "member", completedAt: Date.now() }));
+    return who;
+  }
+  const rowOf = async (t: Test, ownerId: string) => (await t.run((ctx) => ctx.db.query("leagueTeamMembers").withIndex("by_owner", (q) => q.eq("ownerId", ownerId).eq("season", leagueSeason)).first()))!._id;
+  const removal = (memberId: Id<"leagueTeamMembers">, reason = "Tidak pernah ikut mengerjakan karya.") => statement("member", { kind: "removal", memberId, reason });
+  async function askRemoval(store: ReturnType<typeof fakeBucket>, captain: Account, memberId: Id<"leagueTeamMembers">, reason?: string) {
+    const { url, withdrawalId } = await captain.action(api.leagueWithdrawals.request, removal(memberId, reason));
+    store.put(url, pdf());
+    expect(await captain.action(api.leagueWithdrawals.confirm, { withdrawalId })).toEqual({});
+    return { url, withdrawalId: withdrawalId as Id<"leagueWithdrawals"> };
+  }
+
+  it("takes the captain's reason and statement, shows it waiting to the captain and the member, and pins it for staff", async () => {
+    const t = setup();
+    const store = fakeBucket();
+    const { captain, bima, citra, teamId } = await team(t);
+    const bimaRow = await rowOf(t, bima.id);
+    expect(await code(citra.action(api.leagueWithdrawals.request, removal(bimaRow)))).toBe("FORBIDDEN");
+    expect(await code(captain.action(api.leagueWithdrawals.request, removal(bimaRow, "  ")))).toBe("VALIDATION");
+    expect(await code(captain.action(api.leagueWithdrawals.request, removal(bimaRow, "x".repeat(301))))).toBe("VALIDATION");
+    expect(await code(captain.action(api.leagueWithdrawals.request, removal(await rowOf(t, captain.id))))).toBe("NOT_FOUND");
+    const { withdrawalId } = await askRemoval(store, captain, bimaRow);
+    expect(await code(captain.action(api.leagueWithdrawals.request, removal(bimaRow)))).toBe("OPEN");
+
+    // Asking changes nothing yet: Bima stays until staff confirm.
+    expect(await t.run((ctx) => ctx.db.query("leagueTeamMembers").withIndex("by_team", (q) => q.eq("teamId", teamId)).collect())).toHaveLength(3);
+    expect((await captain.query(api.leagueWithdrawals.current, {}))!.removals).toMatchObject([
+      { _id: withdrawalId, state: "waiting", member: "Nama bima-a", memberId: bimaRow, captainReason: "Tidak pernah ikut mengerjakan karya.", own: true, file: { name: "pernyataan.pdf" } },
+    ]);
+    expect((await bima.query(api.leagueWithdrawals.current, {}))!.removals).toMatchObject([{ state: "waiting", member: "Nama bima-a", captainReason: null, file: null }]);
+    expect((await citra.query(api.leagueWithdrawals.current, {}))!.removals).toEqual([]);
+
+    const owner = await staff(t);
+    expect((await owner.query(api.league.staffTeams, {})).find((row) => row._id === teamId)!.pendingRemovals).toEqual([{
+      withdrawalId, ownerId: bima.id, member: "Nama bima-a", captain: "Nama kapten-a", reason: "Tidak pernah ikut mengerjakan karya.", askedAt: Date.now(), file: { name: "pernyataan.pdf", size: 4096 },
+    }]);
+    expect(await owner.query(api.leagueWithdrawals.staffList, {})).toMatchObject([{ _id: withdrawalId, kind: "removal", state: "waiting", member: "Nama kapten-a", target: "Nama bima-a", captainReason: "Tidak pernah ikut mengerjakan karya." }]);
+  });
+
+  it("takes the member out once staff confirm, as the captain's own removal does, and unpins the team", async () => {
+    const t = setup();
+    const store = fakeBucket();
+    const { captain, bima, teamId } = await team(t);
+    const { withdrawalId } = await askRemoval(store, captain, await rowOf(t, bima.id));
+    const owner = await staff(t);
+    await owner.mutation(api.leagueWithdrawals.decide, { withdrawalId, decision: "confirmed" });
+    expect(await bima.query(api.league.mine, {})).toMatchObject({ team: null, removal: { teamName: "Tim a", captainName: "Nama kapten-a", at: Date.now() } });
+    const kept = (await t.run((ctx) => ctx.db.get(teamId)))!;
+    expect(kept.inviteToken).not.toBe("INVITE2a");
+    expect(kept.captainId).toBe(captain.id);
+    expect((await owner.query(api.league.staffTeams, {})).find((row) => row._id === teamId)!.pendingRemovals).toEqual([]);
+    expect(await owner.query(api.leagueWithdrawals.staffList, {})).toMatchObject([{ _id: withdrawalId, state: "confirmed", decidedBy: "Nama owner" }]);
+  });
+
+  it("changes nothing when staff refuse, tells the captain why, and lets the captain take a request back", async () => {
+    const t = setup();
+    const store = fakeBucket();
+    const { captain, bima, citra, teamId } = await team(t);
+    const bimaRow = await rowOf(t, bima.id);
+    const { withdrawalId } = await askRemoval(store, captain, bimaRow);
+    const owner = await staff(t);
+    await owner.mutation(api.leagueWithdrawals.decide, { withdrawalId, decision: "refused", reason: "Surat belum ditandatangani." });
+    expect(await t.run((ctx) => ctx.db.query("leagueTeamMembers").withIndex("by_team", (q) => q.eq("teamId", teamId)).collect())).toHaveLength(3);
+    expect((await t.run((ctx) => ctx.db.get(teamId)))!.inviteToken).toBe("INVITE2a");
+    expect((await captain.query(api.leagueWithdrawals.current, {}))!.removals).toMatchObject([{ state: "refused", reason: "Surat belum ditandatangani.", member: "Nama bima-a" }]);
+    // The member sees nothing once it is refused.
+    expect((await bima.query(api.leagueWithdrawals.current, {}))!.removals).toEqual([]);
+
+    const again = await askRemoval(store, captain, await rowOf(t, citra.id));
+    await captain.mutation(api.leagueWithdrawals.cancel, { withdrawalId: again.withdrawalId });
+    await settle(t);
+    expect(store.deleted).toEqual([decodeURIComponent(new URL(again.url).pathname)]);
+  });
+
+  it("is for registered teams only, waits on a member's own request, and goes stale when the member or the captain changes", async () => {
+    const t = setup();
+    const store = fakeBucket();
+    const open = await team(t, { tag: "b", paid: false });
+    expect(await code(open.captain.action(api.leagueWithdrawals.request, removal(await rowOf(t, open.bima.id))))).toBe("NOT_LOCKED");
+
+    const { captain, bima, citra } = await team(t);
+    const own = await ask(store, bima, "member");
+    expect(await code(captain.action(api.leagueWithdrawals.request, removal(await rowOf(t, bima.id))))).toBe("OPEN");
+    // Confirming one request about a member closes any other about them.
+    const owner = await staff(t);
+    const removeCitra = await askRemoval(store, captain, await rowOf(t, citra.id));
+    await citra.action(api.leagueWithdrawals.request, statement("member")).then(({ url, withdrawalId }) => { store.put(url, pdf()); return citra.action(api.leagueWithdrawals.confirm, { withdrawalId }); });
+    await owner.mutation(api.leagueWithdrawals.decide, { withdrawalId: removeCitra.withdrawalId, decision: "confirmed" });
+    expect((await owner.query(api.leagueWithdrawals.staffList, {})).filter((row) => row.state === "waiting").map((row) => row._id)).toEqual([own.withdrawalId]);
+
+    // A request from someone who handed the captaincy over is stale.
+    await owner.mutation(api.leagueWithdrawals.decide, { withdrawalId: own.withdrawalId, decision: "refused", reason: "Diganti kapten." });
+    const stale = await askRemoval(store, captain, await rowOf(t, bima.id));
+    await captain.mutation(api.league.handOver, { memberId: await rowOf(t, bima.id) });
+    expect(await code(owner.mutation(api.leagueWithdrawals.decide, { withdrawalId: stale.withdrawalId, decision: "confirmed" }))).toBe("STALE");
+  });
+});

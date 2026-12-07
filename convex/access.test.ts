@@ -140,10 +140,11 @@ async function fixture() {
     const gogoFact = await ctx.db.insert("gogoFacts", { kind: "fact", text: "Nongkrong tiap Jumat sore", topic: "acara", source: "member", triggers: [], pinned: false, createdAt: 1, lastUsedAt: 1, version: 1 });
     const lock = { wave: "regular" as const, price: 150000, lockedAt: 1, lockedBy: member.id, termsAcceptedAt: 1 };
     const leagueTeam = await ctx.db.insert("leagueTeams", { season: leagueSeason, name: "Tim Hujan", track: "software", code: "ABCDEF", inviteToken: "t", createdBy: member.id, createdAt: 1, updatedAt: 1, registrationLock: lock });
-    return { submission, appreciation, entry, gogoFact, leagueTeam, draftRevision: (await ctx.db.get(draft))!.revision };
+    const role = await ctx.db.insert("roles", { name: "Panitia", description: "", permissions: [], updatedAt: 1, updatedBy: "test" });
+    return { submission, appreciation, entry, gogoFact, leagueTeam, role, draftRevision: (await ctx.db.get(draft))!.revision };
   });
   const callers: Record<Role, Caller> = { guest: t, fresh, entrant, inactive, member, mediaSelf, media, apresiasi, grader, participant, mentor, handler, technicalSelf, technical, moderator, admin, owner };
-  return { t, callers, ids: { member: member.id, request, gathering, draftGathering, gatheringValues, checkIn, cohort, enrolment, team, assignment, draft, flagTask, submission: ids.submission._id as Id<"assignmentSubmissions">, submissionRevision: ids.submission.revision, appreciation: ids.appreciation, entry: ids.entry, gogoFact: ids.gogoFact, leagueTeam: ids.leagueTeam, draftRevision: ids.draftRevision } };
+  return { t, callers, ids: { member: member.id, request, gathering, draftGathering, gatheringValues, checkIn, cohort, enrolment, team, assignment, draft, flagTask, submission: ids.submission._id as Id<"assignmentSubmissions">, submissionRevision: ids.submission.revision, appreciation: ids.appreciation, entry: ids.entry, gogoFact: ids.gogoFact, leagueTeam: ids.leagueTeam, role: ids.role, draftRevision: ids.draftRevision } };
 }
 type Fixture = Awaited<ReturnType<typeof fixture>>;
 type Ids = Fixture["ids"];
@@ -197,6 +198,8 @@ const queries: [string, Any, Role[], (ids: Ids) => object][] = [
   ["bogorRun.board", api.bogorRun.board, MEMBERS, () => ({ period: "all" })],
   ["flags.board", api.flags.board, MEMBERS, () => ({})],
   ["league.invite", api.league.invite, LEAGUE, () => ({ code: "ABCD2345" })],
+  ["roles.list", api.roles.list, OWNER, () => ({})],
+  ["roles.get", api.roles.get, OWNER, (ids) => ({ id: ids.role })],
 ];
 
 const mutations: [string, Any, Role[], (ids: Ids) => object][] = [
@@ -257,6 +260,12 @@ const mutations: [string, Any, Role[], (ids: Ids) => object][] = [
   ["league.create", api.league.create, LEAGUE, () => ({ name: "Tim Baru", track: "software" })],
   ["league.saveProfile", api.league.saveProfile, LEAGUE_ACCOUNTS, () => ({ fullName: "Rania Putri", institutionKind: "campus", campus: "IPB University", studyProgram: "Ilmu Komputer" })],
   ["techSupport.handle", api.techSupport.handle, HANDLERS, (ids) => ({ id: ids.request, status: "matched", mentorName: "Dika Aprilio Wibowo", note: "" })],
+  // A role without keys, so holding `roles.manage` alone is enough to change or give it (#701).
+  ["roles.create", api.roles.create, OWNER, () => ({ name: "Humas", description: "", permissions: [], tagDivision: null })],
+  ["roles.update", api.roles.update, OWNER, (ids) => ({ id: ids.role, name: "Humas", description: "", permissions: [], tagDivision: null })],
+  ["roles.remove", api.roles.remove, OWNER, (ids) => ({ id: ids.role })],
+  ["roles.assign", api.roles.assign, OWNER, (ids) => ({ roleId: ids.role, ownerId: ids.member })],
+  ["roles.unassign", api.roles.unassign, OWNER, (ids) => ({ roleId: ids.role, ownerId: ids.member })],
 ];
 
 // Door helpers of one gathering also use gatherings.list, get and checkIn; gatherings.test.ts covers them.
@@ -293,6 +302,7 @@ const KEYS: Record<string, [Permission, ...Permission[]]> = {
   ...Object.fromEntries(["overview", "facts", "auditLog", "teachers", "channels", "activity", "addFact", "editFact", "pinFact", "removeFact", "saveChannel", "resetChannels"]
     .map((name) => [`gogo.${name}`, ["gogo.manage"]])),
   ...Object.fromEntries(["teacherCandidates", "allowTeacher", "removeTeacher"].map((name) => [`gogo.${name}`, ["gogo.teachers.manage"]])),
+  ...Object.fromEntries(["list", "get", "create", "update", "remove", "assign", "unassign"].map((name) => [`roles.${name}`, ["roles.manage"]])),
 };
 
 /** Other keys that open the same function, left out of the role holding "every other key". */

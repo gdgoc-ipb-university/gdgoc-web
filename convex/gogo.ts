@@ -7,7 +7,8 @@ import { linkOf } from "./discordLinks";
 import { gogoKind, gogoLiveliness } from "./schema";
 import { accountNames, audit, deleteFact, discordNames, gogoState, insertFact, knownNames, liveFacts, nextVersion, patchState, updateFact } from "./gogoStore";
 import { wibDay } from "../src/lib/gathering";
-import { ACTIVITY_MS, AUDIT_MS, checkFact, FACT_LIMIT, isSnowflake, recentDays, refusalLabels, TOMBSTONE_MS, validPauseEnd, type FactInput } from "../src/lib/gogo";
+import { ACTIVITY_MS, AUDIT_MS, checkFact, FACT_LIMIT, factFilters, inFactFilter, isSnowflake, matchesFact, recentDays, refusalLabels, TOMBSTONE_MS, validPauseEnd, type FactFilter, type FactInput } from "../src/lib/gogo";
+import { pageSlice } from "../src/lib/member-table";
 
 // Gogo's staff page (#401, docs/GOGO.md): staff (owners and active admins) and Moderator Discord (#673) manage the memory
 // and the channels and see the activity; owners and moderators change the trusted teachers. Members' /memori notes are
@@ -27,19 +28,30 @@ export const overview = query({
   },
 });
 
-/** Every live fact and rule, pinned first, then the most recently used, with who taught or added it. */
+/**
+ * One page of the live facts and rules (#685), pinned first, then the most recently used, with who taught or added each.
+ * The search covers the text, topic and triggers; `counts` gives each tab after the search, and `stored` the memory's
+ * size against FACT_LIMIT. There are at most FACT_LIMIT live facts, so they are filtered here; names are read for the
+ * page's rows only.
+ */
 export const facts = query({
-  args: {},
-  handler: async (ctx) => {
+  args: { search: v.string(), filter: v.union(...factFilters.map((value) => v.literal(value))), page: v.number(), pageSize: v.number() },
+  handler: async (ctx, { search, filter, page, pageSize }) => {
     await requirePermission(ctx, "gogo.manage");
+    const live = (await liveFacts(ctx)).sort((a, b) => Number(b.pinned) - Number(a.pinned) || b.lastUsedAt - a.lastUsedAt);
+    const found = live.filter((fact) => matchesFact(fact, search.slice(0, 80)));
+    const counts = Object.fromEntries(factFilters.map((value) => [value, found.filter((fact) => inFactFilter(fact, value)).length])) as Record<FactFilter, number>;
+    const matching = found.filter((fact) => inFactFilter(fact, filter));
+    const slice = pageSlice(matching.length, page, pageSize);
     const discordName = discordNames(ctx), accountName = accountNames(ctx);
-    const rows = (await liveFacts(ctx)).sort((a, b) => Number(b.pinned) - Number(a.pinned) || b.lastUsedAt - a.lastUsedAt);
-    return Promise.all(rows.map(async (fact) => ({
+    const rows = await Promise.all(matching.slice(slice.start, slice.end).map(async (fact) => ({
       id: fact._id, kind: fact.kind, text: fact.text, topic: fact.topic, source: fact.source, triggers: fact.triggers, pinned: fact.pinned,
       createdAt: fact.createdAt, lastUsedAt: fact.lastUsedAt, version: fact.version,
       teacher: fact.teacherId ? { discordId: fact.teacherId, name: await discordName(fact.teacherId) } : null,
       addedBy: fact.addedBy ? await accountName(fact.addedBy) : null,
     })));
+    const rules = live.filter((fact) => fact.kind === "rule").length;
+    return { rows, total: matching.length, page: slice.page, pageSize: slice.pageSize, pageCount: slice.pageCount, counts, stored: { facts: live.length - rules, rules } };
   },
 });
 

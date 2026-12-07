@@ -66,6 +66,17 @@ Access is moving to roles kept in the database, each a set of permission keys fr
 - `npx convex run access:seedRoles` creates the seven system roles that reproduce the rules above (Admin, Peninjau Apresiasi, Pengelola Tech Support, Peninjau Dokumen Tech League, Moderator Discord, and the Media & Creative and Technical tag roles) and makes the grant roles' assignments match `role` and the four grants exactly. It is safe to run again. From then on the old setters write the matching assignment too (`mirrorGrant`), and deleting an account deletes its assignments.
 - `npx convex run access:previewRoles` compares, for every profile, the keys under the rules above (`legacyPermissions`) with the keys from roles. It returns how many accounts hold each key both ways and, for each difference, the account ID and the keys lost or gained, without names. It must report `differences: 0` on a deployment before the release that switches the checks goes there.
 
+### Editing roles (#701)
+
+`convex/roles.ts` holds the Peran page's functions. Each needs `roles.manage`, and each change goes to the access log with the role's ID: `roleCreated`, `roleUpdated` (with what changed), `roleDeleted` (with how many members held it), `roleAssigned` and `roleRemoved`.
+
+- **Roles.** `list` returns every role by name, with how many members hold it. `get` returns one role with the members given it, and apart, the members who hold it by tag; it shows names only.
+- **Saving.** `create` and `update` trim the name and description and keep them within `roleLimits`, and keep at most 50 roles. Names are unique ignoring case and spaces, and "Pemilik" is reserved for owners. Keys are normalised (`normalizePermissions`). A tag rule names one of the onboarding divisions.
+- **Kinds.** A role is given either by tag or by hand, never both: a tag rule can't go on a role members were given, and a tag role can't be given. The seven system roles can be renamed and edited but not deleted. `remove` deletes a custom role and its assignments.
+- **Giving.** `assign` gives a role to an active, onboarded member who is not an owner. `unassign` takes it, active or not. Until #702, giving or taking a system grant role also writes the old field it reproduces (`role: "admin"` or the matching boolean), as the old setters write the assignment.
+- **No escalation.** Every key added or removed must be the caller's. Giving, taking or deleting a role needs all its keys. Setting, changing or clearing a tag rule gives or takes the role for a whole tag, so it needs every key the role had and will have. A caller who is not an owner can't end their own `roles.manage`, whether by editing, deleting or taking a role. Owners always manage roles, and anyone else who changes a role keeps `roles.manage`, so no change leaves no one able to manage roles.
+- **Lookup.** Tag holders are read through `memberProfiles.by_division`, which holds only Core Team and BoD.
+
 ### Access matrix
 
 | Who | Can use |
@@ -75,7 +86,7 @@ Access is moving to roles kept in the database, each a set of permission keys fr
 | `members.export` (owners) | `dashboard.exportMembers`; `cohorts.exportBevy`; the email column of `assignments.exportPage` |
 | `members.delete` (owners) | `dashboard.deleteAccount` |
 | `members.oprec` (owners) | `memberOprec.panel`, `set` |
-| `roles.manage` (owners) | `dashboard.setRole`, `setReviewer`, `setTechSupportHandler`, `setLeagueDocumentReviewer`, `setGogoModerator`, each only with every key the grant gives |
+| `roles.manage` (owners) | `roles.list`, `get`, `create`, `update`, `remove`, `assign`, `unassign` (see [Editing roles](#editing-roles-701)); `dashboard.setRole`, `setReviewer`, `setTechSupportHandler`, `setLeagueDocumentReviewer`, `setGogoModerator`, each only with every key the grant gives |
 | `accessLog.view` (owners) | `dashboard.accessLog` |
 | `discord.resync` (owners) | `discordRoles.resync` |
 | `assignments.manage` (Admin) | `assignments.adminList`, `slugPreview`, `create`, `update`, `setStatus`, `remove`, `setReviewer` |

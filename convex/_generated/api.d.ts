@@ -45,6 +45,7 @@ import type * as memberOprec from "../memberOprec.js";
 import type * as members from "../members.js";
 import type * as ngonlenin from "../ngonlenin.js";
 import type * as photos from "../photos.js";
+import type * as roles from "../roles.js";
 import type * as techSupport from "../techSupport.js";
 
 import type {
@@ -91,6 +92,7 @@ declare const fullApi: ApiFromModules<{
   members: typeof members;
   ngonlenin: typeof ngonlenin;
   photos: typeof photos;
+  roles: typeof roles;
   techSupport: typeof techSupport;
 }>;
 

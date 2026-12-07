@@ -58,6 +58,14 @@ Deactivation sets `memberProfiles.deactivatedAt`. A deactivated account can stil
 
 All rules are enforced in Convex (`convex/access.ts`, `convex/dashboard.ts`, `convex/assignments.ts`, `convex/bogorRun.ts`); the UI only hides actions the server would refuse.
 
+### Moving to roles (#696)
+
+Access is moving to roles kept in the database, each a set of permission keys from `src/lib/permissions.ts` ([ADR 0023](decisions/0023-roles-and-permissions-in-the-database.md)). Until the checks switch (#699), the rules above still decide; this is what is in place meanwhile (#698):
+
+- `roles` and `roleAssignments` hold the roles and who has them. `permissionsOf` in `convex/access.ts` gives an account's keys: every key for owners, none while deactivated or not onboarded, otherwise the union of its assigned roles and of the tag roles of its confirmed Core Team or BoD division. `requirePermission(ctx, key)` is the check staff functions will call; `requireMemberPermissions` and `can` serve pages that show staff more.
+- `npx convex run access:seedRoles` creates the seven system roles that reproduce the rules above (Admin, Peninjau Apresiasi, Pengelola Tech Support, Peninjau Dokumen Tech League, Moderator Discord, and the Media & Creative and Technical tag roles) and makes the grant roles' assignments match `role` and the four grants exactly. It is safe to run again. From then on the old setters write the matching assignment too (`mirrorGrant`), and deleting an account deletes its assignments.
+- `npx convex run access:previewRoles` compares, for every profile, the keys under the rules above (`legacyPermissions`) with the keys from roles. It returns how many accounts hold each key both ways and, for each difference, the account ID and the keys lost or gained, without names. It must report `differences: 0` on a deployment before the release that switches the checks goes there.
+
 ### Access matrix
 
 | Who | Can use |

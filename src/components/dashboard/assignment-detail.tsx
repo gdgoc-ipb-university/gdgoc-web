@@ -115,7 +115,7 @@ function AssignmentReviewers({ assignment, reviewers }: { assignment: Doc<"assig
     catch (cause) { setError(readableError(cause)); }
     finally { setBusy(false); }
   }
-  const candidates = (found?.rows ?? []).filter((row) => row.role === "member" && row.active && !reviewers.some((reviewer) => reviewer.ownerId === row.ownerId));
+  const candidates = (found?.rows ?? []).filter((row) => row.active && !row.permissions.includes("assignments.review") && !reviewers.some((reviewer) => reviewer.ownerId === row.ownerId));
   return <section className="dash-reviewers" aria-labelledby="reviewers-title">
     <div className="app-section-heading"><div><p className="eyebrow">PENILAI</p><h2 id="reviewers-title">Penilai tugas ini</h2></div><span className="app-small">Admin dan pemilik selalu bisa menilai.</span></div>
     <p className="app-small">Penilai bisa melihat kiriman, memberi nilai, dan meminta revisi untuk tugas ini saja, tanpa email member dan tanpa akses admin.</p>

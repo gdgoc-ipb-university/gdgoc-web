@@ -3,13 +3,13 @@ import { ConvexError, v } from "convex/values";
 import { mutation, query, type MutationCtx, type QueryCtx } from "./_generated/server";
 import { components } from "./_generated/api";
 import type { Doc } from "./_generated/dataModel";
-import { authComponent, reviewsByTag } from "./auth";
+import { authComponent, isOwner, reviewsByTag } from "./auth";
 import { logAccess, tagValue } from "./accessLog";
 import {
-  combinePermissions, dashboardAccess, grantPermissions, handlesTechSupportByTag, isActive, mirrorGrant, ownerIds, requireHolds, requireNotProtected,
-  requirePermission, roleOf, rolesOf, tagDivisionOf, tagRolesOf,
+  combinePermissions, dashboardAccess, grantPermissions, isActive, mirrorGrant, ownerIds, requireHolds, requireNotProtected, requirePermission,
+  roleBook, rolesOf, tagDivisionOf, tagRolesOf,
 } from "./access";
-import { permissions as everyPermission } from "../src/lib/permissions";
+import { permissions as everyPermission, protectedPermissions } from "../src/lib/permissions";
 
 export { ownerIds };
 import { memberType } from "./schema";
@@ -51,33 +51,35 @@ export const viewer = query({
   },
 });
 
-async function memberRow(ctx: QueryCtx | MutationCtx, profile: Doc<"memberProfiles">) {
-  const user = await authComponent.getAnyUserById(ctx, profile.ownerId);
-  const card = await ctx.db.query("memberCards").withIndex("by_owner", (q) => q.eq("ownerId", profile.ownerId)).unique();
-  const discord = await linkOf(ctx, profile.ownerId);
-  const role = roleOf(user?.email ?? "", Boolean(user?.emailVerified), profile);
+type RoleBook = Awaited<ReturnType<typeof roleBook>>;
+
+async function memberRow(ctx: QueryCtx | MutationCtx, profile: Doc<"memberProfiles">, book: RoleBook) {
+  const [user, card, discord, held] = await Promise.all([
+    authComponent.getAnyUserById(ctx, profile.ownerId),
+    ctx.db.query("memberCards").withIndex("by_owner", (q) => q.eq("ownerId", profile.ownerId)).unique(),
+    linkOf(ctx, profile.ownerId), book(profile.ownerId, profile),
+  ]);
+  // Owners come from the server's allowlist; everyone else's access is their roles (#702).
+  const role = isOwner(user?.email ?? "", Boolean(user?.emailVerified)) ? "owner" as const : "member" as const;
+  const active = isActive(role, profile), roles = [...held.byHand, ...held.byTag], keys = combinePermissions({ role, active, profile }, roles);
   return {
     ownerId: profile.ownerId, fullName: profile.fullName, campus: profile.campus, studyProgram: profile.studyProgram,
     // For core team to check the intake's follow and twibbon (#212); empty for members who onboarded before it was asked.
     instagram: profile.instagram ?? "",
     // When the username last changed after onboarding (#235), so staff know to check the follow and twibbon again.
     instagramChangedAt: profile.instagramChangedAt ?? null,
-    email: user?.email ?? "", role, active: isActive(role, profile), joinedAt: profile.completedAt ?? profile._creationTime,
+    email: user?.email ?? "", role, active, joinedAt: profile.completedAt ?? profile._creationTime,
     memberType: profile.memberType ?? null, division: profile.division ?? null,
-    // The granted permission only; owners and admins review by role and are not flagged here.
-    reviewer: Boolean(profile.appreciationReviewer),
-    // The granted Tech Support queue only; owners and admins handle it by role, and Technical tags below.
-    techSupportHandler: Boolean(profile.techSupportHandler),
-    // The granted review of Tech League registration documents only (#520); owners and admins review by role.
-    leagueDocumentReviewer: Boolean(profile.leagueDocumentReviewer),
-    // The granted Moderator Discord (#673): the Gogo page with its teachers. Admins manage the rest of Gogo by role.
-    gogoModerator: Boolean(profile.gogoModerator),
+    // The roles given by hand, by name; tag roles follow from the community tag beside them.
+    roles: held.byHand.map((held) => held.name).sort((a, b) => a.localeCompare(b, "id")),
+    // The keys held now, from every role: none while deactivated, all for an owner. Pickers leave out who holds one already.
+    permissions: everyPermission.filter((key) => keys.has(key)),
+    // Roles carrying a key that changes other people's access, active or not: only owners manage the account (requireNotProtected).
+    protected: role !== "owner" && roles.some((held) => held.permissions.some((key) => (protectedPermissions as readonly string[]).includes(key))),
     // "league" for a member who finished the kenalan through Tech League's path (#464), which the closed member oprec lets in.
     joinedVia: profile.joinedVia ?? null,
-    // Staff set or confirmed the community tag; a confirmed Media & Creative Core Team or BoD tag reviews Apresiasi too.
-    tagConfirmed: Boolean(profile.tagConfirmedAt), reviewsByTag: !isActive(role, profile) ? false : reviewsByTag(profile),
-    // A confirmed Technical Core Team or BoD tag handles the Tech Support queue, while the account is active.
-    techSupportByTag: !isActive(role, profile) ? false : handlesTechSupportByTag(profile),
+    // Staff set or confirmed the community tag; a confirmed Core Team or BoD tag brings its division's tag roles.
+    tagConfirmed: Boolean(profile.tagConfirmedAt),
     // The member card, once they have opened it, and whether staff blocked it (cards.setRevoked).
     card: card ? { number: card.number, revoked: Boolean(card.revokedAt) } : null,
     // Their photo, and whether they uploaded it, which staff can remove (photos.removeFor).
@@ -133,7 +135,8 @@ export const members = query({
       const total = await memberTotal(ctx);
       if (total !== null) {
         const slice = pageSlice(total, page, pageSize);
-        const rows = await Promise.all((await joinedPage(ctx, order, total, slice)).map((profile) => memberRow(ctx, profile)));
+        const book = await roleBook(ctx);
+        const rows = await Promise.all((await joinedPage(ctx, order, total, slice)).map((profile) => memberRow(ctx, profile, book)));
         return { rows, total, page: slice.page, pageSize: slice.pageSize, pageCount: slice.pageCount };
       }
     }
@@ -149,8 +152,9 @@ export const members = query({
       matching.sort((a, b) => compare({ fullName: a.fullName, joinedAt: a.completedAt! }, { fullName: b.fullName, joinedAt: b.completedAt! }));
     }
     const slice = pageSlice(matching.length, page, pageSize);
+    const book = await roleBook(ctx);
     return {
-      rows: await Promise.all(matching.slice(slice.start, slice.end).map((profile) => memberRow(ctx, profile))),
+      rows: await Promise.all(matching.slice(slice.start, slice.end).map((profile) => memberRow(ctx, profile, book))),
       total: matching.length, page: slice.page, pageSize: slice.pageSize, pageCount: slice.pageCount,
     };
   },
@@ -172,15 +176,10 @@ export const exportMembers = query({
   args: { paginationOpts: paginationOptsValidator },
   handler: async (ctx, { paginationOpts }) => {
     await requirePermission(ctx, "members.export");
-    const result = await ctx.db.query("memberProfiles").withIndex("by_completed", (q) => q.gt("completedAt", 0)).paginate(paginationOpts);
-    return {
-      ...result,
-      page: await Promise.all(result.page.map(async (profile) => {
-        const row = await memberRow(ctx, profile);
-        // Owners and admins review Apresiasi by role; others only with the grant.
-        return { ...row, reviewer: row.role !== "member" || row.reviewer || row.reviewsByTag };
-      })),
-    };
+    const [result, book] = await Promise.all([
+      ctx.db.query("memberProfiles").withIndex("by_completed", (q) => q.gt("completedAt", 0)).paginate(paginationOpts), roleBook(ctx),
+    ]);
+    return { ...result, page: await Promise.all(result.page.map((profile) => memberRow(ctx, profile, book))) };
   },
 });
 
@@ -192,7 +191,7 @@ export const member = query({
     const profile = await ctx.db.query("memberProfiles").withIndex("by_owner", (q) => q.eq("ownerId", ownerId)).unique();
     if (!profile?.completedAt) return null;
     const [row, submissions, appreciations, recent] = await Promise.all([
-      memberRow(ctx, profile),
+      roleBook(ctx).then((book) => memberRow(ctx, profile, book)),
       ctx.db.query("assignmentSubmissions").withIndex("by_owner", (q) => q.eq("ownerId", ownerId)).collect(),
       ctx.db.query("appreciations").withIndex("by_owner_updated", (q) => q.eq("ownerId", ownerId)).order("desc").collect(),
       ctx.db.query("assignments").withIndex("by_updated").order("desc").take(200),
@@ -354,7 +353,7 @@ export const deleteAccount = mutation({
     counts.accounts = await deleteAuthRows(ctx, "account", ownerId);
     await ctx.runMutation(components.betterAuth.adapter.deleteOne, { input: { model: "user", where: [{ field: "_id", operator: "eq", value: ownerId }] } });
     await ctx.db.insert("accountDeletions", { deletedAt: Date.now(), deletedBy: actor.user._id, counts });
-    await logAccess(ctx, { actorId: actor.user._id, targetId: ownerId, change: "deleted", from: row.role, to: "deleted" });
+    await logAccess(ctx, { actorId: actor.user._id, targetId: ownerId, change: "deleted", from: row.protected ? "admin" : "member", to: "deleted" });
     return counts;
   },
 });
@@ -395,7 +394,19 @@ export async function scanStats(ctx: QueryCtx, owners: Set<string>): Promise<Mem
 async function target(ctx: MutationCtx, ownerId: string) {
   const profile = await ctx.db.query("memberProfiles").withIndex("by_owner", (q) => q.eq("ownerId", ownerId)).unique();
   if (!profile?.completedAt) throw new ConvexError({ code: "NOT_FOUND", message: "Member tidak ditemukan." });
-  return { profile, row: await memberRow(ctx, profile) };
+  return { profile, row: await memberRow(ctx, profile, await roleBook(ctx)) };
+}
+
+/** The old grants as the setters below read them, until #702 removes both. */
+async function grantTarget(ctx: MutationCtx, ownerId: string) {
+  const { profile, row } = await target(ctx, ownerId);
+  return {
+    profile, row: {
+      ...row, role: row.role === "owner" ? "owner" as const : profile.role === "admin" ? "admin" as const : "member" as const,
+      reviewer: Boolean(profile.appreciationReviewer), techSupportHandler: Boolean(profile.techSupportHandler),
+      leagueDocumentReviewer: Boolean(profile.leagueDocumentReviewer), gogoModerator: Boolean(profile.gogoModerator),
+    },
+  };
 }
 
 export const setRole = mutation({
@@ -403,7 +414,7 @@ export const setRole = mutation({
   handler: async (ctx, args) => {
     const actor = await requirePermission(ctx, "roles.manage");
     requireHolds(actor, await grantPermissions(ctx, "admin"));
-    const { profile, row } = await target(ctx, args.ownerId);
+    const { profile, row } = await grantTarget(ctx, args.ownerId);
     if (row.role === "owner") throw new ConvexError("Peran pemilik diatur lewat konfigurasi server.");
     if (row.role === args.role) return;
     if (args.role === "admin" && !row.active) throw new ConvexError("Aktifkan kembali akun ini sebelum menjadikannya admin.");
@@ -419,7 +430,7 @@ export const setReviewer = mutation({
   handler: async (ctx, args) => {
     const actor = await requirePermission(ctx, "roles.manage");
     requireHolds(actor, await grantPermissions(ctx, "appreciationReviewer"));
-    const { profile, row } = await target(ctx, args.ownerId);
+    const { profile, row } = await grantTarget(ctx, args.ownerId);
     if (row.role === "owner") throw new ConvexError("Pemilik sudah menjadi peninjau lewat konfigurasi server.");
     if (args.reviewer && row.role === "admin") throw new ConvexError("Admin sudah bisa meninjau apresiasi.");
     if (row.reviewer === args.reviewer) return;
@@ -439,7 +450,7 @@ export const setTechSupportHandler = mutation({
   handler: async (ctx, args) => {
     const actor = await requirePermission(ctx, "roles.manage");
     requireHolds(actor, await grantPermissions(ctx, "techSupportHandler"));
-    const { profile, row } = await target(ctx, args.ownerId);
+    const { profile, row } = await grantTarget(ctx, args.ownerId);
     if (args.handler && row.role !== "member") throw new ConvexError("Admin dan pemilik sudah bisa mengelola antrean Tech Support.");
     if (row.techSupportHandler === args.handler) return;
     if (args.handler && !row.active) throw new ConvexError("Aktifkan kembali akun ini sebelum menjadikannya pengelola Tech Support.");
@@ -458,7 +469,7 @@ export const setLeagueDocumentReviewer = mutation({
   handler: async (ctx, args) => {
     const actor = await requirePermission(ctx, "roles.manage");
     requireHolds(actor, await grantPermissions(ctx, "leagueDocumentReviewer"));
-    const { profile, row } = await target(ctx, args.ownerId);
+    const { profile, row } = await grantTarget(ctx, args.ownerId);
     if (args.reviewer && row.role !== "member") throw new ConvexError("Admin dan pemilik sudah bisa memeriksa dokumen Tech League.");
     if (row.leagueDocumentReviewer === args.reviewer) return;
     if (args.reviewer && !row.active) throw new ConvexError("Aktifkan kembali akun ini sebelum menjadikannya pemeriksa dokumen.");
@@ -477,7 +488,7 @@ export const setGogoModerator = mutation({
   handler: async (ctx, args) => {
     const actor = await requirePermission(ctx, "roles.manage");
     requireHolds(actor, await grantPermissions(ctx, "gogoModerator"));
-    const { profile, row } = await target(ctx, args.ownerId);
+    const { profile, row } = await grantTarget(ctx, args.ownerId);
     if (args.moderator && row.role === "owner") throw new ConvexError("Pemilik sudah bisa mengelola Gogo.");
     if (row.gogoModerator === args.moderator) return;
     if (args.moderator && !row.active) throw new ConvexError("Aktifkan kembali akun ini sebelum menjadikannya moderator Discord.");

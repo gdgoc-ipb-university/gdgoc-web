@@ -2318,3 +2318,8 @@ body:has(.osd) .footer-bottom {
 @keyframes portal-fly { from { transform: translate(calc(var(--x) * 1vmax), calc(var(--y) * 1vmax)); } }
 @keyframes portal-door { from { transform: none; } }
 @keyframes portal-out { 0% { transform: none; animation-timing-function: cubic-bezier(.6, 0, .9, .4); } 62% { opacity: 1; transform: scale(30); } 100% { opacity: 0; transform: scale(30); } }
+/* The hero's button before registration opens (Aldio, 7 December 2026): the time it opens, as text in the button's place. */
+.league-action-soon { border-style: dashed; background: var(--paper); color: var(--muted); box-shadow: none; cursor: default; }
+.league-action-soon:hover { background: var(--paper); }
+.league-daftar-soon .league-countdown { justify-items: start; margin: 18px 0 6px; }
+.league-daftar-soon .league-actions { flex-wrap: wrap; align-items: center; }

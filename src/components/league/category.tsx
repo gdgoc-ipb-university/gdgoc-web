@@ -8,7 +8,6 @@ import { categoryHref, leagueCategories, leagueEntrants, leaguePrizes, leagueThe
 import { guidebookFor } from "@/lib/league-guidebook";
 import { rupiah } from "@/lib/league-prices";
 import { fileRule, leagueWorks } from "@/lib/league-submission";
-import { currentGuestAction } from "@/lib/league-status";
 import { leagueTeamSize } from "@/lib/league-team";
 import { dayLabel, rangeLabel } from "@/lib/schedule";
 import { techLeague, techLeagueFees } from "@/lib/tech-league";
@@ -16,6 +15,7 @@ import { signDate } from "./landing";
 import { GuidebookLinks, LeagueLinks } from "./links";
 import { LeagueActions } from "./main-action";
 import { PixelArt } from "./pixel-art";
+import { renderTime } from "@/lib/league-time";
 import { trackLooks } from "./tracks";
 
 const lower = (text: string) => text.charAt(0).toLowerCase() + text.slice(1);
@@ -41,7 +41,6 @@ function facts() {
  */
 export function LeagueCategoryPage({ category }: { category: LeagueCategory }) {
   const look = trackLooks[category.name];
-  const guest = currentGuestAction();
   const others = leagueCategories.filter((other) => other.slug !== category.slug);
   const book = guidebookFor(category.track);
   return <div className="league-category" data-color={look.color}>
@@ -50,7 +49,7 @@ export function LeagueCategoryPage({ category }: { category: LeagueCategory }) {
         <p className="league-category-eyebrow"><span>{category.number}</span> Kategori lomba Tech League</p>
         <h1 id="league-category-title">{category.name}</h1>
         <p className="league-category-lead">{category.description}</p>
-        <LeagueActions guest={guest && { ...guest, label: guest.label === "Daftar" ? "Daftar Sekarang" : guest.label }}>
+        <LeagueActions at={renderTime()} signInLabel="Daftar Sekarang">
           {book && <GuidebookLinks url={book} name={category.name} buttons />}<LeagueLinks />
         </LeagueActions>
       </div>

@@ -26,6 +26,7 @@ describe("the league's header (#512)", () => {
   });
 
   it("has one primary button outside the menu: Daftar for a guest, Dashboard Peserta once signed in", async () => {
+    vi.useFakeTimers({ now: Date.parse("2026-12-07T14:00:00+07:00"), toFake: ["Date"] });
     render(<LeagueHeader />);
     const header = screen.getByRole("banner");
     const buttons = within(header).getAllByRole("link").filter((link) => !menu().contains(link) && link.classList.contains("button"));
@@ -42,10 +43,25 @@ describe("the league's header (#512)", () => {
     expect((await waitFor(() => screen.getByRole("link", { name: "Buka Dashboard Peserta, masuk sebagai Aldio" }))).getAttribute("aria-current")).toBe("page");
   });
 
+  it("gives a guest no button until registration opens at 14.00 WIB, and none before the page knows the time", () => {
+    expect(headerAction(false, null)).toBeNull();
+    expect(headerAction(false, "upcoming")).toBeNull();
+    expect(headerAction(true, "upcoming")).toEqual({ label: "Dashboard Peserta", href: "/league/peserta" });
+    const buttons = () => within(screen.getByRole("banner")).queryAllByRole("link").filter((link) => !menu().contains(link) && link.classList.contains("button"));
+    vi.useFakeTimers({ now: Date.parse("2026-12-07T13:59:59+07:00"), toFake: ["Date"] });
+    render(<LeagueHeader />);
+    expect(buttons()).toEqual([]);
+    expect(screen.getByRole("link", { name: "Tech League GDGoC IPB, beranda" })).toBeTruthy();
+    cleanup();
+    vi.setSystemTime(Date.parse("2026-12-07T14:00:00+07:00"));
+    render(<LeagueHeader />);
+    expect(buttons().map((link) => link.textContent?.trim())).toEqual(["Daftar"]);
+  });
+
   it("says Masuk to a guest once team registration has closed", () => {
-    expect(headerAction(false, false).label).toBe("Daftar");
-    expect(headerAction(false, true)).toEqual({ label: "Masuk", href: "/league/daftar" });
-    expect(headerAction(true, true)).toEqual({ label: "Dashboard Peserta", href: "/league/peserta" });
+    expect(headerAction(false, "open")?.label).toBe("Daftar");
+    expect(headerAction(false, "closed")).toEqual({ label: "Masuk", href: "/league/daftar" });
+    expect(headerAction(true, "closed")).toEqual({ label: "Dashboard Peserta", href: "/league/peserta" });
     vi.useFakeTimers({ now: Date.parse("2027-01-05T00:00:00+07:00"), toFake: ["Date"] });
     render(<LeagueHeader />);
     expect(screen.getByRole("link", { name: "Masuk" }).getAttribute("href")).toBe("/league/daftar");

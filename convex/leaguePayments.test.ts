@@ -131,6 +131,18 @@ describe("paying a team's registration", () => {
     expect(await attempts()).toMatchObject([{ status: "pending", method: "va", bank: "bca", vaNumber: "8808100000000000", amount: va.total, price: 150000, fee: va.fee }]);
   });
 
+  it("refuses to pay while LEAGUE_MAINTENANCE pauses payment, until LEAGUE_MAINTENANCE_UNTIL", async () => {
+    const { captain, attempts } = await world();
+    vi.stubEnv("LEAGUE_MAINTENANCE", "payment");
+    vi.stubEnv("LEAGUE_MAINTENANCE_UNTIL", "2026-12-10T11:00:00+07:00");
+    await expect(captain.mutation(api.leaguePayments.pay, { method: "qris" })).rejects.toMatchObject({ data: { code: "MAINTENANCE", message: expect.stringMatching(/^Pembayaran Tech League sedang dalam pemeliharaan sampai .*11\.00 WIB/) } });
+    expect(await attempts()).toEqual([]);
+    expect(await captain.query(api.league.maintenance, {})).toEqual({ parts: ["payment"], until: Date.parse("2026-12-10T11:00:00+07:00") });
+    at("2026-12-10T11:00:00+07:00");
+    await captain.mutation(api.leaguePayments.pay, { method: "qris" });
+    expect(await attempts()).toHaveLength(1);
+  });
+
   it("makes one payment for a double tap", async () => {
     const { t, ngonlenin, captain, attempts } = await world();
     const [first, second] = [await captain.mutation(api.leaguePayments.pay, { method: "qris" }), await captain.mutation(api.leaguePayments.pay, { method: "qris" })];

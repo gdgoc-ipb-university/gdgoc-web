@@ -5,6 +5,7 @@ import betterAuthTest from "@convex-dev/better-auth/test";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { api, components, internal } from "./_generated/api";
 import schema from "./schema";
+import { withSeededRoles } from "./roles.testing";
 import { fromBase64Url, signToken, toBase64Url, verifyToken } from "./bogorRunToken";
 import { ENGINE_VERSION, LIMITS, TICK_RATE, applyInput, autopilot, scoreOf, startRun, step } from "../src/lib/bogor-run/engine";
 import { BOARD_SIZE, LEADERBOARD_SIZE, RANK_CAP, packInputs, weekKey } from "../src/lib/bogor-run/leaderboard";
@@ -18,7 +19,7 @@ type Test = ReturnType<typeof setup>;
 type Played = { inputs: number[]; endTick: number; score: number };
 type Issued = { token: string; seed: number; issuedAt: number };
 
-function setup() { const t = convexTest(schema, modules); betterAuthTest.register(t); return t; }
+function setup() { const t = convexTest(schema, modules); betterAuthTest.register(t); return withSeededRoles(t); }
 async function account(t: Test, email: string, { name = "Teman Main", profile = true, verified = true } = {}) {
   const user = await t.mutation(components.betterAuth.adapter.create, {
     input: { model: "user", data: { name, email, emailVerified: verified, createdAt: Date.now(), updatedAt: Date.now() } },

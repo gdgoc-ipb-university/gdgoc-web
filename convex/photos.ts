@@ -3,7 +3,7 @@ import { action, internalMutation, mutation, type MutationCtx, type QueryCtx } f
 import { internal } from "./_generated/api";
 import type { Doc, Id } from "./_generated/dataModel";
 import { authComponent } from "./auth";
-import { requireMember, requireStaff, roleOf } from "./access";
+import { requireMember, requireNotProtected, requirePermission, roleOf } from "./access";
 import { logAccess } from "./accessLog";
 import { patchProfile } from "./memberCounts";
 import { imageFacts, photoLimits, photoProblem } from "../src/lib/profile-photo";
@@ -82,20 +82,21 @@ export const remove = mutation({
 });
 
 /**
- * Staff remove a member's photo, for example one that is not a face, under the hierarchy of blocking a card: admins
- * act only on members, owners also on admins, and no one on an owner or on themselves. Logged as a `photo` change.
+ * Holders of `members.manage` remove a member's photo, for example one that is not a face, under the rule of blocking a
+ * card: only owners act on accounts that change other people's access, and no one on an owner or on themselves. Logged
+ * as a `photo` change.
  */
 export const removeFor = mutation({
   args: { ownerId: v.string() },
   handler: async (ctx, { ownerId }) => {
-    const actor = await requireStaff(ctx);
+    const actor = await requirePermission(ctx, "members.manage");
     if (ownerId === actor.user._id) throw new ConvexError("Hapus fotomu sendiri dari halaman Profil.");
     const profile = await ctx.db.query("memberProfiles").withIndex("by_owner", (q) => q.eq("ownerId", ownerId)).unique();
     if (!profile?.completedAt) throw new ConvexError({ code: "NOT_FOUND", message: "Member tidak ditemukan." });
     const user = await authComponent.getAnyUserById(ctx, ownerId);
     const role = roleOf(user?.email ?? "", Boolean(user?.emailVerified), profile);
     if (role === "owner") throw new ConvexError("Foto pemilik tidak bisa dihapus dari dashboard.");
-    if (role === "admin" && actor.role !== "owner") throw new ConvexError("Hanya pemilik yang bisa mengelola akun admin.");
+    await requireNotProtected(ctx, actor, ownerId, profile);
     if (await clearPhoto(ctx, profile)) await logAccess(ctx, { actorId: actor.user._id, targetId: ownerId, change: "photo", from: "uploaded", to: "removed" });
   },
 });

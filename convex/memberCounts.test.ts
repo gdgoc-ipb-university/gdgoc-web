@@ -4,13 +4,14 @@ import betterAuthTest from "@convex-dev/better-auth/test";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { api, components, internal } from "./_generated/api";
 import schema from "./schema";
+import { withSeededRoles } from "./roles.testing";
 import { ownerIds, scanStats } from "./dashboard";
 import { countedStats, deleteProfile, insertProfile, patchProfile } from "./memberCounts";
 
 const modules = import.meta.glob("./**/*.ts");
 const values = { fullName: "Teman Pengujian", campus: "IPB University", studyProgram: "Ilmu Komputer", instagram: "teman.uji" };
 
-function setup() { const t = convexTest(schema, modules); betterAuthTest.register(t); return t; }
+function setup() { const t = convexTest(schema, modules); betterAuthTest.register(t); return withSeededRoles(t); }
 type Test = ReturnType<typeof setup>;
 
 /** A signed-in account; `onboarded` gives it a completed profile written straight to the table, as before #471. */

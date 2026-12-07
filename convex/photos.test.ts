@@ -5,13 +5,14 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { api, components, internal } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
 import schema from "./schema";
+import { withSeededRoles } from "./roles.testing";
 import { photoLimits } from "../src/lib/profile-photo";
 
 const modules = import.meta.glob("./**/*.ts");
 const google = "https://lh3.googleusercontent.com/a/example=s96-c";
 const hour = 3600000;
 
-function setup() { const t = convexTest(schema, modules); betterAuthTest.register(t); return t; }
+function setup() { const t = convexTest(schema, modules); betterAuthTest.register(t); return withSeededRoles(t); }
 type Test = ReturnType<typeof setup>;
 async function account(t: Test, email: string, name: string) {
   const user = await t.mutation(components.betterAuth.adapter.create, {

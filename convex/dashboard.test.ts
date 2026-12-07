@@ -4,12 +4,13 @@ import betterAuthTest from "@convex-dev/better-auth/test";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { api, components } from "./_generated/api";
 import schema from "./schema";
+import { withSeededRoles } from "./roles.testing";
 
 const modules = import.meta.glob("./**/*.ts");
 const page = { numItems: 20, cursor: null };
 const everyone = { search: "", filters: {}, page: 1, pageSize: 20 };
 
-function setup() { const t = convexTest(schema, modules); betterAuthTest.register(t); return t; }
+function setup() { const t = convexTest(schema, modules); betterAuthTest.register(t); return withSeededRoles(t); }
 async function account(t: ReturnType<typeof setup>, email: string, { onboarded = true, name = email.split("@")[0] } = {}) {
   const user = await t.mutation(components.betterAuth.adapter.create, {
     input: { model: "user", data: { name, email, emailVerified: true, createdAt: Date.now(), updatedAt: Date.now() } },
@@ -42,11 +43,11 @@ describe("dashboard roles and member management", () => {
     const owner = await account(t, "owner@example.com");
     const member = await account(t, "member@example.com");
     const other = await account(t, "other@example.com");
-    await expect(member.query(api.dashboard.members, everyone)).rejects.toThrow("hanya untuk admin");
-    await expect(member.mutation(api.dashboard.setRole, { ownerId: other.id, role: "admin" })).rejects.toThrow("Hanya pemilik");
+    await expect(member.query(api.dashboard.members, everyone)).rejects.toThrow("hanya untuk pemegang izin");
+    await expect(member.mutation(api.dashboard.setRole, { ownerId: other.id, role: "admin" })).rejects.toThrow("“Kelola peran”");
     await owner.mutation(api.dashboard.setRole, { ownerId: member.id, role: "admin" });
     expect(await member.query(api.dashboard.viewer)).toMatchObject({ role: "admin" });
-    await expect(member.mutation(api.dashboard.setRole, { ownerId: other.id, role: "admin" })).rejects.toThrow("Hanya pemilik");
+    await expect(member.mutation(api.dashboard.setRole, { ownerId: other.id, role: "admin" })).rejects.toThrow("“Kelola peran”");
     await expect(owner.mutation(api.dashboard.setRole, { ownerId: owner.id, role: "member" })).rejects.toThrow("konfigurasi server");
     const admins = await member.query(api.dashboard.members, { ...everyone, filters: { access: ["admin" as const] } });
     expect(admins.rows.map((row) => row.email)).toEqual(["member@example.com"]);
@@ -73,8 +74,8 @@ describe("dashboard roles and member management", () => {
     const member = await account(t, "member@example.com", { name: "Anggota" });
     await account(t, "fresh@example.com", { onboarded: false });
     await owner.mutation(api.dashboard.setRole, { ownerId: admin.id, role: "admin" });
-    await expect(admin.query(api.dashboard.exportMembers, { paginationOpts: page })).rejects.toThrow("Hanya pemilik");
-    await expect(member.query(api.dashboard.exportMembers, { paginationOpts: page })).rejects.toThrow("Hanya pemilik");
+    await expect(admin.query(api.dashboard.exportMembers, { paginationOpts: page })).rejects.toThrow("“Unduh data pribadi”");
+    await expect(member.query(api.dashboard.exportMembers, { paginationOpts: page })).rejects.toThrow("“Unduh data pribadi”");
     const first = await owner.query(api.dashboard.exportMembers, { paginationOpts: { numItems: 2, cursor: null } });
     const rest = await owner.query(api.dashboard.exportMembers, { paginationOpts: { numItems: 2, cursor: first.continueCursor } });
     const rows = [...first.page, ...rest.page].map((row) => [row.email, row.role, row.reviewer]).sort();
@@ -201,8 +202,8 @@ describe("dashboard roles and member management", () => {
     await owner.mutation(api.dashboard.setRole, { ownerId: admin.id, role: "member" });
     await owner.mutation(api.dashboard.deleteAccount, { ownerId: leaver.id, confirmName: "Akan Pergi" });
 
-    await expect(admin.query(api.dashboard.accessLog, { paginationOpts: page })).rejects.toThrow("Hanya pemilik");
-    await expect(member.query(api.dashboard.accessLog, { ownerId: member.id, paginationOpts: page })).rejects.toThrow("Hanya pemilik");
+    await expect(admin.query(api.dashboard.accessLog, { paginationOpts: page })).rejects.toThrow("“Lihat riwayat akses”");
+    await expect(member.query(api.dashboard.accessLog, { ownerId: member.id, paginationOpts: page })).rejects.toThrow("“Lihat riwayat akses”");
     const all = await owner.query(api.dashboard.accessLog, { paginationOpts: page });
     expect(all.page.map(({ change, from, to, actor, target }) => [change, from, to, actor, target])).toEqual([
       ["deleted", "member", "deleted", "Pemilik", null],
@@ -255,7 +256,7 @@ describe("dashboard roles and member management", () => {
       await ctx.db.insert("discordLinkTries", { ownerId: member.id, tokens: 4, tokensAt: Date.now() });
     });
 
-    await expect(admin.mutation(api.dashboard.deleteAccount, { ownerId: member.id, confirmName: "Anggota Hapus" })).rejects.toThrow("Hanya pemilik");
+    await expect(admin.mutation(api.dashboard.deleteAccount, { ownerId: member.id, confirmName: "Anggota Hapus" })).rejects.toThrow("“Hapus akun”");
     await expect(owner.mutation(api.dashboard.deleteAccount, { ownerId: owner.id, confirmName: "Pemilik" })).rejects.toThrow("akunmu sendiri");
     await expect(owner.mutation(api.dashboard.deleteAccount, { ownerId: member.id, confirmName: "anggota" })).rejects.toThrow("Ketik nama");
     expect(await owner.mutation(api.dashboard.deleteAccount, { ownerId: member.id, confirmName: " Anggota Hapus " })).toMatchObject({
@@ -295,7 +296,7 @@ describe("dashboard roles and member management", () => {
     expect(await admin.query(api.dashboard.viewer)).toMatchObject({ role: "admin", reviewer: true });
     expect(await admin.query(api.auth.viewer)).toMatchObject({ isAdmin: true });
     expect((await admin.query(api.appreciations.queue, queue)).page).toEqual([]);
-    await expect(admin.mutation(api.dashboard.setReviewer, { ownerId: member.id, reviewer: true })).rejects.toThrow("Hanya pemilik");
+    await expect(admin.mutation(api.dashboard.setReviewer, { ownerId: member.id, reviewer: true })).rejects.toThrow("“Kelola peran”");
     await expect(owner.mutation(api.dashboard.setReviewer, { ownerId: admin.id, reviewer: true })).rejects.toThrow("Admin sudah bisa");
     await expect(owner.mutation(api.dashboard.setReviewer, { ownerId: owner.id, reviewer: true })).rejects.toThrow("konfigurasi server");
 
@@ -332,10 +333,19 @@ describe("dashboard roles and member management", () => {
     const admin = await account(t, "admin@example.com");
     const member = await account(t, "member@example.com");
     await owner.mutation(api.dashboard.setRole, { ownerId: admin.id, role: "admin" });
-    await expect(member.mutation(api.dashboard.setActive, { ownerId: admin.id, active: false })).rejects.toThrow("hanya untuk admin");
+    await expect(member.mutation(api.dashboard.setActive, { ownerId: admin.id, active: false })).rejects.toThrow("hanya untuk pemegang izin");
     await expect(admin.mutation(api.dashboard.setActive, { ownerId: owner.id, active: false })).rejects.toThrow("pemilik tidak bisa");
     await expect(admin.mutation(api.dashboard.setActive, { ownerId: admin.id, active: false })).rejects.toThrow("akunmu sendiri");
-    await expect(owner.mutation(api.dashboard.setActive, { ownerId: admin.id, active: false })).rejects.toThrow("Turunkan peran admin");
+    // Admins change other people's access, so only owners manage their accounts (ADR 0023).
+    const peer = await account(t, "peer@example.com");
+    await owner.mutation(api.dashboard.setRole, { ownerId: peer.id, role: "admin" });
+    await expect(admin.mutation(api.dashboard.setActive, { ownerId: peer.id, active: false })).rejects.toThrow("Hanya pemilik yang bisa mengelola akun yang mengatur akses");
+    // An owner deactivates an admin without removing the role first; it holds nothing until reactivated.
+    await owner.mutation(api.dashboard.setActive, { ownerId: peer.id, active: false });
+    await expect(peer.query(api.dashboard.members, everyone)).rejects.toThrow("dinonaktifkan");
+    await expect(admin.mutation(api.dashboard.setActive, { ownerId: peer.id, active: true })).rejects.toThrow("Hanya pemilik yang bisa mengelola akun yang mengatur akses");
+    await owner.mutation(api.dashboard.setActive, { ownerId: peer.id, active: true });
+    expect((await peer.query(api.dashboard.members, everyone)).total).toBeGreaterThan(0);
 
     await admin.mutation(api.dashboard.setActive, { ownerId: member.id, active: false });
     expect(await member.query(api.dashboard.viewer)).toMatchObject({ active: false });
@@ -415,7 +425,7 @@ describe("dashboard roles and member management", () => {
     const member = await account(t, "member@example.com");
     await owner.mutation(api.dashboard.setRole, { ownerId: admin.id, role: "admin" });
     for (const ownerId of [owner.id, member.id]) {
-      await expect(member.mutation(api.dashboard.setMemberType, { ownerId, memberType: "core", division: "Technical" })).rejects.toThrow("hanya untuk admin");
+      await expect(member.mutation(api.dashboard.setMemberType, { ownerId, memberType: "core", division: "Technical" })).rejects.toThrow("hanya untuk pemegang izin");
     }
     await expect(owner.mutation(api.dashboard.setMemberType, { ownerId: member.id, memberType: "core", division: "" })).rejects.toThrow("Pilih divisi untuk Core Team");
     await admin.mutation(api.dashboard.setMemberType, { ownerId: member.id, memberType: "core", division: "Media & Creative" });
@@ -431,7 +441,7 @@ describe("dashboard roles and member management", () => {
     const t = setup();
     const owner = await account(t, "owner@example.com");
     const member = await account(t, "member@example.com");
-    await expect(member.mutation(api.dashboard.setMemberType, { ownerId: member.id, memberType: "bod", division: "" })).rejects.toThrow("hanya untuk admin");
+    await expect(member.mutation(api.dashboard.setMemberType, { ownerId: member.id, memberType: "bod", division: "" })).rejects.toThrow("hanya untuk pemegang izin");
     await expect(owner.mutation(api.dashboard.setMemberType, { ownerId: member.id, memberType: "bod", division: "Divisi Karangan" })).rejects.toThrow("kosongkan untuk BoD");
     await owner.mutation(api.dashboard.setMemberType, { ownerId: member.id, memberType: "bod", division: "" });
     expect(await member.query(api.dashboard.viewer)).toMatchObject({ memberType: "bod", division: null, role: "member" }); // a tag, not access
@@ -464,7 +474,7 @@ describe("staff correcting a member's profile (#235)", () => {
 
   it("lets an admin correct a member, normalised like onboarding, and logs which fields changed", async () => {
     const { t, owner, admin, member } = await people();
-    await expect(member.mutation(api.dashboard.correctProfile, { ownerId: member.id, revision: 4, values })).rejects.toThrow("hanya untuk admin");
+    await expect(member.mutation(api.dashboard.correctProfile, { ownerId: member.id, revision: 4, values })).rejects.toThrow("hanya untuk pemegang izin");
     expect(await admin.query(api.dashboard.member, { ownerId: member.id })).toMatchObject({ revision: 4, institutionKind: null });
     expect(await admin.mutation(api.dashboard.correctProfile, { ownerId: member.id, revision: 4, values: { ...values, fullName: " Rania   Putri ", instagram: "@Rania" } })).toEqual({ revision: 5 });
     const profile = await profileOf(t, member.id);

@@ -3,7 +3,7 @@ import { paginationOptsValidator } from "convex/server";
 import { mutation, query, type MutationCtx, type QueryCtx } from "./_generated/server";
 import type { Doc } from "./_generated/dataModel";
 import { authComponent } from "./auth";
-import { dashboardAccess, isActive, requireMember, requireStaff, roleOf } from "./access";
+import { dashboardAccess, isActive, permissionsOf, requireMember, requireNotProtected, requirePermission, roleOf } from "./access";
 import { logAccess } from "./accessLog";
 import { photoUrl } from "./photos";
 import { filterFacts, filtersValidator, ownerIds } from "./dashboard";
@@ -124,7 +124,8 @@ export const verify = query({
     const now = Date.now(), status = cardStatus(card, holder, now);
     const access = await dashboardAccess(ctx);
     const member = access?.profile?.completedAt && access.active ? access : null;
-    const staff = Boolean(member && member.role !== "member");
+    // Holders of `gatherings.manage` check people in at every gathering; door helpers at their own.
+    const staff = Boolean(member && (await permissionsOf(ctx, member)).has("gatherings.manage"));
     const doors = member ? await doorsFor(ctx, { id: member.user._id, staff }, now) : [];
     const gatherings = await Promise.all((card ? doors : []).map(async (gathering) => {
       const checkIn = await ctx.db.query("checkIns").withIndex("by_gathering_owner", (q) => q.eq("gatheringId", gathering._id).eq("ownerId", card!.ownerId)).unique();
@@ -146,20 +147,20 @@ export const verify = query({
 });
 
 /**
- * Staff block a member's card, or lift the block, following the member-management hierarchy: admins act only on
- * members, owners also on admins, and no one on an owner or on themselves. Logged as a `card` access change.
+ * Holders of `cards.manage` block a member's card, or lift the block, under the member-management rule: only owners act
+ * on accounts that change other people's access, and no one on an owner or on themselves. Logged as a `card` access change.
  */
 export const setRevoked = mutation({
   args: { ownerId: v.string(), revoked: v.boolean() },
   handler: async (ctx, { ownerId, revoked }) => {
-    const actor = await requireStaff(ctx);
+    const actor = await requirePermission(ctx, "cards.manage");
     if (ownerId === actor.user._id) throw new ConvexError("Kamu tidak bisa memblokir kartumu sendiri.");
     const profile = await profileOf(ctx, ownerId);
     if (!profile?.completedAt) throw new ConvexError({ code: "NOT_FOUND", message: "Member tidak ditemukan." });
     const user = await authComponent.getAnyUserById(ctx, ownerId);
     const role = roleOf(user?.email ?? "", Boolean(user?.emailVerified), profile);
     if (role === "owner") throw new ConvexError("Kartu pemilik tidak bisa diblokir dari dashboard.");
-    if (role === "admin" && actor.role !== "owner") throw new ConvexError("Hanya pemilik yang bisa mengelola akun admin.");
+    await requireNotProtected(ctx, actor, ownerId, profile);
     const card = await cardOf(ctx, ownerId);
     if (!card) throw new ConvexError({ code: "NOT_FOUND", message: "Anggota ini belum pernah membuka kartu anggotanya." });
     if (Boolean(card.revokedAt) === revoked) return;
@@ -190,7 +191,7 @@ export const printSelection = query({
     paginationOpts: paginationOptsValidator,
   },
   handler: async (ctx, { selection, paginationOpts }) => {
-    await requireStaff(ctx);
+    await requirePermission(ctx, "cards.manage");
     const term = selection.kind === "filters" ? selection.search.trim().slice(0, 80) : "";
     const result = await (term
       ? ctx.db.query("memberProfiles").withSearchIndex("search_name", (q) => q.search("fullName", term))
@@ -221,7 +222,7 @@ export const printSelection = query({
 export const printCards = query({
   args: { ownerIds: v.array(v.string()) },
   handler: async (ctx, { ownerIds: given }) => {
-    await requireStaff(ctx);
+    await requirePermission(ctx, "cards.manage");
     const now = Date.now();
     const cards = await Promise.all(batch(given).map(async (ownerId) => {
       const [card, profile, user] = await Promise.all([cardOf(ctx, ownerId), profileOf(ctx, ownerId), authComponent.getAnyUserById(ctx, ownerId)]);
@@ -242,7 +243,7 @@ export const printCards = query({
 export const issueFor = mutation({
   args: { ownerIds: v.array(v.string()) },
   handler: async (ctx, { ownerIds: given }) => {
-    const actor = await requireStaff(ctx);
+    const actor = await requirePermission(ctx, "cards.manage");
     const issued: { ownerId: string; number: string }[] = [], skipped: { ownerId: string; reason: "current" | "blocked" | "inactive" | "missing" }[] = [];
     // One at a time: each number reads and writes the year's counter.
     for (const ownerId of batch(given)) {

@@ -4,12 +4,13 @@ import betterAuthTest from "@convex-dev/better-auth/test";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { api, components } from "./_generated/api";
 import schema from "./schema";
+import { withSeededRoles } from "./roles.testing";
 import type { TechSupportValues } from "../src/lib/tech-support-request";
 
 const modules = import.meta.glob("./**/*.ts");
 const hour = 3600000;
 
-function setup() { const t = convexTest(schema, modules); betterAuthTest.register(t); return t; }
+function setup() { const t = convexTest(schema, modules); betterAuthTest.register(t); return withSeededRoles(t); }
 type Test = ReturnType<typeof setup>;
 async function account(t: Test, email: string, name: string) {
   const user = await t.mutation(components.betterAuth.adapter.create, {
@@ -199,7 +200,7 @@ describe("Tech Support requests", () => {
 
   it("lets only owners grant the queue, to active members who are not staff, and logs each change", async () => {
     const { t, owner, admin, handler, member } = await world();
-    await expect(admin.mutation(api.dashboard.setTechSupportHandler, { ownerId: member.id, handler: true })).rejects.toThrow(/Hanya pemilik/);
+    await expect(admin.mutation(api.dashboard.setTechSupportHandler, { ownerId: member.id, handler: true })).rejects.toThrow(/“Kelola peran”/);
     await expect(owner.mutation(api.dashboard.setTechSupportHandler, { ownerId: admin.id, handler: true })).rejects.toThrow(/sudah bisa/);
     await owner.mutation(api.dashboard.setActive, { ownerId: member.id, active: false });
     await expect(owner.mutation(api.dashboard.setTechSupportHandler, { ownerId: member.id, handler: true })).rejects.toThrow(/Aktifkan kembali/);

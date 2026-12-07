@@ -165,6 +165,21 @@ export async function rolesOf(ctx: QueryCtx | MutationCtx, ownerId: string, prof
   return [...new Map([...assigned, ...tagged].filter((role) => role !== null).map((role) => [role._id, role])).values()];
 }
 
+/**
+ * The roles of many accounts, for a list (#702): the roles table (at most 50 rows) read once, then one index read of each
+ * account's assignments. Tag roles come from the table already read, where `rolesOf` would read them again per row.
+ */
+export async function roleBook(ctx: QueryCtx | MutationCtx) {
+  const roles = await ctx.db.query("roles").collect();
+  const byId = new Map(roles.map((role) => [role._id as string, role]));
+  return async (ownerId: string, profile: Doc<"memberProfiles"> | null) => {
+    const rows = await ctx.db.query("roleAssignments").withIndex("by_owner", (q) => q.eq("ownerId", ownerId)).collect();
+    const division = tagDivisionOf(profile);
+    const byHand = [...new Set(rows.map((row) => row.roleId as string))].map((id) => byId.get(id)).filter((role) => role !== undefined);
+    return { byHand, byTag: division ? roles.filter((role) => role.tagDivision === division) : [] };
+  };
+}
+
 /** An account's permissions. Owners, and accounts that hold nothing anyway, read no roles. */
 export async function permissionsOf(ctx: QueryCtx | MutationCtx, access: Holder & { user: { _id: string } }) {
   if (access.role === "owner" || !access.active || !access.profile?.completedAt) return combinePermissions(access, []);

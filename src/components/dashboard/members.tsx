@@ -104,7 +104,7 @@ function Members({ viewer }: { viewer: DashboardViewer }) {
 
   return <>
     <div className="dash-intro dash-intro-action"><div><p className="eyebrow">ADMIN · ANGGOTA</p><h1>Anggota.</h1>
-      <p>Member yang sudah menyelesaikan perkenalan. {viewer.role === "owner" ? "Sebagai pemilik, kamu bisa menjadikan member sebagai admin atau peninjau apresiasi." : "Pemilik dapat mengubah peran admin dan peninjau apresiasi."} Member nonaktif tidak bisa membuka tugas. Pemilik diatur lewat konfigurasi server.</p></div>
+      <p>Member yang sudah menyelesaikan perkenalan. {can(viewer, "roles.manage") ? "Atur peran tiap member dari halamannya." : "Pemegang izin Kelola peran mengatur peran tiap member."} Member nonaktif tidak bisa membuka tugas. Pemilik diatur lewat konfigurasi server.</p></div>
       {(can(viewer, "accessLog.view") || can(viewer, "members.export")) && <OwnerTools log={can(viewer, "accessLog.view")} csv={can(viewer, "members.export")} />}
     </div>
     <MemberOprec owner={can(viewer, "members.oprec")} />
@@ -185,14 +185,13 @@ function DiscordRoleHealth() {
   </div>;
 }
 
-export function AccessBadges({ row }: { row: Pick<Row, "role" | "reviewer" | "reviewsByTag" | "techSupportHandler" | "techSupportByTag" | "leagueDocumentReviewer" | "gogoModerator"> }) {
-  return <span className="dash-badges"><span className="dash-role" data-role={row.role}>{roleLabels[row.role]}</span>
-    {(row.reviewer || row.reviewsByTag) && row.role === "member" && <span className="dash-role" data-role="reviewer">Peninjau Apresiasi</span>}
-    {row.techSupportHandler && row.role === "member" && <span className="dash-role" data-role="support">Pengelola Tech Support</span>}
-    {row.leagueDocumentReviewer && row.role === "member" && <span className="dash-role" data-role="reviewer">Pemeriksa dokumen Tech League</span>}
-    {row.gogoModerator && row.role !== "owner" && <span className="dash-role" data-role="moderator">Moderator Discord</span>}
-    {/* Handling it as a confirmed Technical Core Team or BoD member, not by an owner's grant. */}
-    {!row.techSupportHandler && row.techSupportByTag && row.role === "member" && <span className="dash-role" data-role="support">Tech Support · divisi Technical</span>}</span>;
+/** Pemilik, or the roles given by hand (#702), or Member. Tag roles follow from the community tag shown beside it. */
+export function AccessBadges({ row }: { row: Pick<Row, "role" | "roles"> }) {
+  return <span className="dash-badges">
+    {row.role === "owner" ? <span className="dash-role" data-role="owner">{roleLabels.owner}</span>
+      : row.roles.length ? row.roles.map((name) => <span key={name} className="dash-role" data-role="admin">{name}</span>)
+      : <span className="dash-role" data-role="member">{roleLabels.member}</span>}
+  </span>;
 }
 
 /** The community tag, and "via Tech League" for a member who joined through the league's path (#464). */
@@ -309,15 +308,17 @@ export function MemberActions({ row, viewer, labelled = false }: { row: Pick<Row
     confirm: `Konfirmasi ${row.fullName} sebagai ${memberTagLabel(row.memberType, row.division)}?${tagAccess}`,
     run: () => setMemberType({ ownerId: row.ownerId, memberType: row.memberType!, division: row.division ?? "" }),
   });
-  if (!self && row.role === "member") actions.push(row.active
+  // Accounts whose roles change other people's access are managed by owners only (requireNotProtected).
+  const manageable = row.role !== "owner" && (owner || !row.protected);
+  if (!self && row.role !== "owner" && !row.protected) actions.push(row.active
     ? { key: "deactivate", group: "status", icon: "lock", label: "Nonaktifkan", danger: true, confirm: `Nonaktifkan ${row.fullName}? Ia tidak bisa membuka tugas sampai diaktifkan kembali. Kirimannya tetap tersimpan.`, run: () => setActive({ ownerId: row.ownerId, active: false }) }
     : { key: "activate", group: "status", icon: "check", label: "Aktifkan kembali", confirm: `Aktifkan kembali ${row.fullName}?`, run: () => setActive({ ownerId: row.ownerId, active: true }) });
-  // A member card someone else is using: admins block members' cards, owners admins' too (cards.setRevoked).
-  if (!self && row.card && (row.role === "member" || (owner && row.role === "admin"))) actions.push(row.card.revoked
+  // A member card someone else is using (cards.setRevoked).
+  if (!self && row.card && manageable) actions.push(row.card.revoked
     ? { key: "unblock-card", group: "status", icon: "id-card", label: "Buka blokir kartu", confirm: `Buka blokir kartu anggota ${row.fullName}? QR-nya kembali berlaku.`, run: () => setCardRevoked({ ownerId: row.ownerId, revoked: false }) }
     : { key: "block-card", group: "status", icon: "id-card", label: "Blokir kartu", danger: true, confirm: `Blokir kartu anggota ${row.fullName}? QR-nya langsung tidak berlaku sampai blokir dibuka. Akunnya tetap aktif.`, run: () => setCardRevoked({ ownerId: row.ownerId, revoked: true }) });
   // An uploaded photo that is not a clear face, along the same hierarchy (photos.removeFor).
-  if (!self && row.photoUploaded && (row.role === "member" || (owner && row.role === "admin"))) actions.push({
+  if (!self && row.photoUploaded && manageable) actions.push({
     key: "remove-photo", group: "status", icon: "image", label: "Hapus foto profil", danger: true,
     confirm: `Hapus foto profil ${row.fullName}? Fotonya dihapus permanen dan kartunya kembali memakai foto Google atau inisial sampai ia mengunggah foto baru.`,
     run: () => removePhoto({ ownerId: row.ownerId }),

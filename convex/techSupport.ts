@@ -4,6 +4,7 @@ import { authComponent } from "./auth";
 import { requirePermission, requireTechSupportRequester } from "./access";
 import { profileOf } from "./cards";
 import { techSupportStatus } from "./schema";
+import { pageSlice } from "../src/lib/member-table";
 import {
   maxOpenRequests, needsMentor, normalizeRequest, techSupportKpis, techSupportLimits, techSupportStatusLabels, techSupportTransitions, validateRequest,
 } from "../src/lib/tech-support-request";
@@ -54,20 +55,32 @@ export const submit = mutation({
   },
 });
 
+const queueFilter = v.union(v.literal("open"), v.literal("all"), techSupportStatus);
+
 /**
- * Every request, newest first, with who asked and the program's counts. A chapter gets tens of requests a year, so the
- * queue reads them all and filters in the browser.
+ * One page of requests for holders of `techSupport.handle`, newest first, with who asked (#685). The search reads the
+ * competition, team and mentor, and the member's name by the profiles' search index; `counts` holds each tab's share of
+ * it. `kpis` and `waiting` (when each new request arrived, for the overdue count) cover every request. A chapter gets
+ * tens of requests a year, so all of them are one short read; profiles and emails are read for the page only.
  */
 export const queue = query({
-  args: {},
-  handler: async (ctx) => {
+  args: { search: v.string(), status: queueFilter, page: v.number(), pageSize: v.number() },
+  handler: async (ctx, { search, status, page, pageSize }) => {
     await requirePermission(ctx, "techSupport.handle");
-    const rows = await ctx.db.query("techSupportRequests").withIndex("by_submitted").order("desc").collect();
+    const all = await ctx.db.query("techSupportRequests").withIndex("by_submitted").order("desc").collect();
+    const term = search.trim().slice(0, 80), lower = term.toLowerCase();
+    const named = term ? new Set((await ctx.db.query("memberProfiles").withSearchIndex("search_name", (q) => q.search("fullName", term)).take(256)).map((profile) => profile.ownerId)) : null;
+    const found = named ? all.filter((row) => named.has(row.ownerId) || [row.competition, row.teamName, row.mentorName].some((text) => text?.toLowerCase().includes(lower))) : all;
+    const counts = { open: 0, all: found.length, new: 0, matched: 0, inProgress: 0, closed: 0 };
+    for (const row of found) { counts[row.status] += 1; if (row.status !== "closed") counts.open += 1; }
+    const matching = status === "all" ? found : found.filter((row) => status === "open" ? row.status !== "closed" : row.status === status);
+    const slice = pageSlice(matching.length, page, pageSize);
+    const shown = matching.slice(slice.start, slice.end);
     const names = new Map<string, string | null>();
-    for (const id of new Set(rows.flatMap((row) => row.handledBy ? [row.handledBy] : []))) {
+    for (const id of new Set(shown.flatMap((row) => row.handledBy ? [row.handledBy] : []))) {
       names.set(id, (await profileOf(ctx, id))?.fullName || (await authComponent.getAnyUserById(ctx, id))?.name || null);
     }
-    const requests = await Promise.all(rows.map(async (row) => {
+    const rows = await Promise.all(shown.map(async (row) => {
       const profile = await profileOf(ctx, row.ownerId);
       const account = await authComponent.getAnyUserById(ctx, row.ownerId);
       return {
@@ -78,7 +91,10 @@ export const queue = query({
         member: { name: profile?.fullName ?? "Anggota", email: account?.email ?? "", campus: profile?.campus ?? "", memberType: profile?.memberType ?? null, division: profile?.division ?? null },
       };
     }));
-    return { requests, kpis: techSupportKpis(rows) };
+    return {
+      rows, counts, total: matching.length, page: slice.page, pageSize: slice.pageSize, pageCount: slice.pageCount,
+      kpis: techSupportKpis(all), waiting: all.flatMap((row) => row.status === "new" ? [row.submittedAt] : []),
+    };
   },
 });
 

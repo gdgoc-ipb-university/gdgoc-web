@@ -1,11 +1,12 @@
-import { roleLabels, toJakartaInput } from "./assignment";
+import { toJakartaInput } from "./assignment";
 import { toCsv } from "./assignment-export";
 import { memberTypeLabels, type MemberType } from "./onboarding";
 
 /** One member as the owners-only export query returns it. */
 export type MemberExportRow = {
   fullName: string; email: string; campus: string; studyProgram: string; instagram: string; instagramChangedAt: number | null; memberType: MemberType | null; division: string | null;
-  role: keyof typeof roleLabels; active: boolean; reviewer: boolean; joinedAt: number;
+  // The roles given by hand (#702), and the keys held now, of which the Apresiasi review is a column of its own.
+  role: "owner" | "member"; roles: string[]; permissions: readonly string[]; active: boolean; joinedAt: number;
 };
 
 const wib = (at: number) => `${toJakartaInput(at).replace("T", " ")} WIB`;
@@ -15,7 +16,8 @@ export function membersCsv(rows: MemberExportRow[]) {
   const header = ["Nama", "Email", "Sekolah/kampus", "Jurusan/program studi", "Instagram", "Instagram diubah (WIB)", "Peran komunitas", "Divisi", "Akses", "Status", "Peninjau apresiasi", "Bergabung (WIB)"];
   const body = [...rows].sort((a, b) => a.fullName.localeCompare(b.fullName, "id")).map((row) => [
     row.fullName, row.email, row.campus, row.studyProgram, row.instagram, row.instagramChangedAt ? wib(row.instagramChangedAt) : "", row.memberType ? memberTypeLabels[row.memberType] : "", row.division ?? "",
-    roleLabels[row.role], row.active ? "Aktif" : "Nonaktif", row.reviewer ? "Ya" : "Tidak", wib(row.joinedAt),
+    row.role === "owner" ? "Pemilik" : row.roles.join(", ") || "Member", row.active ? "Aktif" : "Nonaktif",
+    row.permissions.includes("appreciations.review") ? "Ya" : "Tidak", wib(row.joinedAt),
   ]);
   return toCsv([header, ...body]);
 }

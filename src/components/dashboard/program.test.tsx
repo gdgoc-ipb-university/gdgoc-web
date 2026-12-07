@@ -46,9 +46,10 @@ function participants(args: Record<string, unknown>) {
 }
 const importRoster = rows.map(({ email, name, role }) => ({ email, name, role }));
 const members = { rows: [
-  { ownerId: "u9", fullName: "Raka Mentor", campus: "IPB University", role: "member", active: true },
-  { ownerId: "u8", fullName: "Rani Mentor", campus: "IPB University", role: "member", active: true },
-  { ownerId: "u7", fullName: "Rafi Admin", campus: "IPB University", role: "admin", active: true },
+  { ownerId: "u9", fullName: "Raka Mentor", campus: "IPB University", role: "member", active: true, permissions: [] },
+  { ownerId: "u8", fullName: "Rani Mentor", campus: "IPB University", role: "member", active: true, permissions: [] },
+  // Reviews every assignment through a role already, so is not offered as a mentor.
+  { ownerId: "u7", fullName: "Rafi Admin", campus: "IPB University", role: "member", active: true, permissions: ["assignments.review"] },
 ] };
 const importEnrolments = vi.fn(async (args: { rows: unknown[] }) => ({ added: args.rows.length - 1, updated: 1, unchanged: 0, linked: 0 }));
 const setMentor = vi.fn(async () => null);

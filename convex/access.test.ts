@@ -194,7 +194,7 @@ const queries: [string, Any, Role[], (ids: Ids) => object][] = [
   ["appreciations.queue", api.appreciations.queue, APRESIASI, () => ({ status: "submitted", paginationOpts: page })],
   ["appreciations.search", api.appreciations.search, APRESIASI, () => ({ status: "submitted", search: "", level: "", campus: "" })],
   ["appreciations.history", api.appreciations.history, APRESIASI, (ids) => ({ id: ids.appreciation })],
-  ["techSupport.queue", api.techSupport.queue, HANDLERS, () => ({})],
+  ["techSupport.queue", api.techSupport.queue, HANDLERS, () => ({ search: "", status: "open", page: 1, pageSize: 25 })],
   ["assignments.list", api.assignments.list, MEMBERS, () => ({})],
   ["assignments.reviewing", api.assignments.reviewing, MEMBERS, () => ({})],
   ["cohorts.mentoring", api.cohorts.mentoring, MEMBERS, () => ({})],
@@ -473,7 +473,7 @@ describe("no escalation (#699)", () => {
     await manager.mutation(api.dashboard.setMemberType, { ownerId: target.id, memberType: "core", division: "Community & External" });
     const technical = await customRole(t, "technical@example.com", normalizePermissions(["members.manage", "techSupport.handle"]));
     await technical.mutation(api.dashboard.setMemberType, { ownerId: target.id, memberType: "core", division: "Technical" });
-    await expect(target.query(api.techSupport.queue, {})).resolves.toBeTruthy();
+    await expect(target.query(api.techSupport.queue, { search: "", status: "open", page: 1, pageSize: 25 })).resolves.toBeTruthy();
     // Taking it away ends the tag role's keys too, so it also needs them.
     await expect(manager.mutation(api.dashboard.setMemberType, { ownerId: target.id, memberType: "member", division: "" })).rejects.toThrow(holdsOut);
   });

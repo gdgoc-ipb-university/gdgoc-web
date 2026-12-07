@@ -12,7 +12,7 @@ import { compareReviewRows, countDocuments, matchesTeamSearch, reviewFilters, re
 import { pageSlice } from "../src/lib/member-table";
 import { fileFormats, fileProblem, formatOf, signedUrlSeconds, type FileFormat } from "../src/lib/league-submission";
 import { leagueSeason, trackName } from "../src/lib/league-team";
-import { attachment, presign } from "../src/lib/s3-sign";
+import { attachment, inline, presign } from "../src/lib/s3-sign";
 
 // Each team member's registration documents (#520, PRD 8.2): proof of active study, of following @gdgoc.ipb, and of the
 // twibbon post. They are personal data, kept in the same private bucket as the works and through the same steps
@@ -216,14 +216,17 @@ export const access = internalMutation({
   },
 });
 
-/** A download address for one stored document, for five minutes. */
+/**
+ * A download address for one stored document, for five minutes. `preview` asks for it to show in the browser rather
+ * than be saved, for a reviewer's preview (#681); who may open it, and the log, are the same.
+ */
 export const download = action({
-  args: { documentId: v.id("leagueDocuments") },
-  handler: async (ctx, { documentId }): Promise<string> => {
+  args: { documentId: v.id("leagueDocuments"), preview: v.optional(v.boolean()) },
+  handler: async (ctx, { documentId, preview }): Promise<string> => {
     const { key, name } = await ctx.runMutation(internal.leagueDocuments.access, { documentId });
     const config = bucket();
     if (!config) fail("UPLOADS_OFF", "Penyimpanan berkas belum siap.");
-    return presign(config, { method: "GET", key, expiresIn: signedUrlSeconds, now: Date.now(), query: { "response-content-disposition": attachment(name) } });
+    return presign(config, { method: "GET", key, expiresIn: signedUrlSeconds, now: Date.now(), query: { "response-content-disposition": (preview ? inline : attachment)(name) } });
   },
 });
 
@@ -343,7 +346,7 @@ export const reviewTeam = query({
         return {
           kind: kind.key, label: kind.label,
           file: document ? {
-            _id: document._id, name: document.name, size: document.size, review: document.review ?? "waiting", reason: document.reason ?? null,
+            _id: document._id, name: document.name, size: document.size, format: document.format, review: document.review ?? "waiting", reason: document.reason ?? null,
             uploadedAt: document.checkedAt ?? document.createdAt, reviewedAt: document.reviewedAt ?? null, reviewedBy: document.reviewedBy ? await nameOf(document.reviewedBy) : null,
           } : null,
         };
@@ -383,5 +386,29 @@ export const decide = mutation({
     if (document.review === decision && document.reason === why) return;
     await ctx.db.patch(documentId, { review: decision, reason: why, reviewedBy: user._id, reviewedAt: Date.now() });
     await logAccess(ctx, { actorId: user._id, targetId: document.ownerId, change: "leagueDocumentReview", from: await documentLabel(ctx, document, team), to: why ? `again: ${why}` : "accepted" });
+  },
+});
+
+/**
+ * "Terima semua": a reviewer accepts every waiting document of one member of a team at once (#681), each logged as
+ * `decide` logs it. A document asked again stays as it is, since the captain has not replaced it yet. Returns how many
+ * were accepted.
+ */
+export const acceptMember = mutation({
+  args: { teamId: v.id("leagueTeams"), ownerId: v.string() },
+  handler: async (ctx, { teamId, ownerId }) => {
+    const { user } = await requireLeagueDocumentReviewer(ctx);
+    const team = await ctx.db.get(teamId);
+    const member = team && await ctx.db.query("leagueTeamMembers").withIndex("by_owner", (q) => q.eq("ownerId", ownerId).eq("season", team.season)).first();
+    if (!team || member?.teamId !== teamId) fail("NOT_FOUND", "Anggota ini sudah tidak ada di tim. Muat ulang halaman.");
+    const own = await ctx.db.query("leagueTeamMembers").withIndex("by_owner", (q) => q.eq("ownerId", user._id).eq("season", team.season)).first();
+    if (own?.teamId === team._id) fail("FORBIDDEN", "Dokumen timmu sendiri diperiksa pemeriksa lain.");
+    const waiting = (await storedDocuments(ctx, teamId)).filter((row) => row.ownerId === ownerId && (row.review ?? "waiting") === "waiting");
+    const now = Date.now();
+    for (const document of waiting) {
+      await ctx.db.patch(document._id, { review: "accepted", reason: undefined, reviewedBy: user._id, reviewedAt: now });
+      await logAccess(ctx, { actorId: user._id, targetId: ownerId, change: "leagueDocumentReview", from: await documentLabel(ctx, document, team), to: "accepted" });
+    }
+    return waiting.length;
   },
 });

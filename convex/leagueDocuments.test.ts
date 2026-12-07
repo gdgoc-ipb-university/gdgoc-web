@@ -148,6 +148,9 @@ describe("Tech League registration documents", () => {
     expect(address.searchParams.get("response-content-disposition")).toBe('attachment; filename="K7M2Q9XA_PELAJAR_Nama-bima-a.jpg"');
     expect(address.searchParams.get("X-Amz-Expires")).toBe("300");
     expect(await t.run((ctx) => ctx.db.query("accessLog").collect())).toMatchObject([{ actorId: owner.id, targetId: bima.id, change: "leagueDocumentDownload", from: "Bukti pelajar atau mahasiswa aktif · Nama bima-a, tim “Tim a”", to: "K7M2Q9XA_PELAJAR_Nama-bima-a.jpg" }]);
+    // A reviewer's preview (#681) shows the same file in the browser, and is logged the same way.
+    expect(new URL(await owner.action(api.leagueDocuments.download, { documentId, preview: true })).searchParams.get("response-content-disposition")).toBe('inline; filename="K7M2Q9XA_PELAJAR_Nama-bima-a.jpg"');
+    expect(await t.run((ctx) => ctx.db.query("accessLog").collect())).toHaveLength(2);
   });
 
   it("lets the captain replace a waiting document, deleting the old file, and locks an accepted one", async () => {

@@ -66,7 +66,7 @@ describe("documents reviewed per team", () => {
     const early = await team(t, "early", { track: "uiux" });
     const asked = await team(t, "asked");
     const done = await team(t, "done");
-    const empty = await team(t, "empty", { size: 3 });
+    await team(t, "empty", { size: 3 }); // nothing uploaded yet
     const gone = await team(t, "gone", { withdrawn: true });
     await stored(t, late.teamId, late.people[0].id, "pelajar", "waiting", start + 30 * minute);
     await stored(t, early.teamId, early.people[1].id, "twibbon", "waiting", start + 10 * minute);
@@ -127,7 +127,7 @@ describe("documents reviewed per team", () => {
     expect(seen.progress).toMatchObject({ needed: 9, waiting: 1, again: 1, missing: 7 });
     expect(seen.members.map((member) => [member.name, member.captain, member.memberPage])).toEqual([["Nama satu-0", true, false], ["Nama satu-1", false, false], ["Nama satu-2", false, false]]);
     expect(seen.members[1].documents).toEqual([
-      { kind: "pelajar", label: "Bukti pelajar atau mahasiswa aktif", file: { _id: card, name: "pelajar.jpg", size: 2048, review: "again", reason: "Buram.", uploadedAt: start, reviewedAt: null, reviewedBy: null } },
+      { kind: "pelajar", label: "Bukti pelajar atau mahasiswa aktif", file: { _id: card, name: "pelajar.jpg", size: 2048, format: "jpg", review: "again", reason: "Buram.", uploadedAt: start, reviewedAt: null, reviewedBy: null } },
       { kind: "instagram", label: "Bukti mengikuti Instagram @gdgoc.ipb", file: null },
       { kind: "twibbon", label: "Bukti unggahan twibbon", file: null },
     ]);
@@ -135,6 +135,27 @@ describe("documents reviewed per team", () => {
     expect(await owner.query(api.leagueDocuments.reviewTeam, { code: "NOPE00" })).toBeNull();
     // The last team waiting has no next one.
     expect((await owner.query(api.leagueDocuments.reviewTeam, { code: "CDUAXX" }))!.next).toBe("CSATUX");
+  });
+
+  it("accepts one member's waiting documents at once, leaving one asked again, and logs each", async () => {
+    const t = setup();
+    const owner = await account(t, "owner@example.com", { participant: false, member: true });
+    const member = await account(t, "biasa@example.com", { participant: false, member: true });
+    const { teamId, people } = await team(t, "terima", { size: 2 });
+    const [captain, bima] = people;
+    const first = await stored(t, teamId, bima.id, "pelajar", "waiting");
+    const second = await stored(t, teamId, bima.id, "instagram", "waiting");
+    const asked = await stored(t, teamId, bima.id, "twibbon", "again", Date.now(), "Buram.");
+    const captains = await stored(t, teamId, captain.id, "pelajar", "waiting");
+    expect(await code(member.mutation(api.leagueDocuments.acceptMember, { teamId, ownerId: bima.id }))).toBe("FORBIDDEN");
+    expect(await owner.mutation(api.leagueDocuments.acceptMember, { teamId, ownerId: bima.id })).toBe(2);
+    const review = async (id: Id<"leagueDocuments">) => (await t.run((ctx) => ctx.db.get(id)))!.review;
+    expect([await review(first), await review(second), await review(asked), await review(captains)]).toEqual(["accepted", "accepted", "again", "waiting"]);
+    expect((await t.run((ctx) => ctx.db.query("accessLog").collect())).map((row) => [row.targetId, row.change, row.to])).toEqual([[bima.id, "leagueDocumentReview", "accepted"], [bima.id, "leagueDocumentReview", "accepted"]]);
+    // Someone not in the team, and the reviewer's own team, are refused.
+    expect(await code(owner.mutation(api.leagueDocuments.acceptMember, { teamId, ownerId: member.id }))).toBe("NOT_FOUND");
+    await t.run((ctx) => ctx.db.insert("leagueTeamMembers", { teamId, season: leagueSeason, ownerId: owner.id, joinedAt: Date.now() }));
+    expect(await code(owner.mutation(api.leagueDocuments.acceptMember, { teamId, ownerId: captain.id }))).toBe("FORBIDDEN");
   });
 
   it("is for reviewers only, and tells a reviewer which team is their own", async () => {

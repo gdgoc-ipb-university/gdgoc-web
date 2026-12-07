@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { compareReviewRows, countDocuments, matchesTeamSearch, reviewStateOf } from "./league-review";
+import { compareReviewRows, countDocuments, matchesTeamSearch, presetReasons, reviewStateOf, waitedLabel } from "./league-review";
+import { leagueDocuments, maxReasonLength } from "./league-document";
 
 describe("league document review", () => {
   it("names the most pressing state of a team's documents", () => {
@@ -36,5 +37,22 @@ describe("league document review", () => {
     expect(matchesTeamSearch("k7m2", team)).toBe(true);
     expect(matchesTeamSearch("rania", team, ["Rania Pratama"])).toBe(true);
     expect(matchesTeamSearch("bima", team, ["Rania Pratama"])).toBe(false);
+  });
+});
+
+describe("preset reasons", () => {
+  it("has a few for every document kind, each short enough to send", () => {
+    for (const kind of leagueDocuments.kinds) {
+      expect(presetReasons[kind.key].length).toBeGreaterThanOrEqual(2);
+      for (const reason of presetReasons[kind.key]) expect(reason.length).toBeLessThanOrEqual(maxReasonLength);
+    }
+  });
+});
+
+describe("how long a team has waited", () => {
+  const now = Date.parse("2026-12-10T10:00:00+07:00");
+  it("says it in the largest whole unit", () => {
+    expect([now, now - 30_000, now - 12 * 60_000, now - 3 * 3_600_000 - 59 * 60_000, now - 50 * 3_600_000, now + 5000].map((at) => waitedLabel(at, now)))
+      .toEqual(["baru saja", "baru saja", "12 menit", "3 jam", "2 hari", "baru saja"]);
   });
 });

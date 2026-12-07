@@ -35,33 +35,6 @@ export function isOwner(email: string, verified: boolean) {
   return verified && allowed.includes(email.toLowerCase());
 }
 
-type ReviewerProfile = {
-  role?: string; appreciationReviewer?: boolean; deactivatedAt?: number; memberType?: string; division?: string; tagConfirmedAt?: number;
-} | null | undefined;
-
-/** The division that prepares Apresiasi posts; its Core Team and BoD review by tag. */
-export const REVIEW_DIVISION = "Media & Creative";
-
-/** A Core Team or BoD tag in `division` that staff set or confirmed. Self-declared tags never count. */
-export function confirmedInDivision(profile: ReviewerProfile, division: string) {
-  return Boolean(profile?.tagConfirmedAt) && (profile?.memberType === "core" || profile?.memberType === "bod") && profile?.division === division;
-}
-
-/** A Media & Creative Core Team or BoD tag that staff set or confirmed. Self-declared tags never count. */
-export function reviewsByTag(profile: ReviewerProfile) {
-  return confirmedInDivision(profile, REVIEW_DIVISION);
-}
-
-/**
- * Apresiasi review: owners, active admins, active accounts an owner granted `appreciationReviewer`, and active members
- * with a confirmed Media & Creative Core Team or BoD tag. Since #699 and #700 only the parity preview uses it.
- */
-export function isReviewer(email: string, verified: boolean, profile: ReviewerProfile) {
-  if (isOwner(email, verified)) return true;
-  if (!verified || !profile || profile.deactivatedAt) return false;
-  return profile.role === "admin" || Boolean(profile.appreciationReviewer) || reviewsByTag(profile);
-}
-
 type HostEnv = { SITE_URL?: string; LEAGUE_URL?: string; AUTH_COOKIE_DOMAIN?: string };
 
 /**

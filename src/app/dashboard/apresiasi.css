@@ -152,6 +152,8 @@
 .search-select-popover { width: var(--trigger-width); }
 .search-select-text { display: grid; gap: 1px; min-width: 0; overflow-wrap: anywhere; }
 .search-select-text small { font-size: 12px; line-height: 1.5; font-weight: 400; color: var(--muted); }
+/* An icon before the detail, such as the Discord mark before a username. */
+.search-select-text small svg { vertical-align: -1px; margin-right: 4px; }
 .select-option[data-focused] .search-select-text small { color: #3a5f9e; }
 .search-select-note { display: flex; align-items: center; margin: 0; padding: 10px; font-size: 13px; line-height: 1.6; color: var(--muted); }
 @media (pointer: coarse) { .select-option { min-height: 44px; } }

@@ -23,6 +23,7 @@ import { PixelIcon } from "../pixel-icons";
 import { Pagination, useKeptResult } from "./data-table";
 import { DEFAULT_PAGE_SIZE, pageSizes } from "@/lib/member-table";
 import { ListEmpty, ListSearch, StateTabs, useListParams, useServerPage } from "./list-tools";
+import { MemberPicker, memberSearchMin } from "./member-picker";
 import { FlagBadge, FlagSolves, FlagStats, FlagSummary, MemberFlag, SolveBadge, type Challenge } from "./flag-task";
 
 type Detail = NonNullable<FunctionReturnType<typeof api.assignments.get>>;
@@ -109,24 +110,23 @@ function AssignmentReviewers({ assignment, reviewers }: { assignment: Doc<"assig
   const setReviewer = useMutation(api.assignments.setReviewer);
   const [search, setSearch] = useState("");
   const term = search.trim();
-  const found = useQuery(api.dashboard.members, term.length >= 2 ? { search: term, filters: {}, page: 1, pageSize: 6 } : "skip");
+  const found = useQuery(api.assignments.reviewerOptions, term.length >= memberSearchMin ? { id: assignment._id, search: term } : "skip");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  async function change(ownerId: string, reviewer: boolean) {
+  async function remove(ownerId: string) {
     setBusy(true); setError("");
-    try { await setReviewer({ id: assignment._id, ownerId, reviewer }); if (reviewer) setSearch(""); }
+    try { await setReviewer({ id: assignment._id, ownerId, reviewer: false }); }
     catch (cause) { setError(readableError(cause)); }
     finally { setBusy(false); }
   }
-  const candidates = (found?.rows ?? []).filter((row) => row.active && !row.permissions.includes("assignments.review") && !reviewers.some((reviewer) => reviewer.ownerId === row.ownerId));
   return <section className="dash-reviewers" aria-labelledby="reviewers-title">
     <div className="app-section-heading"><div><p className="eyebrow">PENILAI</p><h2 id="reviewers-title">Penilai tugas ini</h2></div><span className="app-small">Admin dan pemilik selalu bisa menilai.</span></div>
     <p className="app-small">Penilai bisa melihat kiriman, memberi nilai, dan meminta revisi untuk tugas ini saja, tanpa email member dan tanpa akses admin.</p>
-    {reviewers.length > 0 && <ul className="dash-reviewer-list">{reviewers.map((reviewer) => <li key={reviewer.ownerId}><span>{reviewer.name}</span><button type="button" className="text-button text-danger" disabled={busy} onClick={() => void change(reviewer.ownerId, false)} aria-label={`Hapus ${reviewer.name} dari penilai`}>Hapus</button></li>)}</ul>}
-    <div className="app-field"><label htmlFor="reviewer-search">Tambah penilai</label><input id="reviewer-search" type="search" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Cari nama member" /></div>
-    {term.length >= 2 && (found === undefined ? <p className="app-small" role="status">Mencari…</p> : !candidates.length ? <p className="app-small">Tidak ada member aktif yang cocok.</p>
-      : <ul className="dash-reviewer-list">{candidates.map((row) => <li key={row.ownerId}><span>{row.fullName}<small className="app-small"> · {row.campus}</small></span><button type="button" className="text-button" disabled={busy} onClick={() => void change(row.ownerId, true)}>Tambahkan</button></li>)}</ul>)}
+    {reviewers.length > 0 && <ul className="dash-reviewer-list">{reviewers.map((reviewer) => <li key={reviewer.ownerId}><span>{reviewer.name}</span><button type="button" className="text-button text-danger" disabled={busy} onClick={() => void remove(reviewer.ownerId)} aria-label={`Hapus ${reviewer.name} dari penilai`}>Hapus</button></li>)}</ul>}
     {error && <p className="field-error" role="alert">{error}</p>}
+    <MemberPicker id="reviewer-search" label="Tambah penilai" noun="penilai" search={search} onSearchChange={setSearch} found={found}
+      onAdd={(ownerId) => setReviewer({ id: assignment._id, ownerId, reviewer: true })}
+      emptyText="Tidak ada member aktif dengan nama itu yang bisa ditambahkan. Penilai tugas ini dan yang sudah bisa menilai lewat perannya tidak muncul." />
   </section>;
 }
 

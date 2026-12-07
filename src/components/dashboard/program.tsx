@@ -18,6 +18,7 @@ import { Select } from "../select";
 import { NoAccess } from "./no-access";
 import { ConfirmDialog, CopyIconButton, DashboardDialog, DialogContent, DialogFooter, Pagination, useKeptResult } from "./data-table";
 import { ListEmpty, ListSearch, StateTabs, useListParams, useServerPage } from "./list-tools";
+import { MemberPicker, memberSearchMin } from "./member-picker";
 import { can, useDashboardViewer } from "./viewer";
 
 type Roster = NonNullable<FunctionReturnType<typeof api.cohorts.roster>>;
@@ -241,20 +242,21 @@ function CohortTeams({ cohort, teams, members: active }: { cohort: Roster["cohor
  * the cohort that includes their role and sees that role's participants by name, without emails.
  */
 function CohortMentors({ cohort, mentors }: { cohort: Roster["cohort"]; mentors: Roster["mentors"] }) {
+  const manage = can(useDashboardViewer(), "programs.manage");
   const setMentor = useMutation(api.cohorts.setMentor);
   const [role, setRole] = useState(cohort.roles[0]?.key ?? "");
   const [search, setSearch] = useState("");
   const term = search.trim();
-  const found = useQuery(api.dashboard.members, term.length >= 2 ? { search: term, filters: {}, page: 1, pageSize: 6 } : "skip");
+  const found = useQuery(api.cohorts.mentorOptions, manage && role && term.length >= memberSearchMin ? { cohortId: cohort._id, role, search: term } : "skip");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  async function change(ownerId: string, key: string, mentor: boolean) {
+  async function remove(ownerId: string, key: string) {
     setBusy(true); setError("");
-    try { await setMentor({ cohortId: cohort._id, ownerId, role: key, mentor }); if (mentor) setSearch(""); }
+    try { await setMentor({ cohortId: cohort._id, ownerId, role: key, mentor: false }); }
     catch (cause) { setError(readableError(cause)); }
     finally { setBusy(false); }
   }
-  const candidates = (found?.rows ?? []).filter((row) => row.active && !row.permissions.includes("assignments.review") && !mentors.some((mentor) => mentor.ownerId === row.ownerId && mentor.role === role));
+  const noun = `mentor ${roleName(cohort.roles, role)}`;
   return <section className="dash-reviewers dash-mentors" aria-labelledby="mentors-title">
     <div className="app-section-heading"><div><p className="eyebrow">MENTOR</p><h2 id="mentors-title">Mentor per peran</h2></div><span className="app-small">Admin dan pemilik selalu bisa menilai.</span></div>
     <p className="app-small">Mentor menilai dan meminta revisi untuk semua tugas {cohort.name} yang mencakup perannya, tanpa ditambahkan ke tiap tugas, dan melihat nama peserta perannya. Email peserta tidak ditampilkan.</p>
@@ -262,18 +264,16 @@ function CohortMentors({ cohort, mentors }: { cohort: Roster["cohort"]; mentors:
       const list = mentors.filter((mentor) => mentor.role === item.key).sort((a, b) => a.name.localeCompare(b.name, "id"));
       return <div key={item.key}><h3>{item.name}</h3>
         {list.length ? <ul className="dash-reviewer-list">{list.map((mentor) => <li key={mentor._id}><span>{mentor.name}{!mentor.active && <small className="app-small"> · nonaktif</small>}</span>
-          <button type="button" className="text-button text-danger" disabled={busy} onClick={() => void change(mentor.ownerId, item.key, false)} aria-label={`Hapus ${mentor.name} dari mentor ${item.name}`}>Hapus</button></li>)}</ul>
+          {manage && <button type="button" className="text-button text-danger" disabled={busy} onClick={() => void remove(mentor.ownerId, item.key)} aria-label={`Hapus ${mentor.name} dari mentor ${item.name}`}>Hapus</button>}</li>)}</ul>
           : <p className="app-small">Belum ada mentor.</p>}
       </div>;
     })}</div>
-    <div className="dash-mentor-add">
-      <Select id="mentor-role" label="Peran" value={role} onChange={setRole} disabled={busy} options={cohort.roles.map((item) => ({ value: item.key, label: item.name }))} />
-      <div className="app-field"><label htmlFor="mentor-search">Tambah mentor</label><input id="mentor-search" type="search" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Cari nama member" autoComplete="off" /></div>
-    </div>
-    {term.length >= 2 && (found === undefined ? <p className="app-small" role="status">Mencari…</p> : !candidates.length ? <p className="app-small">Tidak ada member aktif yang cocok.</p>
-      : <ul className="dash-reviewer-list">{candidates.map((row) => <li key={row.ownerId}><span>{row.fullName}<small className="app-small"> · {row.campus}</small></span>
-        <button type="button" className="text-button" disabled={busy} onClick={() => void change(row.ownerId, role, true)}>Jadikan mentor {roleName(cohort.roles, role)}</button></li>)}</ul>)}
     {error && <p className="field-error" role="alert">{error}</p>}
+    {manage && cohort.roles.length > 0 && <MemberPicker id="mentor-search" label="Tambah mentor" noun={noun} search={search} onSearchChange={setSearch} found={found}
+      onAdd={(ownerId) => setMentor({ cohortId: cohort._id, ownerId, role, mentor: true })}
+      emptyText={`Tidak ada member aktif dengan nama itu yang bisa ditambahkan. Mentor peran ini, peserta ${cohort.name}, dan yang sudah bisa menilai lewat perannya tidak muncul.`}>
+      <Select id="mentor-role" label="Peran" value={role} onChange={setRole} options={cohort.roles.map((item) => ({ value: item.key, label: item.name }))} />
+    </MemberPicker>}
   </section>;
 }
 

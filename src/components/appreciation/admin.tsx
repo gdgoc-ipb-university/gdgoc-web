@@ -27,7 +27,7 @@ const levels = [{ value: "all", label: "Semua tingkat" }, ...achievementLevels.m
 
 /** Review queue for the Media & Creative reviewers, rendered inside the dashboard. */
 export function AppreciationReview() {
-  return <><div className="admin-intro"><p className="eyebrow">MEDIA & CREATIVE · GDGOC IPB</p><h1>Ruang apresiasi.</h1><p>Tinjau informasi, beri catatan, lalu catat link apresiasi yang sudah dipost.</p></div><ReviewQueue /></>;
+  return <><div className="admin-intro"><h1>Tinjau apresiasi.</h1><p>Tinjau informasi, beri catatan, lalu catat link apresiasi yang sudah dipost.</p></div><ReviewQueue /></>;
 }
 
 function ReviewQueue() {

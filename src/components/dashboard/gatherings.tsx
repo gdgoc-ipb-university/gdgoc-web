@@ -19,6 +19,7 @@ import { ListEmpty, ListSearch, StateTabs, useListParams, useServerPage } from "
 import { MemberPicker, memberSearchMin } from "./member-picker";
 import { AudienceBadge } from "./shared";
 import { can, useDashboardViewer } from "./viewer";
+import { Breadcrumbs } from "./breadcrumbs";
 
 type Detail = NonNullable<FunctionReturnType<typeof api.gatherings.get>>;
 const gatheringPath = (id: string) => `/dashboard/kehadiran/${id}`;
@@ -99,7 +100,7 @@ export function GatheringsPage() {
   if (!staff && !viewer.doorHelper) return <NoAccess permission="gatherings.manage" />;
   const none = data && !data.counts.all && !search;
   return <>
-    <div className="dash-intro dash-intro-action"><div><p className="eyebrow">{staff ? "ADMIN · KEHADIRAN" : "KEHADIRAN"}</p><h1>Kehadiran.</h1>
+    <div className="dash-intro dash-intro-action"><div><h1>Kehadiran.</h1>
       <p>Rapat dan kumpul member yang mencatat kehadiran dengan kartu anggota. Pindai QR kartu dengan kamera HP saat check-in dibuka. Event publik tetap memakai RSVP di Bevy.</p></div>
       {staff && <button type="button" className="button button-blue" onClick={() => setCreating(true)}><PixelIcon name="plus" size={18} />Buat kegiatan</button>}
     </div>
@@ -244,10 +245,10 @@ export function GatheringDetail({ id }: { id: string }) {
   const [notice, setNotice] = useState("");
   const [error, setError] = useState("");
   const top = useRef<HTMLDivElement>(null);
-  const back = <Link className="text-button app-back" href="/dashboard/kehadiran"><PixelIcon name="arrow-left" size={24} />Semua kegiatan</Link>;
+  const back = (page?: string) => <Breadcrumbs trail={[{ label: "Kehadiran", href: "/dashboard/kehadiran" }, ...(page ? [{ label: page }] : [])]} />;
   if (!staff && !viewer.doorHelper) return <NoAccess permission="gatherings.manage" />;
   if (data === undefined) return <LoadingPanel label="Memuat kegiatan…" />;
-  if (data === null) return <>{back}<div className="app-empty"><h1>Kegiatan tidak ditemukan.</h1><p>Periksa kembali link-nya.</p></div></>;
+  if (data === null) return <>{back()}<div className="app-empty"><h1>Kegiatan tidak ditemukan.</h1><p>Periksa kembali link-nya.</p></div></>;
   const open = data.status === "open";
   const rows = data.checkIns;
   async function run(key: string, action: () => Promise<string>) {
@@ -255,8 +256,8 @@ export function GatheringDetail({ id }: { id: string }) {
     try { setNotice(await action()); } catch (cause) { setError(readableError(cause)); } finally { setBusy(""); }
   }
   return <>
-    {back}
-    <div className="dash-intro"><p className="eyebrow">KEHADIRAN</p><h1>{data.title}</h1>
+    {back(data.title)}
+    <div className="dash-intro"><h1>{data.title}</h1>
       <p>{gatheringTimeLabel(data)} · {data.venue}</p>
       <span className="dash-badges"><span className="dash-role" data-status={data.status}>{gatheringStatusLabels[data.status]}</span><AudienceBadge audience={data.audience} /></span></div>
     {staff && <StatusControls gathering={data} />}

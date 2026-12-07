@@ -70,7 +70,7 @@ function TechLeague() {
   const tabHref = (next: StaffTab) => list.href({ search: "", filters: { tab: next, registration: "all", track: "all", standing: "all" }, page: 1 });
   const counts: Record<StaffTab, number | undefined> = { tim: summary?.teams, pembayaran: summary?.payments.attempts, karya: summary?.works, pengunduran: summary?.withdrawals?.all };
   return <>
-    <div className="dash-intro"><p className="eyebrow">ADMIN · TECH LEAGUE</p><h1>Tech League.</h1>
+    <div className="dash-intro"><h1>Tech League.</h1>
       <p>Tim dibentuk peserta di halaman Tech League; ukuran tim {leagueTeamSize.min}–{leagueTeamSize.max} orang. Kapten satu-satunya kontak tim untuk panitia.</p>
       <NeedsAction summary={summary} href={tabHref} /></div>
     <nav className="dash-tabs dash-league-tabs" aria-label="Bagian Tech League">

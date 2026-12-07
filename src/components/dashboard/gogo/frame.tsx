@@ -35,7 +35,7 @@ export function GogoFrame({ children }: { children: ReactNode }) {
   const pathname = usePathname();
   if (!can(viewer, "gogo.manage")) return <NoAccess permission="gogo.manage" />;
   return <>
-    <div className="dash-intro"><p className="eyebrow">KELOLA · GOGO</p><h1>Gogo.</h1>
+    <div className="dash-intro"><h1>Gogo.</h1>
       <p>Ingatan komunitas yang dipelajari Gogo, siapa yang boleh mengajarinya, di channel mana ia membaca, dan seberapa banyak ia menjawab. Catatan Memori milik member tetap di Gogo dan tidak pernah tampil di sini.</p>
       <SyncStatus /></div>
     <nav className="dash-tabs dash-gogo-tabs" aria-label="Bagian Gogo">

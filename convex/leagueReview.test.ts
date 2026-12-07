@@ -127,7 +127,7 @@ describe("documents reviewed per team", () => {
     expect(seen.progress).toMatchObject({ needed: 9, waiting: 1, again: 1, missing: 7 });
     expect(seen.members.map((member) => [member.name, member.captain, member.memberPage])).toEqual([["Nama satu-0", true, false], ["Nama satu-1", false, false], ["Nama satu-2", false, false]]);
     expect(seen.members[1].documents).toEqual([
-      { kind: "pelajar", label: "Bukti pelajar atau mahasiswa aktif", file: { _id: card, name: "pelajar.jpg", size: 2048, review: "again", reason: "Buram.", uploadedAt: start, reviewedAt: null, reviewedBy: null } },
+      { kind: "pelajar", label: "Bukti pelajar atau mahasiswa aktif", file: { _id: card, name: "pelajar.jpg", size: 2048, format: "jpg", review: "again", reason: "Buram.", uploadedAt: start, reviewedAt: null, reviewedBy: null } },
       { kind: "instagram", label: "Bukti mengikuti Instagram @gdgoc.ipb", file: null },
       { kind: "twibbon", label: "Bukti unggahan twibbon", file: null },
     ]);

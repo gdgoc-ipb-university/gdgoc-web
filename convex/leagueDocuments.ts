@@ -12,7 +12,7 @@ import { compareReviewRows, countDocuments, matchesTeamSearch, reviewFilters, re
 import { pageSlice } from "../src/lib/member-table";
 import { fileFormats, fileProblem, formatOf, signedUrlSeconds, type FileFormat } from "../src/lib/league-submission";
 import { leagueSeason, trackName } from "../src/lib/league-team";
-import { attachment, presign } from "../src/lib/s3-sign";
+import { attachment, inline, presign } from "../src/lib/s3-sign";
 
 // Each team member's registration documents (#520, PRD 8.2): proof of active study, of following @gdgoc.ipb, and of the
 // twibbon post. They are personal data, kept in the same private bucket as the works and through the same steps
@@ -216,14 +216,17 @@ export const access = internalMutation({
   },
 });
 
-/** A download address for one stored document, for five minutes. */
+/**
+ * A download address for one stored document, for five minutes. `preview` asks for it to show in the browser rather
+ * than be saved, for a reviewer's preview (#681); who may open it, and the log, are the same.
+ */
 export const download = action({
-  args: { documentId: v.id("leagueDocuments") },
-  handler: async (ctx, { documentId }): Promise<string> => {
+  args: { documentId: v.id("leagueDocuments"), preview: v.optional(v.boolean()) },
+  handler: async (ctx, { documentId, preview }): Promise<string> => {
     const { key, name } = await ctx.runMutation(internal.leagueDocuments.access, { documentId });
     const config = bucket();
     if (!config) fail("UPLOADS_OFF", "Penyimpanan berkas belum siap.");
-    return presign(config, { method: "GET", key, expiresIn: signedUrlSeconds, now: Date.now(), query: { "response-content-disposition": attachment(name) } });
+    return presign(config, { method: "GET", key, expiresIn: signedUrlSeconds, now: Date.now(), query: { "response-content-disposition": (preview ? inline : attachment)(name) } });
   },
 });
 
@@ -343,7 +346,7 @@ export const reviewTeam = query({
         return {
           kind: kind.key, label: kind.label,
           file: document ? {
-            _id: document._id, name: document.name, size: document.size, review: document.review ?? "waiting", reason: document.reason ?? null,
+            _id: document._id, name: document.name, size: document.size, format: document.format, review: document.review ?? "waiting", reason: document.reason ?? null,
             uploadedAt: document.checkedAt ?? document.createdAt, reviewedAt: document.reviewedAt ?? null, reviewedBy: document.reviewedBy ? await nameOf(document.reviewedBy) : null,
           } : null,
         };

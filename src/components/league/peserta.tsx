@@ -12,6 +12,7 @@ import { invitePath } from "@/lib/league-team";
 import { teamRegistrationState } from "@/lib/tech-league";
 import { LeagueTeamHome } from "./home";
 import { PesertaSkyline, PesertaWaiting } from "./peserta-art";
+import { PesertaDiscord } from "./peserta-discord";
 import { PesertaFrame } from "./peserta-frame";
 import { PesertaRailTeam, PesertaRailTeamWaiting } from "./peserta-rail";
 
@@ -64,11 +65,17 @@ export function PesertaShell({ footer, children }: { footer?: ReactNode; childre
   </PesertaContext.Provider>;
 }
 
-/** Status Tim: the next step, the profile and the team. A code typed here opens its invite on Daftar, where invites live. */
+/**
+ * Status Tim: the next step, the profile and the team, then Discord (#630). A code typed here opens its invite on Daftar,
+ * where invites live. A withdrawn team has no category channels.
+ */
 export function PesertaStatus() {
   const { mine, forming } = usePeserta();
   const router = useRouter();
-  return <LeagueTeamHome mine={mine} forming={forming} section="status" onInvite={(code) => { if (code) router.push(leagueHref(invitePath(encodeURIComponent(code)))); }} />;
+  return <>
+    <LeagueTeamHome mine={mine} forming={forming} section="status" onInvite={(code) => { if (code) router.push(leagueHref(invitePath(encodeURIComponent(code)))); }} />
+    <PesertaDiscord trackName={mine.team && !mine.team.withdrawnAt ? mine.team.trackName : null} />
+  </>;
 }
 
 /** Pendaftaran: "Daftar", the pay step, then "Terdaftar" with the receipt. */

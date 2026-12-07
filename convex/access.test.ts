@@ -285,6 +285,7 @@ const OPEN: Record<string, string> = {
   "leagueDocuments.current": "own team's document statuses, every member; files only for their owner and the captain (leagueDocuments.test.ts)",
   "leagueDocuments.request": "own team's member, its captain (leagueDocuments.test.ts)", "leagueDocuments.confirm": "own team's upload, its captain (leagueDocuments.test.ts)",
   "leagueDocuments.decide": "reviewers: owners, admins and members an owner granted it (leagueDocuments.test.ts)",
+  "leagueDocuments.acceptMember": "reviewers, never for their own team (leagueReview.test.ts)",
   "leagueDocuments.download": "the document's member, their captain, or a reviewer with a log line (leagueDocuments.test.ts)",
   "leagueWithdrawals.current": "own team's withdrawal requests, every member; the statement only for who asked (leagueWithdrawals.test.ts)",
   "leagueWithdrawals.request": "a member of a locked team, or its captain for the team (leagueWithdrawals.test.ts)", "leagueWithdrawals.confirm": "the one uploading the statement (leagueWithdrawals.test.ts)",

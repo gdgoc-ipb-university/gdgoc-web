@@ -137,6 +137,27 @@ describe("documents reviewed per team", () => {
     expect((await owner.query(api.leagueDocuments.reviewTeam, { code: "CDUAXX" }))!.next).toBe("CSATUX");
   });
 
+  it("accepts one member's waiting documents at once, leaving one asked again, and logs each", async () => {
+    const t = setup();
+    const owner = await account(t, "owner@example.com", { participant: false, member: true });
+    const member = await account(t, "biasa@example.com", { participant: false, member: true });
+    const { teamId, people } = await team(t, "terima", { size: 2 });
+    const [captain, bima] = people;
+    const first = await stored(t, teamId, bima.id, "pelajar", "waiting");
+    const second = await stored(t, teamId, bima.id, "instagram", "waiting");
+    const asked = await stored(t, teamId, bima.id, "twibbon", "again", Date.now(), "Buram.");
+    const captains = await stored(t, teamId, captain.id, "pelajar", "waiting");
+    expect(await code(member.mutation(api.leagueDocuments.acceptMember, { teamId, ownerId: bima.id }))).toBe("FORBIDDEN");
+    expect(await owner.mutation(api.leagueDocuments.acceptMember, { teamId, ownerId: bima.id })).toBe(2);
+    const review = async (id: Id<"leagueDocuments">) => (await t.run((ctx) => ctx.db.get(id)))!.review;
+    expect([await review(first), await review(second), await review(asked), await review(captains)]).toEqual(["accepted", "accepted", "again", "waiting"]);
+    expect((await t.run((ctx) => ctx.db.query("accessLog").collect())).map((row) => [row.targetId, row.change, row.to])).toEqual([[bima.id, "leagueDocumentReview", "accepted"], [bima.id, "leagueDocumentReview", "accepted"]]);
+    // Someone not in the team, and the reviewer's own team, are refused.
+    expect(await code(owner.mutation(api.leagueDocuments.acceptMember, { teamId, ownerId: member.id }))).toBe("NOT_FOUND");
+    await t.run((ctx) => ctx.db.insert("leagueTeamMembers", { teamId, season: leagueSeason, ownerId: owner.id, joinedAt: Date.now() }));
+    expect(await code(owner.mutation(api.leagueDocuments.acceptMember, { teamId, ownerId: captain.id }))).toBe("FORBIDDEN");
+  });
+
   it("is for reviewers only, and tells a reviewer which team is their own", async () => {
     const t = setup();
     const owner = await account(t, "owner@example.com", { member: true });

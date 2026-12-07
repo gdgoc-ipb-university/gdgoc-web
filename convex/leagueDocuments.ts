@@ -388,3 +388,27 @@ export const decide = mutation({
     await logAccess(ctx, { actorId: user._id, targetId: document.ownerId, change: "leagueDocumentReview", from: await documentLabel(ctx, document, team), to: why ? `again: ${why}` : "accepted" });
   },
 });
+
+/**
+ * "Terima semua": a reviewer accepts every waiting document of one member of a team at once (#681), each logged as
+ * `decide` logs it. A document asked again stays as it is, since the captain has not replaced it yet. Returns how many
+ * were accepted.
+ */
+export const acceptMember = mutation({
+  args: { teamId: v.id("leagueTeams"), ownerId: v.string() },
+  handler: async (ctx, { teamId, ownerId }) => {
+    const { user } = await requireLeagueDocumentReviewer(ctx);
+    const team = await ctx.db.get(teamId);
+    const member = team && await ctx.db.query("leagueTeamMembers").withIndex("by_owner", (q) => q.eq("ownerId", ownerId).eq("season", team.season)).first();
+    if (!team || member?.teamId !== teamId) fail("NOT_FOUND", "Anggota ini sudah tidak ada di tim. Muat ulang halaman.");
+    const own = await ctx.db.query("leagueTeamMembers").withIndex("by_owner", (q) => q.eq("ownerId", user._id).eq("season", team.season)).first();
+    if (own?.teamId === team._id) fail("FORBIDDEN", "Dokumen timmu sendiri diperiksa pemeriksa lain.");
+    const waiting = (await storedDocuments(ctx, teamId)).filter((row) => row.ownerId === ownerId && (row.review ?? "waiting") === "waiting");
+    const now = Date.now();
+    for (const document of waiting) {
+      await ctx.db.patch(document._id, { review: "accepted", reason: undefined, reviewedBy: user._id, reviewedAt: now });
+      await logAccess(ctx, { actorId: user._id, targetId: ownerId, change: "leagueDocumentReview", from: await documentLabel(ctx, document, team), to: "accepted" });
+    }
+    return waiting.length;
+  },
+});

@@ -46,6 +46,8 @@ Small type on the dashboard is at least 11 px: table headers, status badges, rol
 
 Staff page titles match their sidebar labels, with no role or section label above them (#686). A sub-page opens with breadcrumbs instead of a back link (`Breadcrumbs`, a `nav` named "Lokasi halaman"): its parents as links, then the page with `aria-current`. They appear on a member, Riwayat akses and Cetak kartu under Anggota; a program under Program; a gathering under Kehadiran; a task, a new task and an edit under Kelola tugas (Tugas for members); and a team under Dokumen Tech League. A parent's link keeps its list's view where the list keeps one in the URL.
 
+A time on a staff page reads as `dateLabel` writes it (`src/components/appreciation/shared.tsx`), "7 Des 2026, 19.05 WIB", the Tech League tabs included (#686); the CSV exports keep `2026-12-07 19:05 WIB` (`jakartaStamp`), which sorts as text. A date without a time, such as Bergabung on Anggota, drops the time.
+
 ## Roles
 
 - **Owner:** a verified Google email in the Convex `APPRECIATION_ADMIN_EMAILS` allowlist. Owners are permanent: they cannot be demoted or deactivated from the dashboard, and they always review Apresiasi. Owners hold `roles.manage`, which gives and takes every role, Admin included, on the Peran page or in a member's Peran section (see [Editing roles](#editing-roles-701)).

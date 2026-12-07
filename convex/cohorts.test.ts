@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { api, components, internal } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
 import schema from "./schema";
-import { withSeededRoles } from "./roles.testing";
+import { giveRole, withSeededRoles } from "./roles.testing";
 import { catalystCohort } from "../src/lib/cohort";
 
 const modules = import.meta.glob("./**/*.ts");
@@ -287,7 +287,7 @@ describe("roster and import (#104)", () => {
   it("exports active participants for Bevy to owners only, with the profile name once signed in", async () => {
     const { t, owner, cohort } = await staffWithCohort();
     const admin = await account(t, "admin@example.com");
-    await owner.mutation(api.dashboard.setRole, { ownerId: admin.id, role: "admin" });
+    await giveRole(t, owner, admin.id, "admin");
     await account(t, "rania@example.com");
     await owner.mutation(api.cohorts.importEnrolments, { cohortId: cohort, rows: [
       { email: "rania@example.com", name: "Rania P", role: "hacker" }, { email: "budi@example.com", name: "Budi", role: "hipster" }, { email: "eka@example.com", name: "Eka", role: "hustler" },

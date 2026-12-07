@@ -4,7 +4,7 @@ import betterAuthTest from "@convex-dev/better-auth/test";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { api, components } from "./_generated/api";
 import schema from "./schema";
-import { withSeededRoles } from "./roles.testing";
+import { giveRole, takeRole, withSeededRoles } from "./roles.testing";
 import type { TechSupportValues } from "../src/lib/tech-support-request";
 
 const modules = import.meta.glob("./**/*.ts");
@@ -39,8 +39,8 @@ async function world() {
   const handler = await account(t, "comex@example.com", "Sari Comex");
   const member = await account(t, "member@example.com", "Rania Member");
   const other = await account(t, "other@example.com", "Bima Member");
-  await owner.mutation(api.dashboard.setRole, { ownerId: admin.id, role: "admin" });
-  await owner.mutation(api.dashboard.setTechSupportHandler, { ownerId: handler.id, handler: true });
+  await giveRole(t, owner, admin.id, "admin");
+  await giveRole(t, owner, handler.id, "techSupportHandler");
   return { t, owner, admin, handler, member, other };
 }
 
@@ -126,7 +126,7 @@ describe("Tech Support requests", () => {
   });
 
   it("opens the queue to owners, admins and granted handlers only, and only while the grant and account last", async () => {
-    const { owner, admin, handler, member } = await world();
+    const { t, owner, admin, handler, member } = await world();
     await member.mutation(api.techSupport.submit, { values: values() });
     for (const caller of [owner, admin, handler]) expect((await caller.query(api.techSupport.queue, everything)).rows).toHaveLength(1);
     await expect(member.query(api.techSupport.queue, everything)).rejects.toThrow(/“Kelola antrean Tech Support”/);
@@ -137,7 +137,7 @@ describe("Tech Support requests", () => {
     await expect(handler.query(api.techSupport.queue, everything)).rejects.toThrow(/dinonaktifkan/);
     await owner.mutation(api.dashboard.setActive, { ownerId: handler.id, active: true });
     expect(await handler.query(api.dashboard.viewer, {})).toMatchObject({ permissions: expect.arrayContaining(["techSupport.handle"]) });
-    await owner.mutation(api.dashboard.setTechSupportHandler, { ownerId: handler.id, handler: false });
+    await takeRole(t, owner, handler.id, "techSupportHandler");
     await expect(handler.query(api.techSupport.queue, everything)).rejects.toThrow(/“Kelola antrean Tech Support”/);
     expect(await handler.query(api.dashboard.viewer, {})).toMatchObject({ permissions: expect.not.arrayContaining(["techSupport.handle"]) });
     expect(await admin.query(api.dashboard.viewer, {})).toMatchObject({ permissions: expect.arrayContaining(["techSupport.handle"]) });
@@ -194,7 +194,7 @@ describe("Tech Support requests", () => {
     expect(await core.query(api.dashboard.viewer, {})).toMatchObject({ permissions: expect.arrayContaining(["techSupport.handle"]) });
 
     // An owner's grant still works on its own, and outlasts the tag: moved out of Technical, a granted member keeps the queue.
-    await owner.mutation(api.dashboard.setTechSupportHandler, { ownerId: bod.id, handler: true });
+    await giveRole(t, owner, bod.id, "techSupportHandler");
     await owner.mutation(api.dashboard.setMemberType, { ownerId: bod.id, memberType: "bod", division: "" });
     expect((await bod.query(api.techSupport.queue, everything)).rows).toHaveLength(1);
     expect(await row(bod.id)).toEqual({ roles: ["Pengelola Tech Support"], handles: true });
@@ -206,10 +206,10 @@ describe("Tech Support requests", () => {
     await expect(owner.mutation(api.dashboard.setTechSupportHandler, { ownerId: admin.id, handler: true })).rejects.toThrow(/sudah bisa/);
     await owner.mutation(api.dashboard.setActive, { ownerId: member.id, active: false });
     await expect(owner.mutation(api.dashboard.setTechSupportHandler, { ownerId: member.id, handler: true })).rejects.toThrow(/Aktifkan kembali/);
-    // Granting again changes nothing and logs nothing.
+    // The fixture gave the role from the member's page; granting it again changes nothing and logs nothing.
     await owner.mutation(api.dashboard.setTechSupportHandler, { ownerId: handler.id, handler: true });
-    const log = await t.run((ctx) => ctx.db.query("accessLog").collect());
-    expect(log.filter((row) => row.change === "techSupportHandler").map(({ targetId, from, to }) => ({ targetId, from, to }))).toEqual([{ targetId: handler.id, from: "off", to: "on" }]);
+    const log = (await t.run((ctx) => ctx.db.query("accessLog").collect())).map(({ change, targetId, from, to }) => ({ change, targetId, from, to }));
+    expect(log.filter((row) => row.targetId === handler.id)).toEqual([{ change: "roleAssigned", targetId: handler.id, from: "", to: "Pengelola Tech Support" }]);
     expect((await owner.query(api.dashboard.member, { ownerId: handler.id }))).toMatchObject({ roles: ["Pengelola Tech Support"] });
   });
 

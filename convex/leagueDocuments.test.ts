@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { api, components } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
 import schema from "./schema";
-import { withSeededRoles } from "./roles.testing";
+import { giveRole, takeRole, withSeededRoles } from "./roles.testing";
 import { leagueSeason } from "../src/lib/league-team";
 import { sha256Hex } from "../src/lib/s3-sign";
 
@@ -203,10 +203,10 @@ describe("Tech League registration documents", () => {
     const first = await upload(store, captain, card(rows[1]));
     vi.setSystemTime(Date.now() + 60_000);
     const second = await upload(store, captain, card(rows[1], { kind: "twibbon", name: "twibbon.jpg" }));
-    // Not a reviewer until an owner grants it; the grant and its end are logged.
+    // Not a reviewer until an owner gives the role, which is logged.
     expect(await code(granted.query(api.leagueDocuments.reviewTeams, waiting))).toBe("FORBIDDEN");
     expect(await code(granted.mutation(api.leagueDocuments.decide, { documentId: first.documentId, decision: "accepted" }))).toBe("FORBIDDEN");
-    await owner.mutation(api.dashboard.setLeagueDocumentReviewer, { ownerId: granted.id, reviewer: true });
+    await giveRole(t, owner, granted.id, "leagueDocumentReviewer");
     expect(await granted.query(api.dashboard.viewer, {})).toMatchObject({ role: "member", permissions: expect.arrayContaining(["league.documents.review"]) });
     const { rows: teams } = await granted.query(api.leagueDocuments.reviewTeams, waiting);
     expect(teams.map((row) => [row.name, row.documents.waiting, row.paid])).toEqual([["Tim a", 2, false]]);
@@ -219,11 +219,11 @@ describe("Tech League registration documents", () => {
     expect(await code(captain.action(api.leagueDocuments.request, card(rows[1])))).toBe("LOCKED");
     const what = (kind: string) => `${kind} · Nama bima-a, tim “Tim a”`;
     expect((await t.run((ctx) => ctx.db.query("accessLog").collect())).map((row) => [row.change, row.actorId, row.targetId, row.from, row.to])).toEqual([
-      ["leagueDocumentReviewer", owner.id, granted.id, "off", "on"],
+      ["roleAssigned", owner.id, granted.id, "", "Peninjau Dokumen Tech League"],
       ["leagueDocumentReview", granted.id, bima.id, what("Bukti pelajar atau mahasiswa aktif"), "accepted"],
       ["leagueDocumentReview", granted.id, bima.id, what("Bukti unggahan twibbon"), "again: Tangkapan layarnya terpotong."],
     ]);
-    await owner.mutation(api.dashboard.setLeagueDocumentReviewer, { ownerId: granted.id, reviewer: false });
+    await takeRole(t, owner, granted.id, "leagueDocumentReviewer");
     expect(await code(granted.query(api.leagueDocuments.reviewTeams, waiting))).toBe("FORBIDDEN");
     // A reviewer who is in the team does not decide on its documents.
     await t.run(async (ctx) => { await ctx.db.insert("leagueTeamMembers", { teamId: (await ctx.db.get(rows[0]))!.teamId, season: leagueSeason, ownerId: owner.id, joinedAt: Date.now() }); });

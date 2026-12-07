@@ -252,8 +252,10 @@ describe("league teams", () => {
     await captain.mutation(api.league.removeMember, { memberId: rowOf(third.id) });
     expect(await third.query(api.league.mine, {})).toMatchObject({ eligible: true, openEarly: false, team: null });
 
+    // Removing a member replaced the invite code (#672); handing over passes the new one on.
+    const { inviteCode: replaced } = await teamOf(captain);
     await captain.mutation(api.league.handOver, { memberId: rowOf(member.id) });
-    expect(await teamOf(member)).toMatchObject({ captain: true, inviteCode: code });
+    expect(await teamOf(member)).toMatchObject({ captain: true, inviteCode: replaced });
     expect(await teamOf(captain)).toMatchObject({ captain: false, inviteCode: null });
 
     await t.run((ctx) => ctx.db.patch(teamId, { submittedAt: Date.now() }));
@@ -326,6 +328,77 @@ describe("league teams", () => {
     const soloTeam = await solo.mutation(api.league.create, { name: "Tim Sendiri", track: "business" });
     await owner.mutation(api.dashboard.deleteAccount, { ownerId: solo.id, confirmName: "Nama sendiri" });
     expect(await t.run((ctx) => ctx.db.get(soloTeam))).toBeNull();
+  });
+});
+
+describe("a captain removes a member (#672)", () => {
+  /** A captain with two teammates, all with participant profiles. */
+  async function three() {
+    const { t, captain, teamId, code } = await world();
+    const [member, third] = [await account(t, "anggota@example.com"), await account(t, "ketiga@example.com")];
+    for (const caller of [member, third]) await caller.mutation(api.league.join, { code });
+    const rowOf = async (id: string) => (await rowsOf(t, teamId)).find((row) => row.ownerId === id)!._id;
+    return { t, captain, member, third, teamId, code, rowOf };
+  }
+  const participantOf = (t: Test, ownerId: string) => t.run((ctx) => ctx.db.query("leagueParticipants").withIndex("by_owner", (q) => q.eq("ownerId", ownerId).eq("season", leagueSeason)).unique());
+
+  it("takes the member out before Daftar, replaces the invite code, and tells the member who removed them", async () => {
+    const { t, captain, third, teamId, code, rowOf } = await three();
+    await captain.mutation(api.league.removeMember, { memberId: await rowOf(third.id) });
+
+    expect((await rowsOf(t, teamId)).map((row) => row.ownerId)).not.toContain(third.id);
+    expect(await teamOf(captain)).toMatchObject({ members: [{ name: "Nama kapten" }, { name: "Nama anggota" }] });
+    expect(await third.query(api.league.mine, {})).toMatchObject({ eligible: true, team: null, removal: { teamName: "Tim Hujan", captainName: "Nama kapten", at: Date.now() } });
+    // The code they joined with no longer opens the team, so the removal is not one click from undone.
+    const { inviteCode } = await teamOf(captain);
+    expect(inviteCode).toMatch(inviteCodePattern);
+    expect(inviteCode).not.toBe(code);
+    expect(await third.query(api.league.invite, { code })).toBeNull();
+    await expect(third.mutation(api.league.join, { code })).rejects.toThrow("tidak berlaku");
+  });
+
+  it("lets the removed member form a team or join one while registration is open, and the note goes once they do", async () => {
+    const { t, captain, member, third, rowOf } = await three();
+    await captain.mutation(api.league.removeMember, { memberId: await rowOf(third.id) });
+    await captain.mutation(api.league.removeMember, { memberId: await rowOf(member.id) });
+
+    await third.mutation(api.league.create, { name: "Tim Baru", track: "uiux" });
+    expect(await third.query(api.league.mine, {})).toMatchObject({ removal: null, team: { name: "Tim Baru", captain: true } });
+    expect(await participantOf(t, third.id)).not.toHaveProperty("removal");
+    // The captain may still invite someone back, with the new code.
+    await member.mutation(api.league.join, { code: (await teamOf(captain)).inviteCode! });
+    expect(await member.query(api.league.mine, {})).toMatchObject({ removal: null, team: { name: "Tim Hujan" } });
+    expect(await participantOf(t, member.id)).not.toHaveProperty("removal");
+  });
+
+  it("refuses once the team is registered (D25), and changes nothing", async () => {
+    const { t, captain, third, teamId, code, rowOf } = await three();
+    await captain.mutation(api.league.register, { accepted: true });
+    const refused = captain.mutation(api.league.removeMember, { memberId: await rowOf(third.id) });
+    await expect(refused).rejects.toMatchObject({ data: { code: "LOCKED", message: expect.stringContaining("pengunduran diri") } });
+    expect(await rowsOf(t, teamId)).toHaveLength(3);
+    expect(await teamOf(captain)).toMatchObject({ inviteCode: code });
+    expect(await participantOf(t, third.id)).not.toHaveProperty("removal");
+
+    // A team that staff imported as paid is registered too.
+    await t.run((ctx) => ctx.db.patch(teamId, { registrationLock: undefined, registration: { paid: true, importedAt: Date.now(), importedBy: captain.id } }));
+    await expect(captain.mutation(api.league.removeMember, { memberId: await rowOf(third.id) })).rejects.toMatchObject({ data: { code: "LOCKED" } });
+  });
+
+  it("is the captain's alone, and no one can remove the captain", async () => {
+    const { t, captain, member, third, teamId, rowOf } = await three();
+    const other = await account(t, "lain@example.com");
+    await other.mutation(api.league.create, { name: "Tim Lain", track: "business" });
+    const otherRow = (await t.run((ctx) => ctx.db.query("leagueTeamMembers").withIndex("by_owner", (q) => q.eq("ownerId", other.id).eq("season", leagueSeason)).first()))!._id;
+
+    for (const target of [third.id, captain.id]) {
+      await expect(member.mutation(api.league.removeMember, { memberId: await rowOf(target) })).rejects.toMatchObject({ data: { code: "FORBIDDEN" } });
+    }
+    await expect(captain.mutation(api.league.removeMember, { memberId: await rowOf(captain.id) })).rejects.toThrow("Pilih anggota lain");
+    await expect(captain.mutation(api.league.removeMember, { memberId: otherRow })).rejects.toMatchObject({ data: { code: "NOT_FOUND" } });
+    await expect(other.mutation(api.league.removeMember, { memberId: await rowOf(captain.id) })).rejects.toMatchObject({ data: { code: "NOT_FOUND" } });
+    expect(await rowsOf(t, teamId)).toHaveLength(3);
+    expect(await t.run((ctx) => ctx.db.get(teamId))).toMatchObject({ captainId: captain.id });
   });
 });
 

@@ -10,7 +10,7 @@ import { programEvents } from "../src/lib/bot-api";
 const modules = import.meta.glob("./**/*.ts");
 const key = "bot-key-0123456789abcdef";
 const site = "https://staging.example";
-const paths = ["/bot/v1/programs", "/bot/v1/events", "/bot/v1/tasks", "/bot/v1/cohorts", "/bot/v1/member-oprec", "/bot/v1/changes?since=0"];
+const paths = ["/bot/v1/programs", "/bot/v1/events", "/bot/v1/tasks", "/bot/v1/cohorts", "/bot/v1/member-oprec", "/bot/v1/changes?since=0", "/bot/v1/league", "/bot/v1/league/categories/ui-ux-design"];
 
 function setup() { const t = convexTest(schema, modules); betterAuthTest.register(t); return t; }
 type T = ReturnType<typeof setup>;
@@ -303,6 +303,33 @@ describe("the member oprec", () => {
     expect(keys(body.memberOprec)).toEqual(["message", "open", "updatedAt", "url"]);
     expect(body.memberOprec).toEqual({ open: true, message: "Batch 2 dibuka sampai 28 Februari", updatedAt: 1234, url: `${site}/bergabung` });
     expect(text).not.toContain("owner-account-id");
+  });
+});
+
+describe("Tech League's guide (#674)", () => {
+  it("is cached for five minutes, with its links on the league host", async () => {
+    vi.stubEnv("LEAGUE_URL", "https://league.staging.example");
+    const response = await get(setup(), "/bot/v1/league");
+    expect(response.status).toBe(200);
+    expect(response.headers.get("Cache-Control")).toBe("private, max-age=300");
+    const body = await response.json();
+    expect(keys(body)).toEqual(["league", "serverTime"]);
+    expect(body.league).toMatchObject({ url: "https://league.staging.example/", links: { schedule: "https://league.staging.example/jadwal" } });
+  });
+
+  it("sends a category's guidebook by its slug, and 404 for any other", async () => {
+    const t = setup();
+    const response = await get(t, "/bot/v1/league/categories/business-plan");
+    expect(response.status).toBe(200);
+    expect(response.headers.get("Cache-Control")).toBe("private, max-age=300");
+    const body = await response.json();
+    expect(keys(body)).toEqual(["category", "serverTime"]);
+    expect(body.category).toMatchObject({ slug: "business-plan", name: "Business Plan", url: `${site}/league/kategori/business-plan` });
+    for (const path of ["/bot/v1/league/categories/nope", "/bot/v1/league/categories", "/bot/v1/league/categories/business-plan/x", "/bot/v1/league/x"]) {
+      const missing = await get(t, path);
+      expect(missing.status).toBe(404);
+      expect(await missing.json()).toEqual({ error: "not_found" });
+    }
   });
 });
 

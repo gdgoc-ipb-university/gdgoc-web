@@ -96,6 +96,23 @@ describe("league team home", () => {
     expect(document.querySelector(".league-team-state")?.textContent).toContain("Panitia mengonfirmasi pengunduran diri tim Minggu, 20 Desember 2026, 10.00 WIB.");
   });
 
+  it("tells a member a captain removed who did it and when, and leads to another team while teams form (#672)", async () => {
+    const removal = { teamName: "Tim Hujan", captainName: "Rania Putri", at: Date.parse("2026-12-07T14:10:00+07:00") };
+    const { container } = show(mine({ team: null, removal }));
+    expect(within(next()).getByRole("heading").textContent).toBe("Kamu dikeluarkan dari Tim Hujan");
+    expect(next().textContent).toContain("Rania Putri, kapten Tim Hujan, mengeluarkanmu dari tim Senin, 7 Desember 2026, 14.10 WIB. Dokumen pendaftaranmu di tim itu ikut terhapus.");
+    expect(within(next()).getByRole("link", { name: /^Bentuk tim/ }).getAttribute("href")).toBe("#league-step-tim");
+    // The forms are right there, in the open Tim step.
+    expect(within(step("Tim")).getByRole("heading", { name: "Bentuk timmu." })).toBeTruthy();
+    expect(within(step("Tim")).getByLabelText("Kode undangan")).toBeTruthy();
+    await accessible(container);
+    cleanup();
+
+    show(mine({ team: null, removal }), "closed");
+    expect(next().textContent).toContain("Pendaftaran tim sudah ditutup, jadi kamu tidak bisa bergabung ke tim lain musim ini.");
+    expect(within(next()).queryByRole("link")).toBeNull();
+  });
+
   it("lets the captain register again at the day's wave once the deadline passed unpaid", () => {
     vi.setSystemTime(Date.parse("2026-12-13T08:00:00+07:00"));
     show(mine({ team: { ...team, lock: early } }));

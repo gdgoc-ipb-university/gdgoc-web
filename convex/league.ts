@@ -189,6 +189,7 @@ export async function isLocked(ctx: QueryCtx | MutationCtx, team: Doc<"leagueTea
   return teamLocked({ registration: team.registration ? { paid: team.registration.paid } : null, lock: lockOf(team), paid: await paidAttempt(ctx, team._id) }, now);
 }
 const lockedLeave = "Timmu sudah terdaftar, jadi anggota keluar lewat pengunduran diri yang dikonfirmasi panitia. Buka Status Tim, bagian Tim.";
+const lockedRemove = "Timmu sudah terdaftar, jadi pengeluaran anggota perlu surat pernyataan yang dikonfirmasi panitia. Ajukan lewat Keluarkan di bagian Tim.";
 
 /** The lock for staff, with whether the guidebook was part of what the captain accepted: null on locks from before it was kept. */
 function staffLockOf(team: Doc<"leagueTeams">) {
@@ -208,7 +209,8 @@ function staffLockOf(team: Doc<"leagueTeams">) {
  * `submissionsOpenEarly` is staging's `LEAGUE_SUBMISSIONS_OPEN` (#180) and `submissionsClosesAt` when handing in closes
  * on this deployment, the works deadline unless staging moved it, with `documentsClosesAt` the same for Dokumen (#520).
  * The team's `documents` counts its members' registration documents and `accepted` is "Diterima"; the team's `trackLocked` says it has handed in
- * its work, and `works` when it last handed in and whether it has changed its work since the first time.
+ * its work, and `works` when it last handed in and whether it has changed its work since the first time. `removal` is
+ * the team a captain removed the caller from, by whom and when (#672), while the caller has no team.
  */
 export const mine = query({
   args: {},
@@ -229,7 +231,8 @@ export const mine = query({
     const paymentConfigured = ngonleninConfig({ NGONLENIN_API_KEY: process.env.NGONLENIN_API_KEY }) !== null;
     const paymentTest = leaguePaymentTest();
     const [submissionsOpenEarly, submissionsClosesAt, documentsClosesAt] = [leagueSubmissionsOpenEarly(), leagueSubmissionsClosesAt(), leagueDocumentsClosesAt()];
-    if (!row || !team) return { eligible: true as const, openEarly: early, paymentConfigured, paymentTest, submissionsOpenEarly, submissionsClosesAt, documentsClosesAt, member, profile, team: null };
+    const removal = !row || !team ? access.participant.removal ?? null : null;
+    if (!row || !team) return { eligible: true as const, openEarly: early, paymentConfigured, paymentTest, submissionsOpenEarly, submissionsClosesAt, documentsClosesAt, member, profile, removal, team: null };
     const rows = await membersOf(ctx, team._id);
     const captain = team.captainId === access.user._id;
     const [documents, paid] = [await documentsOf(ctx, team._id, rows), await paidAttempt(ctx, team._id)];
@@ -245,6 +248,7 @@ export const mine = query({
       documentsClosesAt,
       member,
       profile,
+      removal,
       team: {
         _id: team._id, name: team.name, track: team.track, trackName: trackName(team.track),
         captain, inviteCode: captain && inviteCodePattern.test(team.inviteToken) ? team.inviteToken : null, trackLocked: Boolean(team.submittedAt),
@@ -314,11 +318,16 @@ export const saveProfile = mutation({
   },
 });
 
+/** A removed participant's note goes once they are in a team again (#672). */
+async function clearRemoval(ctx: MutationCtx, participant: Doc<"leagueParticipants">) {
+  if (participant.removal) await ctx.db.patch(participant._id, { removal: undefined });
+}
+
 /** Creates a team for a track while team registration is open; the caller becomes its captain and first member. */
 export const create = mutation({
   args: { name: v.string(), track: leagueTrack },
   handler: async (ctx, args) => {
-    const { user } = await requireParticipant(ctx);
+    const { user, participant } = await requireParticipant(ctx);
     requireTeamRegistration();
     if (await membershipOf(ctx, user._id)) fail("IN_TEAM", "Kamu sudah punya tim Tech League musim ini.");
     const now = Date.now();
@@ -327,6 +336,7 @@ export const create = mutation({
       captainId: user._id, createdBy: user._id, createdAt: now, updatedAt: now,
     });
     await ctx.db.insert("leagueTeamMembers", { teamId, season: leagueSeason, ownerId: user._id, joinedAt: now });
+    await clearRemoval(ctx, participant);
     // Tech League and the category's role in Discord, for a creator who linked it (#630).
     await syncRolesOf(ctx, user._id);
     return teamId;
@@ -340,7 +350,7 @@ export const create = mutation({
 export const join = mutation({
   args: { code: v.string() },
   handler: async (ctx, { code }) => {
-    const { user } = await requireParticipant(ctx);
+    const { user, participant } = await requireParticipant(ctx);
     requireTeamRegistration();
     const team = await invitedTeam(ctx, code);
     if (!team) fail("NOT_FOUND", "Kode undangan ini tidak berlaku. Minta kode terbaru ke kapten timmu.");
@@ -353,6 +363,7 @@ export const join = mutation({
     await ctx.db.insert("leagueTeamMembers", { teamId: team._id, season: leagueSeason, ownerId: user._id, joinedAt: now });
     // A team flagged without a captain (removeRow) gets the first member back as captain.
     await ctx.db.patch(team._id, { updatedAt: now, ...(team.captainId ? {} : { captainId: user._id }) });
+    await clearRemoval(ctx, participant);
     await syncRolesOf(ctx, user._id);
     return team._id;
   },
@@ -405,13 +416,32 @@ export const handOver = mutation({
   },
 });
 
-/** The captain takes a member out of the team, while it is not locked (#589). */
+/**
+ * Takes a member out of the team on its captain's word (#672): `removeRow`, as leaving does, so the member's
+ * registration documents and their league roles in Discord go with them (#630); a new invite code, as by "Ganti kode",
+ * so the member cannot rejoin with the code they joined with (the captain can still send them the new one); and the
+ * removal on the member's participant profile, for their Status Tim until they form or join a team. The captain's
+ * "Keluarkan" before "Daftar" and staff confirming a captain's request after it both come here.
+ */
+export async function removeByCaptain(ctx: MutationCtx, team: Doc<"leagueTeams">, removed: Doc<"leagueTeamMembers">, captainId: string) {
+  await removeRow(ctx, team, removed);
+  const now = Date.now();
+  await ctx.db.patch(team._id, { inviteToken: await uniqueInviteCode(ctx), updatedAt: now });
+  const participant = await participantOf(ctx, removed.ownerId);
+  if (participant) await ctx.db.patch(participant._id, { removal: { teamName: team.name, captainName: await profileName(ctx, captainId), at: now } });
+}
+
+/**
+ * The captain takes another member out of the team (#672), while it is not locked: once "Daftar" is pressed the captain
+ * asks the committee instead, with a reason and a signed statement (leagueWithdrawals.ts, D28). Only the captain may, and
+ * never their own row, so no one removes the captain.
+ */
 export const removeMember = mutation({
   args: { memberId: v.id("leagueTeamMembers") },
   handler: async (ctx, { memberId }) => {
-    const { row, team } = await captainTeam(ctx);
-    if (await isLocked(ctx, team)) fail("LOCKED", lockedLeave);
-    await removeRow(ctx, team, await teammate(ctx, team, row, memberId));
+    const { user, row, team } = await captainTeam(ctx);
+    if (await isLocked(ctx, team)) fail("LOCKED", lockedRemove);
+    await removeByCaptain(ctx, team, await teammate(ctx, team, row, memberId), user._id);
   },
 });
 
@@ -506,6 +536,9 @@ export const changeTrack = mutation({
  * Every team of the season for owners and admins: track, standing, registration and payment, "Daftar"'s lock (#459),
  * its registration documents in numbers and whether it is "Diterima" (#520),
  * members by name, and the captain's email as the team's one contact. Teammates' emails are not shown.
+ * `pendingRemovals` are the captain's requests to remove a member that wait for staff (#672, D28), the oldest first:
+ * the request (for `leagueWithdrawals.download` and `leagueWithdrawals.decide`), the member, who asked, the reason,
+ * when, and the statement's file. The staff page pins a team that has one.
  */
 export const staffTeams = query({
   args: {},
@@ -526,10 +559,20 @@ export const staffTeams = query({
         members: await Promise.all(rows.map(async (row) => ({
           ownerId: row.ownerId, name: await profileName(ctx, row.ownerId), captain: row.ownerId === team.captainId, member: Boolean((await memberProfileOf(ctx, row.ownerId))?.completedAt),
         }))),
+        pendingRemovals: await pendingRemovalsOf(ctx, team._id),
       };
     }));
   },
 });
+
+/** A team's waiting requests from its captain to remove a member (#672), the oldest first, as staff read them. */
+async function pendingRemovalsOf(ctx: QueryCtx, teamId: Id<"leagueTeams">) {
+  const rows = (await ctx.db.query("leagueWithdrawals").withIndex("by_team", (q) => q.eq("teamId", teamId)).collect()).filter((row) => row.kind === "removal" && row.state === "waiting");
+  return Promise.all(rows.map(async (row) => ({
+    withdrawalId: row._id, ownerId: row.targetId ?? "", member: row.targetId ? await profileName(ctx, row.targetId) : "Peserta", captain: await profileName(ctx, row.ownerId),
+    reason: row.captainReason ?? "", askedAt: row.checkedAt ?? row.createdAt, file: { name: row.name, size: row.size },
+  })));
+}
 
 /**
  * Marks teams registered from Program & Development's registration results (#183), matched by the captain's email on

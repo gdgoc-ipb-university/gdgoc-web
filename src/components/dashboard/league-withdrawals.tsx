@@ -8,6 +8,7 @@ import { readableError } from "@/lib/draft-session";
 import { megabytes, signedUrlSeconds } from "@/lib/league-submission";
 import { dateLabel } from "../appreciation/shared";
 import { maxRefusalLength, withdrawalLabels } from "@/lib/league-withdrawal";
+import { LoadingPanel } from "../appreciation/shared";
 import { StatementDownload } from "../league/withdrawal";
 import { STAFF_RELOAD_MS, useLoadedQuery, useReloadLoaded } from "./loaded-query";
 
@@ -22,7 +23,7 @@ const tone = { waiting: "submitted", confirmed: "done", refused: "missing" } as 
  */
 export function LeagueWithdrawals() {
   const rows = useLoadedQuery(api.leagueWithdrawals.staffList, {}, { everyMs: STAFF_RELOAD_MS });
-  if (rows === undefined) return null;
+  if (rows === undefined) return <LoadingPanel label="Memuat pengunduran diri…" />;
   const waiting = rows.filter((row) => row.state === "waiting").length;
   return <section aria-labelledby="league-withdrawals-title">
     <div className="app-section-heading"><div><p className="eyebrow">TIM TERDAFTAR</p><h2 id="league-withdrawals-title">Pengunduran diri</h2></div></div>

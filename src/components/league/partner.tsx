@@ -5,7 +5,7 @@ import { PixelIcon } from "@/components/pixel-icons";
 import { communityLinks } from "@/lib/community";
 import { leagueHref } from "@/lib/league";
 import { leagueArt } from "@/lib/league-art";
-import { categoryHref, leagueCategories, leagueThemes } from "@/lib/league-categories";
+import { categoryHref, leagueCategories, leagueTheme } from "@/lib/league-categories";
 import { partnerAudience, partnerContact, partnerFigures, partnerInsights, partnerProposals } from "@/lib/league-partner";
 import { techLeague } from "@/lib/tech-league";
 import { signDate } from "./landing";
@@ -13,8 +13,6 @@ import { PixelArt } from "./pixel-art";
 import { trackLooks } from "./tracks";
 
 const colors = ["blue", "red", "yellow", "green"] as const;
-/** The sub-themes' blocks, in the proposals' order of colours. */
-const themeColors = ["blue", "red", "green", "yellow", "ink"] as const;
 /** Each letter's tilt in degrees, in turn, so the lettering sits loose like the proposals' covers. */
 const tilts = [-4, 2, -1, 3, -3, 1, 4, -2];
 
@@ -106,8 +104,8 @@ export function LeaguePartnerPage({ packages }: { packages?: ReactNode }) {
           <span>{category.summary}</span>
         </Link>
       </li>)}</ul>
-      <h3>Sub-tema</h3>
-      <ul className="league-partner-chips">{leagueThemes.map((theme, index) => <li key={theme} data-color={themeColors[index % themeColors.length]}>{theme}</li>)}</ul>
+      <h3>Tema</h3>
+      <p className="league-partner-theme">{leagueTheme}</p>
       <h3>Tanggal penting</h3>
       <ol className="league-partner-dates">{techLeague.milestones.map((step) => <li key={step.label}><time dateTime={step.start}>{signDate(step.start)}</time><span>{step.label}</span></li>)}</ol>
       <Link className="league-more" href={leagueHref("/jadwal")}>Jadwal lengkap <Arrow /></Link>

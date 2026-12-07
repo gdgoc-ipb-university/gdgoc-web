@@ -1,7 +1,7 @@
 import { communityLinks } from "./community";
 import type { FaqItem, FaqPart } from "./faq";
 import { leagueHref } from "./league";
-import { categoryHref, leagueCategories, leagueEntrants, leagueTheme, leagueThemes, listLabel, originalityTemplate, whatsapp, workLabel } from "./league-categories";
+import { categoryHref, leagueCategories, leagueEntrants, leagueTheme, listLabel, originalityTemplate, whatsapp, workLabel } from "./league-categories";
 import { leagueWorks } from "./league-submission";
 import { rupiah } from "./league-prices";
 import { anyGuidebook, type Guidebooks } from "./league-guidebook";
@@ -51,7 +51,7 @@ function rulesAnswer(books: Guidebooks): FaqPart[] {
 /**
  * The league's questions (#548), on the home (those marked `home`) and on the Tanya jawab page, which also serialises
  * them as `FAQPage` JSON-LD. Who may enter and the rules on teams, AI, earlier work, deadlines, refunds and the awarding
- * are the guidebooks' (#559); the themes are the proposals'; every date and price comes from `techLeague` and
+ * are the guidebooks' (#559), and so is the theme; every date and price comes from `techLeague` and
  * `techLeagueFees`. The guidebook, rubric and helpdesk join once each is set, and the helpdesk then takes questions in
  * place of Bantuan and the contacts (PRD 8.11).
  */
@@ -74,7 +74,7 @@ export function leagueFaq(urls: LeagueLinkUrls): LeagueFaqItem[] {
     { topic: "pendaftaran", question: "Bolehkah ikut lebih dari satu kategori?", answer: ["Tidak. Setiap peserta hanya boleh tergabung dalam satu tim, di satu kategori."] },
     { topic: "pendaftaran", question: "Bolehkah tim didampingi mentor?", answer: ["Boleh. Tim boleh didampingi mentor atau guru/dosen pembimbing, yang tidak dihitung sebagai anggota tim."] },
     { topic: "lomba", question: "Apa saja kategorinya?", answer: ["Ada tiga: ", ...leagueCategories.flatMap((category, index): FaqPart[] => [index ? (index === leagueCategories.length - 1 ? ", dan " : ", ") : "", { text: category.name, href: categoryHref(category) }]), ". Setiap tim terdaftar di satu kategori, dan tiap kategori punya halaman dengan penjelasan lengkapnya."] },
-    { topic: "lomba", question: "Masalah apa yang bisa diangkat?", answer: [`Tidak ada kasus dari panitia. Tim memilih sendiri satu masalah utama sesuai tema “${leagueTheme}”, misalnya di bidang ${listLabel(leagueThemes.map(lower), "atau")}. Agen AI wajib menjadi bagian nyata dari solusinya, dengan kendali dan keputusan akhir tetap di tangan manusia.`] },
+    { topic: "lomba", question: "Masalah apa yang bisa diangkat?", answer: [`Tidak ada kasus dari panitia. Peserta memilih masalah sendiri sesuai tema “${leagueTheme}” dan wajib menetapkan satu masalah utama. Agen AI wajib menjadi bagian nyata dari solusinya, dengan kendali dan keputusan akhir tetap di tangan manusia; kriteria agen AI tiap kategori ada di halaman kategorinya.`] },
     { topic: "lomba", home: true, question: "Apa yang dikumpulkan?", answer: [`Tergantung kategorinya. ${deliverables} Semuanya diunggah di Dashboard Peserta paling lambat ${deadline}, lalu finalis menambahkan pitch deck.`] },
     { topic: "lomba", question: "Bolehkah memakai AI saat mengerjakan karya?", answer: ["Boleh, sebagai alat bantu, dan wajib dideklarasikan di ", { text: "Surat Pernyataan Orisinalitas", href: originalityTemplate.href }, ". Isi karya tetap menjadi tanggung jawab tim."] },
     { topic: "lomba", question: "Bolehkah mengajukan karya yang pernah dibuat?", answer: ["Boleh, selama karya itu belum pernah memenangi kompetisi tingkat mana pun, disesuaikan dengan tema Tech League, dan dideklarasikan di Surat Pernyataan Orisinalitas."] },

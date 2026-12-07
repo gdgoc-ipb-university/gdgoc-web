@@ -464,7 +464,9 @@ export default defineSchema({
     roleJobId: v.optional(v.id("_scheduled_functions")), roleRerun: v.optional(v.boolean()),
   })
     .index("by_owner", ["ownerId"])
-    .index("by_discord", ["discordId"]),
+    .index("by_discord", ["discordId"])
+    // Finds a member by their Discord username in Gogo's pengajar search (#673).
+    .searchIndex("search_username", { searchField: "username" }),
   // A Discord account whose managed roles still have to come off after an unlink or an account deletion (#243). Only the
   // Discord ID, until they are off (discordRoles.removeRoles); the daily reconcile retries what is left. `requestedAt`
   // names the latest request, so an older run that ends later records nothing.

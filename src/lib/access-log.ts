@@ -1,9 +1,11 @@
 import { memberTagLabel, type MemberType } from "./onboarding";
+import { isPermission, permissionCatalog } from "./permissions";
 import { profileFieldsLabel } from "./profile-edit";
 
 export type AccessEntry = {
-  change: "role" | "reviewer" | "active" | "memberType" | "assignmentReviewer" | "deleted" | "tagConfirmed" | "tagSelfChanged" | "enrolmentRole" | "enrolmentStatus" | "enrolmentEmail" | "card" | "gatheringHelper" | "techSupportHandler" | "photo" | "cohortMentor" | "cardIssued" | "profile" | "memberOprec" | "memberOprecMessage" | "leaguePaid" | "leaguePaymentsExport" | "leagueFileDownload" | "leagueDocumentReviewer" | "leagueDocumentReview" | "leagueDocumentDownload" | "leagueWithdrawalDecision" | "leagueWithdrawalDownload" | "gogoModerator";
-  from: string; to: string; actor: string | null; target: string | null; assignment: { title: string | null } | null;
+  change: "role" | "reviewer" | "active" | "memberType" | "assignmentReviewer" | "deleted" | "tagConfirmed" | "tagSelfChanged" | "enrolmentRole" | "enrolmentStatus" | "enrolmentEmail" | "card" | "gatheringHelper" | "techSupportHandler" | "photo" | "cohortMentor" | "cardIssued" | "profile" | "memberOprec" | "memberOprecMessage" | "leaguePaid" | "leaguePaymentsExport" | "leagueFileDownload" | "leagueDocumentReviewer" | "leagueDocumentReview" | "leagueDocumentDownload" | "leagueWithdrawalDecision" | "leagueWithdrawalDownload" | "gogoModerator"
+    | "roleCreated" | "roleUpdated" | "roleDeleted" | "roleAssigned" | "roleRemoved";
+  from: string; to: string; detail?: string | null; actor: string | null; target: string | null; assignment: { title: string | null } | null;
   cohort?: { name: string | null; roles: { key: string; name: string }[] } | null;
   gathering?: { title: string | null } | null;
 };
@@ -12,6 +14,28 @@ export type AccessEntry = {
 export function tagLabel(value: string) {
   const [type, ...division] = value.split(":");
   return memberTagLabel((["member", "core", "bod"].includes(type) ? type : "member") as MemberType, division.join(":") || null);
+}
+
+/** A list in words: "A", "A dan B", "A, B, dan C". */
+function listLabel(items: string[]) {
+  return items.length < 3 ? items.join(" dan ") : `${items.slice(0, -1).join(", ")}, dan ${items.at(-1)}`;
+}
+
+const permissionLabel = (key: string) => (isPermission(key) ? permissionCatalog[key].label : key);
+
+/** What a role update changed besides its name, from `detail` ("+members.view,-league.view,description,tag:Technical"). */
+export function roleChanges(from: string, to: string, detail: string | null | undefined) {
+  const tokens = (detail ?? "").split(",").filter(Boolean);
+  const added = tokens.filter((token) => token.startsWith("+")).map((token) => permissionLabel(token.slice(1)));
+  const removed = tokens.filter((token) => token.startsWith("-")).map((token) => permissionLabel(token.slice(1)));
+  const tag = tokens.find((token) => token.startsWith("tag:"))?.slice(4);
+  return [
+    ...(from !== to ? [`mengganti namanya menjadi “${to}”`] : []),
+    ...(added.length ? [`menambah izin ${listLabel(added)}`] : []),
+    ...(removed.length ? [`mencabut izin ${listLabel(removed)}`] : []),
+    ...(tokens.includes("description") ? ["mengubah deskripsinya"] : []),
+    ...(tag === undefined ? [] : [tag ? `membuatnya otomatis untuk Core Team dan BoD ${tag}` : "membuatnya tidak lagi otomatis untuk tag"]),
+  ];
 }
 
 /** One log row as a sentence, e.g. "Aldio Lisafron menjadikan Rania Putri admin." Deleted accounts have no name left. */
@@ -54,6 +78,14 @@ export function accessSentence(entry: AccessEntry) {
     case "leagueDocumentDownload": return `${actor} membuka dokumen Tech League: ${entry.from} (${entry.to}).`;
     case "leagueWithdrawalDecision": return entry.to === "confirmed" ? `${actor} mengonfirmasi pengunduran diri Tech League: ${entry.from}.` : `${actor} menolak pengunduran diri Tech League: ${entry.from}, dengan alasan “${entry.to.replace(/^refused: /, "")}”.`;
     case "leagueWithdrawalDownload": return `${actor} membuka surat pengunduran diri Tech League: ${entry.from} (${entry.to}).`;
+    case "roleCreated": return `${actor} membuat peran “${entry.to}”.`;
+    case "roleUpdated": {
+      const changes = roleChanges(entry.from, entry.to, entry.detail);
+      return changes.length ? `${actor} mengubah peran “${entry.from}”: ${listLabel(changes)}.` : `${actor} menyimpan peran “${entry.from}” tanpa perubahan.`;
+    }
+    case "roleDeleted": return `${actor} menghapus peran “${entry.from}”${Number(entry.to) > 0 ? `, yang dipegang ${entry.to} anggota` : ""}.`;
+    case "roleAssigned": return `${actor} memberi ${target} peran “${entry.to}”.`;
+    case "roleRemoved": return `${actor} mencabut peran “${entry.from}” dari ${target}.`;
     case "gogoModerator": return entry.to === "on" ? `${actor} menjadikan ${target} moderator Discord, yang mengelola Gogo.` : `${actor} mencabut akses moderator Discord dari ${target}.`;
   }
 }

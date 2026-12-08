@@ -21,7 +21,7 @@
 .peserta-topbar { display: none; }
 
 /* The rail is page paper; the pass hangs in it from the top of the screen, and only the pass's middle scrolls. */
-.peserta-rail { position: sticky; top: 0; height: 100dvh; padding: 0 20px 20px 24px; }
+.peserta-rail { position: sticky; top: var(--view-as-h); height: calc(100dvh - var(--view-as-h)); padding: 0 20px 20px 24px; }
 .peserta-hang { display: flex; flex-direction: column; align-items: center; height: 100%; transform-origin: 50% 0; }
 .peserta-lanyard { flex: none; display: block; margin-bottom: -14px; position: relative; z-index: 1; }
 .peserta-pass { position: relative; flex: 0 1 auto; min-height: 0; width: 100%; display: flex; flex-direction: column; padding: 8px 14px 12px; border: 2px solid var(--ink); background: var(--pass); color: var(--ink); box-shadow: 6px 6px 0 #172d4329; }
@@ -131,9 +131,9 @@
 
 @media (max-width: 960px) {
   .peserta-app { display: block; }
-  .peserta-topbar { position: sticky; top: 0; z-index: 30; display: flex; align-items: center; justify-content: space-between; gap: 12px; height: 56px; padding: 0 16px; border-bottom: 2px solid var(--ink); background: var(--pass); }
+  .peserta-topbar { position: sticky; top: var(--view-as-h); z-index: 30; display: flex; align-items: center; justify-content: space-between; gap: 12px; height: 56px; padding: 0 16px; border-bottom: 2px solid var(--ink); background: var(--pass); }
   .peserta-menu-button { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; padding: 8px 4px 8px 12px; font: 500 14px var(--font-body), sans-serif; color: var(--ink); background: none; border: 0; cursor: pointer; }
-  .peserta-rail { position: fixed; z-index: 40; inset: 0 auto 0 0; width: min(320px, 90vw); height: 100dvh; padding: 0 12px 12px; transform: translateX(-105%); visibility: hidden; }
+  .peserta-rail { position: fixed; z-index: 40; inset: var(--view-as-h) auto 0 0; width: min(320px, 90vw); height: calc(100dvh - var(--view-as-h)); padding: 0 12px 12px; transform: translateX(-105%); visibility: hidden; }
   /* Visible at once when opening, so focus can move into the drawer. */
   .peserta-rail[data-open="true"] { transform: none; visibility: visible; }
   /* Only the pass and its lanyard catch taps: the drawer's empty band beside the lanyard lies over the top bar's Tutup. */
@@ -141,7 +141,7 @@
   .peserta-pass, .peserta-lanyard { pointer-events: auto; }
   /* While the drawer is open the top bar sits over the dimmed page, so its Tutup, where Menu was, stays lit and in reach. */
   .peserta-app[data-menu-open="true"] .peserta-topbar { z-index: 36; }
-  .peserta-backdrop { display: block; position: fixed; inset: 0; z-index: 35; background: #172d438c; }
+  .peserta-backdrop { display: block; position: fixed; inset: var(--view-as-h) 0 0; z-index: 35; background: #172d438c; }
   .peserta-greeting { flex-direction: column; align-items: stretch; }
   .peserta-greeting > div:first-child { flex: none; }
   .peserta-skyline { align-self: center; }

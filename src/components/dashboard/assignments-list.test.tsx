@@ -4,7 +4,7 @@ import { cleanup, render, screen, waitFor, within } from "@testing-library/react
 import userEvent from "@testing-library/user-event";
 import axe from "axe-core";
 import { getFunctionName, type FunctionReference } from "convex/server";
-import { matchesAssignment, type AssignmentListFilter } from "@/lib/assignment";
+import { matchesAssignment, type AssignmentListFilter, type MemberTaskTab } from "@/lib/assignment";
 import { pageSlice } from "@/lib/member-table";
 import { AssignmentsPage } from "./assignments";
 import { ViewerContext, type DashboardViewer } from "./viewer";
@@ -35,8 +35,30 @@ function staffList(args: { search: string; status: AssignmentListFilter; page: n
   }
   return results.get(key);
 }
+// A member's tabs (#787): the server's page of open or closed tasks, in the order given, with both tabs' counts.
+const asked: { status: MemberTaskTab; page: number; pageSize: number }[] = [];
+function mine(args: (typeof asked)[number]) {
+  asked.push(args);
+  const key = `mine:${JSON.stringify(args)}`;
+  if (!results.has(key)) {
+    const tab = (status: MemberTaskTab) => tasks.filter((task) => task.status === status);
+    const slice = pageSlice(tab(args.status).length, args.page, args.pageSize);
+    results.set(key, {
+      rows: tab(args.status).slice(slice.start, slice.end).map((task) => ({
+        _id: task._id, slug: task.slug, title: task.title, summary: `Instruksi ${task.title}`, dueAt: Date.parse("2026-12-20T23:59:00+07:00"), status: task.status,
+        kind: null, points: null, submittedAt: null, late: false, maxScore: 100, score: null, reviewedAt: null, stale: false, revisionRequestedAt: null,
+      })),
+      counts: { published: tab("published").length, closed: tab("closed").length }, total: tab(args.status).length, page: slice.page, pageSize: slice.pageSize, pageCount: slice.pageCount,
+    });
+  }
+  return results.get(key);
+}
 vi.mock("convex/react", () => ({
-  useQuery: (ref: FunctionReference<"query">, args: Parameters<typeof staffList>[0] | "skip") => args === "skip" ? undefined : getFunctionName(ref) === "assignments:staffList" ? staffList(args) : undefined,
+  useQuery: (ref: FunctionReference<"query">, args: "skip" | Parameters<typeof staffList>[0] & Parameters<typeof mine>[0]) => {
+    if (args === "skip") return undefined;
+    const name = getFunctionName(ref);
+    return name === "assignments:staffList" ? staffList(args) : name === "assignments:mine" ? mine(args) : undefined;
+  },
   useMutation: () => vi.fn(async () => null),
 }));
 // Next updates `useSearchParams` after pushState and replaceState; the fake does the same with an event.
@@ -62,7 +84,7 @@ beforeEach(() => {
     vi.spyOn(window.history, method).mockImplementation((...args) => { original(...args); window.dispatchEvent(new Event("test:url")); });
   }
 });
-afterEach(() => { cleanup(); vi.restoreAllMocks(); results.clear(); tasks = named; });
+afterEach(() => { cleanup(); vi.restoreAllMocks(); results.clear(); asked.length = 0; tasks = named; });
 
 describe("Kelola tugas (#685)", () => {
   it("lists a page of tasks with each status's count, and is accessible", async () => {
@@ -117,5 +139,42 @@ describe("Kelola tugas (#685)", () => {
     show({ permissions: ["assignments.review"] });
     expect(screen.queryByRole("link", { name: /Buat tugas/ })).toBeNull();
     expect(screen.getAllByRole("link", { name: /Nilai/ })).toHaveLength(3);
+  });
+});
+
+describe("a member's Tugas (#787)", () => {
+  const member = { role: "member" as const, permissions: [], roles: [], memberType: "member" as const };
+  const memberTabs = () => screen.getByRole("group", { name: "Tugas yang ditampilkan" });
+
+  it("asks for a page of open tasks with both tabs' counts, follows it back from a page past the end, and is accessible", async () => {
+    tasks = [...Array.from({ length: 30 }, (_, index): Task => ({ _id: `o${index}`, slug: `tugas-${index + 1}`, title: `Tugas nomor ${index + 1}`, status: "published" })), named[1]];
+    window.history.replaceState(null, "", "/dashboard/tugas?size=10&page=5");
+    const { container } = show(member);
+    expect(asked[0]).toEqual({ status: "published", page: 5, pageSize: 10 });
+    await waitFor(() => expect(window.location.search).toBe("?page=3&size=10"));
+    expect(within(memberTabs()).getAllByRole("button").map((tab) => tab.textContent)).toEqual(["Sedang dibuka 30", "Sudah ditutup 1"]);
+    expect(titles()).toEqual(Array.from({ length: 10 }, (_, index) => `Tugas nomor ${index + 21}`));
+    expect(screen.getAllByRole("link", { name: /Kerjakan/ })).toHaveLength(10);
+    expect(screen.getByText(/^Menampilkan/).textContent).toBe("Menampilkan 21–30 dari 30 tugas");
+    const result = await axe.run(container, { runOnly: { type: "tag", values: ["wcag2a", "wcag2aa", "wcag21aa", "wcag22aa"] }, rules: { "color-contrast": { enabled: false } } });
+    expect(result.violations.map(({ id, nodes }) => ({ id, elements: nodes.map((node) => node.html) }))).toEqual([]);
+
+    // Every closed task can be reached from its own tab, which starts at its first page.
+    await userEvent.click(within(memberTabs()).getByRole("button", { name: /^Sudah ditutup/ }));
+    expect(window.location.search).toBe("?status=closed&size=10");
+    expect(asked.at(-1)).toEqual({ status: "closed", page: 1, pageSize: 10 });
+    expect(titles()).toEqual(["Desain poster acara"]);
+    expect(screen.getByRole("link", { name: /Lihat kiriman/ })).toBeTruthy();
+    expect(screen.queryByRole("navigation", { name: "Halaman tugas" })).toBeNull();
+  });
+
+  it("says when a tab has no tasks", async () => {
+    tasks = [named[0]];
+    window.history.replaceState(null, "", "/dashboard/tugas?status=closed");
+    show(member);
+    expect(screen.getByRole("heading", { name: "Belum ada tugas yang ditutup." })).toBeTruthy();
+    expect(within(memberTabs()).getAllByRole("button").map((tab) => tab.textContent)).toEqual(["Sedang dibuka 1", "Sudah ditutup 0"]);
+    await userEvent.click(within(memberTabs()).getByRole("button", { name: /^Sedang dibuka/ }));
+    expect(titles()).toEqual(["Landing page komunitas"]);
   });
 });

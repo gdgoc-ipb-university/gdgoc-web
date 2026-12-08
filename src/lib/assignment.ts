@@ -193,6 +193,11 @@ export const assignmentListFilters = ["all", "draft", "published", "closed"] as 
 export type AssignmentListFilter = (typeof assignmentListFilters)[number];
 export const assignmentListFilterLabels: Record<AssignmentListFilter, string> = { all: "Semua", ...assignmentStatusLabels };
 
+/** A member's Tugas tabs (#787): the tasks open now, soonest deadline first, and those closed, latest first. */
+export const memberTaskTabs = ["published", "closed"] as const;
+export type MemberTaskTab = (typeof memberTaskTabs)[number];
+export const memberTaskTabLabels: Record<MemberTaskTab, string> = { published: "Sedang dibuka", closed: "Sudah ditutup" };
+
 /** Whether a task matches a staff search, in its title or slug, ignoring case. */
 export function matchesAssignment(assignment: { title: string; slug?: string }, search: string) {
   const term = search.trim().toLowerCase();

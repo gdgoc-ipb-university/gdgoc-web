@@ -1,5 +1,6 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
-import { cleanup, render, screen, within } from "@testing-library/react";
+import { useEffect, useReducer } from "react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import axe from "axe-core";
 import { getFunctionName, type FunctionReference } from "convex/server";
@@ -26,7 +27,23 @@ const accessible = async (container: HTMLElement) => {
   expect(result.violations.map(({ id, nodes }) => ({ id, elements: nodes.map((node) => node.html) }))).toEqual([]);
 };
 
-afterEach(() => { cleanup(); vi.unstubAllGlobals(); results = {}; Object.values(mutations).forEach((fn) => fn.mockClear()); });
+// Next updates `useSearchParams` after pushState and replaceState; the fake does the same with an event.
+vi.mock("next/navigation", () => ({
+  usePathname: () => window.location.pathname,
+  useSearchParams: () => {
+    const [, rerender] = useReducer((count: number) => count + 1, 0);
+    useEffect(() => { window.addEventListener("test:url", rerender); return () => window.removeEventListener("test:url", rerender); }, []);
+    return new URLSearchParams(window.location.search);
+  },
+}));
+beforeEach(() => {
+  window.history.replaceState(null, "", "/dashboard/gogo");
+  for (const method of ["pushState", "replaceState"] as const) {
+    const original = window.history[method].bind(window.history);
+    vi.spyOn(window.history, method).mockImplementation((...args) => { original(...args); window.dispatchEvent(new Event("test:url")); });
+  }
+});
+afterEach(() => { cleanup(); vi.restoreAllMocks(); vi.unstubAllGlobals(); results = {}; Object.values(mutations).forEach((fn) => fn.mockClear()); });
 
 const teachers = {
   teachers: [
@@ -99,6 +116,23 @@ describe("Pengajar", () => {
     expect(screen.getByRole("button", { name: "Izinkan" })).toBeTruthy();
     expect(screen.getAllByRole("button", { name: /Hapus pengajar/ })).toHaveLength(2);
   });
+
+  it("finds a teacher by name or Discord ID, kept in the URL, and clears the search when nothing matches (#685)", async () => {
+    results = { ...sees, "gogo:teachers": teachers };
+    window.history.replaceState(null, "", "/dashboard/gogo/pengajar?q=raka");
+    const { container } = show(<GogoTeachers />);
+    const names = () => within(screen.getByRole("region", { name: "Pengajar Gogo" })).getAllByRole("row").slice(1).map((row) => row.querySelector("strong")!.textContent);
+    expect(names()).toEqual(["Raka Wibisono"]);
+    fireEvent.change(screen.getByRole("searchbox", { name: "Cari nama atau ID Discord pengajar" }), { target: { value: "22345" } });
+    await waitFor(() => expect(window.location.search).toBe("?q=22345"));
+    expect(names()).toEqual(["Tanpa nama"]);
+    fireEvent.change(screen.getByRole("searchbox", { name: "Cari nama atau ID Discord pengajar" }), { target: { value: "sari" } });
+    expect((await screen.findByRole("heading", { name: "Tidak ada pengajar yang cocok." })).parentElement!.textContent).toContain("Tidak ada nama atau ID Discord pengajar yang cocok dengan “sari”.");
+    await accessible(container);
+    await userEvent.click(screen.getByRole("button", { name: "Hapus pencarian" }));
+    expect(window.location.search).toBe("");
+    expect(names()).toHaveLength(2);
+  });
 });
 
 const channel = { channelId: "1571107405788618853", name: "ngobrol", category: "Komunitas", envChat: true, reads: true, chimes: true, liveliness: "normal", paused: false, pausedUntil: null };
@@ -130,5 +164,50 @@ describe("Channel", () => {
     await userEvent.click(screen.getByRole("button", { name: "Kembali ke env" }));
     await userEvent.click(within(await screen.findByRole("alertdialog", { name: "Kembali ke env?" })).getByRole("button", { name: "Kembali ke env" }));
     expect(mutations["gogo:resetChannels"]).toHaveBeenCalledWith({});
+  });
+
+  const three = [channel, { ...channel, channelId: "2", name: "info", envChat: false, reads: false }, { ...channel, channelId: "3", name: "pengumuman", paused: true }];
+
+  it("shows the channels by tab with counts and by name or category, all in the URL (#685)", async () => {
+    results = { "gogo:channels": { configured: true, channels: three } };
+    window.history.replaceState(null, "", "/dashboard/gogo/channel?show=read");
+    const { container } = show(<GogoChannels />);
+    const names = () => within(screen.getByRole("region", { name: "Channel Gogo" })).getAllByRole("row").slice(1).map((row) => row.querySelector("strong")!.textContent);
+    expect([...screen.getByRole("group", { name: "Channel yang ditampilkan" }).querySelectorAll("button")].map((button) => button.textContent)).toEqual(["Semua 3", "Dibaca 2", "Tidak dibaca 1", "Dijeda 1"]);
+    expect(names()).toEqual(["#ngobrol", "#pengumuman"]);
+    await userEvent.click(screen.getByRole("button", { name: /^Dijeda/ }));
+    expect(window.location.search).toBe("?show=paused");
+    expect(names()).toEqual(["#pengumuman"]);
+    await accessible(container);
+    fireEvent.change(screen.getByRole("searchbox", { name: "Cari channel atau kategori" }), { target: { value: "#info" } });
+    await waitFor(() => expect(window.location.search).toBe("?q=%23info&show=paused"));
+    expect(screen.getByRole("heading", { name: "Tidak ada channel yang cocok." }).parentElement!.textContent).toContain("Tidak ada channel atau kategori yang cocok dengan “#info” di tab “Dijeda”.");
+    await userEvent.click(screen.getByRole("button", { name: /^Semua/ }));
+    expect(names()).toEqual(["#info"]);
+  });
+
+  it("keeps a channel changed under a tab in its place until the tab changes (#685)", async () => {
+    results = { "gogo:channels": { configured: true, channels: three } };
+    window.history.replaceState(null, "", "/dashboard/gogo/channel?show=read");
+    const { rerender } = show(<GogoChannels />);
+    const names = () => within(screen.getByRole("region", { name: "Channel Gogo" })).getAllByRole("row").slice(1).map((row) => row.querySelector("strong")!.textContent);
+    await userEvent.click(screen.getByRole("checkbox", { name: "Baca #ngobrol" }));
+    expect(mutations["gogo:saveChannel"]).toHaveBeenCalledWith(expect.objectContaining({ channelId: channel.channelId, reads: false }));
+    results = { "gogo:channels": { configured: true, channels: [{ ...channel, reads: false }, ...three.slice(1)] } };
+    rerender(<ViewerContext.Provider value={viewer}><GogoChannels /></ViewerContext.Provider>);
+    expect(names()).toEqual(["#ngobrol", "#pengumuman"]);
+    expect(screen.getByRole("button", { name: /^Dibaca/ }).textContent).toBe("Dibaca 1");
+    await userEvent.click(screen.getByRole("button", { name: /^Tidak dibaca/ }));
+    expect(names()).toEqual(["#ngobrol", "#info"]);
+    await userEvent.click(screen.getByRole("button", { name: /^Dibaca/ }));
+    expect(names()).toEqual(["#pengumuman"]);
+  });
+
+  it("says when a tab is empty", () => {
+    results = { "gogo:channels": { configured: true, channels: [channel] } };
+    window.history.replaceState(null, "", "/dashboard/gogo/channel?show=paused");
+    show(<GogoChannels />);
+    expect(screen.getByRole("heading", { name: "Tidak ada channel yang dijeda." })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Hapus pencarian dan filter" })).toBeNull();
   });
 });

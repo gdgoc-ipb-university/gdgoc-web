@@ -3,7 +3,7 @@ import { internalMutation, mutation, query, type MutationCtx, type QueryCtx } fr
 import { internal } from "./_generated/api";
 import type { Doc, Id } from "./_generated/dataModel";
 import { participantAccess, requireLeagueAccount, requireParticipant, requirePermission } from "./access";
-import { authComponent } from "./auth";
+import { emailsOf } from "./auth";
 import { syncRolesOf, syncTeamRoles } from "./discordRoles";
 import { institutionKind, leagueTrack } from "./schema";
 import {
@@ -564,10 +564,11 @@ export const importRegistrations = mutation({
     const { user } = await requirePermission(ctx, "league.manage");
     if (rows.length > registrationBatch) fail("VALIDATION", `Maksimal ${registrationBatch} baris sekali kirim.`);
     const teams = await ctx.db.query("leagueTeams").withIndex("by_season", (q) => q.eq("season", leagueSeason)).collect();
+    const emails = await emailsOf(ctx, teams.flatMap((team) => team.captainId ?? []));
     const byEmail = new Map<string, Doc<"leagueTeams">>();
     for (const team of teams) {
-      const captain = team.captainId ? await authComponent.getAnyUserById(ctx, team.captainId) : null;
-      if (captain?.email) byEmail.set(normalizeEmail(captain.email), team);
+      const email = team.captainId ? emails.get(team.captainId) : undefined;
+      if (email) byEmail.set(normalizeEmail(email), team);
     }
     const result = { registered: 0, updated: 0, unchanged: 0, unmatched: [] as string[] };
     const now = Date.now();

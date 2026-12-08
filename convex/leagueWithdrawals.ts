@@ -10,6 +10,9 @@ import { bucket, isRegistered } from "./leagueSubmissions";
 import { readBack } from "./leagueUploads";
 import { fileProblem, signedUrlSeconds } from "../src/lib/league-submission";
 import { leagueSeason, trackName } from "../src/lib/league-team";
+import { withdrawalFilters, type WithdrawalFilter } from "../src/lib/league-staff";
+import { matchesSearch } from "../src/lib/list-params";
+import { pageSlice } from "../src/lib/member-table";
 import { leagueWithdrawals, maxRefusalLength, withdrawalFileName, withdrawalLimits, withdrawalStatement, type WithdrawalKind } from "../src/lib/league-withdrawal";
 import { attachment, presign } from "../src/lib/s3-sign";
 import { leagueWithdrawalKind } from "./schema";
@@ -231,30 +234,59 @@ export const download = action({
 
 // ——— Staff (#589) ———
 
+/** The season's participants' names, as `profileName` reads one at a time, for a search over every request. */
+async function participantNames(ctx: QueryCtx) {
+  const names = new Map<string, string>();
+  for (const row of await ctx.db.query("leagueParticipants").collect()) if (row.season === leagueSeason) names.set(row.ownerId, row.fullName);
+  return names;
+}
+
 /**
- * Every withdrawal request of the season for staff, on the Tech League staff page: the waiting ones first, the oldest
- * at the top, then the decided ones, the latest first. Each says what it is, who asked, their team and whether it has
- * paid, and who decided. Requests still uploading or taken back are left out.
+ * One page of the season's withdrawal requests for staff, on the Tech League staff page (#787): in `state` ("all" for
+ * every state), whose team name or code, or the name of who asked or whom a captain asks to remove, holds `search`. The
+ * waiting ones first, the oldest at the top, then the decided ones, the latest first. Each says what it is, who asked,
+ * their team and whether it has paid, and who decided. Requests still uploading or taken back are left out. `counts`
+ * gives each state's number after the search; `requests` and `waiting` count the season's requests without it.
+ *
+ * The three states and the season's teams are four index ranges, plus the participants' names while searching; who
+ * asked, who decided and each team's size and payment are read only for the page's rows.
  */
 export const staffList = query({
-  args: {},
-  handler: async (ctx) => {
+  args: { search: v.string(), state: v.union(...withdrawalFilters.map((value) => v.literal(value))), page: v.number(), pageSize: v.number() },
+  handler: async (ctx, { search, state, page, pageSize }) => {
     await requirePermission(ctx, "league.withdrawals.review");
-    const rows = [];
-    for (const state of ["waiting", "confirmed", "refused"] as const) {
-      for (const row of await ctx.db.query("leagueWithdrawals").withIndex("by_state", (q) => q.eq("season", leagueSeason).eq("state", state)).collect()) {
-        const team = await ctx.db.get(row.teamId);
-        if (!team) continue;
-        rows.push({
-          _id: row._id, kind: row.kind, state, reason: row.reason ?? null, askedAt: row.checkedAt ?? row.createdAt, name: row.name, size: row.size, member: await profileName(ctx, row.ownerId),
-          // A captain's request to remove a member (#672): that member, and the captain's reason.
-          target: row.targetId ? await profileName(ctx, row.targetId) : null, captainReason: row.captainReason ?? null,
-          team: { name: team.name, code: team.code, trackName: trackName(team.track), paid: await isRegistered(ctx, team), members: (await ctx.db.query("leagueTeamMembers").withIndex("by_team", (q) => q.eq("teamId", team._id)).collect()).length },
-          decidedAt: row.decidedAt ?? null, decidedBy: row.decidedBy ? await profileName(ctx, row.decidedBy) : null,
-        });
-      }
-    }
-    return rows.sort((a, b) => Number(b.state === "waiting") - Number(a.state === "waiting") || (a.state === "waiting" ? a.askedAt - b.askedAt : (b.decidedAt ?? 0) - (a.decidedAt ?? 0)));
+    const term = search.slice(0, 80);
+    const [teams, ...byState] = await Promise.all([
+      ctx.db.query("leagueTeams").withIndex("by_season", (q) => q.eq("season", leagueSeason)).collect(),
+      ...(["waiting", "confirmed", "refused"] as const).map((key) => ctx.db.query("leagueWithdrawals").withIndex("by_state", (q) => q.eq("season", leagueSeason).eq("state", key)).collect()),
+    ]);
+    const teamOf = new Map(teams.map((team) => [team._id, team]));
+    const requests = byState.flat().filter((row) => teamOf.has(row.teamId));
+    const names = term ? await participantNames(ctx) : new Map<string, string>();
+    const found = requests.filter((row) => {
+      const team = teamOf.get(row.teamId)!;
+      return matchesSearch(term, team.name, team.code, names.get(row.ownerId), row.targetId && names.get(row.targetId));
+    });
+    const askedAt = (row: Doc<"leagueWithdrawals">) => row.checkedAt ?? row.createdAt;
+    const matching = found.filter((row) => state === "all" || row.state === state)
+      .sort((a, b) => Number(b.state === "waiting") - Number(a.state === "waiting") || (a.state === "waiting" ? askedAt(a) - askedAt(b) : (b.decidedAt ?? 0) - (a.decidedAt ?? 0)));
+    const slice = pageSlice(matching.length, page, pageSize);
+    const rows = await Promise.all(matching.slice(slice.start, slice.end).map(async (row) => {
+      const team = teamOf.get(row.teamId)!;
+      return {
+        _id: row._id, kind: row.kind, state: row.state as Exclude<WithdrawalFilter, "all">, reason: row.reason ?? null, askedAt: askedAt(row), name: row.name, size: row.size, member: await profileName(ctx, row.ownerId),
+        // A captain's request to remove a member (#672): that member, and the captain's reason.
+        target: row.targetId ? await profileName(ctx, row.targetId) : null, captainReason: row.captainReason ?? null,
+        team: { name: team.name, code: team.code, trackName: trackName(team.track), paid: await isRegistered(ctx, team), members: (await ctx.db.query("leagueTeamMembers").withIndex("by_team", (q) => q.eq("teamId", team._id)).collect()).length },
+        decidedAt: row.decidedAt ?? null, decidedBy: row.decidedBy ? await profileName(ctx, row.decidedBy) : null,
+      };
+    }));
+    const count = (key: WithdrawalFilter) => key === "all" ? found.length : found.filter((row) => row.state === key).length;
+    return {
+      rows, counts: Object.fromEntries(withdrawalFilters.map((key) => [key, count(key)])) as Record<WithdrawalFilter, number>,
+      requests: requests.length, waiting: byState[0].filter((row) => teamOf.has(row.teamId)).length,
+      total: matching.length, page: slice.page, pageSize: slice.pageSize, pageCount: slice.pageCount,
+    };
   },
 });
 

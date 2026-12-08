@@ -315,15 +315,20 @@ export const removeCheckIn = mutation({
   },
 });
 
-/** The caller's own check-ins, newest first, for their card page. */
+/**
+ * One page of the caller's own check-ins (#787), newest first, for their card page: one `by_owner` range, with each
+ * gathering read for the page's rows only. It used to stop at the newest 50.
+ */
 export const mine = query({
-  args: {},
-  handler: async (ctx) => {
+  args: { page: v.number(), pageSize: v.number() },
+  handler: async (ctx, { page, pageSize }) => {
     const { user } = await requireMember(ctx);
-    const rows = await ctx.db.query("checkIns").withIndex("by_owner", (q) => q.eq("ownerId", user._id)).order("desc").take(50);
-    return (await Promise.all(rows.map(async (row) => {
+    const checkIns = await ctx.db.query("checkIns").withIndex("by_owner", (q) => q.eq("ownerId", user._id)).order("desc").collect();
+    const slice = pageSlice(checkIns.length, page, pageSize);
+    const rows = (await Promise.all(checkIns.slice(slice.start, slice.end).map(async (row) => {
       const gathering = await ctx.db.get(row.gatheringId);
       return gathering && { _id: row._id, title: gathering.title, venue: gathering.venue, startsAt: gathering.startsAt, endsAt: gathering.endsAt, checkedInAt: row.checkedInAt };
     }))).filter((row) => row !== null);
+    return { rows, total: checkIns.length, page: slice.page, pageSize: slice.pageSize, pageCount: slice.pageCount };
   },
 });

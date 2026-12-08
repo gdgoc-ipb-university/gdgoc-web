@@ -343,11 +343,14 @@ describe("roster and import (#104)", () => {
     expect(await page({ page: 2, pageSize: 2 })).toMatchObject({ rows: [{ name: "dina" }, { name: "eka" }], total: 5, page: 2, pageCount: 3 });
     expect(await page({ page: 9, pageSize: 2 })).toMatchObject({ rows: [{ name: "rania" }], page: 3 });
 
-    // The roster gives the counts and the active participants for forming teams, by name, without emails.
+    // The roster gives the counts, and the team section's page (#787) the teams and who has none, by name, without emails.
     const roster = (await owner.query(api.cohorts.roster, { slug: "catalyst-2026" }))!;
     expect(roster.counts).toEqual({ participants: 5, active: 4, claimed: 1 });
-    expect(roster.members.map((row) => [row.name, row.role, row.teamId]).sort()).toEqual([["Nama rania", "hipster", null], ["budi", "hacker", null], ["dina", "hustler", team], ["eka", "hacker", null]]);
-    expect(JSON.stringify(roster.members)).not.toContain("@");
+    expect(roster).not.toHaveProperty("members");
+    const teamPage = await owner.query(api.cohorts.teamList, { cohortId: cohort, page: 1, pageSize: 25 });
+    expect(teamPage).toMatchObject({ rows: [{ _id: team, name: "Tim Kopi", members: [{ name: "dina", role: "hustler" }] }], active: 4, assigned: 1, total: 1 });
+    expect(teamPage.unassigned.map((row) => [row.name, row.role])).toEqual([["budi", "hacker"], ["eka", "hacker"], ["rania", "hipster"]]);
+    expect(JSON.stringify(teamPage)).not.toContain("@");
     // The import reads every participant, withdrawn too, to tell new rows from updates.
     expect((await owner.query(api.cohorts.importRoster, { cohortId: cohort })).map((row) => row.email).sort()).toEqual(["budi@example.com", "citra@example.com", "dina@example.com", "eka@example.com", "rania@example.com"]);
   });
@@ -491,6 +494,28 @@ describe("teams (#107)", () => {
     await expect(set("hacker@example.com", elsewhere)).rejects.toThrow("bukan tim GDGoC Catalyst");
     await owner.mutation(api.cohorts.setStatus, { id: idOf("hipster@example.com"), status: "withdrawn" });
     await expect(set("hipster@example.com", one)).rejects.toThrow("Aktifkan kembali");
+  });
+
+  it("pages the teams by name, with members' profile names and who has no team by the form's name, for staff (#787)", async () => {
+    const { owner, outsider, cohort, idOf, unclaimed, create } = await teams();
+    const made: Id<"teams">[] = [];
+    for (let index = 1; index <= 12; index++) made.push(await create(`Tim ${index}`));
+    await owner.mutation(api.cohorts.setTeam, { id: idOf("hacker@example.com"), teamId: made[11] });
+    await owner.mutation(api.cohorts.setTeam, { id: idOf("hipster@example.com"), teamId: made[11] });
+    await owner.mutation(api.cohorts.setTeam, { id: unclaimed, teamId: made[0] });
+    const read = (page: number, pageSize = 5) => owner.query(api.cohorts.teamList, { cohortId: cohort, page, pageSize });
+
+    const first = await read(1);
+    expect(first).toMatchObject({ total: 12, page: 1, pageCount: 3, active: 4, assigned: 3 });
+    // By name, numbers in order.
+    expect(first.rows.map((row) => row.name)).toEqual(["Tim 1", "Tim 2", "Tim 3", "Tim 4", "Tim 5"]);
+    expect(first.rows[0].members).toEqual([{ _id: unclaimed, name: "belum", role: "hustler" }]);
+    const last = await read(9);
+    expect(last).toMatchObject({ page: 3, pageCount: 3 });
+    expect(last.rows.map((row) => [row.name, row.members.map((member) => member.name)])).toEqual([["Tim 11", []], ["Tim 12", ["Nama hacker", "Nama hipster"]]]);
+    expect(first.unassigned).toEqual([{ _id: idOf("hustler@example.com"), name: "hustler", role: "hustler" }]);
+    expect((await read(1, 500)).pageSize).toBe(100);
+    await expect(outsider.query(api.cohorts.teamList, { cohortId: cohort, page: 1, pageSize: 25 })).rejects.toThrow("hanya untuk pemegang izin");
   });
 
   it("deletes a team by clearing its participants' team", async () => {

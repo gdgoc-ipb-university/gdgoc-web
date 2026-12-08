@@ -7,7 +7,8 @@ import { linkOf } from "./discordLinks";
 import { gogoKind, gogoLiveliness } from "./schema";
 import { accountNames, audit, deleteFact, discordNames, gogoState, insertFact, knownNames, liveFacts, nextVersion, patchState, updateFact } from "./gogoStore";
 import { wibDay } from "../src/lib/gathering";
-import { ACTIVITY_MS, AUDIT_MS, auditAreaActions, auditAreas, checkFact, FACT_LIMIT, factFilters, inFactFilter, isSnowflake, matchesFact, recentDays, refusalLabels, TOMBSTONE_MS, validPauseEnd, type FactFilter, type FactInput } from "../src/lib/gogo";
+import { ACTIVITY_MS, AUDIT_MS, auditAreaActions, auditAreas, channelFilters, checkFact, FACT_LIMIT, factFilters, inChannelFilter, inFactFilter, isSnowflake, matchesFact, recentDays, refusalLabels, TOMBSTONE_MS, validPauseEnd, type ChannelFilter, type FactFilter, type FactInput } from "../src/lib/gogo";
+import { matchesSearch } from "../src/lib/list-params";
 import { pageSlice } from "../src/lib/member-table";
 
 // Gogo's staff page (#401, docs/GOGO.md): staff (owners and active admins) and Moderator Discord (#673) manage the memory
@@ -159,14 +160,24 @@ export const auditLog = query({
   },
 });
 
-/** The trusted teachers, newest first, with who allowed each (an account on the page, or an Administrator in Discord). */
+/**
+ * One page of the trusted teachers (#787), newest first, with who allowed each (an account on the page, or an
+ * Administrator in Discord). The teachers are one `by_removed` range. A search matches the name the bot saw and the
+ * Discord ID, plus the members found by name through the search index who linked that Discord account; names are read
+ * for the page's rows only. `all` is how many teachers there are before the search.
+ */
 export const teachers = query({
-  args: {},
-  handler: async (ctx) => {
+  args: { search: v.string(), page: v.number(), pageSize: v.number() },
+  handler: async (ctx, { search, page, pageSize }) => {
     await requirePermission(ctx, "gogo.manage");
+    const all = (await ctx.db.query("gogoTeachers").withIndex("by_removed", (q) => q.eq("removedAt", undefined)).collect()).sort((a, b) => b.allowedAt - a.allowedAt);
+    const term = search.trim().slice(0, 80);
+    const members = term.length >= 2 ? await ctx.db.query("memberProfiles").withSearchIndex("search_name", (q) => q.search("fullName", term)).take(50) : [];
+    const linked = new Set((await Promise.all(members.map((profile) => linkOf(ctx, profile.ownerId)))).flatMap((link) => (link ? [link.discordId] : [])));
+    const found = term ? all.filter((row) => linked.has(row.discordId) || matchesSearch(term, row.name, row.discordId)) : all;
+    const slice = pageSlice(found.length, page, pageSize);
     const discordName = discordNames(ctx), accountName = accountNames(ctx);
-    const rows = (await ctx.db.query("gogoTeachers").withIndex("by_removed", (q) => q.eq("removedAt", undefined)).collect()).sort((a, b) => b.allowedAt - a.allowedAt);
-    const teachers = await Promise.all(rows.map(async (row) => {
+    const rows = await Promise.all(found.slice(slice.start, slice.end).map(async (row) => {
       const admin = row.allowedBy.startsWith("discord:") ? row.allowedBy.slice("discord:".length) : null;
       return {
         discordId: row.discordId, name: await discordName(row.discordId), allowedAt: row.allowedAt,
@@ -174,7 +185,7 @@ export const teachers = query({
         allowedBy: admin !== null ? { via: "discord" as const, name: admin ? (await discordName(admin)) ?? admin : null } : { via: "dashboard" as const, name: await accountName(row.allowedBy) },
       };
     }));
-    return { teachers };
+    return { rows, all: all.length, total: found.length, page: slice.page, pageSize: slice.pageSize, pageCount: slice.pageCount };
   },
 });
 
@@ -237,20 +248,36 @@ export const removeTeacher = mutation({
   },
 });
 
-/** The public channels Gogo last reported, by category and position, with their settings, and whether those decide. */
+/**
+ * One page of the public channels Gogo last reported (#787), by category and position, with their settings, and whether
+ * those decide. The channels are one read of the table (a Discord server's channels, plus those gone for under 90 days).
+ * A search matches the name or category; `show` picks a tab, and `counts` gives each tab after the search. `keep` holds
+ * the channels changed while a tab or search is on, which stay on it so the rows don't shift under the pointer. `now`
+ * comes from the page, rounded to its minute, so a pause that ends moves its channel off Dijeda while the page is open.
+ */
 export const channels = query({
-  args: {},
-  handler: async (ctx) => {
+  args: {
+    search: v.string(), show: v.union(...channelFilters.map((value) => v.literal(value))), keep: v.array(v.string()), now: v.number(),
+    page: v.number(), pageSize: v.number(),
+  },
+  handler: async (ctx, { search, show, keep, now, page, pageSize }) => {
     await requirePermission(ctx, "gogo.manage");
     const state = await gogoState(ctx);
-    const rows = (await ctx.db.query("gogoChannels").collect()).filter((row) => !row.gone)
+    const all = (await ctx.db.query("gogoChannels").collect()).filter((row) => !row.gone)
       .sort((a, b) => (a.category ?? "").localeCompare(b.category ?? "", "id") || a.position - b.position);
+    const term = search.trim().slice(0, 80).replace(/^#/, "");
+    const found = all.filter((row) => matchesSearch(term, row.name, row.category));
+    const counts = Object.fromEntries(channelFilters.map((value) => [value, found.filter((row) => inChannelFilter(row, value, now)).length])) as Record<ChannelFilter, number>;
+    const kept = new Set(keep.slice(0, 200));
+    const matching = found.filter((row) => inChannelFilter(row, show, now) || kept.has(row.channelId));
+    const slice = pageSlice(matching.length, page, pageSize);
     return {
-      configured: state.channelsConfigured,
-      channels: rows.map((row) => ({
+      configured: state.channelsConfigured, all: all.length, counts,
+      rows: matching.slice(slice.start, slice.end).map((row) => ({
         channelId: row.channelId, name: row.name, category: row.category ?? null, envChat: row.envChat,
         reads: row.reads, chimes: row.chimes, liveliness: row.liveliness, paused: row.paused, pausedUntil: row.pausedUntil ?? null,
       })),
+      total: matching.length, page: slice.page, pageSize: slice.pageSize, pageCount: slice.pageCount,
     };
   },
 });

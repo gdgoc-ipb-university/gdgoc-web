@@ -7,6 +7,8 @@ import {
   documentsFirst, duplicateFiles, duplicateProblem, leagueWorks, linkProblem, missingWorks, newReceipt, normalizeLink, sameWorks, submissionClosed, submissionLimits, submissionWindow, workField,
 } from "../src/lib/league-submission";
 import { guidebookFor } from "../src/lib/league-guidebook";
+import { matchesSearch } from "../src/lib/list-params";
+import { pageSlice } from "../src/lib/member-table";
 import { leagueSeason, trackName, type LeagueTrack } from "../src/lib/league-team";
 import { bucketConfig } from "../src/lib/s3-sign";
 
@@ -163,22 +165,28 @@ export const save = mutation({
 });
 
 /**
- * Every team's work for staff, on the Tech League staff page: what is handed in now and every earlier save behind it
- * (`history`, latest first), latest activity first. Teams that have handed in nothing are left out. Judging is #181,
- * not this.
+ * One page of the teams that handed in work, for staff on the Tech League staff page, latest activity first (#787): in
+ * `track` ("all" for every track), whose name or code holds `search`. Each row is what is handed in now and every
+ * earlier save behind it (`history`, latest first). `all` counts every team that handed in, `total` those found.
+ * Judging is #181, not this.
+ *
+ * A save stamps its team's `submittedAt`, so the season's teams, one index range, say which teams handed in and when;
+ * the saves, their files and who made them are read only for the page's teams.
  */
 export const staffSubmissions = query({
-  args: {},
-  handler: async (ctx) => {
+  args: { search: v.string(), track: v.string(), page: v.number(), pageSize: v.number() },
+  handler: async (ctx, { search, track, page, pageSize }) => {
     await requirePermission(ctx, "league.view");
-    const teams = await ctx.db.query("leagueTeams").withIndex("by_season", (q) => q.eq("season", leagueSeason)).collect();
-    const rows = [];
-    for (const team of teams) {
-      const versions = await versionsOf(ctx, team._id);
-      if (!versions.length) continue;
-      const [final, ...history] = await Promise.all(versions.map((row) => versionView(ctx, row)));
-      rows.push({ _id: team._id, name: team.name, code: team.code, track: team.track, trackName: trackName(team.track), final, history, at: final.submittedAt });
-    }
-    return rows.sort((a, b) => b.at - a.at);
+    const teams = (await ctx.db.query("leagueTeams").withIndex("by_season", (q) => q.eq("season", leagueSeason)).collect())
+      .filter((team): team is typeof team & { submittedAt: number } => team.submittedAt !== undefined);
+    const term = search.slice(0, 80);
+    const found = teams.filter((team) => (track === "all" || team.track === track) && matchesSearch(term, team.name, team.code))
+      .sort((a, b) => b.submittedAt - a.submittedAt);
+    const slice = pageSlice(found.length, page, pageSize);
+    const rows = await Promise.all(found.slice(slice.start, slice.end).map(async (team) => {
+      const [final, ...history] = await Promise.all((await versionsOf(ctx, team._id)).map((row) => versionView(ctx, row)));
+      return final ? { _id: team._id, name: team.name, code: team.code, track: team.track, trackName: trackName(team.track), final, history } : null;
+    }));
+    return { rows: rows.filter((row) => row !== null), all: teams.length, total: found.length, page: slice.page, pageSize: slice.pageSize, pageCount: slice.pageCount };
   },
 });

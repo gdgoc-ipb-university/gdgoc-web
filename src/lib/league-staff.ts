@@ -1,3 +1,4 @@
+import type { PaymentStatus } from "./league-payment";
 import { registrationLabels, standingLabels, type RegistrationState, type TeamStanding } from "./league-team";
 
 // The Tech League staff page (#684): its tabs, the Tim tab's filters and its order, shared by the page and
@@ -12,6 +13,13 @@ export const staffTabLabels: Record<StaffTab, string> = { tim: "Tim", pembayaran
 export const registrationFilters = ["all", "pending", "lapsed", "paid", "none"] as const satisfies readonly ("all" | RegistrationState)[];
 export type RegistrationFilter = (typeof registrationFilters)[number];
 export const registrationFilterLabels: Record<RegistrationFilter, string> = { all: "Semua tim", ...registrationLabels };
+
+/** The Pembayaran tab's status filter (#787): every attempt, then paid, waiting (made or waiting to be paid), expired and failed. */
+export const paymentFilters = ["all", "paid", "waiting", "expired", "failed"] as const;
+export type PaymentFilter = (typeof paymentFilters)[number];
+export const paymentFilterLabels: Record<PaymentFilter, string> = { all: "Semua", paid: "Lunas", waiting: "Menunggu", expired: "Kedaluwarsa", failed: "Gagal" };
+export const inPaymentFilter = (status: PaymentStatus, filter: PaymentFilter) =>
+  filter === "all" || (filter === "waiting" ? status === "claimed" || status === "pending" : status === filter);
 
 /** The Pengunduran diri tab's filter (#685): every request first, then each state a request moves through. */
 export const withdrawalFilters = ["all", "waiting", "confirmed", "refused"] as const;

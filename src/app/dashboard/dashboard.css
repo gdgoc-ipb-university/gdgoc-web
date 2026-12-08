@@ -570,6 +570,7 @@ a.dash-file:hover { text-decoration: underline; text-underline-offset: 3px; }
 .dash-team-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 4px 12px; }
 .dash-team-head h3, .dash-team-unassigned h3 { font-size: 16px; margin: 0; }
 .dash-team-unassigned .dash-mentee-list { margin-top: 10px; }
+.dash-pagination + .dash-team-unassigned { margin-top: 22px; }
 .dash-my-team { margin-bottom: 10px; }
 .dash-my-team .dash-mentee-list { margin-top: 10px; }
 
@@ -778,7 +779,9 @@ th[aria-sort="ascending"] .dash-sort, th[aria-sort="descending"] .dash-sort { co
 /* Pagination: the table's footer, attached under it. */
 .dash-pagination { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 24px; padding: 10px 12px 10px 16px; font-size: 13px; background: #fbfbf6; border: 1px solid #dfe5dc; border-top: 0; }
 /* Under cards rather than a table, the pager stands apart as its own bar (#685). */
-:is(.dash-card-grid, .dash-program-list, .dash-submissions, .dash-missing-list) + .dash-pagination { margin-top: 22px; border-top: 1px solid #dfe5dc; }
+:is(.dash-card-grid, .dash-program-list, .dash-submissions, .dash-missing-list, .dash-support-list, .dash-team-list, .dash-roles, .dash-reviewer-list, .dash-holder-names) + .dash-pagination { margin-top: 22px; border-top: 1px solid #dfe5dc; }
+/* Inside a panel, the pager is the panel's footer: a rule above it, no box of its own (#787). */
+.app-panel > ul + .dash-pagination { margin-top: 16px; padding: 12px 0 0; background: none; border: 0; border-top: 1px solid #e8ece4; }
 .dash-pagination-range { margin: 0; color: var(--muted); font-variant-numeric: tabular-nums; }
 .dash-pagination-range strong { font-weight: 500; color: var(--ink); }
 .dash-pager { margin-left: auto; }
@@ -866,6 +869,16 @@ th[aria-sort="ascending"] .dash-sort, th[aria-sort="descending"] .dash-sort { co
   .dash-owner-tools small { text-align: left; }
   .dash-search-control { max-width: none; }
   .dash-pagination { padding: 10px 12px; }
+  .dash-pager { width: 100%; margin-left: 0; }
+  .dash-pager ul { width: 100%; }
+  .dash-pager li { display: none; }
+  .dash-pager li:first-child, .dash-pager li:last-child, .dash-pager .dash-pager-compact { display: grid; }
+  .dash-pager li:first-child, .dash-pager li:last-child { flex: 0 0 auto; }
+  .dash-pager .dash-pager-compact { flex: 1; place-items: center; font: 500 13px/1 var(--font-mono), monospace; color: var(--muted); border-right: 1px solid #e1e6dd; }
+}
+/* A list in a side column (Riwayat kehadiran, Permintaanmu, #787) gets the phone's pager while its column is narrow. */
+.dash-narrow-list { container: dash-narrow / inline-size; }
+@container dash-narrow (max-width: 560px) {
   .dash-pager { width: 100%; margin-left: 0; }
   .dash-pager ul { width: 100%; }
   .dash-pager li { display: none; }

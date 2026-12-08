@@ -528,6 +528,8 @@ async function staff(t: Test) {
   return owner;
 }
 const accessLog = (t: Test) => t.run((ctx) => ctx.db.query("accessLog").collect());
+/** Every attempt on one page of the staff list (#787). */
+const allPayments = { search: "", status: "all" as const, page: 1, pageSize: 100 };
 
 describe("payments for staff", () => {
   beforeEach(() => { vi.stubEnv("NGONLENIN_WEBHOOK_SECRET", secret); });
@@ -539,7 +541,7 @@ describe("payments for staff", () => {
     ngonlenin.payments.set("tx-lost", { id: "tx-lost", status: "paid", amount: 150000, method: "va", expiresAt: Date.now(), paidAt: Date.now() });
     await webhook(t, paidEvent("tx-lost"));
     const owner = await staff(t);
-    const { attempts, unmatched } = await owner.query(api.leaguePayments.staffPayments, {});
+    const { rows: attempts, unmatched } = await owner.query(api.leaguePayments.staffPayments, allPayments);
     expect(attempts).toMatchObject([{ team: { name: "Tim Hujan" }, wave: "regular", amount: qris.total, price: 150000, fee: qris.fee, method: "qris", status: "paid", paymentTransactionId: id, confirmedVia: "webhook", paidAt: Date.now() }]);
     expect(unmatched).toMatchObject([{ paymentTransactionId: "tx-lost", outcome: "unmatched", amount: 150000, status: "paid", team: null, expected: null }]);
   });
@@ -548,7 +550,7 @@ describe("payments for staff", () => {
     const { t, ngonlenin, id } = await pending();
     ngonlenin.pay(id, 1500);
     await webhook(t, paidEvent(id));
-    const { attempts, unmatched } = await (await staff(t)).query(api.leaguePayments.staffPayments, {});
+    const { rows: attempts, unmatched } = await (await staff(t)).query(api.leaguePayments.staffPayments, allPayments);
     expect(attempts).toMatchObject([{ status: "failed", error: expect.any(String) }]);
     expect(unmatched).toMatchObject([{ outcome: "mismatch", amount: 1500, expected: qris.total, team: { name: "Tim Hujan" } }]);
   });
@@ -568,7 +570,7 @@ describe("payments for staff", () => {
     expect(await member.query(api.league.mine, {})).toMatchObject({ team: { paid: { amount: 150000, price: 150000, fee: 0, method: "transfer", reference: row.reference } } });
     expect((await owner.query(api.leagueStaff.teams, { search: "", track: "all", standing: "all", registration: "all", page: 1, pageSize: 25 })).rows[0]).toMatchObject({ registration: "paid" });
     expect((await owner.query(api.leagueStaff.exportTeams, {}))[0]).toMatchObject({ paid: { amount: 150000 } });
-    expect((await owner.query(api.leaguePayments.staffPayments, {})).attempts).toMatchObject([{ confirmedVia: "staff", confirmedBy: "Nama owner", reason: "Transfer BCA 10 Des, bukti di grup panitia" }]);
+    expect((await owner.query(api.leaguePayments.staffPayments, allPayments)).rows).toMatchObject([{ confirmedVia: "staff", confirmedBy: "Nama owner", reason: "Transfer BCA 10 Des, bukti di grup panitia" }]);
     // Once is enough: a second mark, or the captain paying again, is refused.
     await expect(markPaid()).rejects.toMatchObject(refused("PAID"));
     await expect(captain.mutation(api.leaguePayments.pay, { method: "qris" })).rejects.toMatchObject(refused("PAID"));
@@ -595,6 +597,58 @@ describe("payments for staff", () => {
     const captain = await account(t, "kapten@example.com");
     const teamId = await captain.mutation(api.league.create, { name: "Tim Hujan", track: "software" });
     await expect((await staff(t)).mutation(api.leaguePayments.markPaid, { teamId: teamId as Id<"leagueTeams">, amount: 150000, reason: "Transfer" })).rejects.toMatchObject(refused("NOT_REGISTERED"));
+  });
+
+  it("gives staff a page of attempts by status, found by team, code, reference or Ngonlenin ID, with the season's summary (#787)", async () => {
+    const t = setup();
+    const owner = await staff(t);
+    const now = Date.now();
+    const ids = await t.run(async (ctx) => {
+      const teamIds = [];
+      for (const [name, code] of [["Tim Hujan", "HUJAN234"], ["Tim Pelangi", "PELANG23"], ["Tim Senja", "SENJA234"]]) {
+        teamIds.push(await ctx.db.insert("leagueTeams", { season: leagueSeason, name, track: "software", code, inviteToken: `I${code}`, captainId: owner.id, createdBy: owner.id, createdAt: now, updatedAt: now }));
+      }
+      // Oldest first: Hujan expired, then paid; Pelangi failed; Senja paid by QRIS and then again by staff; Senja still waits on a new code.
+      const attempts = [[0, "expired", undefined], [0, "paid", "tx-hujan"], [1, "failed", undefined], [2, "paid", "tx-senja"], [2, "paid", undefined], [2, "pending", "tx-baru"]] as const;
+      const rows = [];
+      for (const [index, [team, status, transaction]] of attempts.entries()) {
+        rows.push(await ctx.db.insert("leaguePayments", {
+          teamId: teamIds[team], season: leagueSeason, reference: `TL${index}REF`, status, method: transaction ? "qris" : "transfer", amount: 150000, price: 150000, fee: 0, wave: "regular",
+          startedBy: owner.id, createdAt: now + index * 1000, updatedAt: now, ...(transaction ? { paymentTransactionId: transaction } : {}),
+          ...(status === "paid" ? { paidAt: now, confirmedVia: transaction ? "webhook" as const : "staff" as const, ...(transaction ? {} : { confirmedBy: owner.id, reason: "Transfer BCA" }) } : {}),
+        }));
+      }
+      return rows;
+    });
+    const list = { search: "", status: "all" as "all" | "paid" | "waiting" | "expired" | "failed", page: 1, pageSize: 4 };
+    const page = (args: Partial<typeof list>) => owner.query(api.leaguePayments.staffPayments, { ...list, ...args });
+    const references = (result: { rows: { reference: string }[] }) => result.rows.map((row) => row.reference);
+    const first = await page({});
+    // Newest first; the summary and the payments to check are the season's, whatever the page.
+    expect(first).toMatchObject({ total: 6, page: 1, pageSize: 4, pageCount: 2, counts: { all: 6, paid: 3, waiting: 1, expired: 1, failed: 1 }, summary: { attempts: 6, paid: 3, price: 450000 }, twice: [{ _id: expect.any(String), name: "Tim Senja", code: "SENJA234" }] });
+    expect(references(first)).toEqual(["TL5REF", "TL4REF", "TL3REF", "TL2REF"]);
+    expect(first.rows[1]).toMatchObject({ _id: ids[4], team: { name: "Tim Senja" }, status: "paid", confirmedVia: "staff", confirmedBy: "Nama owner", paidTwice: true });
+    expect(first.rows[0]).toMatchObject({ status: "pending", paidTwice: false });
+    expect(references(await page({ page: 2 }))).toEqual(["TL1REF", "TL0REF"]);
+    // A page past the end comes back as the last one.
+    expect(await page({ page: 9 })).toMatchObject({ page: 2, pageCount: 2 });
+    // The status and the search narrow before the page is cut, and the counts follow the search.
+    expect(references(await page({ status: "paid" }))).toEqual(["TL4REF", "TL3REF", "TL1REF"]);
+    expect(references(await page({ status: "waiting" }))).toEqual(["TL5REF"]);
+    expect(await page({ search: "senja" })).toMatchObject({ total: 3, counts: { all: 3, paid: 2, waiting: 1, expired: 0 }, summary: { attempts: 6 } });
+    expect(references(await page({ search: "pelang23" }))).toEqual(["TL2REF"]);
+    expect(references(await page({ search: "tl0ref" }))).toEqual(["TL0REF"]);
+    expect(references(await page({ search: "tx-hujan" }))).toEqual(["TL1REF"]);
+    expect(await page({ search: "senja", status: "failed" })).toMatchObject({ total: 0, rows: [], page: 1, pageCount: 1 });
+    // The CSV reads every attempt, newest first, whatever the page.
+    expect((await owner.query(api.leaguePayments.exportAttempts, {})).map((row) => [row.reference, row.team?.code, row.confirmedBy])).toEqual([
+      ["TL5REF", "SENJA234", null], ["TL4REF", "SENJA234", "Nama owner"], ["TL3REF", "SENJA234", null], ["TL2REF", "PELANG23", null], ["TL1REF", "HUJAN234", null], ["TL0REF", "HUJAN234", null],
+    ]);
+    // A member without "Lihat Tech League" is refused both.
+    const member = await account(t, "member@example.com");
+    await t.run((ctx) => ctx.db.insert("memberProfiles", { ownerId: member.id, fullName: "Nama member", campus: "IPB University", studyProgram: "Ilmu Komputer", nextStep: 4, revision: 1, updatedAt: now, memberType: "member", completedAt: now }));
+    await expect(member.query(api.leaguePayments.staffPayments, list)).rejects.toMatchObject(refused("FORBIDDEN"));
+    await expect(member.query(api.leaguePayments.exportAttempts, {})).rejects.toMatchObject(refused("FORBIDDEN"));
   });
 
   it("logs each download of the payments CSV with its row count", async () => {

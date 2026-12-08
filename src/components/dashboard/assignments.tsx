@@ -6,7 +6,7 @@ import { useEffect, useRef, useState, type FormEvent } from "react";
 import { useMutation, useQuery } from "convex/react";
 import { api } from "../../../convex/_generated/api";
 import type { Doc, Id } from "../../../convex/_generated/dataModel";
-import { assignmentAudience, assignmentLimits, assignmentListFilterLabels, assignmentListFilters, assignmentMaxScore, assignmentPath, audienceGroups, audienceLabels, defaultAudience, defaultMaxScore, maxSlugLength, normalizeAssignment, rubricTotal, slugify, toJakartaInput, validateAssignment, type AssignmentListFilter, type AssignmentErrors, type AssignmentValues, type AudienceGroup, type RubricInput } from "@/lib/assignment";
+import { assignmentAudience, assignmentLimits, assignmentListFilterLabels, assignmentListFilters, assignmentMaxScore, assignmentPath, audienceGroups, audienceLabels, defaultAudience, defaultMaxScore, maxSlugLength, memberTaskTabLabels, memberTaskTabs, normalizeAssignment, rubricTotal, slugify, toJakartaInput, validateAssignment, type AssignmentListFilter, type AssignmentErrors, type AssignmentValues, type AudienceGroup, type RubricInput } from "@/lib/assignment";
 import { readableError } from "@/lib/draft-session";
 import { editorDoc, richText, type RichDoc } from "@/lib/rich-text";
 import { defaultFlagInput, normalizeFlag, validateFlag, type FlagErrors, type FlagInput } from "@/lib/flag-task";
@@ -68,29 +68,41 @@ function MentoredParticipants() {
   </section>;
 }
 
+const memberSpec = { status: memberTaskTabs };
+const memberEmpty = {
+  published: ["Belum ada tugas yang dibuka.", "Tugas baru akan muncul di sini."],
+  closed: ["Belum ada tugas yang ditutup.", "Tugas pindah ke sini setelah pengumpulannya ditutup."],
+} as const;
+
+/**
+ * A member's tasks, a page at a time (#787): Sedang dibuka, soonest deadline first, and Sudah ditutup, latest first,
+ * each with its count. The tab and page are in the URL.
+ */
 function MemberAssignments() {
-  const assignments = useQuery(api.assignments.list);
+  const list = useListParams(memberSpec);
+  const { filters: { status }, page, pageSize } = list.state;
+  const { data, reloading } = useKeptResult(useQuery(api.assignments.mine, { status, page, pageSize }));
+  useServerPage(list, data && !reloading ? data.page : undefined);
   const now = useNow();
-  const groups = [
-    { key: "published", title: "Sedang dibuka", empty: "Belum ada tugas yang dibuka. Tugas baru akan muncul di sini." },
-    { key: "closed", title: "Sudah ditutup", empty: "" },
-  ] as const;
+  const top = useRef<HTMLDivElement>(null);
   return <>
     <div className="dash-intro"><h1>Tugas.</h1><p>Buka tugas untuk membaca instruksi, menulis jawaban, dan melampirkan file hasil kerjamu.</p></div>
     <MyTeams />
     <ReviewingAssignments />
     <MentoredParticipants />
-    {!assignments ? <LoadingPanel label="Memuat tugas…" /> : groups.map((group) => {
-      const items = assignments.filter((item) => item.status === group.key);
-      if (!items.length && !group.empty) return null;
-      return <section key={group.key} aria-labelledby={`group-${group.key}`}><div className="app-section-heading"><h2 id={`group-${group.key}`}>{group.title}</h2></div>
-        {items.length ? <div className="dash-card-grid">{items.map((item) => <article className="app-record" key={item._id}>
+    {!data ? <LoadingPanel label="Memuat tugas…" /> : <section aria-labelledby="my-tasks-title"><div className="app-section-heading"><h2 id="my-tasks-title">Tugas kamu</h2></div>
+      <StateTabs label="Tugas yang ditampilkan" value={status} onChange={(value) => list.filter("status", value)}
+        tabs={memberTaskTabs.map((value) => ({ value, label: memberTaskTabLabels[value], count: data.counts[value] }))} />
+      {!data.total ? <div className="app-empty"><PixelSpark /><h3>{memberEmpty[status][0]}</h3><p>{memberEmpty[status][1]}</p></div> : <>
+        <div ref={top} className="dash-card-grid" aria-busy={reloading}>{data.rows.map((item) => <article className="app-record" key={item._id}>
           <div className="app-record-top">{item.kind === "flag" ? <><SolveBadge points={item.points} /><FlagBadge /></> : <SubmissionBadge submittedAt={item.submittedAt} late={item.late} />}<ScoreBadge score={item.score} maxScore={item.maxScore} reviewedAt={item.reviewedAt} stale={item.stale} revisionRequestedAt={item.revisionRequestedAt} />{item.status === "closed" && <AssignmentStatusBadge status="closed" />}</div>
           <h3><Link href={assignmentPath(item)}>{item.title}</Link></h3><p className="dash-summary">{item.summary}</p>
           <div className="app-record-bottom"><DueLabel dueAt={item.dueAt} now={now} open={item.status === "published"} /><Link className="text-button" href={assignmentPath(item)}>{item.kind === "flag" ? (item.submittedAt || item.status !== "published" ? "Lihat" : "Kirim flag") : item.revisionRequestedAt !== null ? "Revisi kiriman" : item.status === "published" ? (item.submittedAt ? "Lihat & perbarui" : "Kerjakan") : "Lihat kiriman"}<Arrow /></Link></div>
-        </article>)}</div> : <div className="app-empty"><PixelSpark /><h3>Belum ada tugas.</h3><p>{group.empty}</p></div>}
-      </section>;
-    })}
+        </article>)}</div>
+        <Pagination label="Halaman tugas" noun="tugas" page={data.page} pageCount={data.pageCount} pageSize={data.pageSize} total={data.total}
+          onPage={(next) => list.turnPage(next, top)} onPageSize={(size) => list.go({ pageSize: size, page: 1 })} />
+      </>}
+    </section>}
   </>;
 }
 

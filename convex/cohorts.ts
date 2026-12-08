@@ -143,8 +143,8 @@ export const list = query({
 });
 
 /**
- * One cohort for staff: its teams, mentors and counts, and its active participants by name and role for forming teams
- * (the profile name once signed in), without emails. The participants table reads `participants` a page at a time (#685).
+ * One cohort for staff: its teams' names, mentors and counts. The participants table reads `participants` a page at a
+ * time (#685), and the team section `teamList` (#787), so nothing here is read per participant.
  */
 export const roster = query({
   args: { slug: v.string() },
@@ -167,11 +167,38 @@ export const roster = query({
         return { _id: row._id, ownerId: row.ownerId, role: row.role, name: profile?.fullName || user?.name || "Member", active: !profile?.deactivatedAt };
       })),
       counts: { participants: rows.length, active: active.length, claimed: active.filter((row) => row.ownerId).length },
-      members: await Promise.all(active.map(async (row) => {
-        const profile = row.ownerId ? await ctx.db.query("memberProfiles").withIndex("by_owner", (q) => q.eq("ownerId", row.ownerId!)).unique() : null;
-        return { _id: row._id, name: profile?.fullName ?? row.name, role: row.role, teamId: row.teamId ?? null };
-      })),
     };
+  },
+});
+
+/**
+ * One page of a cohort's teams for staff (#787), by name, each with its active members by name (the profile name once
+ * signed in) and role, without emails. `unassigned` is every active participant without a team, by the name on their
+ * form, for adding to a team; `assigned` counts those with one. Teams and enrolments are one range each, and profiles
+ * are read for the page's members only.
+ */
+export const teamList = query({
+  args: { cohortId: v.id("cohorts"), page: v.number(), pageSize: v.number() },
+  handler: async (ctx, { cohortId, page, pageSize }) => {
+    await requirePermission(ctx, "programs.view");
+    const [teams, enrolments] = await Promise.all([
+      ctx.db.query("teams").withIndex("by_cohort", (q) => q.eq("cohortId", cohortId)).collect(),
+      ctx.db.query("enrolments").withIndex("by_cohort_email", (q) => q.eq("cohortId", cohortId)).collect(),
+    ]);
+    teams.sort((a, b) => a.name.localeCompare(b.name, "id", { numeric: true }));
+    const known = new Set<string>(teams.map((team) => team._id));
+    const active = enrolments.filter((row) => row.status === "active");
+    const byName = (a: { name: string }, b: { name: string }) => a.name.localeCompare(b.name, "id");
+    const unassigned = active.filter((row) => !row.teamId || !known.has(row.teamId)).map((row) => ({ _id: row._id, name: row.name, role: row.role })).sort(byName);
+    const slice = pageSlice(teams.length, page, pageSize);
+    const rows = await Promise.all(teams.slice(slice.start, slice.end).map(async (team) => ({
+      _id: team._id, name: team.name,
+      members: (await Promise.all(active.filter((row) => row.teamId === team._id).map(async (row) => {
+        const profile = row.ownerId ? await ctx.db.query("memberProfiles").withIndex("by_owner", (q) => q.eq("ownerId", row.ownerId!)).unique() : null;
+        return { _id: row._id, name: profile?.fullName ?? row.name, role: row.role };
+      }))).sort(byName),
+    })));
+    return { rows, unassigned, active: active.length, assigned: active.length - unassigned.length, total: teams.length, page: slice.page, pageSize: slice.pageSize, pageCount: slice.pageCount };
   },
 });
 

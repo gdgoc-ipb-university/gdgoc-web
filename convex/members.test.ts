@@ -133,9 +133,9 @@ describe("first-time member onboarding", () => {
     for (const [index, step] of ([1, 2, 3, 4, 5] as const).entries()) await owner.mutation(api.members.saveStep, { step, revision: index, values });
     expect(await owner.query(api.members.profile)).toMatchObject({ nextStep: 6 });
     expect((await owner.query(api.members.profile))?.completedAt).toBeUndefined();
-    await expect(owner.query(api.techSupport.mine, {})).rejects.toThrow("Selesaikan perkenalan");
+    await expect(owner.query(api.techSupport.mine, { page: 1, pageSize: 25 })).rejects.toThrow("Selesaikan perkenalan");
     await owner.mutation(api.members.saveStep, { step: 6, revision: 5, values });
-    expect(await owner.query(api.techSupport.mine, {})).toEqual([]);
+    expect(await owner.query(api.techSupport.mine, { page: 1, pageSize: 25 })).toMatchObject({ rows: [], total: 0 });
   });
 
   it("rejects a community tag sent with any onboarding screen", async () => {

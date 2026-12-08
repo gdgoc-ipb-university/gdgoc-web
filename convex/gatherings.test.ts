@@ -43,6 +43,8 @@ async function world() {
   return { t, owner, core, member, sekben, gathering };
 }
 
+/** A stored row's own fields, without the system ones, to insert a copy. */
+const fieldsOf = <T extends { _id: unknown; _creationTime: number }>(doc: T) => Object.fromEntries(Object.entries(doc).filter(([key]) => !key.startsWith("_"))) as Omit<T, "_id" | "_creationTime">;
 const allGatherings = { search: "", status: "all" as const, page: 1, pageSize: 25 };
 const firstPage = { search: "", page: 1, pageSize: 25 };
 
@@ -166,7 +168,30 @@ describe("gatherings", () => {
     const { owner, core, gathering } = await world();
     await owner.mutation(api.gatherings.setStatus, { id: gathering, status: "open" });
     await owner.mutation(api.gatherings.checkIn, { id: gathering, ownerId: core.id });
-    expect(await core.query(api.gatherings.mine, {})).toEqual([expect.objectContaining({ title: "Rapat Core Team", venue: "Javano Coffee, Private Room 2" })]);
+    expect(await core.query(api.gatherings.mine, { page: 1, pageSize: 25 })).toEqual({ rows: [expect.objectContaining({ title: "Rapat Core Team", venue: "Javano Coffee, Private Room 2" })], total: 1, page: 1, pageSize: 25, pageCount: 1 });
+  });
+
+  it("pages a member's own check-ins newest first, past the newest 50, to them alone (#787)", async () => {
+    const { t, owner, core, member, gathering } = await world();
+    const start = Date.now();
+    await t.run(async (ctx) => {
+      const base = fieldsOf((await ctx.db.get(gathering))!);
+      for (let index = 1; index <= 60; index++) {
+        const id = await ctx.db.insert("gatherings", { ...base, title: `Kumpul ${index}`, status: "closed" });
+        await ctx.db.insert("checkIns", { gatheringId: id, ownerId: core.id, checkedInAt: start + index * 60_000, checkedInBy: owner.id, method: "scan", outsideAudience: false });
+      }
+    });
+    const read = (page: number, pageSize = 25) => core.query(api.gatherings.mine, { page, pageSize });
+    const first = await read(1);
+    expect(first).toMatchObject({ total: 60, page: 1, pageCount: 3 });
+    expect(first.rows.slice(0, 2).map((row) => row.title)).toEqual(["Kumpul 60", "Kumpul 59"]);
+    // The oldest, past the 50 the card page used to stop at, and a page past the end comes back to the last.
+    const last = await read(9);
+    expect(last).toMatchObject({ page: 3, pageCount: 3 });
+    expect(last.rows.map((row) => row.title)).toEqual(Array.from({ length: 10 }, (_, index) => `Kumpul ${10 - index}`));
+    expect((await read(1, 500)).pageSize).toBe(100);
+    expect(await member.query(api.gatherings.mine, { page: 1, pageSize: 25 })).toMatchObject({ rows: [], total: 0 });
+    await expect(t.query(api.gatherings.mine, { page: 1, pageSize: 25 })).rejects.toThrow();
   });
 
   it("deletes check-ins and helper grants with the account", async () => {

@@ -706,3 +706,46 @@ describe("who has not submitted, a page at a time (#685)", () => {
     await expect(other.query(api.assignments.missingContacts, { id })).rejects.toThrow("hanya untuk pemegang izin");
   });
 });
+
+describe("a member's Tugas a page at a time (#787)", () => {
+  it("pages the open tasks soonest first and the closed ones latest first, with the member's own submissions and solves", async () => {
+    const { t, owner, member } = await world();
+    const now = Date.now();
+    const task = (title: string, status: "draft" | "published" | "closed", dueAt: number | undefined, extra: { audience?: ("member" | "core")[]; kind?: "flag" } = {}) =>
+      t.run((ctx) => ctx.db.insert("assignments", { title, description: `Instruksi ${title}`, dueAt, status, revision: 0, createdBy: owner.id, createdAt: now, updatedAt: now, audience: ["member"], ...extra }));
+    const open: Id<"assignments">[] = [];
+    for (let index = 1; index <= 12; index++) open.push(await task(`Buka ${index}`, "published", now + index * hour));
+    await task("Kapan saja", "published", undefined);
+    const flag = await task("Cari flag", "published", now + 100 * hour, { kind: "flag" });
+    const closed: Id<"assignments">[] = [];
+    for (let index = 1; index <= 7; index++) closed.push(await task(`Tutup ${index}`, "closed", now - index * hour));
+    await task("Masih draft", "draft", now + hour);
+    await task("Khusus Core Team", "published", now + hour, { audience: ["core"] });
+    await t.run(async (ctx) => {
+      await ctx.db.insert("assignmentSubmissions", { assignmentId: open[1], ownerId: member.id, answer: "Selesai", revision: 1, submittedAt: now, score: 80, reviewedAt: now + 1 });
+      await ctx.db.insert("assignmentSubmissions", { assignmentId: closed[6], ownerId: member.id, answer: "Telat", revision: 1, submittedAt: now - 6 * hour });
+      await ctx.db.insert("flagSolves", { assignmentId: flag, ownerId: member.id, points: 300, place: 1, solvedAt: now - 5 });
+    });
+    const read = (args: { status: "published" | "closed"; page?: number; pageSize?: number }) => member.query(api.assignments.mine, { page: 1, pageSize: 5, ...args });
+
+    const first = await read({ status: "published" });
+    expect(first).toMatchObject({ counts: { published: 14, closed: 7 }, total: 14, page: 1, pageSize: 5, pageCount: 3 });
+    expect(first.rows.map((row) => row.title)).toEqual(["Buka 1", "Buka 2", "Buka 3", "Buka 4", "Buka 5"]);
+    expect(first.rows[1]).toMatchObject({ submittedAt: now, score: 80, reviewedAt: now + 1, stale: false, summary: "Instruksi Buka 2" });
+    expect(first.rows[0]).toMatchObject({ submittedAt: null, score: null });
+    // Past the end comes back to the last page; tasks without a deadline come last.
+    const last = await read({ status: "published", page: 9 });
+    expect(last).toMatchObject({ page: 3, pageCount: 3 });
+    expect(last.rows.map((row) => [row.title, row.points, row.submittedAt])).toEqual([["Buka 11", null, null], ["Buka 12", null, null], ["Cari flag", 300, now - 5], ["Kapan saja", null, null]]);
+    expect((await read({ status: "published", pageSize: 500 })).pageSize).toBe(100);
+
+    const ended = await read({ status: "closed", page: 2 });
+    expect(ended).toMatchObject({ total: 7, page: 2, pageCount: 2 });
+    expect(ended.rows.map((row) => [row.title, row.status, row.submittedAt])).toEqual([["Tutup 6", "closed", null], ["Tutup 7", "closed", now - 6 * hour]]);
+
+    // Only members who finished onboarding and are active.
+    await expect(t.query(api.assignments.mine, { status: "published", page: 1, pageSize: 5 })).rejects.toThrow();
+    await owner.mutation(api.dashboard.setActive, { ownerId: member.id, active: false });
+    await expect(read({ status: "published" })).rejects.toThrow("dinonaktifkan");
+  });
+});

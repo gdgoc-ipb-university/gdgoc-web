@@ -2,7 +2,7 @@
 
 import { usePathname, useSearchParams } from "next/navigation";
 import { useEffect, useRef, useState, type ReactNode, type RefObject } from "react";
-import { listParamsString, readListParams, type ListParams, type ListSpec } from "@/lib/list-params";
+import { listParamKeys, listParamsString, readListParams, type ListParams, type ListSpec } from "@/lib/list-params";
 import { PixelIcon } from "../pixel-icons";
 
 // The pieces every staff list shares: its state in the URL, the search box, the state tabs with counts, and the empty
@@ -15,12 +15,16 @@ const count = new Intl.NumberFormat("id-ID");
  * A list's search, filters, page and page size, read from the URL and written back to it: a change of filter or page
  * adds a history entry, so back and forward move between them, and typing replaces one 300 ms after the last key.
  * `input` is the search box's text, which runs ahead of `state.search` while the viewer types. A list inside a page's
- * tab names that tab's key in `keep`, so its reset leaves the tab open.
+ * tab names that tab's key in `keep`, so its reset leaves the tab open. Two lists on one page (#787) each set `shared`,
+ * which keeps the other's params as they are, and the second puts a `prefix` before its keys.
  */
-export function useListParams<F extends Record<string, string>>(spec: ListSpec<F>, { keep = [] }: { keep?: readonly (keyof F & string)[] } = {}) {
+export function useListParams<F extends Record<string, string>>(spec: ListSpec<F>, { keep = [], prefix = "", shared = false }: { keep?: readonly (keyof F & string)[]; prefix?: string; shared?: boolean } = {}) {
   const pathname = usePathname();
-  const state = readListParams(useSearchParams(), spec);
-  const href = (change: Change<F>) => `${pathname}${listParamsString({ ...state, ...change, filters: { ...state.filters, ...change.filters } as F }, spec)}`;
+  const params = useSearchParams();
+  const state = readListParams(params, spec, prefix);
+  const own = listParamKeys(spec, prefix);
+  const others = shared ? [...params.entries()].filter(([key]) => !own.includes(key)) : [];
+  const href = (change: Change<F>) => `${pathname}${listParamsString({ ...state, ...change, filters: { ...state.filters, ...change.filters } as F }, spec, prefix, others)}`;
   function go(change: Change<F>, how: "push" | "replace" = "push") {
     if (how === "push") window.history.pushState(null, "", href(change)); else window.history.replaceState(null, "", href(change));
   }

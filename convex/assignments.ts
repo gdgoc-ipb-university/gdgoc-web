@@ -12,7 +12,7 @@ import { storedFileInUse } from "./photos";
 import { memberOptions } from "./memberOptions";
 import { inCohortRoles } from "../src/lib/cohort";
 import { parseRichDoc, richField, richLength, richText } from "../src/lib/rich-text";
-import { assignmentAudience, assignmentListFilters, assignmentLimits, assignmentMaxScore, cleanFileName, fileProblem, fromJakartaInput, inAudience, isLate, isStaleReview, matchesAssignment, maxSlugLength, maxSubmissionFiles, normalizeAssignment, parseRubric, pendingFileLifetime, reservedSlugs, slugify, submissionFilters, submissionState, validateAssignment, type RubricScore, type AssignmentListFilter, type SubmissionFilter } from "../src/lib/assignment";
+import { assignmentAudience, assignmentListFilters, assignmentLimits, assignmentMaxScore, cleanFileName, fileProblem, fromJakartaInput, inAudience, isLate, isStaleReview, matchesAssignment, maxSlugLength, memberTaskTabs, maxSubmissionFiles, normalizeAssignment, parseRubric, pendingFileLifetime, reservedSlugs, slugify, submissionFilters, submissionState, validateAssignment, type RubricScore, type AssignmentListFilter, type SubmissionFilter } from "../src/lib/assignment";
 import { pageSlice } from "../src/lib/member-table";
 import { flagPointsOf, normalizeFlag, parseFlagPoints, validateFlag, type FlagInput } from "../src/lib/flag-task";
 import { checkFlag, flagOf, flagSummary, removeFlagRows, setFlag, solveOf, solvesOf, type FlagResult } from "./flags";
@@ -185,12 +185,11 @@ async function findAssignment(ctx: QueryCtx, slugOrId: string) {
  * Up to `limit` tasks of one status by deadline in `order`, then up to `limit` without a deadline (#276), oldest first
  * for "asc". The index puts a missing deadline before every date, so the two are read as separate ranges.
  */
-export async function byStatusDue(ctx: QueryCtx, status: Doc<"assignments">["status"], order: "asc" | "desc", limit: number) {
-  const [dated, undated] = await Promise.all([
-    ctx.db.query("assignments").withIndex("by_status_due", (q) => q.eq("status", status).gt("dueAt", undefined)).order(order).take(limit),
-    ctx.db.query("assignments").withIndex("by_status_due", (q) => q.eq("status", status).eq("dueAt", undefined)).order(order).take(limit),
-  ]);
-  return [...dated, ...undated];
+export async function byStatusDue(ctx: QueryCtx, status: Doc<"assignments">["status"], order: "asc" | "desc", limit?: number) {
+  const dated = ctx.db.query("assignments").withIndex("by_status_due", (q) => q.eq("status", status).gt("dueAt", undefined)).order(order);
+  const undated = ctx.db.query("assignments").withIndex("by_status_due", (q) => q.eq("status", status).eq("dueAt", undefined)).order(order);
+  const [withDue, withoutDue] = await Promise.all(limit === undefined ? [dated.collect(), undated.collect()] : [dated.take(limit), undated.take(limit)]);
+  return [...withDue, ...withoutDue];
 }
 
 async function submissionsOf(ctx: QueryCtx | MutationCtx, id: Id<"assignments">) {
@@ -627,6 +626,19 @@ export const reviewing = query({
 
 // ——— Members ———
 
+/** A task as a member's lists show it, with their own submission, or their solve of a flag task. */
+function memberView(assignment: Doc<"assignments">, mine: Doc<"assignmentSubmissions"> | null, solve: Doc<"flagSolves"> | null) {
+  return {
+    _id: assignment._id, slug: assignment.slug, title: assignment.title, summary: assignment.description.slice(0, 220), dueAt: assignment.dueAt ?? null, status: assignment.status,
+    // A solved flag task counts as handed in, at its solve time, with its locked points.
+    kind: assignment.kind ?? null, points: solve?.points ?? null,
+    submittedAt: mine?.submittedAt ?? solve?.solvedAt ?? null, late: mine ? isLate(mine.submittedAt, assignment.dueAt) : false,
+    maxScore: assignmentMaxScore(assignment), score: mine?.score ?? null, reviewedAt: mine?.reviewedAt ?? null, stale: mine ? isStaleReview(mine) : false,
+    revisionRequestedAt: mine?.revisionRequestedAt ?? null,
+  };
+}
+
+/** The member's nearest tasks for the overview and the profile's counts: up to 100 open and 50 closed of each kind of deadline. */
 export const list = query({
   args: {},
   handler: async (ctx) => {
@@ -636,16 +648,36 @@ export const list = query({
     const [open, ended] = await Promise.all([byStatusDue(ctx, "published", "asc", 100), byStatusDue(ctx, "closed", "desc", 50)]);
     return Promise.all([...open, ...ended].filter((assignment) => reaches(assignment, access)).map(async (assignment) => {
       const mine = await ctx.db.query("assignmentSubmissions").withIndex("by_assignment_owner", (q) => q.eq("assignmentId", assignment._id).eq("ownerId", user._id)).unique();
-      // A solved flag task counts as handed in, at its solve time, with its locked points.
-      const solve = assignment.kind === "flag" ? await solveOf(ctx, assignment._id, user._id) : null;
-      return {
-        _id: assignment._id, slug: assignment.slug, title: assignment.title, summary: assignment.description.slice(0, 220), dueAt: assignment.dueAt ?? null, status: assignment.status,
-        kind: assignment.kind ?? null, points: solve?.points ?? null,
-        submittedAt: mine?.submittedAt ?? solve?.solvedAt ?? null, late: mine ? isLate(mine.submittedAt, assignment.dueAt) : false,
-        maxScore: assignmentMaxScore(assignment), score: mine?.score ?? null, reviewedAt: mine?.reviewedAt ?? null, stale: mine ? isStaleReview(mine) : false,
-        revisionRequestedAt: mine?.revisionRequestedAt ?? null,
-      };
+      return memberView(assignment, mine, assignment.kind === "flag" ? await solveOf(ctx, assignment._id, user._id) : null);
     }));
+  },
+});
+
+/**
+ * One page of the member's Tugas tab (#787): the tasks open now, soonest deadline first, or those closed, latest first;
+ * tasks without a deadline come after each. `counts` gives both tabs. It reads both statuses' tasks in their
+ * `by_status_due` ranges and the member's own submissions and solves in one `by_owner` range each, so nothing is read
+ * per task, and every closed task can be reached.
+ */
+export const mine = query({
+  args: { status: v.union(...memberTaskTabs.map((value) => v.literal(value))), page: v.number(), pageSize: v.number() },
+  handler: async (ctx, { status, page, pageSize }) => {
+    const access = await reachOf(ctx, await requireMemberPermissions(ctx));
+    const [open, ended, submissions, solves] = await Promise.all([
+      byStatusDue(ctx, "published", "asc"), byStatusDue(ctx, "closed", "desc"),
+      ctx.db.query("assignmentSubmissions").withIndex("by_owner", (q) => q.eq("ownerId", access.user._id)).collect(),
+      ctx.db.query("flagSolves").withIndex("by_owner", (q) => q.eq("ownerId", access.user._id)).collect(),
+    ]);
+    const tabs = { published: open.filter((assignment) => reaches(assignment, access)), closed: ended.filter((assignment) => reaches(assignment, access)) };
+    const submitted = new Map(submissions.map((row) => [row.assignmentId, row]));
+    const solved = new Map(solves.map((row) => [row.assignmentId, row]));
+    const shown = tabs[status];
+    const slice = pageSlice(shown.length, page, pageSize);
+    return {
+      rows: shown.slice(slice.start, slice.end).map((assignment) => memberView(assignment, submitted.get(assignment._id) ?? null, assignment.kind === "flag" ? solved.get(assignment._id) ?? null : null)),
+      counts: { published: tabs.published.length, closed: tabs.closed.length },
+      total: shown.length, page: slice.page, pageSize: slice.pageSize, pageCount: slice.pageCount,
+    };
   },
 });
 

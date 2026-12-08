@@ -15,6 +15,8 @@ import {
 import { dateLabel, LoadingPanel } from "../appreciation/shared";
 import { PixelIcon } from "../pixel-icons";
 import { useNow } from "./shared";
+import { Pagination, useKeptResult } from "./data-table";
+import { useListParams, useServerPage } from "./list-tools";
 import { RichTextEditor } from "./rich-text-editor";
 
 export const techSupportPath = "/dashboard/tech-support";
@@ -117,26 +119,36 @@ function RequestForm({ disabled, contact }: { disabled: boolean; contact: Pick<T
   </form>;
 }
 
-/** Members ask for a mentor and follow their own requests. Any active, onboarded member can; the server decides. */
+const mineSpec = {};
+
+/**
+ * Members ask for a mentor and follow their own requests, a page at a time (#787) with the page in the URL. Any active,
+ * onboarded member can; the server decides.
+ */
 export function TechSupportPage() {
-  const rows = useQuery(api.techSupport.mine, {});
-  const open = rows?.filter((row) => row.status !== "closed").length ?? 0;
-  const last = rows?.find((row) => row.whatsapp);
+  const list = useListParams(mineSpec);
+  const { page, pageSize } = list.state;
+  const { data, reloading } = useKeptResult(useQuery(api.techSupport.mine, { page, pageSize }));
+  useServerPage(list, data && !reloading ? data.page : undefined);
+  const top = useRef<HTMLElement>(null);
   return <>
     <div className="dash-intro"><p className="eyebrow">TECH SUPPORT</p><h1>Tech Support.</h1>
       <p>Sedang bersiap ikut kompetisi di luar komunitas? Ceritakan lomba dan progresmu, lalu GDGoC IPB mencarikan mentor yang cocok. Permintaan dibalas paling lama {techSupportResponseDays} hari kerja. <Link className="text-link" href="/program/tech-support">Lihat alur dan mentornya</Link>.</p></div>
-    {rows === undefined ? <LoadingPanel label="Memuat permintaanmu…" /> : <div className="dash-support-layout">
-      <RequestForm disabled={open >= maxOpenRequests} contact={{ whatsapp: last?.whatsapp ? whatsappLabel(last.whatsapp) : "", discord: last?.discord ?? "" }} />
-      <section aria-labelledby="support-mine-title" className="dash-support-mine">
+    {data === undefined ? <LoadingPanel label="Memuat permintaanmu…" /> : <div className="dash-support-layout">
+      <RequestForm disabled={data.open >= maxOpenRequests} contact={{ whatsapp: data.contact?.whatsapp ? whatsappLabel(data.contact.whatsapp) : "", discord: data.contact?.discord ?? "" }} />
+      <section ref={top} aria-labelledby="support-mine-title" className="dash-support-mine dash-narrow-list">
         <h2 id="support-mine-title">Permintaanmu</h2>
-        {!rows.length ? <div className="app-empty"><h3>Belum ada permintaan.</h3><p>Permintaan yang kamu kirim muncul di sini dengan statusnya dan nama mentor yang dicocokkan.</p></div>
-          : <ul className="dash-support-list">{rows.map((row) => <li key={row._id} className="app-panel">
+        {!data.total ? <div className="app-empty"><h3>Belum ada permintaan.</h3><p>Permintaan yang kamu kirim muncul di sini dengan statusnya dan nama mentor yang dicocokkan.</p></div> : <>
+          <ul className="dash-support-list" aria-busy={reloading}>{data.rows.map((row) => <li key={row._id} className="app-panel">
             <span className="dash-badges"><TechSupportStatusBadge status={row.status} /></span>
             <h3><a href={row.competitionUrl} target="_blank" rel="noreferrer">{row.competition}<PixelIcon name="external-link" size={16} /></a></h3>
             <p className="app-small">Tenggat {deadlineLabel(row.deadline)} · {row.participation === "team" ? `Tim: ${row.teamName}` : "Sendiri"} · dikirim {dateLabel(row.submittedAt)}</p>
             <p className="app-small">{row.helpKinds.join(", ")}</p>
             <p>{row.mentorName && row.status !== "new" ? <>Mentor: <strong>{row.mentorName}</strong>. Tim Tech Support akan menghubungimu untuk konsultasi pertama.</> : row.status === "closed" ? "Permintaan ini sudah ditutup." : "Mentor sedang dicarikan."}</p>
-          </li>)}</ul>}
+          </li>)}</ul>
+          <Pagination label="Halaman permintaanmu" noun="permintaan" page={data.page} pageCount={data.pageCount} pageSize={data.pageSize} total={data.total}
+            onPage={(next) => list.turnPage(next, top)} onPageSize={(size) => list.go({ pageSize: size, page: 1 })} />
+        </>}
       </section>
     </div>}
   </>;

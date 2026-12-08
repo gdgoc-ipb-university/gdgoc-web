@@ -4,17 +4,21 @@ import userEvent from "@testing-library/user-event";
 import axe from "axe-core";
 import jsQR from "jsqr";
 import { getFunctionName, type FunctionReference } from "convex/server";
-import { qrisLifetimeMs } from "@/lib/league-payment";
+import { claimTimeoutMs, qrisLifetimeMs } from "@/lib/league-payment";
 import { qrMatrix } from "@/lib/qr";
 import { techLeagueFees } from "@/lib/tech-league";
 import { LeagueTeamHome } from "./home";
+import { narrow } from "./server-clock";
 
 // The Pendaftaran step once payment opens (#461), against a fake Convex on 10 December, 10.00 WIB.
 const pay = vi.fn(async () => "p1");
+/** How far the phone's clock runs ahead of the server's (#807); `leaguePayments.clock` answers the server's time. */
+let ahead = 0;
+const clock = vi.fn(async () => Date.now() - ahead);
 const queries: Record<string, unknown> = {};
 vi.mock("convex/react", () => ({
   useQuery: (ref: FunctionReference<"query">, args: unknown) => args === "skip" ? undefined : queries[getFunctionName(ref)],
-  useMutation: (ref: FunctionReference<"mutation">) => getFunctionName(ref) === "leaguePayments:pay" ? pay : vi.fn(async () => null),
+  useMutation: (ref: FunctionReference<"mutation">) => ({ "leaguePayments:pay": pay, "leaguePayments:clock": clock })[getFunctionName(ref)] ?? vi.fn(async () => null),
 }));
 
 const now = Date.parse("2026-12-10T10:00:00+07:00");
@@ -39,6 +43,8 @@ function show(data: ReturnType<typeof mine>, current: unknown = null) {
   const steps = (section: "status" | "pendaftaran") => <div data-section={section}><LeagueTeamHome mine={data as any} forming="open" onInvite={() => {}} section={section} /></div>;
   return render(<>{steps("status")}{steps("pendaftaran")}</>);
 }
+/** Lets the first reading of the server's clock answer: until then a code being made or out shows "Memuat pembayaran…". */
+const settle = () => act(async () => {});
 const next = () => screen.getByRole("region", { name: screen.getByText("LANGKAH BERIKUTNYA").nextElementSibling!.textContent! });
 const step = () => within(document.querySelector<HTMLElement>('[data-section="pendaftaran"]')!).getByRole("heading", { level: 2, name: "Pendaftaran" }).closest("li")!;
 const accessible = async (container: HTMLElement) => {
@@ -47,7 +53,7 @@ const accessible = async (container: HTMLElement) => {
 };
 
 beforeEach(() => { vi.useFakeTimers({ toFake: ["Date"] }); vi.setSystemTime(now); });
-afterEach(() => { cleanup(); vi.useRealTimers(); pay.mockClear(); delete queries["leaguePayments:banks"]; });
+afterEach(() => { cleanup(); vi.useRealTimers(); pay.mockClear(); ahead = 0; delete queries["leaguePayments:banks"]; });
 
 describe("paying on the team home", () => {
   it("asks the captain to pay, by QRIS unless a bank is picked for a virtual account", async () => {
@@ -79,6 +85,7 @@ describe("paying on the team home", () => {
 
   it("shows a live QRIS code that scans to Ngonlenin's string, with its breakdown, a countdown to the second and our reference", async () => {
     const { container } = show(mine(), attempt());
+    await settle();
     const registration = step();
     expect(within(registration).getByRole("heading", { level: 3 }).textContent).toBe("Menunggu pembayaran");
     // The code is for the total, and the step says what it is made of.
@@ -102,10 +109,11 @@ describe("paying on the team home", () => {
     await accessible(container);
   });
 
-  it("counts a QRIS code down each second, reds its last 30 seconds, and turns it expired at zero without a reload", () => {
+  it("counts a QRIS code down each second, reds its last 30 seconds, and turns it expired at zero without a reload", async () => {
     vi.useRealTimers();
     vi.useFakeTimers({ toFake: ["Date", "setInterval", "clearInterval"], now });
     show(mine(), attempt({ expiresAt: now + qrisLifetimeMs, createdAt: now }));
+    await settle();
     const timer = () => within(step()).getByRole("timer");
     expect(timer().textContent).toBe("02:30");
     act(() => { vi.advanceTimersByTime(1000); });
@@ -121,8 +129,9 @@ describe("paying on the team home", () => {
     expect(within(step()).getByRole("button", { name: "Buat pembayaran baru" })).toBeTruthy();
   });
 
-  it("shows a virtual account's bank, number and exact total, with a copy button", () => {
+  it("shows a virtual account's bank, number and exact total, with a copy button", async () => {
     show(mine(), attempt({ method: "va", bank: "mandiri", qrCode: null, vaNumber: "8908123456789012", amount: 157436, fee: 7436 }));
+    await settle();
     const registration = step();
     expect(registration.querySelector(".league-pay-receipt")!.textContent).toBe("Biaya pendaftaranRp150.000Biaya layanan pembayaranRp7.436Total bayarRp157.436");
     expect(registration.textContent).toContain("BankMandiri");
@@ -136,6 +145,7 @@ describe("paying on the team home", () => {
   it("makes a new payment with the same method and bank in one tap once the code expired, or opens the choice", async () => {
     const user = userEvent.setup();
     const { container } = show(mine(), attempt({ expiresAt: now - minute }));
+    await settle();
     let registration = step();
     expect(within(registration).getByRole("heading", { level: 3 }).textContent).toBe("Kode pembayaran kedaluwarsa");
     expect(registration.textContent).toContain("Kode QRIS untuk Rp154.959 berlaku sampai 09.59 WIB dan sudah tidak bisa dipakai.");
@@ -165,6 +175,7 @@ describe("paying on the team home", () => {
     cleanup();
     queries["leaguePayments:banks"] = ["bni", "bri", "mandiri", "permata"];
     show(mine(), attempt({ method: "va", bank: "bca", qrCode: null, vaNumber: "8908123456789012", expiresAt: now - minute }));
+    await settle();
     expect(within(step()).queryByRole("button", { name: "Ganti cara bayar" })).toBeNull();
     expect((within(step()).getByRole("radio", { name: /^Virtual account/ }) as HTMLInputElement).checked).toBe(true);
     expect(within(step()).getByRole("button", { name: "Buat pembayaran baru" })).toBeTruthy();
@@ -181,12 +192,14 @@ describe("paying on the team home", () => {
   it("waits while Ngonlenin makes the code, and says what to do after a failure", async () => {
     const user = userEvent.setup();
     show(mine(), attempt({ status: "claimed", qrCode: null, expiresAt: null, createdAt: now - 5000 }));
+    await settle();
     expect(within(step()).getByRole("heading", { level: 3 }).textContent).toBe("Menyiapkan kode pembayaran");
     expect(step().textContent).toContain("Ngonlenin sedang membuat kode QRIS untuk Rp154.959.");
     cleanup();
     // No code was made, or a claim Ngonlenin never answered: nothing to pay yet.
     for (const failed of [attempt({ status: "failed", qrCode: null, expiresAt: null }), attempt({ status: "claimed", qrCode: null, expiresAt: null, createdAt: now - 3 * minute })]) {
       const { container } = show(mine(), failed);
+      await settle();
       const registration = step();
       expect(within(registration).getByRole("heading", { level: 3 }).textContent).toBe("Kode pembayaran belum berhasil dibuat");
       expect(registration.textContent).toContain("Ngonlenin belum bisa membuat kode QRIS untuk Rp154.959, jadi belum ada yang perlu dibayar.");
@@ -274,5 +287,101 @@ describe("paying on the team home", () => {
       expect(step().textContent).toContain("Harga gelombang timmu belum ditetapkan panitia.");
       expect(within(step()).queryByRole("button")).toBeNull();
     } finally { wave.price = price; }
+  });
+});
+
+describe("on a phone whose clock is minutes off (#807)", () => {
+  const heading = () => within(step()).getByRole("heading", { level: 3 }).textContent;
+  const timer = () => within(step()).getByRole("timer").textContent;
+  /** The phone's clock `off` ahead of the server's, which reads `now`; a second ticks on both. */
+  const phone = (off: number) => { vi.useRealTimers(); vi.useFakeTimers({ toFake: ["Date", "setInterval", "clearInterval"], now: now + off }); ahead = off; };
+  const tick = (ms: number) => act(() => { vi.advanceTimersByTime(ms); });
+  const clocks = [["5 minutes fast", 5 * minute], ["5 minutes slow", -5 * minute]] as const;
+
+  it.each(clocks)("takes a QRIS code from claimed to pending to expired on the server's clock, with the phone %s", async (_, off) => {
+    phone(off);
+    show(mine(), attempt({ status: "claimed", qrCode: null, expiresAt: null, createdAt: now }));
+    // No state shows on the phone's clock before the first reading.
+    expect(step().textContent).toContain("Memuat pembayaran…");
+    await settle();
+    expect(heading()).toBe("Menyiapkan kode pembayaran");
+    // Ngonlenin answers five seconds later, and the code lives 150 seconds from then on the server's clock.
+    queries["leaguePayments:current"] = attempt({ createdAt: now, expiresAt: now + 5000 + qrisLifetimeMs });
+    tick(5000);
+    expect(heading()).toBe("Menunggu pembayaran");
+    expect(timer()).toBe("02:30");
+    expect(step().textContent).toContain("Berlaku sampai 10.02 WIB");
+    tick(qrisLifetimeMs - 1000);
+    expect(timer()).toBe("00:01");
+    tick(1000);
+    expect(heading()).toBe("Kode pembayaran kedaluwarsa");
+    expect(within(step()).queryByRole("img")).toBeNull();
+  });
+
+  it.each(clocks)("fails a claim Ngonlenin never answered two minutes after it was made on the server's clock, with the phone %s", async (_, off) => {
+    phone(off);
+    show(mine(), attempt({ status: "claimed", qrCode: null, expiresAt: null, createdAt: now - claimTimeoutMs + 1000 }));
+    await settle();
+    expect(heading()).toBe("Menyiapkan kode pembayaran");
+    tick(1000);
+    expect(heading()).toBe("Kode pembayaran belum berhasil dibuat");
+  });
+
+  it.each(clocks)("shows a virtual account's time left and expiry on the server's clock, and an expired one expired, with the phone %s", async (_, off) => {
+    phone(off);
+    const va = { method: "va", bank: "mandiri", qrCode: null, vaNumber: "8908123456789012", amount: 157436, fee: 7436 };
+    show(mine(), attempt(va));
+    await settle();
+    expect(timer()).toBe("45:00");
+    expect(step().textContent).toContain("Berlaku sampai 10.45 WIB");
+    cleanup();
+    show(mine(), attempt({ ...va, expiresAt: now - 1000 }));
+    await settle();
+    expect(heading()).toBe("Kode pembayaran kedaluwarsa");
+    expect(step().textContent).toContain("Nomor virtual account Mandiri untuk Rp157.436 berlaku sampai 09.59 WIB");
+    expect(within(step()).queryByRole("button", { name: "Salin nomor" })).toBeNull();
+  });
+
+  it("shows the code pay hands back when the page took it for expired, so the button always does something", async () => {
+    const user = userEvent.setup();
+    const live = attempt({ createdAt: now - 90_000, expiresAt: now + minute });
+    // The first reading fails, so the page goes by the phone's clock, 5 minutes fast, and a code with a minute left looks expired.
+    phone(5 * minute);
+    clock.mockRejectedValueOnce(new Error("offline"));
+    show(mine(), live);
+    await settle();
+    expect(heading()).toBe("Kode pembayaran kedaluwarsa");
+    // pay hands back the code the server still holds, and the reading after it shows that code with its time left.
+    await user.click(within(step()).getByRole("button", { name: "Buat pembayaran baru" }));
+    await settle();
+    expect(pay).toHaveBeenCalledTimes(1);
+    expect(heading()).toBe("Menunggu pembayaran");
+    expect(timer()).toBe("01:00");
+    cleanup();
+    // The same when the phone's clock is set 5 minutes ahead after the page read the server's.
+    phone(0);
+    show(mine(), live);
+    await settle();
+    expect(timer()).toBe("01:00");
+    ahead = 5 * minute;
+    vi.setSystemTime(Date.now() + ahead);
+    tick(1000);
+    expect(heading()).toBe("Kode pembayaran kedaluwarsa");
+    await user.click(within(step()).getByRole("button", { name: "Buat pembayaran baru" }));
+    await settle();
+    expect(heading()).toBe("Menunggu pembayaran");
+    expect(timer()).toBe("00:59");
+  });
+
+  it("narrows the server's clock with each reading, and starts over when the phone's clock was changed", () => {
+    // Sent at 1.000 and answered at 1.400 on the phone, the server read 301.200: it is 299.800 to 300.200 ahead.
+    let skew = narrow(null, 1000, 301_200, 1400);
+    expect(skew).toEqual({ low: 299_800, high: 300_200 });
+    skew = narrow(skew, 5000, 305_100, 5200);
+    expect(skew).toEqual({ low: 299_900, high: 300_100 });
+    // A slow answer inside the range changes nothing.
+    expect(narrow(skew, 9000, 310_000, 13_000)).toEqual(skew);
+    // The phone's clock set 5 minutes slower: the next reading falls outside the range, which starts over.
+    expect(narrow(skew, 10_000, 610_000, 10_200)).toEqual({ low: 599_800, high: 600_000 });
   });
 });

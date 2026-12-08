@@ -20,19 +20,27 @@ const requestInput = v.object({
 });
 
 /**
- * The caller's own requests, newest first, with the status and the matched mentor. Handler notes stay in the queue. The
- * form prefills the contact from the newest request that has one.
+ * One page of the caller's own requests (#787), newest first, with the status and the matched mentor, from one
+ * `by_owner` range. Handler notes stay in the queue. `open` counts the requests still running, which the form limits,
+ * and `contact` is the newest request's WhatsApp number and Discord username, which the form prefills.
  */
 export const mine = query({
-  args: {},
-  handler: async (ctx) => {
+  args: { page: v.number(), pageSize: v.number() },
+  handler: async (ctx, { page, pageSize }) => {
     const { user } = await requireTechSupportRequester(ctx);
-    const rows = await ctx.db.query("techSupportRequests").withIndex("by_owner", (q) => q.eq("ownerId", user._id)).order("desc").take(50);
-    return rows.map((row) => ({
-      _id: row._id, competition: row.competition, competitionUrl: row.competitionUrl, deadline: row.deadline, participation: row.participation,
-      teamName: row.teamName ?? null, helpKinds: row.helpKinds, progress: row.progress, status: row.status,
-      whatsapp: row.whatsapp ?? null, discord: row.discord ?? null, mentorName: row.mentorName ?? null, submittedAt: row.submittedAt, updatedAt: row.updatedAt,
-    }));
+    const all = await ctx.db.query("techSupportRequests").withIndex("by_owner", (q) => q.eq("ownerId", user._id)).order("desc").collect();
+    const slice = pageSlice(all.length, page, pageSize);
+    const last = all.find((row) => row.whatsapp);
+    return {
+      rows: all.slice(slice.start, slice.end).map((row) => ({
+        _id: row._id, competition: row.competition, competitionUrl: row.competitionUrl, deadline: row.deadline, participation: row.participation,
+        teamName: row.teamName ?? null, helpKinds: row.helpKinds, progress: row.progress, status: row.status,
+        mentorName: row.mentorName ?? null, submittedAt: row.submittedAt, updatedAt: row.updatedAt,
+      })),
+      open: all.filter((row) => row.status !== "closed").length,
+      contact: last ? { whatsapp: last.whatsapp ?? null, discord: last.discord ?? null } : null,
+      total: all.length, page: slice.page, pageSize: slice.pageSize, pageCount: slice.pageCount,
+    };
   },
 });
 

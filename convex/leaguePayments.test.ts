@@ -213,6 +213,22 @@ describe("paying a team's registration", () => {
     expect(await captain.query(api.leaguePayments.current, {})).toMatchObject({ _id: second, method: "va", bank: "bri", status: "pending" });
   });
 
+  it("tells the payment step the server's time, the clock pay judges a live code by (#807)", async () => {
+    const { t, captain, attempts } = await world();
+    // Anyone may ask: it says only the time.
+    expect(await t.mutation(api.leaguePayments.clock, {})).toBe(Date.now());
+    const first = await captain.mutation(api.leaguePayments.pay, { method: "qris" });
+    await runDue(t);
+    const expiresAt = (await attempts())[0].expiresAt!;
+    // Each call reads the clock again, never a cached answer. Until the code's expiry by that clock, pay hands it back.
+    vi.setSystemTime(expiresAt - 1);
+    expect(await captain.mutation(api.leaguePayments.clock, {})).toBe(expiresAt - 1);
+    expect(await captain.mutation(api.leaguePayments.pay, { method: "qris" })).toBe(first);
+    vi.setSystemTime(expiresAt);
+    expect(await captain.mutation(api.leaguePayments.clock, {})).toBe(expiresAt);
+    expect(await captain.mutation(api.leaguePayments.pay, { method: "qris" })).not.toBe(first);
+  });
+
   it("releases the claim when Ngonlenin fails, so the captain can try again at once", async () => {
     const { t, ngonlenin, captain, attempts } = await world();
     ngonlenin.fail = () => Response.json({ code: "INTERNAL_ERROR", message: "AsteriPay checkout ditolak: Invalid parameters" }, { status: 500 });

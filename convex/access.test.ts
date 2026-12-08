@@ -374,6 +374,7 @@ const OPEN: Record<string, string> = {
   "leagueUploads.download": "the file's own team, or a holder of league.view with a log line; during a view, as the viewed account, logged under the staff account (leagueUploads.test.ts)",
   "leaguePayments.pay": "own team, its captain (leaguePayments.test.ts)", "leaguePayments.current": "own team's latest attempt, its captain only (leaguePayments.test.ts)",
   "leaguePayments.banks": "public: the virtual account banks the deployment's Ngonlenin API takes (leaguePayments.test.ts)",
+  "leaguePayments.clock": "public: the server's time, for the payment step's countdown (leaguePayments.test.ts)",
   "techSupport.mine": "own requests, active members", "techSupport.submit": "own request, active members (techSupport.test.ts)",
   "discord.mine": "own Discord link, during onboarding too", "discord.unlink": "own Discord link, any signed-in account (discord.test.ts)",
   "discord.retryJoin": "own Discord link, active accounts (discord.test.ts)",

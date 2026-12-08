@@ -166,6 +166,7 @@ const queries: [string, Any, Role[], (ids: Ids) => object][] = [
   ["flags.solves", api.flags.solves, STAFF, (ids) => ({ id: ids.flagTask, search: "", page: 1, pageSize: 25 })],
   ["cohorts.list", api.cohorts.list, STAFF, () => ({})],
   ["cohorts.roster", api.cohorts.roster, STAFF, () => ({ slug: "catalyst-2026" })],
+  ["cohorts.teamList", api.cohorts.teamList, STAFF, (ids) => ({ cohortId: ids.cohort, page: 1, pageSize: 25 })],
   ["cohorts.participants", api.cohorts.participants, STAFF, (ids) => ({ cohortId: ids.cohort, search: "", role: "all", status: "all", team: "all", page: 1, pageSize: 25 })],
   ["cohorts.importRoster", api.cohorts.importRoster, STAFF, (ids) => ({ cohortId: ids.cohort })],
   ["assignments.slugPreview", api.assignments.slugPreview, STAFF, () => ({ slug: "tugas-baru" })],
@@ -295,7 +296,7 @@ const KEYS: Record<string, [Permission, ...Permission[]]> = {
   "assignments.adminList": ["assignments.manage"], "assignments.staffList": ["assignments.manage"], "assignments.slugPreview": ["assignments.manage"], "assignments.create": ["assignments.manage"],
   "assignments.update": ["assignments.manage"], "assignments.setStatus": ["assignments.manage"], "assignments.remove": ["assignments.manage"],
   "assignments.setReviewer": ["assignments.manage"], "assignments.reviewerOptions": ["assignments.manage"], "flags.solves": ["assignments.review"],
-  "cohorts.list": ["programs.view"], "cohorts.roster": ["programs.view"], "cohorts.participants": ["programs.view"], "cohorts.importRoster": ["programs.manage"],
+  "cohorts.list": ["programs.view"], "cohorts.roster": ["programs.view"], "cohorts.teamList": ["programs.view"], "cohorts.participants": ["programs.view"], "cohorts.importRoster": ["programs.manage"],
   ...Object.fromEntries(["create", "update", "importEnrolments", "setRole", "setStatus", "setEmail", "setMentor", "mentorOptions", "createTeam", "renameTeam", "deleteTeam", "setTeam"]
     .map((name) => [`cohorts.${name}`, ["programs.manage"]])),
   ...Object.fromEntries(["get", "exportCheckIns", "create", "update", "setStatus", "remove", "setHelper", "helperOptions", "removeCheckIn"].map((name) => [`gatherings.${name}`, ["gatherings.manage"]])),

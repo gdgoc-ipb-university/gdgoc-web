@@ -6,7 +6,7 @@ import axe from "axe-core";
 import { getFunctionName, type FunctionReference } from "convex/server";
 import { catalystCohort } from "@/lib/cohort";
 import { pageSlice } from "@/lib/member-table";
-import { ProgramRoster } from "./program";
+import { ProgramRoster, ProgramsPage } from "./program";
 import { ViewerContext, type DashboardViewer } from "./viewer";
 import { keysFor, roleFor, type TestViewer } from "./viewer.testing";
 
@@ -23,10 +23,23 @@ const rows = [
 const mentors = [{ _id: "m1", ownerId: "u9", role: "hacker", name: "Raka Mentor", active: true }];
 const teams = [{ _id: "t1", name: "Tim Kopi" }, { _id: "t2", name: "Tim Teh" }];
 const active = rows.filter((row) => row.status === "active");
-const roster = {
-  cohort, mentors, teams, counts: { participants: rows.length, active: active.length, claimed: active.filter((row) => row.ownerId).length },
-  members: active.map((row) => ({ _id: row._id, name: row.fullName ?? row.name, role: row.role, teamId: row.teamId })),
-};
+const roster = { cohort, mentors, teams, counts: { participants: rows.length, active: active.length, claimed: active.filter((row) => row.ownerId).length } };
+// The team section's page (#787): teams by name with their active members, and who has no team by the form's name.
+let teamRows = teams;
+const asked: Record<string, unknown>[] = [];
+function teamList(args: { page: number; pageSize: number }) {
+  asked.push(args);
+  const key = `teams:${JSON.stringify(args)}:${teamRows.length}`;
+  if (!results.has(key)) {
+    const slice = pageSlice(teamRows.length, args.page, args.pageSize);
+    const unassigned = active.filter((row) => !row.teamId).map((row) => ({ _id: row._id, name: row.name, role: row.role }));
+    results.set(key, {
+      rows: teamRows.slice(slice.start, slice.end).map((team) => ({ ...team, members: active.filter((row) => row.teamId === team._id).map((row) => ({ _id: row._id, name: row.fullName ?? row.name, role: row.role })) })),
+      unassigned, active: active.length, assigned: active.length - unassigned.length, total: teamRows.length, page: slice.page, pageSize: slice.pageSize, pageCount: slice.pageCount,
+    });
+  }
+  return results.get(key);
+}
 // The same arguments give the same object, as Convex's cache does.
 const results = new Map<string, unknown>();
 function participants(args: Record<string, unknown>) {
@@ -45,6 +58,8 @@ function participants(args: Record<string, unknown>) {
   return results.get(key);
 }
 const importRoster = rows.map(({ email, name, role }) => ({ email, name, role }));
+const program = (index: number) => ({ _id: `c${index}`, slug: `program-${index}`, name: `Program ${index}`, status: "active", roles: catalystCohort.roles, active: 10, claimed: 4, withdrawn: 0 });
+let programs: ReturnType<typeof program>[] = [];
 // The server leaves out Hacker's mentors, the cohort's participants and those who review every task by role (#683).
 const mentorOptions: Record<string, unknown> = { hacker: [{ ownerId: "u8", name: "Rani Putri", campus: "IPB University" }], hipster: [], hustler: [] };
 const importEnrolments = vi.fn(async (args: { rows: unknown[] }) => ({ added: args.rows.length - 1, updated: 1, unchanged: 0, linked: 0 }));
@@ -54,8 +69,9 @@ const deleteTeam = vi.fn(async () => null);
 vi.mock("convex/react", () => ({
   useQuery: (ref: FunctionReference<"query">, args: Record<string, unknown> | "skip") => args === "skip" ? undefined
     : getFunctionName(ref) === "cohorts:participants" ? participants(args)
+    : getFunctionName(ref) === "cohorts:teamList" ? teamList(args as { page: number; pageSize: number })
     : getFunctionName(ref) === "cohorts:mentorOptions" ? mentorOptions[String(args.role)]
-    : ({ "cohorts:roster": roster, "cohorts:importRoster": importRoster } as Record<string, unknown>)[getFunctionName(ref)],
+    : ({ "cohorts:roster": roster, "cohorts:importRoster": importRoster, "cohorts:list": programs } as Record<string, unknown>)[getFunctionName(ref)],
   useMutation: (ref: FunctionReference<"mutation">) => ({ "cohorts:importEnrolments": importEnrolments, "cohorts:setMentor": setMentor, "cohorts:setTeam": setTeam, "cohorts:deleteTeam": deleteTeam } as Record<string, unknown>)[getFunctionName(ref)] ?? vi.fn(async () => null),
   useConvex: () => ({ query: exportBevy }),
 }));
@@ -81,7 +97,7 @@ beforeEach(() => {
     vi.spyOn(window.history, method).mockImplementation((...args) => { original(...args); window.dispatchEvent(new Event("test:url")); });
   }
 });
-afterEach(() => { cleanup(); vi.restoreAllMocks(); results.clear(); importEnrolments.mockClear(); setMentor.mockClear(); setTeam.mockClear(); deleteTeam.mockClear(); });
+afterEach(() => { cleanup(); vi.restoreAllMocks(); results.clear(); teamRows = teams; programs = []; asked.length = 0; importEnrolments.mockClear(); setMentor.mockClear(); setTeam.mockClear(); deleteTeam.mockClear(); });
 
 describe("program roster", () => {
   it("lists participants with role and sign-in status as an accessible table, and searches by name or email", async () => {
@@ -139,6 +155,26 @@ describe("program roster", () => {
     await userEvent.click(within(teh as HTMLElement).getByRole("button", { name: "Hapus tim" }));
     await userEvent.click(await screen.findByRole("button", { name: "Ya, hapus tim" }));
     expect(deleteTeam).toHaveBeenCalledWith({ id: "t2" });
+  });
+
+  it("pages the teams with their page in the URL beside the participants table's own (#787)", async () => {
+    teamRows = Array.from({ length: 30 }, (_, index) => ({ _id: `t${index + 1}`, name: `Tim ${index + 1}` }));
+    window.history.replaceState(null, "", "/dashboard/program/catalyst-2026?status=claimed&tim-size=10&tim-page=5");
+    show();
+    const section = screen.getByRole("region", { name: "Tim" });
+    const names = () => within(section).getAllByRole("heading", { level: 3 }).map((heading) => heading.textContent).filter((name) => name?.startsWith("Tim "));
+    expect(asked[0]).toMatchObject({ cohortId: "c1", page: 5, pageSize: 10 });
+    await waitFor(() => expect(window.location.search).toBe("?status=claimed&tim-page=3&tim-size=10"));
+    expect(names()).toEqual(Array.from({ length: 10 }, (_, index) => `Tim ${index + 21}`));
+    expect(section.textContent).toContain("30 tim · 1 dari 3 peserta aktif sudah punya tim");
+    expect(within(section).getByText(/^Menampilkan/).textContent).toBe("Menampilkan 21–30 dari 30 tim");
+    // Each list writes its own keys and keeps the other's.
+    await userEvent.click(within(screen.getByRole("group", { name: "Peran" })).getByRole("button", { name: /^Hacker/ }));
+    expect(window.location.search).toBe("?tim-page=3&tim-size=10&role=hacker&status=claimed");
+    await userEvent.click(within(screen.getByRole("navigation", { name: "Halaman tim" })).getByRole("button", { name: "Halaman 1" }));
+    expect(window.location.search).toBe("?role=hacker&status=claimed&tim-size=10");
+    expect(asked.at(-1)).toMatchObject({ page: 1, pageSize: 10 });
+    expect(names()[0]).toBe("Tim 1");
   });
 
   it("lists each role's mentors, adds a member the server offers as a mentor of the chosen role, and removes one", async () => {
@@ -209,5 +245,24 @@ describe("program roster", () => {
     // Decoding drops the byte order mark, so it is checked in the bytes.
     expect([...new Uint8Array(await blob.arrayBuffer()).slice(0, 3)]).toEqual([0xef, 0xbb, 0xbf]);
     expect(await blob.text()).toBe("email,first_name,last_name\r\nbudi@gmail.com,Budi,Santoso\r\ncitra@gmail.com,Citra,\r\n");
+  });
+});
+
+describe("the Program list (#787)", () => {
+  it("pages the programs in the browser with the page in the URL, and says when there are none", async () => {
+    programs = Array.from({ length: 12 }, (_, index) => program(index + 1));
+    window.history.replaceState(null, "", "/dashboard/program?size=10&page=4");
+    render(<ViewerContext.Provider value={{ ...viewer, role: roleFor("admin"), permissions: keysFor("admin") }}><ProgramsPage /></ViewerContext.Provider>);
+    await waitFor(() => expect(window.location.search).toBe("?page=2&size=10"));
+    expect(screen.getAllByRole("heading", { level: 2 }).map((heading) => heading.textContent)).toEqual(["Program 11", "Program 12"]);
+    expect(screen.getByText(/^Menampilkan/).textContent).toBe("Menampilkan 11–12 dari 12 program");
+    await userEvent.click(within(screen.getByRole("navigation", { name: "Halaman program" })).getByRole("button", { name: "Halaman sebelumnya" }));
+    expect(window.location.search).toBe("?size=10");
+    expect(screen.getAllByRole("heading", { level: 2 })).toHaveLength(10);
+    cleanup();
+
+    programs = [];
+    render(<ViewerContext.Provider value={{ ...viewer, role: roleFor("admin"), permissions: keysFor("admin") }}><ProgramsPage /></ViewerContext.Provider>);
+    expect(screen.getByRole("heading", { name: "Belum ada program." })).toBeTruthy();
   });
 });

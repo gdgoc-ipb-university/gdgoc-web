@@ -44,6 +44,11 @@ async function world() {
   return { t, owner, admin, handler, member, other };
 }
 
+/** A stored row's own fields, without the system ones, to insert a copy. */
+const fieldsOf = <T extends { _id: unknown; _creationTime: number }>(doc: T) => Object.fromEntries(Object.entries(doc).filter(([key]) => !key.startsWith("_"))) as Omit<T, "_id" | "_creationTime">;
+/** A member's own requests on one page (#787). */
+const ownRequests = { page: 1, pageSize: 25 };
+
 beforeEach(() => vi.stubEnv("APPRECIATION_ADMIN_EMAILS", "owner@example.com"));
 afterEach(() => vi.unstubAllEnvs());
 
@@ -57,12 +62,12 @@ describe("Tech Support requests", () => {
     await member.mutation(api.techSupport.submit, { values: values({ helpKinds: ["Review pitch deck", "Ideasi", "Joki"] }) });
     await other.mutation(api.techSupport.submit, { values: values({ participation: "solo", teamName: "Tim Lain" }) });
 
-    const [mine] = await member.query(api.techSupport.mine, {});
+    const [mine] = (await member.query(api.techSupport.mine, ownRequests)).rows;
     expect(mine).toMatchObject({ competition: "Gemastik 2026", teamName: "Tim Dino", helpKinds: ["Ideasi", "Review pitch deck"], status: "new", mentorName: null });
     expect(mine).not.toHaveProperty("note");
-    expect(await member.query(api.techSupport.mine, {})).toHaveLength(1);
+    expect(await member.query(api.techSupport.mine, ownRequests)).toMatchObject({ total: 1, open: 1 });
     // A solo request keeps no team name.
-    expect((await other.query(api.techSupport.mine, {}))[0]).toMatchObject({ participation: "solo", teamName: null });
+    expect((await other.query(api.techSupport.mine, ownRequests)).rows[0]).toMatchObject({ participation: "solo", teamName: null });
   });
 
   it("stores rich progress sanitized beside its plain text, counted as the editor counts it (#288)", async () => {
@@ -98,7 +103,7 @@ describe("Tech Support requests", () => {
     const id = await member.mutation(api.techSupport.submit, { values: values({ whatsapp: "62 812.3456.7890", discord: " @Rania.Dev " }) });
     await other.mutation(api.techSupport.submit, { values: values({ whatsapp: "+6285712345678", discord: "" }) });
     expect(await t.run((ctx) => ctx.db.get(id))).toMatchObject({ whatsapp: "+6281234567890", discord: "rania.dev" });
-    expect((await member.query(api.techSupport.mine, {}))[0]).toMatchObject({ whatsapp: "+6281234567890", discord: "rania.dev" });
+    expect((await member.query(api.techSupport.mine, ownRequests)).contact).toEqual({ whatsapp: "+6281234567890", discord: "rania.dev" });
     const [withoutDiscord] = await t.run((ctx) => ctx.db.query("techSupportRequests").filter((q) => q.neq(q.field("_id"), id)).collect());
     expect(withoutDiscord).not.toHaveProperty("discord");
 
@@ -211,7 +216,7 @@ describe("Tech Support requests", () => {
       await handler.mutation(api.techSupport.handle, { id, status: "matched", mentorName: " Dika  Aprilio Wibowo ", note: "Dihubungi lewat WhatsApp." });
       const matched = (await handler.query(api.techSupport.queue, everything)).rows[0];
       expect(matched).toMatchObject({ status: "matched", mentorName: "Dika Aprilio Wibowo", note: "Dihubungi lewat WhatsApp.", handledBy: "Sari Comex", closedAt: null });
-      expect((await member.query(api.techSupport.mine, {}))[0]).toMatchObject({ status: "matched", mentorName: "Dika Aprilio Wibowo" });
+      expect((await member.query(api.techSupport.mine, ownRequests)).rows[0]).toMatchObject({ status: "matched", mentorName: "Dika Aprilio Wibowo" });
 
       vi.setSystemTime(Date.now() + 2 * hour); // sessions last a day
       await handler.mutation(api.techSupport.handle, { id, status: "inProgress", mentorName: "Dika Aprilio Wibowo", note: "" });
@@ -283,5 +288,34 @@ describe("Tech Support requests", () => {
     await member.mutation(api.techSupport.submit, { values: values({ discord: "rania.dev" }) });
     expect(await owner.mutation(api.dashboard.deleteAccount, { ownerId: member.id, confirmName: "Rania Member" })).toMatchObject({ techSupportRequests: 1 });
     expect(await t.run((ctx) => ctx.db.query("techSupportRequests").collect())).toEqual([]);
+  });
+});
+
+describe("a member's own requests a page at a time (#787)", () => {
+  it("pages the requests newest first, with the open count and the newest contact from all of them, to the member alone", async () => {
+    const { t, member, other } = await world();
+    const first = await member.mutation(api.techSupport.submit, { values: values() });
+    await t.run(async (ctx) => {
+      const base = fieldsOf((await ctx.db.get(first))!);
+      await ctx.db.patch(first, { status: "closed", whatsapp: "+6285700000001", discord: undefined });
+      // 30 more, the newest last; only the 5th carries a contact, and the newest two are still running.
+      for (let index = 1; index <= 30; index++) {
+        await ctx.db.insert("techSupportRequests", {
+          ...base, competition: `Lomba ${index}`, submittedAt: base.submittedAt + index, status: index > 28 ? "new" : "closed",
+          whatsapp: index === 5 ? "+6281234567890" : undefined, discord: index === 5 ? "rania.dev" : undefined,
+        });
+      }
+    });
+    const read = (page: number, pageSize = 10) => member.query(api.techSupport.mine, { page, pageSize });
+    const top = await read(1);
+    expect(top).toMatchObject({ total: 31, page: 1, pageCount: 4, open: 2, contact: { whatsapp: "+6281234567890", discord: "rania.dev" } });
+    expect(top.rows.slice(0, 2).map((row) => [row.competition, row.status])).toEqual([["Lomba 30", "new"], ["Lomba 29", "new"]]);
+    expect(top.rows[0]).not.toHaveProperty("whatsapp");
+    const last = await read(7);
+    expect(last).toMatchObject({ page: 4, pageCount: 4 });
+    expect(last.rows.map((row) => row.competition)).toEqual(["Gemastik 2026"]);
+    expect((await read(1, 500)).pageSize).toBe(100);
+    expect(await other.query(api.techSupport.mine, ownRequests)).toMatchObject({ rows: [], total: 0, open: 0, contact: null });
+    await expect(t.query(api.techSupport.mine, ownRequests)).rejects.toThrow();
   });
 });

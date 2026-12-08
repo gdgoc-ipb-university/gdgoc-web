@@ -1,10 +1,13 @@
 import { useEffect, useReducer } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { cleanup, render, screen, within } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import axe from "axe-core";
 import { getFunctionName, type FunctionReference } from "convex/server";
 import { paymentsCsv } from "@/lib/league-payment-csv";
+import { inPaymentFilter, paymentFilters, type PaymentFilter } from "@/lib/league-staff";
+import { matchesSearch, pageOf } from "@/lib/list-params";
+import type { PaymentStatus } from "@/lib/league-payment";
 import { TechLeagueTeams } from "./tech-league";
 import { ViewerContext, type DashboardViewer } from "./viewer";
 import { keysFor } from "./viewer.testing";
@@ -40,11 +43,42 @@ const payments = {
   ],
   unmatched: [{ _id: "e1", paymentTransactionId: "tx-lost", receivedAt: at("2026-12-10T12:00:00+07:00"), outcome: "unmatched", amount: 150000, status: "paid", team: null, expected: null }],
 };
+type Attempt = ReturnType<typeof attempt>;
+type Args = { search: string; status: PaymentFilter; page: number; pageSize: number };
+let attempts: Attempt[] = payments.attempts;
+// The server's page (#787) for the arguments, as `leaguePayments.staffPayments` cuts it from `attempts`, newest first as
+// given. The same attempts and arguments give the same object, as Convex does, so the kept result settles.
+const asked: Args[] = [];
+const served = new WeakMap<Attempt[], Map<string, unknown>>();
+function staffPayments(args: Args) {
+  asked.push(args);
+  const pages = served.get(attempts) ?? new Map<string, unknown>();
+  served.set(attempts, pages);
+  const key = JSON.stringify(args);
+  if (!pages.has(key)) {
+    const status = (row: Attempt) => row.status as PaymentStatus;
+    const paid = attempts.filter((row) => row.status === "paid");
+    const times = (id?: string) => paid.filter((row) => row.team?._id === id).length;
+    const found = attempts.filter((row) => matchesSearch(args.search, row.team?.name, row.team?.code, row.reference, row.paymentTransactionId));
+    const shown = pageOf(found.filter((row) => inPaymentFilter(status(row), args.status)), args.page, args.pageSize);
+    pages.set(key, {
+      rows: shown.rows.map((row) => ({ ...row, paidTwice: row.status === "paid" && times(row.team?._id) > 1 })),
+      counts: Object.fromEntries(paymentFilters.map((filter) => [filter, found.filter((row) => inPaymentFilter(status(row), filter)).length])),
+      total: shown.total, page: shown.page, pageSize: shown.pageSize, pageCount: shown.pageCount,
+      summary: { attempts: attempts.length, paid: paid.length, price: paid.reduce((sum, row) => sum + row.price, 0) },
+      twice: [...new Map(paid.filter((row) => times(row.team?._id) > 1).map((row) => [row.team!._id, row.team!])).values()],
+      unmatched: payments.unmatched,
+    });
+  }
+  return pages.get(key);
+}
+const exportAttempts = vi.fn(async () => attempts);
 const markPaid = vi.fn(async () => "p9");
 const exportPayments = vi.fn(async () => 3);
 vi.mock("convex/react", () => ({
-  useConvex: () => ({ query: vi.fn(async () => []) }),
-  useQuery: (ref: FunctionReference<"query">) => ({ "leagueStaff:summary": summary, "leagueStaff:teams": teams, "leaguePayments:staffPayments": payments } as Record<string, unknown>)[getFunctionName(ref)],
+  useConvex: () => ({ query: async (ref: FunctionReference<"query">) => getFunctionName(ref) === "leaguePayments:exportAttempts" ? exportAttempts() : [] }),
+  useQuery: (ref: FunctionReference<"query">, args: Args) => getFunctionName(ref) === "leaguePayments:staffPayments" ? staffPayments(args)
+    : ({ "leagueStaff:summary": summary, "leagueStaff:teams": teams } as Record<string, unknown>)[getFunctionName(ref)],
   useMutation: (ref: FunctionReference<"mutation">) => ({ "leaguePayments:markPaid": markPaid, "leaguePayments:exportPayments": exportPayments } as Record<string, unknown>)[getFunctionName(ref)] ?? vi.fn(async () => null),
 }));
 // The page's lists load once (#471); here they read the same fake as `useQuery`, and `reloaded` records each reload.
@@ -67,7 +101,7 @@ beforeEach(() => {
   }
   vi.stubGlobal("ResizeObserver", class { observe() {} unobserve() {} disconnect() {} });
 });
-afterEach(() => { cleanup(); vi.restoreAllMocks(); vi.unstubAllGlobals(); reloaded.mockClear(); markPaid.mockClear(); exportPayments.mockClear(); });
+afterEach(() => { cleanup(); vi.restoreAllMocks(); vi.unstubAllGlobals(); reloaded.mockClear(); markPaid.mockClear(); exportPayments.mockClear(); exportAttempts.mockClear(); attempts = payments.attempts; asked.length = 0; });
 
 describe("Tech League payments for staff", () => {
   it("lists every attempt with its team, method, status and how it was confirmed, and the payments to check", async () => {
@@ -114,14 +148,66 @@ describe("Tech League payments for staff", () => {
     expect(reloaded).toHaveBeenCalledTimes(1);
   });
 
-  it("logs the CSV download, then saves every attempt", async () => {
+  it("logs the CSV download, then reads and saves every attempt, not just the page", async () => {
     const create = vi.fn((blob: Blob) => { void blob; return "blob:payments"; });
     Object.assign(URL, { createObjectURL: create, revokeObjectURL: vi.fn() });
-    show();
+    show("/dashboard/tech-league?tab=pembayaran&status=failed");
     await userEvent.click(screen.getByRole("button", { name: "Unduh CSV pembayaran" }));
     expect(exportPayments).toHaveBeenCalledTimes(1);
+    expect(exportAttempts).toHaveBeenCalledTimes(1);
+    expect(exportPayments.mock.invocationCallOrder[0]).toBeLessThan(exportAttempts.mock.invocationCallOrder[0]);
     expect(create).toHaveBeenCalledTimes(1);
     expect(await create.mock.calls[0][0].text()).toBe(paymentsCsv(payments.attempts as Parameters<typeof paymentsCsv>[0]).replace("﻿", ""));
+  });
+});
+
+describe("the Pembayaran tab's pages (#787)", () => {
+  it("shows the attempts by status with counts after the search, all in the URL, and finds a reference or Ngonlenin ID", async () => {
+    const { container } = show();
+    const tab = (name: RegExp) => within(screen.getByRole("group", { name: "Status pembayaran" })).getByRole("button", { name });
+    const teamsShown = () => within(screen.getByRole("table")).getAllByRole("rowheader").map((cell) => cell.textContent);
+    expect([...screen.getByRole("group", { name: "Status pembayaran" }).querySelectorAll("button")].map((button) => button.textContent)).toEqual(["Semua 3", "Lunas 2", "Menunggu 0", "Kedaluwarsa 0", "Gagal 1"]);
+    await userEvent.click(tab(/^Gagal/));
+    expect(window.location.search).toBe("?tab=pembayaran&status=failed");
+    expect(asked.at(-1)).toEqual({ search: "", status: "failed", page: 1, pageSize: 25 });
+    expect(teamsShown()).toEqual(["Tim HujanABC234"]);
+    await userEvent.click(tab(/^Menunggu/));
+    expect(screen.getByRole("heading", { name: "Tidak ada pembayaran yang menunggu." })).toBeTruthy();
+    // The summary and the payments to check stay for the whole season.
+    expect(screen.getByText(/3 percobaan/).textContent).toBe("2 lunas · Rp300.000 · 3 percobaan");
+    expect(screen.getByText(/^Perlu dicek/).textContent).toBe("Perlu dicek (2)");
+    const result = await axe.run(container, { runOnly: { type: "tag", values: ["wcag2a", "wcag2aa"] }, rules: { "color-contrast": { enabled: false } } });
+    expect(result.violations.map((violation) => violation.id)).toEqual([]);
+
+    await userEvent.click(tab(/^Semua/));
+    fireEvent.change(screen.getByRole("searchbox", { name: "Cari tim, kode, referensi, atau ID Ngonlenin" }), { target: { value: "0193a1b2" } });
+    await waitFor(() => expect(window.location.search).toBe("?q=0193a1b2&tab=pembayaran"));
+    expect(teamsShown()).toEqual(["Tim PelangiXYZ789"]);
+    expect(tab(/^Semua/).textContent).toBe("Semua 1");
+    fireEvent.change(screen.getByRole("searchbox", { name: "Cari tim, kode, referensi, atau ID Ngonlenin" }), { target: { value: "tidak ada" } });
+    await userEvent.click(await screen.findByRole("button", { name: "Hapus pencarian dan filter" }));
+    expect(window.location.search).toBe("?tab=pembayaran");
+    expect(teamsShown()).toHaveLength(3);
+  });
+
+  it("asks the server for one page at a time, and follows it back from a page past the end", () => {
+    attempts = Array.from({ length: 27 }, (_, index) => attempt({ _id: `p${index}`, team: { _id: `t${index}`, name: `Tim ${index + 1}`, code: `KODE${index}` } }));
+    show("/dashboard/tech-league?tab=pembayaran&page=4");
+    expect(asked[0]).toEqual({ search: "", status: "all", page: 4, pageSize: 25 });
+    expect(window.location.search).toBe("?tab=pembayaran&page=2");
+    expect(within(screen.getByRole("table")).getAllByRole("rowheader").map((cell) => cell.textContent)).toEqual(["Tim 26KODE25", "Tim 27KODE26"]);
+    expect(screen.getByText(/^Menampilkan/).textContent).toBe("Menampilkan 26–27 dari 27 percobaan");
+    fireEvent.click(screen.getByRole("button", { name: "Halaman 1" }));
+    expect(window.location.search).toBe("?tab=pembayaran");
+    expect(within(screen.getByRole("table")).getAllByRole("rowheader")).toHaveLength(25);
+  });
+
+  it("says so while no team has tried to pay", () => {
+    attempts = [];
+    show();
+    expect(screen.getByRole("heading", { name: "Belum ada pembayaran." })).toBeTruthy();
+    expect(screen.queryByRole("group", { name: "Status pembayaran" })).toBeNull();
+    expect((screen.getByRole("button", { name: "Unduh CSV pembayaran" }) as HTMLButtonElement).disabled).toBe(true);
   });
 });
 

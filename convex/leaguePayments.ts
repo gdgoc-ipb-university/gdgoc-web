@@ -8,6 +8,9 @@ import { authComponent } from "./auth";
 import { leaguePaymentTest, myTeam, profileName, requireNoMaintenance } from "./league";
 import { amountDue, chargeFor, chargeOf, defaultExpiryMs, isLive, isVaBank, maxAttemptsPerHour, newPaymentReference, qrisLifetimeMs, vaBanksFor } from "../src/lib/league-payment";
 import { jakartaStamp, leagueSeason } from "../src/lib/league-team";
+import { inPaymentFilter, paymentFilters, type PaymentFilter } from "../src/lib/league-staff";
+import { matchesSearch } from "../src/lib/list-params";
+import { pageSlice } from "../src/lib/member-table";
 import { wibLabel } from "../src/lib/league-time";
 import { createPayment, failureText, ngonleninConfig, paymentState, readPayment, retryable } from "../src/lib/ngonlenin";
 import { payByOf, paymentOpen } from "../src/lib/tech-league";
@@ -242,40 +245,83 @@ export const current = query({
 /** The largest amount staff can record for one team, well above any wave's price. */
 const maxAmount = 10_000_000;
 
+/** An attempt as staff see it on the Pembayaran tab and in its CSV: its team (null once deleted), its registration fee, service fee and total (`amount`), how a paid one was confirmed and why one failed. */
+function staffAttempt(row: Doc<"leaguePayments">, team: { _id: Id<"leagueTeams">; name: string; code: string } | null, confirmedBy: string | null) {
+  const { price, fee } = chargeOf(row);
+  return {
+    _id: row._id, team, wave: row.wave, amount: row.amount, price, fee, method: row.method, bank: row.bank ?? null, status: row.status,
+    reference: row.reference, paymentTransactionId: row.paymentTransactionId ?? null, createdAt: row.createdAt, expiresAt: row.expiresAt ?? null,
+    paidAt: row.paidAt ?? null, confirmedVia: row.confirmedVia ?? null, confirmedBy, reason: row.reason ?? null, error: row.error ?? null,
+  };
+}
+
+/** The season's attempts, newest first, and its teams by id, in two index ranges. */
+async function seasonPayments(ctx: QueryCtx) {
+  const [rows, teams] = await Promise.all([
+    ctx.db.query("leaguePayments").withIndex("by_season", (q) => q.eq("season", leagueSeason)).order("desc").collect(),
+    ctx.db.query("leagueTeams").withIndex("by_season", (q) => q.eq("season", leagueSeason)).collect(),
+  ]);
+  const byId = new Map(teams.map((team) => [team._id, { _id: team._id, name: team.name, code: team.code }]));
+  return { rows, teamOf: (id: Id<"leagueTeams">) => byId.get(id) ?? null };
+}
+
 /**
- * For owners and admins: every payment attempt of the season, newest first, with its team, its registration fee, service
- * fee and total (`amount`), how a paid one was confirmed and why one failed; and the paid payments Ngonlenin reported
- * that match no attempt, or not its total.
+ * For holders of `league.view` (#461): one page of the season's payment attempts, newest first (#787), in `status`
+ * ("waiting" holds those made and those waiting to be paid) and whose team name or code, reference or Ngonlenin id
+ * holds `search`; `counts` gives each status after the search. Beside the page, for the whole season: `summary` (the
+ * attempts, the paid ones and their registration fees), the teams that paid more than once (`twice`), and the paid
+ * payments Ngonlenin reported that match no attempt, or not its total (`unmatched`).
+ *
+ * The attempts and the season's teams are two index ranges and the payments to check two more; who confirmed an attempt
+ * is read only for the page's rows.
  */
 export const staffPayments = query({
-  args: {},
-  handler: async (ctx) => {
+  args: { search: v.string(), status: v.union(...paymentFilters.map((value) => v.literal(value))), page: v.number(), pageSize: v.number() },
+  handler: async (ctx, { search, status, page, pageSize }) => {
     await requirePermission(ctx, "league.view");
-    const rows = await ctx.db.query("leaguePayments").withIndex("by_season", (q) => q.eq("season", leagueSeason)).order("desc").collect();
-    const teams = new Map<Id<"leagueTeams">, Promise<Doc<"leagueTeams"> | null>>();
-    const teamOf = async (id: Id<"leagueTeams">) => {
-      if (!teams.has(id)) teams.set(id, ctx.db.get(id));
-      const team = await teams.get(id)!;
-      return team ? { _id: team._id, name: team.name, code: team.code } : null;
-    };
-    const events = (await Promise.all((["unmatched", "mismatch"] as const).map((outcome) =>
-      ctx.db.query("leaguePaymentEvents").withIndex("by_outcome", (q) => q.eq("outcome", outcome)).collect()))).flat().sort((a, b) => b.receivedAt - a.receivedAt);
+    const term = search.slice(0, 80);
+    const [{ rows, teamOf }, ...events] = await Promise.all([
+      seasonPayments(ctx),
+      ...(["unmatched", "mismatch"] as const).map((outcome) => ctx.db.query("leaguePaymentEvents").withIndex("by_outcome", (q) => q.eq("outcome", outcome)).collect()),
+    ]);
+    const paid = rows.filter((row) => row.status === "paid");
+    const paidTimes = new Map<Id<"leagueTeams">, number>();
+    for (const row of paid) paidTimes.set(row.teamId, (paidTimes.get(row.teamId) ?? 0) + 1);
+    const found = rows.filter((row) => matchesSearch(term, teamOf(row.teamId)?.name, teamOf(row.teamId)?.code, row.reference, row.paymentTransactionId));
+    const matching = found.filter((row) => inPaymentFilter(row.status, status));
+    const slice = pageSlice(matching.length, page, pageSize);
     return {
-      attempts: await Promise.all(rows.map(async (row) => ({
-        _id: row._id, team: await teamOf(row.teamId), wave: row.wave, amount: row.amount, price: chargeOf(row).price, fee: chargeOf(row).fee, method: row.method, bank: row.bank ?? null, status: row.status,
-        reference: row.reference, paymentTransactionId: row.paymentTransactionId ?? null, createdAt: row.createdAt, expiresAt: row.expiresAt ?? null,
-        paidAt: row.paidAt ?? null, confirmedVia: row.confirmedVia ?? null, confirmedBy: row.confirmedBy ? await profileName(ctx, row.confirmedBy) : null,
-        reason: row.reason ?? null, error: row.error ?? null,
+      rows: await Promise.all(matching.slice(slice.start, slice.end).map(async (row) => ({
+        ...staffAttempt(row, teamOf(row.teamId), row.confirmedBy ? await profileName(ctx, row.confirmedBy) : null),
+        // A team paid twice, an expired QR paid after "Tandai lunas" say, waits for a refund by hand.
+        paidTwice: row.status === "paid" && (paidTimes.get(row.teamId) ?? 0) > 1,
       }))),
-      unmatched: await Promise.all(events.map(async (event) => {
+      counts: Object.fromEntries(paymentFilters.map((key) => [key, found.filter((row) => inPaymentFilter(row.status, key)).length])) as Record<PaymentFilter, number>,
+      total: matching.length, page: slice.page, pageSize: slice.pageSize, pageCount: slice.pageCount,
+      summary: { attempts: rows.length, paid: paid.length, price: paid.reduce((sum, row) => sum + chargeOf(row).price, 0) },
+      twice: [...paidTimes].filter(([, times]) => times > 1).flatMap(([teamId]) => teamOf(teamId) ?? []),
+      unmatched: await Promise.all(events.flat().sort((a, b) => b.receivedAt - a.receivedAt).map(async (event) => {
         const attempt = event.paymentId ? await ctx.db.get(event.paymentId) : null;
         return {
           _id: event._id, paymentTransactionId: event.paymentTransactionId, receivedAt: event.receivedAt, outcome: event.outcome,
-          amount: event.readAmount ?? event.amount ?? null, status: event.readStatus ?? null, team: attempt ? await teamOf(attempt.teamId) : null,
+          amount: event.readAmount ?? event.amount ?? null, status: event.readStatus ?? null, team: attempt ? teamOf(attempt.teamId) : null,
           expected: attempt?.amount ?? null,
         };
       })),
     };
+  },
+});
+
+/** Every attempt of the season, newest first, for "Unduh CSV pembayaran" (#787): read when pressed, after `exportPayments` logs it. */
+export const exportAttempts = query({
+  args: {},
+  handler: async (ctx) => {
+    await requirePermission(ctx, "league.view");
+    const { rows, teamOf } = await seasonPayments(ctx);
+    // Only attempts staff marked paid name who did; one read per person.
+    const names = new Map<string, Promise<string>>();
+    const nameOf = (ownerId: string) => { if (!names.has(ownerId)) names.set(ownerId, profileName(ctx, ownerId)); return names.get(ownerId)!; };
+    return Promise.all(rows.map(async (row) => staffAttempt(row, teamOf(row.teamId), row.confirmedBy ? await nameOf(row.confirmedBy) : null)));
   },
 });
 

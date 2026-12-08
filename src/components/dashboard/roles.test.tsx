@@ -1,5 +1,6 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
-import { cleanup, render, screen, within } from "@testing-library/react";
+import { useEffect, useReducer } from "react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import axe from "axe-core";
 import { ConvexError } from "convex/values";
@@ -41,7 +42,23 @@ vi.mock("convex/react", () => ({
   useQuery: (ref: FunctionReference<"query">, args: unknown) => args === "skip" ? undefined : data[getFunctionName(ref)],
   useMutation: (ref: FunctionReference<"mutation">) => mutations[getFunctionName(ref)] ?? vi.fn(async () => null),
 }));
-vi.mock("next/navigation", () => ({ useRouter: () => ({ push }) }));
+// Next updates `useSearchParams` after pushState and replaceState; the fake does the same with an event.
+vi.mock("next/navigation", () => ({
+  useRouter: () => ({ push }),
+  usePathname: () => window.location.pathname,
+  useSearchParams: () => {
+    const [, rerender] = useReducer((count: number) => count + 1, 0);
+    useEffect(() => { window.addEventListener("test:url", rerender); return () => window.removeEventListener("test:url", rerender); }, []);
+    return new URLSearchParams(window.location.search);
+  },
+}));
+beforeEach(() => {
+  window.history.replaceState(null, "", "/dashboard/peran");
+  for (const method of ["pushState", "replaceState"] as const) {
+    const original = window.history[method].bind(window.history);
+    vi.spyOn(window.history, method).mockImplementation((...args) => { original(...args); window.dispatchEvent(new Event("test:url")); });
+  }
+});
 
 const owner: DashboardViewer = {
   id: "me" as DashboardViewer["id"], name: "Saya", email: "me@example.com", role: "owner", active: true, onboarded: true, permissions: keysFor("owner"), roles: [],
@@ -58,7 +75,7 @@ const key = (name: string) => screen.getByRole("checkbox", { name: new RegExp(`^
 const summary = () => screen.getByText(/izin dipilih|Belum ada izin/).textContent;
 
 afterEach(() => {
-  cleanup(); push.mockClear(); Object.values(mutations).forEach((fn) => fn.mockClear());
+  cleanup(); vi.restoreAllMocks(); push.mockClear(); Object.values(mutations).forEach((fn) => fn.mockClear());
   data["roles:list"] = listed; data["roles:get"] = editing; data["roles:memberRoles"] = memberRoles;
 });
 
@@ -85,7 +102,20 @@ describe("the roles list", () => {
     data["roles:list"] = Array.from({ length: roleLimits.roles }, (_, index) => roleRow(`r${index}`, `Peran ${index}`));
     show(<RolesPage />);
     expect(screen.queryByRole("link", { name: "Buat peran" })).toBeNull();
-    expect(screen.getByRole("status").textContent).toContain(`Sudah ada ${roleLimits.roles} peran`);
+    expect(screen.getByText(/^Sudah ada/, { selector: "[role=status]" }).textContent).toContain(`Sudah ada ${roleLimits.roles} peran`);
+  });
+
+  it("pages the roles in the browser, owners on every page, and follows a page past the end back (#787)", async () => {
+    data["roles:list"] = Array.from({ length: 30 }, (_, index) => roleRow(`r${index}`, `Peran ${index + 1}`));
+    window.history.replaceState(null, "", "/dashboard/peran?size=10&page=8");
+    show(<RolesPage />);
+    await waitFor(() => expect(window.location.search).toBe("?page=3&size=10"));
+    const headings = () => [...document.querySelectorAll(".dash-roles-item h2")].map((heading) => heading.textContent);
+    expect(headings()).toEqual(["Pemilik", ...Array.from({ length: 10 }, (_, index) => `Peran ${index + 21}`)]);
+    expect(screen.getByText(/^Menampilkan/).textContent).toBe("Menampilkan 21–30 dari 30 peran");
+    await userEvent.click(within(screen.getByRole("navigation", { name: "Halaman peran" })).getByRole("button", { name: "Halaman 1" }));
+    expect(window.location.search).toBe("?size=10");
+    expect(headings()[1]).toBe("Peran 1");
   });
 
   it("explains how to seed the system roles when there are none", () => {
@@ -237,7 +267,22 @@ describe("a role's page", () => {
     expect(holders.textContent).toContain("Otomatis untuk Core Team dan BoD Technical");
     expect(within(holders).getByRole("link", { name: "Dimas Teknis" })).toBeTruthy();
     expect(within(holders).queryByRole("combobox")).toBeNull();
-    expect(within(holders).queryByRole("button")).toBeNull();
+    // Nothing gives or takes it here; the only button is the pager's rows per page.
+    expect(within(holders).getAllByRole("button").map((button) => button.getAttribute("aria-label") ?? button.textContent)).toEqual([expect.stringMatching(/^25/)]);
+  });
+
+  it("pages a role's holders in the browser, with the page in the URL (#787)", async () => {
+    data["roles:get"] = { ...editing, members: Array.from({ length: 12 }, (_, index) => ({ ownerId: `u${index}`, name: `Pemegang ${String(index + 1).padStart(2, "0")}`, active: true, since: 1 })) };
+    window.history.replaceState(null, "", "/dashboard/peran/r2?size=10");
+    show(<RolePage id="r2" />);
+    const holders = screen.getByRole("region", { name: "Pemegang" });
+    const names = () => within(holders).getAllByRole("button", { name: /^Cabut peran dari/ }).map((button) => button.getAttribute("aria-label"));
+    expect(names()).toHaveLength(10);
+    expect(holders.textContent).toContain("12 anggota memegang peran ini.");
+    await userEvent.click(within(holders).getByRole("button", { name: "Halaman berikutnya" }));
+    expect(window.location.search).toBe("?page=2&size=10");
+    expect(names()).toEqual(["Cabut peran dari Pemegang 11", "Cabut peran dari Pemegang 12"]);
+    expect(within(holders).getByText(/^Menampilkan/).textContent).toBe("Menampilkan 11–12 dari 12 pemegang");
   });
 
   it("locks giving, taking and deleting a role whose keys the viewer lacks", () => {

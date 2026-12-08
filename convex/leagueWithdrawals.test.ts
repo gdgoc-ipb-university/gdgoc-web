@@ -53,6 +53,8 @@ const pdf = (size = 4096) => { const bytes = new Uint8Array(size).fill(0x20); by
 const code = (promise: Promise<unknown>) => promise.then(() => "OK", (error) => error.data?.code as string);
 /** Every team on one page of the staff list (`leagueStaff.teams`, #684). */
 const allTeams = { search: "", track: "all", standing: "all" as const, registration: "all" as const, page: 1, pageSize: 100 };
+/** Every request on one page of the staff list (#787). */
+const allRequests = { search: "", state: "all" as const, page: 1, pageSize: 100 };
 const statement = (kind: "member" | "team", extra: object = {}) => ({ kind, name: "pernyataan.pdf", type: "application/pdf", size: 4096, ...extra });
 /** Lets the deletes a mutation scheduled run. */
 export const settle = async (t: Test) => { await new Promise((resolve) => setTimeout(resolve, 0)); await t.finishInProgressScheduledFunctions(); };
@@ -158,9 +160,9 @@ describe("Tech League withdrawals", () => {
     const { withdrawalId } = await ask(store, bima, "member");
     const owner = await staff(t);
     // Only staff see the list, decide and open the statement; opening it is logged under the team's code.
-    expect(await code(captain.query(api.leagueWithdrawals.staffList, {}))).not.toBe("OK");
+    expect(await code(captain.query(api.leagueWithdrawals.staffList, allRequests))).not.toBe("OK");
     expect(await code(citra.mutation(api.leagueWithdrawals.decide, { withdrawalId, decision: "confirmed" }))).not.toBe("OK");
-    expect(await owner.query(api.leagueWithdrawals.staffList, {})).toMatchObject([{ _id: withdrawalId, kind: "member", state: "waiting", member: "Nama bima-a", team: { name: "Tim a", code: "K7M2Q9XA", paid: true, members: 3 } }]);
+    expect((await owner.query(api.leagueWithdrawals.staffList, allRequests)).rows).toMatchObject([{ _id: withdrawalId, kind: "member", state: "waiting", member: "Nama bima-a", team: { name: "Tim a", code: "K7M2Q9XA", paid: true, members: 3 } }]);
     expect(new URL(await owner.action(api.leagueWithdrawals.download, { withdrawalId })).searchParams.get("response-content-disposition")).toContain("K7M2Q9XA_PENGUNDURAN-ANGGOTA_Nama-bima-a.pdf");
     await owner.mutation(api.leagueWithdrawals.decide, { withdrawalId, decision: "confirmed" });
     await settle(t);
@@ -179,6 +181,37 @@ describe("Tech League withdrawals", () => {
     ]);
   });
 
+  it("gives staff a page of requests by state, found by team, code or name, with counts after the search (#787)", async () => {
+    const t = setup();
+    const store = fakeBucket();
+    const asked: Id<"leagueWithdrawals">[] = [];
+    for (const tag of ["a", "b", "c"]) asked.push((await ask(store, (await team(t, { tag })).bima, "member")).withdrawalId);
+    // Asked a minute apart, team a first.
+    await t.run(async (ctx) => { for (const [index, id] of asked.entries()) await ctx.db.patch(id, { checkedAt: Date.now() + index * 60_000 }); });
+    const owner = await staff(t);
+    await owner.mutation(api.leagueWithdrawals.decide, { withdrawalId: asked[1], decision: "refused", reason: "Surat belum ditandatangani." });
+    const list = { search: "", state: "all" as "all" | "waiting" | "confirmed" | "refused", page: 1, pageSize: 2 };
+    const page = (args: Partial<typeof list>) => owner.query(api.leagueWithdrawals.staffList, { ...list, ...args });
+    const ids = (result: { rows: { _id: string }[] }) => result.rows.map((row) => row._id);
+    // The waiting ones first, the oldest at the top, then the decided ones.
+    const first = await page({});
+    expect(first).toMatchObject({ requests: 3, waiting: 2, counts: { all: 3, waiting: 2, confirmed: 0, refused: 1 }, total: 3, page: 1, pageSize: 2, pageCount: 2 });
+    expect(ids(first)).toEqual([asked[0], asked[2]]);
+    expect(await page({ page: 2 })).toMatchObject({ page: 2, rows: [{ _id: asked[1], state: "refused", decidedBy: "Nama owner", team: { name: "Tim b", members: 3, paid: true } }] });
+    // A page past the end comes back as the last one.
+    expect(await page({ page: 7 })).toMatchObject({ page: 2, pageCount: 2 });
+    expect(await page({ state: "waiting", page: 2 })).toMatchObject({ total: 2, page: 1, pageCount: 1 });
+    // The search narrows before the page is cut and the counts follow it; `requests` and `waiting` do not.
+    expect(await page({ search: "Tim c" })).toMatchObject({ requests: 3, waiting: 2, total: 1, counts: { all: 1, waiting: 1, refused: 0 }, rows: [{ _id: asked[2] }] });
+    expect(ids(await page({ search: "k7m2q9xb" }))).toEqual([asked[1]]);
+    expect(await page({ search: "bima-a" })).toMatchObject({ rows: [{ _id: asked[0], member: "Nama bima-a" }] });
+    expect(await page({ state: "refused", search: "bima-a" })).toMatchObject({ total: 0, rows: [], counts: { all: 1, refused: 0 } });
+    // A member without "Putuskan pengunduran diri" is refused.
+    const member = await account(t, "member@example.com");
+    await t.run((ctx) => ctx.db.insert("memberProfiles", { ownerId: member.id, fullName: "Nama member", campus: "IPB University", studyProgram: "Ilmu Komputer", nextStep: 4, revision: 1, updatedAt: Date.now(), memberType: "member", completedAt: Date.now() }));
+    expect(await code(member.query(api.leagueWithdrawals.staffList, list))).toBe("FORBIDDEN");
+  });
+
   it("refuses with a reason the one who asked reads, and they may ask again", async () => {
     const t = setup();
     const store = fakeBucket();
@@ -192,7 +225,7 @@ describe("Tech League withdrawals", () => {
     expect(await t.run((ctx) => ctx.db.query("leagueTeamMembers").collect())).toHaveLength(3);
     const again = await ask(store, bima, "member");
     expect(await bima.query(api.leagueWithdrawals.current, {})).toMatchObject({ member: { _id: again.withdrawalId, state: "waiting" } });
-    expect((await owner.query(api.leagueWithdrawals.staffList, {})).map((row) => row.state)).toEqual(["waiting", "refused"]);
+    expect((await owner.query(api.leagueWithdrawals.staffList, allRequests)).rows.map((row) => row.state)).toEqual(["waiting", "refused"]);
   });
 
   it("marks a team withdrawn on confirm: it keeps its record, cannot hand in works, and is not Diterima", async () => {
@@ -268,7 +301,7 @@ describe("a captain's request to remove a member of a registered team (#672, D28
     expect((await owner.query(api.leagueStaff.teams, allTeams)).rows.find((row) => row._id === teamId)!.pendingRemovals).toEqual([{
       withdrawalId, ownerId: bima.id, member: "Nama bima-a", captain: "Nama kapten-a", reason: "Tidak pernah ikut mengerjakan karya.", askedAt: Date.now(), file: { name: "pernyataan.pdf", size: 4096 },
     }]);
-    expect(await owner.query(api.leagueWithdrawals.staffList, {})).toMatchObject([{ _id: withdrawalId, kind: "removal", state: "waiting", member: "Nama kapten-a", target: "Nama bima-a", captainReason: "Tidak pernah ikut mengerjakan karya." }]);
+    expect((await owner.query(api.leagueWithdrawals.staffList, allRequests)).rows).toMatchObject([{ _id: withdrawalId, kind: "removal", state: "waiting", member: "Nama kapten-a", target: "Nama bima-a", captainReason: "Tidak pernah ikut mengerjakan karya." }]);
   });
 
   it("takes the member out once staff confirm, as the captain's own removal does, and unpins the team", async () => {
@@ -283,7 +316,7 @@ describe("a captain's request to remove a member of a registered team (#672, D28
     expect(kept.inviteToken).not.toBe("INVITE2a");
     expect(kept.captainId).toBe(captain.id);
     expect((await owner.query(api.leagueStaff.teams, allTeams)).rows.find((row) => row._id === teamId)!.pendingRemovals).toEqual([]);
-    expect(await owner.query(api.leagueWithdrawals.staffList, {})).toMatchObject([{ _id: withdrawalId, state: "confirmed", decidedBy: "Nama owner" }]);
+    expect((await owner.query(api.leagueWithdrawals.staffList, allRequests)).rows).toMatchObject([{ _id: withdrawalId, state: "confirmed", decidedBy: "Nama owner" }]);
   });
 
   it("changes nothing when staff refuse, tells the captain why, and lets the captain take a request back", async () => {
@@ -320,7 +353,7 @@ describe("a captain's request to remove a member of a registered team (#672, D28
     const removeCitra = await askRemoval(store, captain, await rowOf(t, citra.id));
     await citra.action(api.leagueWithdrawals.request, statement("member")).then(({ url, withdrawalId }) => { store.put(url, pdf()); return citra.action(api.leagueWithdrawals.confirm, { withdrawalId }); });
     await owner.mutation(api.leagueWithdrawals.decide, { withdrawalId: removeCitra.withdrawalId, decision: "confirmed" });
-    expect((await owner.query(api.leagueWithdrawals.staffList, {})).filter((row) => row.state === "waiting").map((row) => row._id)).toEqual([own.withdrawalId]);
+    expect((await owner.query(api.leagueWithdrawals.staffList, allRequests)).rows.filter((row) => row.state === "waiting").map((row) => row._id)).toEqual([own.withdrawalId]);
 
     // A request from someone who handed the captaincy over is stale.
     await owner.mutation(api.leagueWithdrawals.decide, { withdrawalId: own.withdrawalId, decision: "refused", reason: "Diganti kapten." });

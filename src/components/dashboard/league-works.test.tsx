@@ -5,6 +5,7 @@ import userEvent from "@testing-library/user-event";
 import axe from "axe-core";
 import { getFunctionName, type FunctionReference } from "convex/server";
 import { ConvexError } from "convex/values";
+import { matchesSearch, pageOf } from "@/lib/list-params";
 import { LeagueWorks } from "./league-works";
 
 // What teams handed in, for staff (#180), against a fake Convex.
@@ -16,17 +17,31 @@ const works = {
 };
 const earlier = { version: 1, receipt: "KRAAAAAAAAAA", submittedAt: at("2027-01-02T10:00:00+07:00"), submittedBy: "Rania Putri", draftRevision: 0, links: works.links, files: [file("proposal", "proposal-lama.pdf"), ...works.files.slice(1)] };
 const handed = {
-  _id: "t1", name: "Tim Hujan", code: "ABC234", track: "software", trackName: "Software Development", at: at("2027-01-04T21:30:00+07:00"),
+  _id: "t1", name: "Tim Hujan", code: "ABC234", track: "software", trackName: "Software Development",
   final: { version: 2, receipt: "KR23456789AB", submittedAt: at("2027-01-04T21:30:00+07:00"), submittedBy: "Rania Putri", draftRevision: 0, ...works }, history: [earlier],
 };
 const once = {
-  _id: "t2", name: "Tim Pelangi", code: "XYZ789", track: "software", trackName: "Software Development", at: at("2026-12-22T09:00:00+07:00"),
+  _id: "t2", name: "Tim Pelangi", code: "XYZ789", track: "software", trackName: "Software Development",
   final: { ...earlier, receipt: "KRCCCCCCCCCC", submittedAt: at("2026-12-22T09:00:00+07:00"), submittedBy: "Dimas Pratama" }, history: [],
 };
-let rows: unknown;
+type Team = Omit<typeof once, "history"> & { history: (typeof earlier)[] };
+let rows: Team[] = [];
+// The server's page (#787) for the arguments: found by name or code and track, latest first as given. Each set of
+// arguments gives the same object, as Convex does, so the kept result settles.
+const pages = new Map<string, unknown>();
+const asked: { search: string; track: string; page: number; pageSize: number }[] = [];
+function staffSubmissions(args: (typeof asked)[number]) {
+  asked.push(args);
+  const key = JSON.stringify(args);
+  if (!pages.has(key)) {
+    const shown = pageOf(rows.filter((row) => (args.track === "all" || row.track === args.track) && matchesSearch(args.search, row.name, row.code)), args.page, args.pageSize);
+    pages.set(key, { rows: shown.rows, all: rows.length, total: shown.total, page: shown.page, pageSize: shown.pageSize, pageCount: shown.pageCount });
+  }
+  return pages.get(key);
+}
 const download = vi.fn<(args: { uploadId: string }) => Promise<string>>(async () => { throw new ConvexError({ code: "NOT_FOUND", message: "Berkas tidak ditemukan." }); });
 vi.mock("convex/react", () => ({
-  useQuery: (ref: FunctionReference<"query">) => ({ "leagueSubmissions:staffSubmissions": rows } as Record<string, unknown>)[getFunctionName(ref)],
+  useQuery: (ref: FunctionReference<"query">, args: (typeof asked)[number]) => getFunctionName(ref) === "leagueSubmissions:staffSubmissions" ? staffSubmissions(args) : undefined,
   useAction: () => download,
 }));
 // The page's lists load once (#471); here they read the same fake as `useQuery`, and `reloaded` records each reload.
@@ -53,7 +68,7 @@ beforeEach(() => {
   }
 });
 beforeEach(() => open("/dashboard/tech-league?tab=karya"));
-afterEach(() => { cleanup(); vi.restoreAllMocks(); reloaded.mockClear(); download.mockClear(); });
+afterEach(() => { cleanup(); vi.restoreAllMocks(); reloaded.mockClear(); download.mockClear(); pages.clear(); asked.length = 0; });
 
 const accessible = async (container: HTMLElement) => {
   const result = await axe.run(container, { runOnly: { type: "tag", values: ["wcag2a", "wcag2aa", "wcag21aa", "wcag22aa"] }, rules: { "color-contrast": { enabled: false } } });
@@ -110,11 +125,14 @@ describe("Tech League works for staff", () => {
     fireEvent.change(screen.getByRole("searchbox", { name: "Cari nama tim atau kode" }), { target: { value: "xyz7" } });
     await waitFor(() => expect(window.location.search).toBe("?q=xyz7&tab=karya"));
     expect(names()).toEqual(["Tim Pelangi"]);
+    expect(asked.at(-1)).toEqual({ search: "xyz7", track: "all", page: 1, pageSize: 25 });
     cleanup();
 
     open("/dashboard/tech-league?tab=karya&track=uiux");
     render(<LeagueWorks />);
     expect(names()).toEqual(["Tim Senja"]);
+    expect(asked.at(-1)).toEqual({ search: "", track: "uiux", page: 1, pageSize: 25 });
+    expect(screen.getByText(/^3 tim sudah mengumpulkan\./)).toBeTruthy();
     expect(screen.getByText("UI/UX Design", { selector: ".select-value, .select-value *" })).toBeTruthy();
     cleanup();
 
@@ -127,10 +145,11 @@ describe("Tech League works for staff", () => {
     expect(names()).toEqual(["Tim Hujan", "Tim Pelangi", "Tim Senja"]);
   });
 
-  it("shows a page at a time, and pulls a page past the end back to the last (#685)", () => {
+  it("asks the server for one page at a time, and follows it back from a page past the end (#787)", () => {
     rows = Array.from({ length: 30 }, (_, index) => ({ ...once, _id: `t${index}`, name: `Tim ${index + 1}`, code: `KODE${index}` }));
     open("/dashboard/tech-league?tab=karya&page=9");
     const { container } = render(<LeagueWorks />);
+    expect(asked[0]).toEqual({ search: "", track: "all", page: 9, pageSize: 25 });
     expect(window.location.search).toBe("?tab=karya&page=2");
     expect(container.querySelectorAll(".dash-league-works > li")).toHaveLength(5);
     expect(screen.getByRole("status", { name: "" }).textContent).toBe("Menampilkan 26–30 dari 30 tim");

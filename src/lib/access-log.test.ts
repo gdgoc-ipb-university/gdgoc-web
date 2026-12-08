@@ -175,6 +175,27 @@ describe("access log sentences", () => {
   });
 });
 
+describe("Lihat sebagai in the log (#801)", () => {
+  it("says whom the site was viewed as, for how long, why, and how the view ended", () => {
+    const role = { target: null, detail: "role:Admin" };
+    expect([
+      entry("viewAsStarted", "30", "Tiket #12: pembayaran gagal", { detail: "user" }),
+      entry("viewAsStarted", "60", "Cek menu staf", role),
+      entry("viewAsStarted", "15", "Cek halaman member", { target: null, detail: "role:" }),
+      entry("viewAsEnded", "", "stopped", { detail: "user" }),
+      entry("viewAsEnded", "", "expired", role),
+      entry("viewAsEnded", "", "revoked", { target: null, detail: "user" }),
+    ].map(accessSentence)).toEqual([
+      "Aldio Lisafron melihat situs sebagai Rania Putri selama 30 menit, dengan alasan “Tiket #12: pembayaran gagal”.",
+      "Aldio Lisafron melihat situs sebagai peran “Admin” selama 60 menit, dengan alasan “Cek menu staf”.",
+      "Aldio Lisafron melihat situs sebagai member tanpa peran selama 15 menit, dengan alasan “Cek halaman member”.",
+      "Aldio Lisafron selesai melihat situs sebagai Rania Putri.",
+      "Aldio Lisafron selesai melihat situs sebagai peran “Admin” karena waktunya habis.",
+      "Aldio Lisafron selesai melihat situs sebagai anggota yang akunnya sudah dihapus karena aksesnya berubah.",
+    ]);
+  });
+});
+
 describe("Riwayat akses areas (#685)", () => {
   it("puts every change the log can hold in exactly one area", () => {
     const inAreas = Object.values(accessAreaChanges).flat();

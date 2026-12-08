@@ -49,6 +49,7 @@ import type * as ngonlenin from "../ngonlenin.js";
 import type * as photos from "../photos.js";
 import type * as roles from "../roles.js";
 import type * as techSupport from "../techSupport.js";
+import type * as viewAs from "../viewAs.js";
 
 import type {
   ApiFromModules,
@@ -98,6 +99,7 @@ declare const fullApi: ApiFromModules<{
   photos: typeof photos;
   roles: typeof roles;
   techSupport: typeof techSupport;
+  viewAs: typeof viewAs;
 }>;
 
 /**

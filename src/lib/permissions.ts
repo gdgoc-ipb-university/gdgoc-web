@@ -59,6 +59,10 @@ export const permissionCatalog = {
     group: "access", label: "Lihat riwayat akses", personalData: true,
     description: "Riwayat setiap perubahan akses, peran, tag, dan unduhan data pribadi.",
   },
+  "impersonate.view": {
+    group: "access", label: "Lihat sebagai", personalData: true,
+    description: "Melihat dashboard dan Tech League persis seperti seorang anggota, peserta, atau peran untuk menyelesaikan masalah. Hanya baca, 15, 30, atau 60 menit, dan setiap kali tercatat di riwayat akses beserta alasannya.",
+  },
   "assignments.manage": {
     group: "programs", label: "Kelola tugas",
     description: "Membuat, mengubah, menerbitkan, dan menghapus tugas, menambah penilai, dan melihat semua tugas.",

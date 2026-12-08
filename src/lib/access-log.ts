@@ -4,7 +4,7 @@ import { profileFieldsLabel } from "./profile-edit";
 
 export type AccessEntry = {
   change: "role" | "reviewer" | "active" | "memberType" | "assignmentReviewer" | "deleted" | "tagConfirmed" | "tagSelfChanged" | "enrolmentRole" | "enrolmentStatus" | "enrolmentEmail" | "card" | "gatheringHelper" | "techSupportHandler" | "photo" | "cohortMentor" | "cardIssued" | "profile" | "memberOprec" | "memberOprecMessage" | "leaguePaid" | "leaguePaymentsExport" | "leagueFileDownload" | "leagueDocumentReviewer" | "leagueDocumentReview" | "leagueDocumentDownload" | "leagueWithdrawalDecision" | "leagueWithdrawalDownload" | "gogoModerator"
-    | "roleCreated" | "roleUpdated" | "roleDeleted" | "roleAssigned" | "roleRemoved";
+    | "roleCreated" | "roleUpdated" | "roleDeleted" | "roleAssigned" | "roleRemoved" | "viewAsStarted" | "viewAsEnded";
   from: string; to: string; detail?: string | null; actor: string | null; target: string | null; assignment: { title: string | null } | null;
   cohort?: { name: string | null; roles: { key: string; name: string }[] } | null;
   gathering?: { title: string | null } | null;
@@ -38,6 +38,16 @@ export function roleChanges(from: string, to: string, detail: string | null | un
   ];
 }
 
+/** Whom a "Lihat sebagai" view showed (#801), from the log's `detail`: the member, a role by name, or no role. */
+function viewedAs(entry: AccessEntry) {
+  if (!entry.detail?.startsWith("role:")) return entry.target ?? "anggota yang akunnya sudah dihapus";
+  const role = entry.detail.slice(5);
+  return role ? `peran “${role}”` : "member tanpa peran";
+}
+
+/** Why a view ended, after "selesai melihat situs sebagai …". */
+const viewEnds: Record<string, string> = { expired: " karena waktunya habis", revoked: " karena aksesnya berubah" };
+
 /**
  * The tabs of Riwayat akses (#685), each with the changes in it; every change is in one area (a test checks it against
  * the schema). The area lives in the URL (`?area=`).
@@ -46,7 +56,7 @@ export const accessAreas = ["all", "access", "members", "programs", "league"] as
 export type AccessArea = (typeof accessAreas)[number];
 export const accessAreaLabels: Record<AccessArea, string> = { all: "Semua", access: "Peran dan izin", members: "Anggota", programs: "Program", league: "Tech League" };
 export const accessAreaChanges: Record<Exclude<AccessArea, "all">, readonly AccessEntry["change"][]> = {
-  access: ["role", "reviewer", "assignmentReviewer", "techSupportHandler", "leagueDocumentReviewer", "gogoModerator", "gatheringHelper", "roleCreated", "roleUpdated", "roleDeleted", "roleAssigned", "roleRemoved"],
+  access: ["role", "reviewer", "assignmentReviewer", "techSupportHandler", "leagueDocumentReviewer", "gogoModerator", "gatheringHelper", "roleCreated", "roleUpdated", "roleDeleted", "roleAssigned", "roleRemoved", "viewAsStarted", "viewAsEnded"],
   members: ["active", "deleted", "memberType", "tagConfirmed", "tagSelfChanged", "profile", "photo", "card", "cardIssued", "memberOprec", "memberOprecMessage"],
   programs: ["enrolmentRole", "enrolmentStatus", "enrolmentEmail", "cohortMentor"],
   league: ["leaguePaid", "leaguePaymentsExport", "leagueFileDownload", "leagueDocumentReview", "leagueDocumentDownload", "leagueWithdrawalDecision", "leagueWithdrawalDownload"],
@@ -100,6 +110,8 @@ export function accessSentence(entry: AccessEntry) {
     case "roleDeleted": return `${actor} menghapus peran “${entry.from}”${Number(entry.to) > 0 ? `, yang dipegang ${entry.to} anggota` : ""}.`;
     case "roleAssigned": return `${actor} memberi ${target} peran “${entry.to}”.`;
     case "roleRemoved": return `${actor} mencabut peran “${entry.from}” dari ${target}.`;
+    case "viewAsStarted": return `${actor} melihat situs sebagai ${viewedAs(entry)}${entry.from ? ` selama ${entry.from} menit` : ""}, dengan alasan “${entry.to}”.`;
+    case "viewAsEnded": return `${actor} selesai melihat situs sebagai ${viewedAs(entry)}${viewEnds[entry.to] ?? ""}.`;
     case "gogoModerator": return entry.to === "on" ? `${actor} menjadikan ${target} moderator Discord, yang mengelola Gogo.` : `${actor} mencabut akses moderator Discord dari ${target}.`;
   }
 }

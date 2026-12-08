@@ -44,3 +44,4 @@ Records are not edited after they are accepted, except to mark them superseded. 
 | [0021](0021-participants-pay-the-payment-service-fee.md) | Participants pay the payment service fee: the league asks Ngonlenin for the total that nets the registration fee | 2026-12-07 |
 | [0022](0022-discord-roles-for-league-participants.md) | Discord roles follow Tech League teams for members and participants alike: Verified with Member, Tech League and the category role while in a team | 2026-12-07 |
 | [0023](0023-roles-and-permissions-in-the-database.md) | Dashboard roles are kept in the database as sets of permissions from a catalog in code; owners stay env-based superusers | 2026-12-07 |
+| [0024](0024-view-as-read-only-and-logged.md) | Staff holding `impersonate.view` view the site as a member, a participant or a role: read-only on the server except opening files, for 15, 30 or 60 minutes, with a logged reason | 2026-12-08 |

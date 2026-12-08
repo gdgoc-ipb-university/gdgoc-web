@@ -55,7 +55,7 @@ describe("the list's filters (#786)", () => {
   const shown = (filters: Partial<Parameters<typeof filterReviewFacts>[1]>) => filterReviewFacts(facts, { state: "all", ...noReviewFilters, ...filters }).shown.map((row) => row.name);
 
   it("names each kind as the guidebooks do, without the account's handle", () => {
-    expect(reviewKindLabels).toEqual({ all: "Semua dokumen", pelajar: "Bukti pelajar atau mahasiswa aktif", instagram: "Bukti mengikuti Instagram", twibbon: "Bukti unggahan twibbon" });
+    expect(reviewKindLabels).toEqual({ all: "Semua", pelajar: "Bukti pelajar atau mahasiswa aktif", instagram: "Bukti mengikuti Instagram", twibbon: "Bukti unggahan twibbon" });
   });
 
   it("gives a team one level, mixed when its members' differ, none while none is known", () => {

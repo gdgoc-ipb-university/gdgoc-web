@@ -1011,6 +1011,19 @@ th[aria-sort="ascending"] .dash-sort, th[aria-sort="descending"] .dash-sort { co
 
 /* The season's teams for document reviewers (#681). */
 .dash-review-toolbar { flex-wrap: wrap; }
+/* Its filters (#786): the selects in a row under the search, then the chips of those in use. A phone folds the
+   selects behind "Filter" and stacks them, labels in one column and the choices in the other. */
+.dash-review-filter-toggle { display: none; }
+.dash-review-filters { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 24px; margin-bottom: 14px; }
+@media (max-width: 760px) {
+  /* The search keeps the whole row for its placeholder; "Filter" is a bar under it that opens like a disclosure. */
+  .dash-review-filter-toggle { display: inline-flex; width: 100%; justify-content: flex-start; }
+  .dash-review-filter-chevron { margin-left: auto; transition: rotate .18s ease-out; }
+  .dash-review-filter-toggle[aria-expanded="true"] .dash-review-filter-chevron { rotate: 180deg; }
+  .dash-review-filters { display: grid; gap: 8px; }
+  .dash-review-filters:not([data-open]) { display: none; }
+  .dash-review-filters .select-inline { display: grid; grid-template-columns: 8rem minmax(0, 1fr); }
+}
 .dash-review-table { min-width: 760px; }
 .dash-review-table .dash-table-member a { font-weight: 600; }
 .dash-review-table .dash-table-stack { max-width: 300px; }

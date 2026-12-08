@@ -134,6 +134,10 @@
 .select-option[data-focused] { color: #1d4fb0; background: #e7eefa; }
 .select-option[data-selected] { font-weight: 500; }
 .select-option svg { flex-shrink: 0; color: var(--blue); }
+.select-option-label { flex: 1; min-width: 0; }
+/* How many rows an option holds, as the members filter counts its options (`.dash-filter-count`). */
+.select-count { min-width: 22px; padding: 1px 6px; font: 500 11px/1.5 var(--font-mono), monospace; font-variant-numeric: tabular-nums; text-align: center; color: var(--muted); background: #eceee6; }
+.select-option[data-focused] .select-count, .select-option[data-selected] .select-count { color: #1d4fb0; background: #dfe8f9; }
 @media (forced-colors: active) { .select-option[data-focused] { outline: 2px solid Highlight; } }
 /* The searchable select (`searchable-select.tsx`): a field like `.select-trigger` that takes typing, the same list. */
 .search-select-control { display: flex; align-items: stretch; height: var(--control-h); background: white; border: 1px solid var(--control-line); }

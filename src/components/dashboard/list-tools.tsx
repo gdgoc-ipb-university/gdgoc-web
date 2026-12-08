@@ -102,6 +102,22 @@ export function StateTabs<K extends string>({ label, tabs, value, onChange }: { 
   </div>;
 }
 
+export type ListChip = { key: string; label: string; onClear: () => void };
+
+/**
+ * The filters in use, one removable chip each, as the members list shows them, and "Hapus semua" once there are two.
+ * Nothing while no filter is in use.
+ */
+export function ListChips({ chips, onClearAll }: { chips: readonly ListChip[]; onClearAll: () => void }) {
+  if (!chips.length) return null;
+  return <ul className="dash-chips" aria-label="Filter aktif">
+    {chips.map((chip) => <li key={chip.key} className="dash-chip"><span>{chip.label}</span>
+      <button type="button" aria-label={`Hapus filter ${chip.label}`} onClick={chip.onClear}><PixelIcon name="close" size={18} /></button>
+    </li>)}
+    {chips.length > 1 && <li><button type="button" className="text-button dash-chips-clear" onClick={onClearAll}>Hapus semua</button></li>}
+  </ul>;
+}
+
 /**
  * What a list shows when it has no rows: why, and a way back to every row when a search or filter hid them. A list with
  * only a search names just that in `resetLabel`.

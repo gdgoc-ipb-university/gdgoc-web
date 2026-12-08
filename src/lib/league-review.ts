@@ -81,7 +81,7 @@ export const reviewFilterLabels: Record<ReviewFilter, string> = { ...reviewState
 /** Every kind, or one of `leagueDocuments.kinds`, named as the guidebooks do without the account's handle. */
 export const reviewKinds = ["all", ...leagueDocuments.kinds.map((kind) => kind.key)] as const;
 export type ReviewKind = (typeof reviewKinds)[number];
-export const reviewKindLabels = Object.fromEntries([["all", "Semua dokumen"], ...leagueDocuments.kinds.map((kind) => [kind.key, kind.label.replace(/ @\S+$/, "")])]) as Record<ReviewKind, string>;
+export const reviewKindLabels = Object.fromEntries([["all", "Semua"], ...leagueDocuments.kinds.map((kind) => [kind.key, kind.label.replace(/ @\S+$/, "")])]) as Record<ReviewKind, string>;
 
 /** Where a team stands with registration, as the staff Tim tab names it (`registrationState`). */
 export const reviewRegistrations = registrationFilters;

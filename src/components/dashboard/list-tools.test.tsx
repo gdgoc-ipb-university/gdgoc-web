@@ -3,7 +3,8 @@ import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/re
 import userEvent from "@testing-library/user-event";
 import axe from "axe-core";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { ListEmpty, ListSearch, StateTabs, useListParams, useServerPage } from "./list-tools";
+import { Select } from "../select";
+import { ListChips, ListEmpty, ListSearch, StateTabs, useListParams, useServerPage } from "./list-tools";
 
 // The list tools every staff list shares (#682), on a fake list whose state lives in the URL.
 
@@ -101,5 +102,28 @@ describe("staff list tools", () => {
     await user.click(screen.getByRole("button", { name: "Hapus pencarian dan filter" }));
     expect(window.location.search).toBe("");
     expect((screen.getByRole("searchbox", { name: "Cari tim" }) as HTMLInputElement).value).toBe("");
+  });
+
+  it("shows a removable chip per filter in use, and \"Hapus semua\" once there are two (#786)", async () => {
+    const user = userEvent.setup();
+    const cleared: string[] = [];
+    const chip = (key: string) => ({ key, label: `Kategori: ${key}`, onClear: () => cleared.push(key) });
+    const { rerender, container } = render(<ListChips chips={[]} onClearAll={() => cleared.push("all")} />);
+    expect(container.innerHTML).toBe("");
+    rerender(<ListChips chips={[chip("UI/UX")]} onClearAll={() => cleared.push("all")} />);
+    expect(screen.queryByRole("button", { name: "Hapus semua" })).toBeNull();
+    rerender(<ListChips chips={[chip("UI/UX"), chip("Bisnis")]} onClearAll={() => cleared.push("all")} />);
+    await user.click(screen.getByRole("button", { name: "Hapus filter Kategori: Bisnis" }));
+    await user.click(screen.getByRole("button", { name: "Hapus semua" }));
+    expect(cleared).toEqual(["Bisnis", "all"]);
+  });
+
+  it("counts an inline select's options in its list, never in the chosen value (#786)", async () => {
+    const user = userEvent.setup();
+    render(<Select variant="inline" label="Jenjang" value="all" onChange={() => {}} options={[{ value: "all", label: "Semua", count: 1200 }, { value: "school", label: "Siswa SMA/SMK", count: 0 }, { value: "mixed", label: "Campuran" }]} />);
+    const trigger = screen.getByRole("button", { name: "Semua Jenjang" });
+    expect(trigger.textContent).toBe("Semua");
+    await user.click(trigger);
+    expect(screen.getAllByRole("option").map((option) => option.textContent)).toEqual(["Semua1.200", "Siswa SMA/SMK0", "Campuran"]);
   });
 });

@@ -1,19 +1,18 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { useMutation, useQuery } from "convex/react";
 import type { FunctionReturnType } from "convex/server";
 import { api } from "../../../../convex/_generated/api";
 import { readableError } from "@/lib/draft-session";
-import { channelFilterLabels, channelFilters, inChannelFilter, isPaused, livelinessLabels, livelinessLevels, type ChannelFilter, type Liveliness } from "@/lib/gogo";
-import { matchesSearch } from "@/lib/list-params";
+import { channelFilterLabels, channelFilters, isPaused, livelinessLabels, livelinessLevels, type ChannelFilter, type Liveliness } from "@/lib/gogo";
 import { dateLabel, LoadingPanel } from "../../appreciation/shared";
 import { Select } from "../../select";
-import { ConfirmDialog } from "../data-table";
-import { ListEmpty, ListSearch, StateTabs, useListParams } from "../list-tools";
+import { ConfirmDialog, Pagination, useKeptResult } from "../data-table";
+import { ListEmpty, ListSearch, StateTabs, useListParams, useServerPage } from "../list-tools";
 import { useNow } from "../shared";
 
-type Channel = FunctionReturnType<typeof api.gogo.channels>["channels"][number];
+type Channel = FunctionReturnType<typeof api.gogo.channels>["rows"][number];
 type Pause = "off" | "hour" | "day" | "week" | "on" | "keep";
 const hour = 3_600_000;
 const pauseLengths: Partial<Record<Pause, number>> = { hour, day: 24 * hour, week: 7 * 24 * hour };
@@ -67,26 +66,28 @@ function ChannelRow({ channel, configured, onChange }: { channel: Channel; confi
 }
 
 /**
- * Where Gogo reads and chimes in, how lively it is, and pauses, per channel. Until staff save one, the env decides. The
- * channels load at once, by tab with counts and found by name or category (#685), in the URL. A channel changed while
- * a tab or search is on stays in its place until that changes, so the rows don't shift under the pointer.
+ * Where Gogo reads and chimes in, how lively it is, and pauses, per channel. Until staff save one, the env decides. A
+ * page of channels at a time (#787), by tab with counts and found by name or category (#685), all in the URL. A channel
+ * changed while a tab or search is on stays in its place until that changes, so the rows don't shift under the pointer:
+ * the page sends those channels with the query, which keeps them on the tab.
  */
 export function GogoChannels() {
-  const data = useQuery(api.gogo.channels, {});
-  const reset = useMutation(api.gogo.resetChannels);
   const list = useListParams(spec);
-  const { search, filters: { show } } = list.state;
-  const now = useNow();
+  const { search, filters: { show }, page, pageSize } = list.state;
+  const minute = Math.floor(useNow() / 60_000) * 60_000;
   const where = `${search}|${show}`;
   const [kept, setKept] = useState({ where, ids: [] as string[] });
   if (kept.where !== where) setKept({ where, ids: [] });
+  const keepIds = kept.where === where ? kept.ids : [];
+  const { data, reloading } = useKeptResult(useQuery(api.gogo.channels, { search, show, keep: keepIds, now: minute, page, pageSize }));
+  useServerPage(list, data && !reloading ? data.page : undefined);
+  const reset = useMutation(api.gogo.resetChannels);
   const [resetting, setResetting] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const top = useRef<HTMLDivElement>(null);
   if (data === undefined) return <LoadingPanel label="Memuat channel…" />;
-  const found = data.channels.filter((channel) => matchesSearch(search.replace(/^#/, ""), channel.name, channel.category));
-  const rows = found.filter((channel) => inChannelFilter(channel, show, now) || kept.ids.includes(channel.channelId));
-  const keep = (id: string) => setKept((current) => ({ ...current, ids: [...current.ids, id] }));
+  const keep = (id: string) => setKept((current) => (current.ids.includes(id) ? current : { ...current, ids: [...current.ids, id] }));
   async function confirmReset() {
     setBusy(true); setError("");
     try { await reset({}); setResetting(false); } catch (cause) { setError(readableError(cause)); } finally { setBusy(false); }
@@ -99,19 +100,23 @@ export function GogoChannels() {
         : <p><strong>Belum diatur di sini.</strong> CHAT_CHANNEL_IDS di server Gogo yang menentukan channel yang dibaca, seperti tertera. Mengubah satu channel membuat pengaturan di sini berlaku untuk semua channel.</p>}
     </div>
     <p className="dash-gogo-lead">Keramaian: Kalem tidak ikut nimbrung dan jarang memberi reaksi, Biasa seperti sekarang, Ramai lebih sering nimbrung dan memberi reaksi. Channel yang dijeda tidak dijawab, tidak dinimbrungi, dan tidak dipelajari.</p>
-    {!data.channels.length ? <ListEmpty title="Gogo belum melaporkan channel server.">Channel publik server muncul di sini setelah Gogo tersambung.</ListEmpty> : <>
+    {!data.all ? <ListEmpty title="Gogo belum melaporkan channel server.">Channel publik server muncul di sini setelah Gogo tersambung.</ListEmpty> : <>
       <div className="dash-toolbar dash-review-toolbar" role="search" aria-label="Cari channel">
         <ListSearch id="gogo-channel-search" label="Cari channel atau kategori" value={list.input} onChange={list.setInput} />
       </div>
       <StateTabs label="Channel yang ditampilkan" value={show} onChange={(value) => list.filter("show", value)}
-        tabs={channelFilters.map((value) => ({ value, label: channelFilterLabels[value], count: found.filter((channel) => inChannelFilter(channel, value, now)).length }))} />
-      {!rows.length ? (search || show === "all"
+        tabs={channelFilters.map((value) => ({ value, label: channelFilterLabels[value], count: data.counts[value] }))} />
+      {!data.total ? (search || show === "all"
         ? <ListEmpty title="Tidak ada channel yang cocok." onReset={list.reset}>Tidak ada channel atau kategori yang cocok dengan “{search}”{show !== "all" && ` di tab “${channelFilterLabels[show]}”`}.</ListEmpty>
         : <ListEmpty title={emptyTabs[show][0]}>{emptyTabs[show][1]}</ListEmpty>)
-        : <div className="dash-table-wrap" tabIndex={0} role="region" aria-label="Channel Gogo"><table className="dash-table dash-gogo-table dash-gogo-channels">
-          <thead><tr><th scope="col">Channel</th><th scope="col">Baca</th><th scope="col">Nimbrung</th><th scope="col">Keramaian</th><th scope="col">Jeda</th></tr></thead>
-          <tbody>{rows.map((channel) => <ChannelRow key={channel.channelId} channel={channel} configured={data.configured} onChange={() => keep(channel.channelId)} />)}</tbody>
-        </table></div>}
+        : <>
+          <div ref={top} className="dash-table-wrap" tabIndex={0} role="region" aria-label="Channel Gogo"><table className="dash-table dash-gogo-table dash-gogo-channels" aria-busy={reloading}>
+            <thead><tr><th scope="col">Channel</th><th scope="col">Baca</th><th scope="col">Nimbrung</th><th scope="col">Keramaian</th><th scope="col">Jeda</th></tr></thead>
+            <tbody>{data.rows.map((channel) => <ChannelRow key={channel.channelId} channel={channel} configured={data.configured} onChange={() => keep(channel.channelId)} />)}</tbody>
+          </table></div>
+          <Pagination label="Halaman channel" noun="channel" page={data.page} pageCount={data.pageCount} pageSize={data.pageSize} total={data.total}
+            onPage={(next) => list.turnPage(next, top)} onPageSize={(size) => list.go({ pageSize: size, page: 1 })} />
+        </>}
     </>}
     <ConfirmDialog open={resetting} title="Kembali ke env?" busy={busy} error={error} confirmLabel="Kembali ke env"
       message="Gogo kembali membaca channel di CHAT_CHANNEL_IDS saat tersambung berikutnya. Pengaturan keramaian dan jeda di sini dikosongkan."

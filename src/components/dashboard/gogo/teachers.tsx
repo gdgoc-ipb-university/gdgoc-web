@@ -1,18 +1,17 @@
 "use client";
 
-import { useState, type FormEvent } from "react";
+import { useRef, useState, type FormEvent } from "react";
 import { useMutation, useQuery } from "convex/react";
 import type { FunctionReturnType } from "convex/server";
 import { api } from "../../../../convex/_generated/api";
 import { readableError } from "@/lib/draft-session";
 import { isSnowflake } from "@/lib/gogo";
-import { matchesSearch } from "@/lib/list-params";
 import { dateLabel, LoadingPanel } from "../../appreciation/shared";
-import { ConfirmDialog, IconButton } from "../data-table";
-import { ListEmpty, ListSearch, useListParams } from "../list-tools";
+import { ConfirmDialog, IconButton, Pagination, useKeptResult } from "../data-table";
+import { ListEmpty, ListSearch, useListParams, useServerPage } from "../list-tools";
 import { SearchableSelect, type SearchOption } from "../../searchable-select";
 
-type Teacher = FunctionReturnType<typeof api.gogo.teachers>["teachers"][number];
+type Teacher = FunctionReturnType<typeof api.gogo.teachers>["rows"][number];
 const spec = {};
 
 function allowedByLine(teacher: Teacher) {
@@ -59,21 +58,22 @@ function AllowForm() {
 }
 
 /**
- * The members allowed to teach Gogo rules and jokes. Owners and Moderator Discord change them; admins see them. The list
- * loads at once and is found by name or Discord ID (#685), in the URL.
+ * The members allowed to teach Gogo rules and jokes. Owners and Moderator Discord change them; admins see them. A page
+ * at a time (#787), found by name or Discord ID (#685), all in the URL.
  */
 export function GogoTeachers() {
   const overview = useQuery(api.gogo.overview, {});
-  const data = useQuery(api.gogo.teachers, {});
   const list = useListParams(spec);
-  const { search } = list.state;
+  const { search, page, pageSize } = list.state;
+  const { data, reloading } = useKeptResult(useQuery(api.gogo.teachers, { search, page, pageSize }));
+  useServerPage(list, data && !reloading ? data.page : undefined);
   const remove = useMutation(api.gogo.removeTeacher);
   const [removing, setRemoving] = useState<Teacher | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const top = useRef<HTMLDivElement>(null);
   if (data === undefined || overview === undefined) return <LoadingPanel label="Memuat pengajar Gogo…" />;
   const manages = overview.canManageTeachers;
-  const rows = data.teachers.filter((teacher) => matchesSearch(search, teacher.name, teacher.discordId));
   async function confirmRemove() {
     if (!removing) return;
     setBusy(true); setError("");
@@ -82,21 +82,25 @@ export function GogoTeachers() {
   return <>
     <p className="dash-gogo-lead">Pengajar boleh mengajari Gogo aturan dan lelucon dengan kata pemicu, seperti &quot;imphnen&quot;, lewat Discord. Aturan yang sudah diajarkan tetap ada setelah pengajarnya dihapus; hapus aturannya di Ingatan. {manages ? "Administrator server juga bisa mengizinkan lewat /ingatan izinkan di Discord." : "Hanya pemilik dan moderator Discord yang bisa mengizinkan atau menghapus pengajar di sini."}</p>
     {manages && <AllowForm />}
-    {!data.teachers.length ? <ListEmpty title="Belum ada pengajar.">{manages ? "Izinkan anggota di atas, atau lewat Discord." : "Pemilik, moderator Discord, atau Administrator server bisa mengizinkan anggota."}</ListEmpty> : <>
-      <h2 className="dash-gogo-list-title">Pengajar yang diizinkan <span className="dash-state-count">{data.teachers.length}</span></h2>
+    {!data.all ? <ListEmpty title="Belum ada pengajar.">{manages ? "Izinkan anggota di atas, atau lewat Discord." : "Pemilik, moderator Discord, atau Administrator server bisa mengizinkan anggota."}</ListEmpty> : <>
+      <h2 className="dash-gogo-list-title">Pengajar yang diizinkan <span className="dash-state-count">{data.all}</span></h2>
       <div className="dash-toolbar dash-review-toolbar" role="search" aria-label="Cari pengajar">
         <ListSearch id="gogo-teacher-list-search" label="Cari nama atau ID Discord pengajar" value={list.input} onChange={list.setInput} />
       </div>
-      {!rows.length ? <ListEmpty title="Tidak ada pengajar yang cocok." onReset={list.reset} resetLabel="Hapus pencarian">Tidak ada nama atau ID Discord pengajar yang cocok dengan “{search}”.</ListEmpty>
-        : <div className="dash-table-wrap" tabIndex={0} role="region" aria-label="Pengajar Gogo"><table className="dash-table dash-gogo-table">
-          <thead><tr><th scope="col">Pengajar</th><th scope="col">ID Discord</th><th scope="col">Diizinkan</th>{manages && <th scope="col"><span className="sr-only">Aksi</span></th>}</tr></thead>
-          <tbody>{rows.map((teacher) => <tr key={teacher.discordId}>
-            <td><strong>{teacher.name ?? "Tanpa nama"}</strong></td>
-            <td className="dash-gogo-id">{teacher.discordId}</td>
-            <td>{dateLabel(teacher.allowedAt)}, {allowedByLine(teacher)}</td>
-            {manages && <td><IconButton icon="user-x" tone="danger" label={`Hapus pengajar ${teacher.name ?? teacher.discordId}`} onClick={() => { setError(""); setRemoving(teacher); }} /></td>}
-          </tr>)}</tbody>
-        </table></div>}
+      {!data.total ? <ListEmpty title="Tidak ada pengajar yang cocok." onReset={list.reset} resetLabel="Hapus pencarian">Tidak ada nama atau ID Discord pengajar yang cocok dengan “{search}”.</ListEmpty>
+        : <>
+          <div ref={top} className="dash-table-wrap" tabIndex={0} role="region" aria-label="Pengajar Gogo"><table className="dash-table dash-gogo-table" aria-busy={reloading}>
+            <thead><tr><th scope="col">Pengajar</th><th scope="col">ID Discord</th><th scope="col">Diizinkan</th>{manages && <th scope="col"><span className="sr-only">Aksi</span></th>}</tr></thead>
+            <tbody>{data.rows.map((teacher) => <tr key={teacher.discordId}>
+              <td><strong>{teacher.name ?? "Tanpa nama"}</strong></td>
+              <td className="dash-gogo-id">{teacher.discordId}</td>
+              <td>{dateLabel(teacher.allowedAt)}, {allowedByLine(teacher)}</td>
+              {manages && <td><IconButton icon="user-x" tone="danger" label={`Hapus pengajar ${teacher.name ?? teacher.discordId}`} onClick={() => { setError(""); setRemoving(teacher); }} /></td>}
+            </tr>)}</tbody>
+          </table></div>
+          <Pagination label="Halaman pengajar" noun="pengajar" page={data.page} pageCount={data.pageCount} pageSize={data.pageSize} total={data.total}
+            onPage={(next) => list.turnPage(next, top)} onPageSize={(size) => list.go({ pageSize: size, page: 1 })} />
+        </>}
     </>}
     <ConfirmDialog open={removing !== null} title="Hapus pengajar ini?" danger busy={busy} error={error} confirmLabel="Hapus"
       message={<>{removing?.name ?? removing?.discordId} tidak bisa lagi mengajari Gogo setelah Gogo tersambung berikutnya. Aturan yang sudah diajarkannya tetap ada.</>}

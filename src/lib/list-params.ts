@@ -43,3 +43,19 @@ export function changedFilters<F extends Record<string, string>>(filters: F, spe
   const defaults = defaultsOf(spec);
   return (Object.keys(spec) as (keyof F)[]).filter((key) => filters[key] !== defaults[key]).length;
 }
+
+/** Whether a row matches a staff search in any of the given values, ignoring case. An empty search matches every row. */
+export function matchesSearch(search: string, ...values: readonly (string | null | undefined)[]) {
+  const term = search.trim().toLowerCase();
+  return !term || values.some((value) => value?.toLowerCase().includes(term));
+}
+
+/**
+ * One page of a list that loads at once (#685), as a server page comes: a page past the end is pulled back to the last,
+ * which `useServerPage` then writes to the URL.
+ */
+export function pageOf<T>(rows: readonly T[], page: number, pageSize: number) {
+  const pageCount = Math.max(1, Math.ceil(rows.length / pageSize));
+  const current = Math.min(page, pageCount);
+  return { rows: rows.slice((current - 1) * pageSize, current * pageSize), page: current, pageCount, pageSize, total: rows.length };
+}

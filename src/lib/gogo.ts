@@ -208,3 +208,11 @@ export function validPauseEnd(pausedUntil: number | null, now: number) {
 export function isPaused(channel: { paused: boolean; pausedUntil?: number | null }, now: number) {
   return channel.paused && (channel.pausedUntil == null || channel.pausedUntil > now);
 }
+
+/** The Channel page's tabs (#685): every channel, those Gogo reads or not, and those paused now. */
+export const channelFilters = ["all", "read", "unread", "paused"] as const;
+export type ChannelFilter = (typeof channelFilters)[number];
+export const channelFilterLabels: Record<ChannelFilter, string> = { all: "Semua", read: "Dibaca", unread: "Tidak dibaca", paused: "Dijeda" };
+export function inChannelFilter(channel: { reads: boolean; paused: boolean; pausedUntil?: number | null }, filter: ChannelFilter, now: number) {
+  return filter === "all" || (filter === "paused" ? isPaused(channel, now) : channel.reads === (filter === "read"));
+}

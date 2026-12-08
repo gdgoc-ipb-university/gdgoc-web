@@ -1,6 +1,7 @@
 import { ConvexError, v } from "convex/values";
 import { paginationOptsValidator } from "convex/server";
-import { mutation, query, type MutationCtx, type QueryCtx } from "./_generated/server";
+import { query, type MutationCtx, type QueryCtx } from "./_generated/server";
+import { mutation } from "./functions";
 import type { Doc } from "./_generated/dataModel";
 import { authComponent } from "./auth";
 import { dashboardAccess, isActive, permissionsOf, requireMember, requireNotProtected, requirePermission, roleOf } from "./access";

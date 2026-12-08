@@ -1,9 +1,9 @@
 import { ConvexError, v } from "convex/values";
-import { authComponent } from "./auth";
-import { mutation, query, type MutationCtx } from "./_generated/server";
+import { query, type MutationCtx } from "./_generated/server";
+import { mutation } from "./functions";
 import type { Doc } from "./_generated/dataModel";
 import { institutionKind } from "./schema";
-import { requireMember } from "./access";
+import { requireMember, sessionUser } from "./access";
 import { syncRolesOf } from "./discordRoles";
 import { admitCompletion } from "./memberOprec";
 import { insertProfile, patchProfile } from "./memberCounts";
@@ -16,7 +16,7 @@ const staleProfile = "Profil berubah di tab atau perangkat lain. Muat ulang hala
 export const profile = query({
   args: {},
   handler: async (ctx) => {
-    const user = await authComponent.safeGetAuthUser(ctx);
+    const user = await sessionUser(ctx);
     if (!user?.emailVerified) return null;
     return ctx.db.query("memberProfiles").withIndex("by_owner", (q) => q.eq("ownerId", user._id)).unique();
   },
@@ -34,7 +34,7 @@ export const saveStep = mutation({
     via: v.optional(v.literal("league")),
   },
   handler: async (ctx, { step, revision, values, via }) => {
-    const user = await authComponent.safeGetAuthUser(ctx);
+    const user = await sessionUser(ctx);
     if (!user?.emailVerified) throw new ConvexError("Masuk kembali dengan akun Google untuk melanjutkan.");
     const existing = await ctx.db.query("memberProfiles").withIndex("by_owner", (q) => q.eq("ownerId", user._id)).unique();
     if (existing?.completedAt) return existing;
@@ -82,7 +82,7 @@ export const saveStep = mutation({
 export const registerAsMember = mutation({
   args: {},
   handler: async (ctx) => {
-    const user = await authComponent.safeGetAuthUser(ctx);
+    const user = await sessionUser(ctx);
     if (!user?.emailVerified) throw new ConvexError("Masuk kembali dengan akun Google untuk melanjutkan.");
     const existing = await ctx.db.query("memberProfiles").withIndex("by_owner", (q) => q.eq("ownerId", user._id)).unique();
     if (!existing?.completedAt) throw new ConvexError("Selesaikan perkenalan terlebih dahulu.");

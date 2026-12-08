@@ -1,5 +1,6 @@
 import { ConvexError, v } from "convex/values";
-import { internalAction, internalMutation, internalQuery, mutation, query, type MutationCtx, type QueryCtx } from "./_generated/server";
+import { internalAction, internalMutation, internalQuery, query, type MutationCtx, type QueryCtx } from "./_generated/server";
+import { mutation } from "./functions";
 import { internal } from "./_generated/api";
 import type { Doc, Id } from "./_generated/dataModel";
 import { participantAccess, requirePermission } from "./access";
@@ -80,6 +81,12 @@ export const pay = mutation({
     return paymentId;
   },
 });
+
+/**
+ * The server's clock, for the captain's payment step (#807): a code's countdown and expiry are the server's, and a
+ * phone's clock is often minutes off. A mutation, so the answer is read when asked, never a cached query result.
+ */
+export const clock = mutation({ args: {}, handler: async () => Date.now() });
 
 /** The team home: where the league sends the payer back to, on this deployment's league host. */
 function returnUrl() {

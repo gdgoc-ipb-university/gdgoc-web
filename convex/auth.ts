@@ -5,7 +5,7 @@ import { components, internal } from "./_generated/api";
 import type { DataModel } from "./_generated/dataModel";
 import { internalAction, query, type MutationCtx, type QueryCtx } from "./_generated/server";
 import authConfig from "./auth.config";
-import { isActive, permissionsOf, roleOf } from "./access";
+import { isActive, permissionsOf, roleOf, shownAccount } from "./access";
 import { discordAuthOptions } from "./discordAuth";
 import { recordLink, removeLink } from "./discordLinks";
 import { discordSettings } from "../src/lib/discord";
@@ -177,17 +177,19 @@ export const configuration = query({
 export const viewer = query({
   args: {},
   handler: async (ctx) => {
-    const user = await authComponent.safeGetAuthUser(ctx);
-    if (!user) return null;
+    const real = await authComponent.safeGetAuthUser(ctx);
+    if (!real) return null;
+    // While the session views as someone (ADR 0024), the account it shows; a role view keeps the real one as a member.
+    const { user, viewAs } = await shownAccount(ctx, real);
     const profile = await ctx.db.query("memberProfiles").withIndex("by_owner", (q) => q.eq("ownerId", user._id)).unique();
-    const role = roleOf(user.email, user.emailVerified);
-    const reviews = user.emailVerified && (await permissionsOf(ctx, { user, profile, role, active: isActive(role, profile) })).has("appreciations.review");
+    const role = viewAs ? "member" : roleOf(user.email, user.emailVerified);
+    const reviews = user.emailVerified && (await permissionsOf(ctx, { user, profile, role, active: isActive(role, profile), viewAs })).has("appreciations.review");
     return {
       id: user._id, name: profile?.fullName || user.name, email: user.email, memberType: profile?.memberType ?? null,
       // Apresiasi review (`appreciations.review`), which the editor and the hub show reviewers.
       isAdmin: reviews,
       // Owners finish the kenalan whatever the member oprec says (memberOprec.admitCompletion), so onboarding asks.
-      owner: isOwner(user.email, user.emailVerified),
+      owner: role === "owner",
     };
   },
 });

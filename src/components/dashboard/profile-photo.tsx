@@ -206,8 +206,8 @@ export function ProfilePhotoPanel() {
           {error && <p className="field-error" role="alert">{error}</p>}
           {saved && <p className="dash-success" role="status">{saved}</p>}
           <div className="dash-photo-buttons">
-            <button type="button" className="button button-blue" onClick={() => input.current?.click()}><PixelIcon name="image" size={18} />{viewer.photoUploaded ? "Ganti foto" : "Pilih foto"}</button>
-            {viewer.photoUploaded && <button type="button" className="button button-quiet" onClick={() => { setError(""); setConfirm(true); }}><PixelIcon name="trash" size={18} />Hapus foto</button>}
+            <button type="button" data-write className="button button-blue" onClick={() => input.current?.click()}><PixelIcon name="image" size={18} />{viewer.photoUploaded ? "Ganti foto" : "Pilih foto"}</button>
+            {viewer.photoUploaded && <button type="button" data-write className="button button-quiet" onClick={() => { setError(""); setConfirm(true); }}><PixelIcon name="trash" size={18} />Hapus foto</button>}
           </div>
         </div>
       </div>}

@@ -1,8 +1,9 @@
 import { ConvexError, v } from "convex/values";
-import { action, internalAction, internalMutation, internalQuery, mutation, query, type MutationCtx } from "./_generated/server";
+import { internalAction, internalMutation, internalQuery, query, type MutationCtx } from "./_generated/server";
+import { action, fileOpenAction, mutation } from "./functions";
 import { internal } from "./_generated/api";
 import type { Doc, Id } from "./_generated/dataModel";
-import { can, dashboardAccess, participantAccess, permissionsOf, requirePermission } from "./access";
+import { can, dashboardAccess, openedBy, participantAccess, permissionsOf, requirePermission } from "./access";
 import { logAccess } from "./accessLog";
 import { documentsOf, leagueDocumentsClosesAt, leagueTeamsOpenEarly, myTeam, profileName, staffLockOf, storedDocuments } from "./league";
 import { bucket, isRegistered } from "./leagueSubmissions";
@@ -200,19 +201,20 @@ export async function documentLabel(ctx: MutationCtx, document: Doc<"leagueDocum
 /**
  * Who may open a stored document, and under which name: the member it is about and their captain, under the name it
  * was uploaded with; or a reviewer, under the team's code, the kind and the member, with a line in the owners' log.
+ * During a view (#810), as the account the view shows, and every open is logged under the staff account.
  */
 export const access = internalMutation({
   args: { documentId: v.id("leagueDocuments") },
   handler: async (ctx, { documentId }) => {
-    const caller = await dashboardAccess(ctx);
+    const caller = await dashboardAccess(ctx, { opening: true });
     const document = await ctx.db.get(documentId);
     const team = document && await ctx.db.get(document.teamId);
     if (!caller?.active || !document || !team || document.status !== "stored") fail("NOT_FOUND", gone);
     const member = await ctx.db.query("leagueTeamMembers").withIndex("by_owner", (q) => q.eq("ownerId", caller.user._id).eq("season", team.season)).first();
-    if (member?.teamId === team._id && (document.ownerId === caller.user._id || team.captainId === caller.user._id)) return { key: document.key, name: document.name };
-    if (!(await permissionsOf(ctx, caller)).has("league.documents.review")) fail("NOT_FOUND", gone);
-    const name = documentFileName(team.code, document.kind, await profileName(ctx, document.ownerId), document.format as FileFormat);
-    await logAccess(ctx, { actorId: caller.user._id, targetId: document.ownerId, change: "leagueDocumentDownload", from: await documentLabel(ctx, document, team), to: name });
+    const own = member?.teamId === team._id && (document.ownerId === caller.user._id || team.captainId === caller.user._id);
+    if (!own && !(await permissionsOf(ctx, caller)).has("league.documents.review")) fail("NOT_FOUND", gone);
+    const name = own ? document.name : documentFileName(team.code, document.kind, await profileName(ctx, document.ownerId), document.format as FileFormat);
+    if (!own || caller.viewAs) await logAccess(ctx, { ...openedBy(caller), targetId: document.ownerId, change: "leagueDocumentDownload", from: await documentLabel(ctx, document, team), to: name });
     return { key: document.key, name };
   },
 });
@@ -221,7 +223,7 @@ export const access = internalMutation({
  * A download address for one stored document, for five minutes. `preview` asks for it to show in the browser rather
  * than be saved, for a reviewer's preview (#681); who may open it, and the log, are the same.
  */
-export const download = action({
+export const download = fileOpenAction({
   args: { documentId: v.id("leagueDocuments"), preview: v.optional(v.boolean()) },
   handler: async (ctx, { documentId, preview }): Promise<string> => {
     const { key, name } = await ctx.runMutation(internal.leagueDocuments.access, { documentId });

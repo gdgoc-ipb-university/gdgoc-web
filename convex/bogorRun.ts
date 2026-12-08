@@ -1,9 +1,10 @@
 import { ConvexError, v } from "convex/values";
 import { internal } from "./_generated/api";
-import { internalMutation, mutation, query, type MutationCtx, type QueryCtx } from "./_generated/server";
+import { internalMutation, query, type MutationCtx, type QueryCtx } from "./_generated/server";
+import { mutation } from "./functions";
 import type { Doc } from "./_generated/dataModel";
 import { authComponent } from "./auth";
-import { can, isActive, protectedAccounts, protectedRefusal, requireMemberPermissions, requirePermission, roleOf } from "./access";
+import { can, isActive, protectedAccounts, protectedRefusal, requireMemberPermissions, requirePermission, roleOf, sessionUser } from "./access";
 import { newNonce, signToken, verifyToken } from "./bogorRunToken";
 import { ENGINE_VERSION, LIMITS, TICK_RATE, replayRun } from "../src/lib/bogor-run/engine";
 import { BOARD_SIZE, LEADERBOARD_SIZE, RANK_CAP, isWeekKey, shortName, unpackInputs, weekKey } from "../src/lib/bogor-run/leaderboard";
@@ -160,7 +161,7 @@ export const submitRun = mutation({
   // `inputs` is the flat [tick, code, ...] log; longer than Convex's array limit it must be a packInputs string.
   args: { token: v.string(), inputs: v.union(v.array(v.number()), v.string()), endTick: v.number(), score: v.number() },
   handler: async (ctx, args) => {
-    const user = await authComponent.safeGetAuthUser(ctx);
+    const user = await sessionUser(ctx);
     if (!user?.emailVerified) return fail("UNAUTHENTICATED");
     const profile = await ctx.db.query("memberProfiles").withIndex("by_owner", (q) => q.eq("ownerId", user._id)).unique();
     if (!isActive(roleOf(user.email, user.emailVerified), profile)) return fail("DEACTIVATED");
@@ -202,7 +203,7 @@ export const leaderboard = query({
   args: { period, week: v.optional(v.string()) },
   handler: async (ctx, args) => {
     const key = periodKey(args);
-    const user = await authComponent.safeGetAuthUser(ctx);
+    const user = await sessionUser(ctx);
     const viewer = user?.emailVerified ? user._id : null;
     const { ranked, you } = await standings(ctx, key, LEADERBOARD_SIZE, viewer);
     return {

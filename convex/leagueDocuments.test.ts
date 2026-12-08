@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { api, components } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
 import schema from "./schema";
-import { giveRole, takeRole, withSeededRoles } from "./roles.testing";
+import { giveRole, systemRoleId, takeRole, withSeededRoles } from "./roles.testing";
 import { leagueSeason } from "../src/lib/league-team";
 import { sha256Hex } from "../src/lib/s3-sign";
 
@@ -152,6 +152,48 @@ describe("Tech League registration documents", () => {
     // A reviewer's preview (#681) shows the same file in the browser, and is logged the same way.
     expect(new URL(await owner.action(api.leagueDocuments.download, { documentId, preview: true })).searchParams.get("response-content-disposition")).toBe('inline; filename="K7M2Q9XA_PELAJAR_Nama-bima-a.jpg"');
     expect(await t.run((ctx) => ctx.db.query("accessLog").collect())).toHaveLength(2);
+  });
+
+  it("opens, during a view, what the viewed account can open, logged under the staff account and the view (#810)", async () => {
+    const t = setup();
+    const store = fakeBucket();
+    const { captain, bima, citra, rows } = await team(t);
+    const { documentId } = await upload(store, captain, card(rows[1]));
+    vi.stubEnv("APPRECIATION_ADMIN_EMAILS", "owner@example.com");
+    const owner = await account(t, "owner@example.com");
+    await t.run((ctx) => ctx.db.insert("memberProfiles", { ownerId: owner.id, fullName: "Nama owner", campus: "IPB University", studyProgram: "Ilmu Komputer", nextStep: 4, revision: 1, updatedAt: Date.now(), memberType: "member", completedAt: Date.now() }));
+    const reason = "Tiket #12: dokumen ditolak";
+    const view = async (target: { kind: "user"; ownerId: string } | { kind: "role"; roleId: Id<"roles"> | null }) => {
+      await owner.mutation(api.viewAs.stop, {});
+      await owner.mutation(api.viewAs.start, { target, reason });
+      return (await t.run((ctx) => ctx.db.query("viewAs").first()))!._id;
+    };
+    const opened = () => t.run(async (ctx) => (await ctx.db.query("accessLog").collect()).filter((row) => row.change === "leagueDocumentDownload")
+      .map(({ actorId, targetId, to, viewAs }) => ({ actorId, targetId, to, viewAs })));
+    const open = () => owner.action(api.leagueDocuments.download, { documentId });
+
+    // As Bima, the document is Bima's own: it opens under its own name, and the log names the owner, not Bima.
+    const asBima = await view({ kind: "user", ownerId: bima.id });
+    expect(new URL(await open()).searchParams.get("response-content-disposition")).toBe('attachment; filename="ktm.jpg"');
+    expect(await opened()).toEqual([{ actorId: owner.id, targetId: bima.id, to: "ktm.jpg", viewAs: { id: asBima, targetId: bima.id, detail: "user" } }]);
+    // Every other write stays refused.
+    expect(await code(owner.action(api.leagueDocuments.request, card(rows[1])))).toBe("VIEW_AS_READ_ONLY");
+    // Citra, a teammate, never sees it; neither does a member without a role, though the owner could open it themself.
+    await view({ kind: "user", ownerId: citra.id });
+    expect(await code(open())).toBe("NOT_FOUND");
+    await view({ kind: "role", roleId: null });
+    expect(await code(open())).toBe("NOT_FOUND");
+    // A reviewer role opens it as a reviewer would, under the reviewer's file name.
+    const asReviewer = await view({ kind: "role", roleId: await systemRoleId(t, "leagueDocumentReviewer") });
+    expect(new URL(await open()).searchParams.get("response-content-disposition")).toBe('attachment; filename="K7M2Q9XA_PELAJAR_Nama-bima-a.jpg"');
+    expect((await opened()).at(-1)).toEqual({ actorId: owner.id, targetId: bima.id, to: "K7M2Q9XA_PELAJAR_Nama-bima-a.jpg", viewAs: { id: asReviewer, targetId: "", detail: "role:Peninjau Dokumen Tech League" } });
+    // The view's start and end carry the same view.
+    expect(await t.run(async (ctx) => (await ctx.db.query("accessLog").collect()).filter((row) => row.viewAs?.id === asBima).map((row) => row.change)))
+      .toEqual(["viewAsStarted", "leagueDocumentDownload", "viewAsEnded"]);
+    // Bima opening it themself is not logged, as before.
+    await owner.mutation(api.viewAs.stop, {});
+    await bima.action(api.leagueDocuments.download, { documentId });
+    expect(await opened()).toHaveLength(2);
   });
 
   it("lets the captain replace a waiting document, deleting the old file, and locks an accepted one", async () => {

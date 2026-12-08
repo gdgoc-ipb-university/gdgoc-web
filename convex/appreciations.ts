@@ -1,8 +1,9 @@
 import { paginationOptsValidator } from "convex/server";
 import { ConvexError, v } from "convex/values";
-import { query, mutation, type QueryCtx, type MutationCtx } from "./_generated/server";
+import { query, type QueryCtx, type MutationCtx } from "./_generated/server";
+import { mutation } from "./functions";
 import type { Doc, Id } from "./_generated/dataModel";
-import { dashboardAccess, forbidden, permissionsOf, unauthenticated } from "./access";
+import { dashboardAccess, forbidden, permissionsOf, sessionUser, unauthenticated } from "./access";
 import type { Permission } from "../src/lib/permissions";
 import { authComponent } from "./auth";
 import { appreciationValues } from "./schema";
@@ -11,7 +12,7 @@ import { richField } from "../src/lib/rich-text";
 import { memberTypeLabels } from "../src/lib/onboarding";
 
 async function requireUser(ctx: QueryCtx | MutationCtx) {
-  const user = await authComponent.safeGetAuthUser(ctx);
+  const user = await sessionUser(ctx);
   if (!user || !user.emailVerified) throw new ConvexError({ code: "UNAUTHENTICATED", message: "Masuk kembali dengan akun Google untuk melanjutkan." });
   return user;
 }

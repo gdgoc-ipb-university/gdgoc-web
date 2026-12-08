@@ -9,7 +9,7 @@ describe("permission catalog (#696)", () => {
   it("has the keys the epic lists, each in a known group with a label and a description", () => {
     expect(permissions).toEqual([
       "members.view", "members.manage", "members.export", "members.delete", "members.oprec",
-      "roles.manage", "accessLog.view",
+      "roles.manage", "accessLog.view", "impersonate.view",
       "assignments.manage", "assignments.review", "programs.view", "programs.manage",
       "gatherings.manage", "cards.manage",
       "appreciations.review",
@@ -76,7 +76,7 @@ describe("system roles", () => {
   });
 
   it("give admins every staff key but the owner-only ones and Gogo's teachers", () => {
-    const ownerOnly: Permission[] = ["members.export", "members.delete", "members.oprec", "roles.manage", "accessLog.view", "discord.resync"];
+    const ownerOnly: Permission[] = ["members.export", "members.delete", "members.oprec", "roles.manage", "accessLog.view", "impersonate.view", "discord.resync"];
     expect(new Set([...adminPermissions, ...ownerOnly, "gogo.teachers.manage"])).toEqual(new Set(permissions));
     expect(systemRoles.flatMap((role) => role.permissions).filter((permission) => ownerOnly.includes(permission))).toEqual([]);
   });

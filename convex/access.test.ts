@@ -216,6 +216,9 @@ const queries: [string, Any, Role[], (ids: Ids) => object][] = [
   ["roles.get", api.roles.get, OWNER, (ids) => ({ id: ids.role })],
   ["roles.candidates", api.roles.candidates, OWNER, (ids) => ({ roleId: ids.role, search: "Rania" })],
   ["roles.memberRoles", api.roles.memberRoles, OWNER, (ids) => ({ ownerId: ids.member })],
+  ["viewAs.targets", api.viewAs.targets, OWNER, () => ({ search: "Rania" })],
+  ["viewAs.target", api.viewAs.target, OWNER, (ids) => ({ ownerId: ids.member })],
+  ["viewAs.roles", api.viewAs.roles, OWNER, () => ({})],
 ];
 
 const mutations: [string, Any, Role[], (ids: Ids) => object][] = [
@@ -277,6 +280,7 @@ const mutations: [string, Any, Role[], (ids: Ids) => object][] = [
   ["roles.remove", api.roles.remove, OWNER, (ids) => ({ id: ids.role })],
   ["roles.assign", api.roles.assign, OWNER, (ids) => ({ roleId: ids.role, ownerId: ids.member })],
   ["roles.unassign", api.roles.unassign, OWNER, (ids) => ({ roleId: ids.role, ownerId: ids.member })],
+  ["viewAs.start", api.viewAs.start, OWNER, (ids) => ({ target: { kind: "user", ownerId: ids.member }, reason: "Tiket uji: halaman lambat" })],
 ];
 
 // Door helpers of one gathering also use gatherings.list, get, absent and checkIn; gatherings.test.ts covers them.
@@ -312,6 +316,7 @@ const KEYS: Record<string, [Permission, ...Permission[]]> = {
     .map((name) => [`gogo.${name}`, ["gogo.manage"]])),
   ...Object.fromEntries(["teacherCandidates", "allowTeacher", "removeTeacher"].map((name) => [`gogo.${name}`, ["gogo.teachers.manage"]])),
   ...Object.fromEntries(["list", "get", "candidates", "memberRoles", "create", "update", "remove", "assign", "unassign"].map((name) => [`roles.${name}`, ["roles.manage"]])),
+  ...Object.fromEntries(["start", "targets", "target", "roles"].map((name) => [`viewAs.${name}`, ["impersonate.view"]])),
 };
 
 /** Other keys that open the same function, left out of the role holding "every other key". */
@@ -361,17 +366,19 @@ const OPEN: Record<string, string> = {
   "leagueDocuments.request": "own team's member, its captain (leagueDocuments.test.ts)", "leagueDocuments.confirm": "own team's upload, its captain (leagueDocuments.test.ts)",
   "leagueDocuments.decide": "holders of league.documents.review, never on their own team (leagueDocuments.test.ts)",
   "leagueDocuments.acceptMember": "holders of league.documents.review, never for their own team (leagueReview.test.ts)",
-  "leagueDocuments.download": "the document's member, their captain, or a holder of league.documents.review with a log line (leagueDocuments.test.ts)",
+  "leagueDocuments.download": "the document's member, their captain, or a holder of league.documents.review with a log line; during a view, as the viewed account, logged under the staff account (leagueDocuments.test.ts)",
   "leagueWithdrawals.current": "own team's withdrawal requests, every member; the statement only for who asked (leagueWithdrawals.test.ts)",
   "leagueWithdrawals.request": "a member of a locked team, or its captain for the team (leagueWithdrawals.test.ts)", "leagueWithdrawals.confirm": "the one uploading the statement (leagueWithdrawals.test.ts)",
-  "leagueWithdrawals.cancel": "the one who asked (leagueWithdrawals.test.ts)", "leagueWithdrawals.download": "the one who asked, or a holder of league.withdrawals.review with a log line (leagueWithdrawals.test.ts)",
+  "leagueWithdrawals.cancel": "the one who asked (leagueWithdrawals.test.ts)", "leagueWithdrawals.download": "the one who asked, or a holder of league.withdrawals.review with a log line; during a view, as the viewed account, logged under the staff account (leagueWithdrawals.test.ts)",
   "leagueWithdrawals.decide": "holders of league.withdrawals.review, never on their own team's request (leagueWithdrawals.test.ts)",
-  "leagueUploads.download": "the file's own team, or a holder of league.view with a log line (leagueUploads.test.ts)",
+  "leagueUploads.download": "the file's own team, or a holder of league.view with a log line; during a view, as the viewed account, logged under the staff account (leagueUploads.test.ts)",
   "leaguePayments.pay": "own team, its captain (leaguePayments.test.ts)", "leaguePayments.current": "own team's latest attempt, its captain only (leaguePayments.test.ts)",
   "leaguePayments.banks": "public: the virtual account banks the deployment's Ngonlenin API takes (leaguePayments.test.ts)",
+  "leaguePayments.clock": "public: the server's time, for the payment step's countdown (leaguePayments.test.ts)",
   "techSupport.mine": "own requests, active members", "techSupport.submit": "own request, active members (techSupport.test.ts)",
   "discord.mine": "own Discord link, during onboarding too", "discord.unlink": "own Discord link, any signed-in account (discord.test.ts)",
   "discord.retryJoin": "own Discord link, active accounts (discord.test.ts)",
+  "viewAs.current": "the caller's own session's view, or null (viewAs.test.ts)", "viewAs.stop": "ends the caller's own session's view (viewAs.test.ts)",
 };
 
 beforeEach(() => {
@@ -384,7 +391,7 @@ afterEach(() => vi.unstubAllEnvs());
 describe("access matrix", () => {
   it("covers every public function, so a new one has to be placed in the matrix or on the open list", () => {
     const found = readdirSync(__dirname).filter((file) => file.endsWith(".ts") && !file.endsWith(".test.ts")).flatMap((file) =>
-      [...readFileSync(`${__dirname}/${file}`, "utf8").matchAll(/^export const (\w+) = (?:query|mutation|action)\(/gm)].map((match) => `${file.slice(0, -3)}.${match[1]}`));
+      [...readFileSync(`${__dirname}/${file}`, "utf8").matchAll(/^export const (\w+) = (?:query|mutation|action|endViewMutation|fileOpenAction)\(/gm)].map((match) => `${file.slice(0, -3)}.${match[1]}`));
     const placed = [...queries, ...mutations].map(([name]) => name).concat(Object.keys(OPEN));
     expect(found.filter((name) => !placed.includes(name)), "not in the matrix or OPEN").toEqual([]);
     expect(placed.filter((name) => !found.includes(name)), "listed but gone").toEqual([]);

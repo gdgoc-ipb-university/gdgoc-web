@@ -115,9 +115,9 @@ function Reason({ choice, busy, setBusy, back, backLabel }: { choice: Choice; bu
       <div className="view-as-chosen"><PixelIcon name="eye" size={20} /><div><strong>{choice.name}</strong><small>{choice.detail}</small></div></div>
       {choice.refusal ? <p className="field-error" role="alert">{choice.refusal}</p> : <>
         <ul className="view-as-terms">
-          <li><strong>Hanya baca.</strong> Kamu melihat dashboard dan Tech League persis seperti {who}, tanpa bisa menyimpan, mengirim, membayar, atau mengunggah apa pun.</li>
+          <li><strong>Hanya baca.</strong> Kamu melihat dashboard dan Tech League persis seperti {who}, tanpa bisa menyimpan, mengirim, membayar, atau mengunggah apa pun. Berkas yang bisa dibukanya, seperti karya atau dokumen pendaftaran, tetap bisa kamu buka.</li>
           <li><strong>{minutes} menit.</strong> Tampilan berakhir sendiri, atau saat kamu menekan Selesai di bar atas. Untuk waktu lebih, mulai lagi dengan alasan baru.</li>
-          <li><strong>Tercatat.</strong> Mulai, selesai, dan alasanmu masuk Riwayat akses.{choice.account && ` ${choice.name} tidak diberi tahu.`}</li>
+          <li><strong>Tercatat.</strong> Mulai, selesai, alasanmu, dan setiap berkas yang kamu buka masuk Riwayat akses atas namamu.{choice.account && ` ${choice.name} tidak diberi tahu.`}</li>
         </ul>
         <fieldset disabled={busy} className="dash-audience-editor">
           <legend>Lama</legend>

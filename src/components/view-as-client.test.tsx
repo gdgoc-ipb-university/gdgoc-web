@@ -25,9 +25,19 @@ describe("the Convex client during a view (#804)", () => {
     const { convex, sent } = client();
     convex.setReadOnly(tip);
     await expect(convex.mutation(api.cards.ensure, {})).rejects.toMatchObject({ data: { code: "VIEW_AS_READ_ONLY", message: tip } });
-    await expect(convex.action(api.leagueDocuments.download, { documentId: "1leagueDocuments" as never })).rejects.toMatchObject({ data: { message: tip } });
+    await expect(convex.action(api.leagueDocuments.request, {} as never)).rejects.toMatchObject({ data: { message: tip } });
     expect(sent.mutation).not.toHaveBeenCalled();
     expect(sent.action).not.toHaveBeenCalled();
+  });
+
+  it("still opens the files the viewed account can open (#810), and nothing else", async () => {
+    const { convex, sent } = client();
+    convex.setReadOnly(tip);
+    await convex.action(api.leagueDocuments.download, { documentId: "1leagueDocuments" as never });
+    await convex.action(api.leagueUploads.download, { uploadId: "1leagueUploads" as never });
+    await convex.action(api.leagueWithdrawals.download, { withdrawalId: "1leagueWithdrawals" as never });
+    expect(sent.action.mock.calls.map(([reference]) => reference)).toEqual([api.leagueDocuments.download, api.leagueUploads.download, api.leagueWithdrawals.download]);
+    await expect(convex.action(api.leagueUploads.request, {} as never)).rejects.toMatchObject({ data: { code: "VIEW_AS_READ_ONLY" } });
   });
 
   it("still sends Selesai, and writes again once the view ends", async () => {

@@ -366,12 +366,12 @@ const OPEN: Record<string, string> = {
   "leagueDocuments.request": "own team's member, its captain (leagueDocuments.test.ts)", "leagueDocuments.confirm": "own team's upload, its captain (leagueDocuments.test.ts)",
   "leagueDocuments.decide": "holders of league.documents.review, never on their own team (leagueDocuments.test.ts)",
   "leagueDocuments.acceptMember": "holders of league.documents.review, never for their own team (leagueReview.test.ts)",
-  "leagueDocuments.download": "the document's member, their captain, or a holder of league.documents.review with a log line (leagueDocuments.test.ts)",
+  "leagueDocuments.download": "the document's member, their captain, or a holder of league.documents.review with a log line; during a view, as the viewed account, logged under the staff account (leagueDocuments.test.ts)",
   "leagueWithdrawals.current": "own team's withdrawal requests, every member; the statement only for who asked (leagueWithdrawals.test.ts)",
   "leagueWithdrawals.request": "a member of a locked team, or its captain for the team (leagueWithdrawals.test.ts)", "leagueWithdrawals.confirm": "the one uploading the statement (leagueWithdrawals.test.ts)",
-  "leagueWithdrawals.cancel": "the one who asked (leagueWithdrawals.test.ts)", "leagueWithdrawals.download": "the one who asked, or a holder of league.withdrawals.review with a log line (leagueWithdrawals.test.ts)",
+  "leagueWithdrawals.cancel": "the one who asked (leagueWithdrawals.test.ts)", "leagueWithdrawals.download": "the one who asked, or a holder of league.withdrawals.review with a log line; during a view, as the viewed account, logged under the staff account (leagueWithdrawals.test.ts)",
   "leagueWithdrawals.decide": "holders of league.withdrawals.review, never on their own team's request (leagueWithdrawals.test.ts)",
-  "leagueUploads.download": "the file's own team, or a holder of league.view with a log line (leagueUploads.test.ts)",
+  "leagueUploads.download": "the file's own team, or a holder of league.view with a log line; during a view, as the viewed account, logged under the staff account (leagueUploads.test.ts)",
   "leaguePayments.pay": "own team, its captain (leaguePayments.test.ts)", "leaguePayments.current": "own team's latest attempt, its captain only (leaguePayments.test.ts)",
   "leaguePayments.banks": "public: the virtual account banks the deployment's Ngonlenin API takes (leaguePayments.test.ts)",
   "techSupport.mine": "own requests, active members", "techSupport.submit": "own request, active members (techSupport.test.ts)",
@@ -390,7 +390,7 @@ afterEach(() => vi.unstubAllEnvs());
 describe("access matrix", () => {
   it("covers every public function, so a new one has to be placed in the matrix or on the open list", () => {
     const found = readdirSync(__dirname).filter((file) => file.endsWith(".ts") && !file.endsWith(".test.ts")).flatMap((file) =>
-      [...readFileSync(`${__dirname}/${file}`, "utf8").matchAll(/^export const (\w+) = (?:query|mutation|action|endViewMutation)\(/gm)].map((match) => `${file.slice(0, -3)}.${match[1]}`));
+      [...readFileSync(`${__dirname}/${file}`, "utf8").matchAll(/^export const (\w+) = (?:query|mutation|action|endViewMutation|fileOpenAction)\(/gm)].map((match) => `${file.slice(0, -3)}.${match[1]}`));
     const placed = [...queries, ...mutations].map(([name]) => name).concat(Object.keys(OPEN));
     expect(found.filter((name) => !placed.includes(name)), "not in the matrix or OPEN").toEqual([]);
     expect(placed.filter((name) => !found.includes(name)), "listed but gone").toEqual([]);

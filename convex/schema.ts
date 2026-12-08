@@ -585,6 +585,10 @@ export default defineSchema({
     from: v.string(), to: v.string(), assignmentId: v.optional(v.id("assignments")),
     cohortId: v.optional(v.id("cohorts")), enrolmentId: v.optional(v.id("enrolments")), gatheringId: v.optional(v.id("gatherings")),
     roleId: v.optional(v.id("roles")), detail: v.optional(v.string()),
+    // The "Lihat sebagai" view a row happened in (#810): its start, its end, and each file opened during it, under the
+    // staff account. The view's row id (gone once it ends, still the same on all of them), the member viewed as (empty
+    // for a role) and its `detail` ("user" or "role:<name>").
+    viewAs: v.optional(v.object({ id: v.id("viewAs"), targetId: v.string(), detail: v.string() })),
   })
     .index("by_at", ["at"])
     .index("by_target", ["targetId", "at"]),

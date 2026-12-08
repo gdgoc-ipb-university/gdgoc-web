@@ -4,7 +4,8 @@ import { readOnly, viewOf } from "./access";
 
 // The builders every public write is made with (#803, ADR 0024). While the caller's session views the site as someone,
 // they refuse before the handler runs, so nothing is sent, decided, paid, uploaded or edited in another account's name.
-// A test fails on a public mutation or action built from Convex's own builders; `endViewMutation` is the one exception.
+// A test fails on a public mutation or action built from Convex's own builders; `endViewMutation` and `fileOpenAction`
+// are the two exceptions.
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type Definition = any;
@@ -27,3 +28,10 @@ export const action = ((definition: Definition) => convexAction(guarded(definiti
 
 /** Convex's own mutation builder, for ending a view (`viewAs.stop`) and nothing else. */
 export const endViewMutation = convexMutation;
+
+/**
+ * Convex's own action builder, for opening a file during a view (#810) and nothing else: the downloads in `fileOpens`
+ * (`src/lib/view-as.ts`). Their `access` mutation checks the file as the account the view shows and logs every open
+ * during a view under the staff account.
+ */
+export const fileOpenAction = convexAction;

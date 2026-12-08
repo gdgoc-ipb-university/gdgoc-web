@@ -8,7 +8,7 @@
 /* The gradient keeps the sidebar tint below the sticky sidebar on long pages. */
 .dash-app { display: grid; grid-template-columns: 272px minmax(0, 1fr); min-height: 100dvh; background: linear-gradient(90deg, #f4f3ea 271px, var(--line) 271px 272px, var(--paper) 272px); }
 .dash-topbar { display: none; }
-.dash-sidebar { position: sticky; top: 0; height: 100dvh; display: flex; flex-direction: column; gap: 26px; padding: 26px 18px 22px; border-right: 1px solid var(--line); background: #f4f3ea; overflow-y: auto; }
+.dash-sidebar { position: sticky; top: var(--view-as-h); height: calc(100dvh - var(--view-as-h)); display: flex; flex-direction: column; gap: 26px; padding: 26px 18px 22px; border-right: 1px solid var(--line); background: #f4f3ea; overflow-y: auto; }
 .dash-brand { flex-shrink: 0; display: block; padding: 0 8px; }
 .dash-brand img, .dash-topbar-brand img { display: block; width: 204px; height: auto; }
 /* Only the nav scrolls, so the brand and the account block stay in view on short windows. The padding keeps the focus outline and the current link's shadow inside the scroll box; the shadows at either end show there is more to scroll. */
@@ -310,15 +310,15 @@ a.dash-file:hover { text-decoration: underline; text-underline-offset: 3px; }
 }
 @media (max-width: 960px) {
   .dash-app { display: block; background: var(--paper); }
-  .dash-topbar { position: sticky; top: 0; z-index: 30; display: flex; align-items: center; justify-content: space-between; gap: 16px; height: 68px; padding: 0 20px; background: var(--paper); border-bottom: 1px solid var(--line); }
+  .dash-topbar { position: sticky; top: var(--view-as-h); z-index: 30; display: flex; align-items: center; justify-content: space-between; gap: 16px; height: 68px; padding: 0 20px; background: var(--paper); border-bottom: 1px solid var(--line); }
   .dash-topbar-brand img { width: 172px; }
   .dash-menu-button { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; padding: 8px 12px; font: 500 12px var(--font-body), sans-serif; color: var(--ink); background: #fffefa; border: 1px solid var(--ink); box-shadow: 2px 2px 0 var(--ink); cursor: pointer; }
   /* The drawer and its backdrop open below the top bar, so its Tutup stays in view; the page behind stays put. */
-  .dash-sidebar { position: fixed; z-index: 40; inset: 68px auto 0 0; width: min(300px, 86vw); height: auto; transform: translateX(-100%); visibility: hidden; transition: transform .22s ease, visibility 0s linear .22s; box-shadow: 6px 0 0 #172d4314; }
+  .dash-sidebar { position: fixed; z-index: 40; inset: calc(68px + var(--view-as-h)) auto 0 0; width: min(300px, 86vw); height: auto; transform: translateX(-100%); visibility: hidden; transition: transform .22s ease, visibility 0s linear .22s; box-shadow: 6px 0 0 #172d4314; }
   /* Visible immediately when opening, so focus can move into the drawer. */
   .dash-sidebar[data-open="true"] { transform: none; visibility: visible; transition: transform .22s ease, visibility 0s; }
   .dash-sidebar .dash-brand { display: none; }
-  .dash-backdrop { display: block; position: fixed; inset: 68px 0 0; z-index: 35; background: #172d4366; }
+  .dash-backdrop { display: block; position: fixed; inset: calc(68px + var(--view-as-h)) 0 0; z-index: 35; background: #172d4366; }
   :root:has(.dash-app[data-menu-open="true"]) { overflow: hidden; }
   .dash-profile-grid { grid-template-columns: 1fr; }
 }
@@ -617,7 +617,7 @@ a.dash-file:hover { text-decoration: underline; text-underline-offset: 3px; }
 .dash-member-avatar { width: 64px; height: 64px; font-size: 38px; }
 .dash-member-heading h1 { font: 600 clamp(34px, 4.4vw, 56px)/1.06 var(--font-pixel), monospace; letter-spacing: -.04em; margin-block: 10px 12px; overflow-wrap: anywhere; }
 .dash-member-heading h1 .app-small { font: 400 14px/1 var(--font-body), sans-serif; letter-spacing: 0; }
-.dash-member-header-actions { align-self: start; padding-top: 6px; }
+.dash-member-header-actions { align-self: start; display: flex; flex-wrap: wrap; gap: 8px; padding-top: 6px; }
 .dash-member-facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 0 28px; margin: 0 0 8px; padding: 6px 22px; background: white; border: 1px solid #dfe5dc; }
 .dash-fact-row { display: inline-flex; align-items: center; gap: 4px; max-width: 100%; }
 .dash-fact-row a { overflow-wrap: anywhere; text-decoration: underline; text-decoration-color: #b9c7b0; text-underline-offset: 3px; }
@@ -815,7 +815,7 @@ th[aria-sort="ascending"] .dash-sort, th[aria-sort="descending"] .dash-sort { co
 .dash-menu-item[data-tone="danger"][data-focused] { background: #fbe8e5; }
 .dash-menu-separator { height: 1px; margin: 4px 0; background: #e8ece4; border: 0; }
 
-.dash-modal-overlay { position: fixed; inset: 0; z-index: 300; display: grid; place-items: center; padding: 16px; background: #172d4366; }
+.dash-modal-overlay { position: fixed; inset: var(--view-as-h) 0 0; z-index: 300; display: grid; place-items: center; padding: 16px; background: #172d4366; }
 .dash-modal-overlay[data-entering] { animation: dash-fade .2s ease-out; }
 .dash-modal-overlay[data-exiting] { animation: dash-fade .16s ease-in reverse forwards; }
 .dash-modal { display: flex; flex-direction: column; width: min(480px, 100%); max-height: calc(100dvh - 32px); overflow: hidden; font-family: var(--font-body), sans-serif; color: var(--ink); background: #fffefa; border: 1px solid var(--ink); box-shadow: 6px 6px 0 var(--ink); }
@@ -1259,3 +1259,22 @@ html:has(.dash-role-savebar) { scroll-padding-bottom: 140px; }
 @media (max-width: 760px) {
   .dash-holder-add > .button { margin-top: 0; }
 }
+/* "Lihat sebagai" (#805): the picker's accounts and roles as plain rows, then the last step's whom, terms and reason. */
+.view-as-tabs { margin-bottom: 16px; }
+.view-as-tabs .dash-tab { min-height: 44px; }
+.view-as-tabs .dash-tab[aria-pressed="true"] { color: var(--ink); border-bottom-color: var(--blue); }
+.view-as-options { margin: 14px 0 0; padding: 0; list-style: none; border-top: 1px solid var(--line); }
+.view-as-option { display: flex; align-items: center; justify-content: space-between; gap: 14px; width: 100%; min-height: 56px; padding: 10px 8px; font: inherit; color: var(--ink); text-align: left; background: none; border: 0; border-bottom: 1px solid var(--line); cursor: pointer; }
+.view-as-option:hover { background: #f4f3ea; }
+.view-as-option:focus-visible { outline: 3px solid #2563eb; outline-offset: -3px; }
+.view-as-option > span:first-child, .view-as-chosen > div { display: grid; min-width: 0; line-height: 1.5; }
+.view-as-option strong, .view-as-chosen strong, .view-as-terms strong { font-weight: 600; }
+.view-as-option small, .view-as-chosen small { font-size: 12px; color: var(--muted); overflow-wrap: anywhere; }
+.view-as-refused { flex: none; padding: 1px 8px; font-size: 11px; font-weight: 600; color: #9b2c1f; background: #fde8e4; }
+.view-as-empty { margin-top: 14px; }
+.view-as-chosen { display: flex; align-items: center; gap: 12px; margin-bottom: 16px; padding: 12px 14px; background: #f4f3ea; border-left: 3px solid var(--yellow); }
+.view-as-chosen > svg { flex: none; }
+.view-as-terms { display: grid; gap: 8px; margin: 0 0 20px; padding-left: 18px; font-size: 13px; line-height: 1.6; }
+fieldset.app-field { min-width: 0; margin: 0; padding: 0; border: 0; }
+/* Dialogs sit outside the page, so the reason box takes the body's font itself. */
+fieldset.app-field textarea { font-family: inherit; }

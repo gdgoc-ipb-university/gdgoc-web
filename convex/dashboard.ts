@@ -285,6 +285,8 @@ export const accessLog = query({
           targetMember: target?.member ?? false, targetTeamCode: target?.teamCode ?? null,
           cohort: row.cohortId ? { name: cohort?.name ?? null, slug: cohort?.slug ?? null, roles: cohort?.roles ?? [] } : null,
           gathering: row.gatheringId ? { _id: row.gatheringId, title: gathering?.title ?? null } : null,
+          // A file opened while viewing the site as someone (#810): whom the view showed.
+          viewing: row.viewAs ? { detail: row.viewAs.detail, target: row.viewAs.targetId ? await nameOf(row.viewAs.targetId) : null } : null,
           assignment: row.assignmentId ? (assignment ? { _id: assignment._id, slug: assignment.slug, title: assignment.title } : { _id: row.assignmentId, slug: undefined, title: null }) : null,
         };
       })),

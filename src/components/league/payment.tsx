@@ -15,6 +15,7 @@ import { deviceLabel, wibLabel, wibTimeLabel } from "@/lib/league-time";
 import type { LeagueWave } from "@/lib/tech-league";
 import { QrCode } from "../qr-code";
 import { Select } from "../select";
+import { useServerOffset } from "./server-clock";
 import { CopyButton } from "./team";
 
 type Attempt = NonNullable<FunctionReturnType<typeof api.leaguePayments.current>>;
@@ -58,14 +59,15 @@ const everySecond = (tick: () => void) => {
   return () => window.clearInterval(timer);
 };
 const still = () => () => {};
-const secondNow = () => Math.floor(Date.now() / 1000) * 1000;
 
 /**
- * This browser's clock to the second while a code is out, so its countdown runs and the expired state replaces it at
- * zero, without a reload; otherwise the team home's minute clock, `minute`.
+ * The server's clock as this browser reads it (`offset`, #807): to the second while a code is being made or is out, so
+ * its countdown runs and the expired or failed state replaces it at zero, without a reload; otherwise the team home's
+ * minute clock, `minute`.
  */
-function useClock(minute: number, ticking: boolean) {
-  return useSyncExternalStore(ticking ? everySecond : still, () => ticking ? secondNow() : minute, () => minute);
+function useClock(minute: number, ticking: boolean, offset: number) {
+  const second = () => Math.floor((Date.now() + offset) / 1000) * 1000;
+  return useSyncExternalStore(ticking ? everySecond : still, () => ticking ? second() : minute + offset, () => minute + offset);
 }
 
 /** "kode QRIS" or "nomor virtual account BNI", for the sentences about an attempt. */
@@ -78,14 +80,18 @@ const capital = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
  * number, the total's breakdown and a countdown to the second; at zero the expired state, without a reload, with "Buat
  * pembayaran baru" for the same method and price in one tap; and a failed payment with what to do next. Everything
  * comes from the server: a payment still live is shown again on any device, and a paid one turns the step "Terdaftar"
- * through `league.mine`. Teammates never reach this; they see that the captain pays.
+ * through `league.mine`. The time is the server's too (#807), so a phone set minutes fast or slow never shows a live
+ * code expired or an expired one live; a code being made or out waits for the first reading. Teammates never reach
+ * this; they see that the captain pays.
  */
 export function LeaguePayment({ lock, now: minute, test }: { lock: Lock; now: number; test: boolean }) {
   const current = useQuery(api.leaguePayments.current, {});
-  const now = useClock(minute, current?.status === "pending");
+  const { offset, read } = useServerOffset();
+  const ticking = current?.status === "pending" || current?.status === "claimed";
+  const now = useClock(minute, ticking, offset ?? 0);
   const amount = amountDue(lock, test);
   if (amount === null) return <p className="field-hint">Harga gelombang timmu belum ditetapkan panitia. Tombol bayar muncul di sini begitu harganya diumumkan.</p>;
-  if (current === undefined) return <p className="field-hint" role="status">Memuat pembayaran…</p>;
+  if (current === undefined || (ticking && offset === null)) return <p className="field-hint" role="status">Memuat pembayaran…</p>;
   const state = paymentState(current, now);
   const head = heads(state, current, amount, now);
   return <div className="league-register league-pay" data-state={state}>
@@ -95,9 +101,9 @@ export function LeaguePayment({ lock, now: minute, test }: { lock: Lock; now: nu
       <h3>{head.title}</h3>
       <p>{head.text}</p>
     </div>
-    {state === "unpaid" ? <PayForm price={amount} />
+    {state === "unpaid" ? <PayForm price={amount} afterPay={read} />
       : state === "waiting" && current ? <PaymentCode attempt={current} now={now} />
-        : (state === "expired" || state === "failed") && current ? <Again last={current} price={amount} failed={state === "failed"} /> : null}
+        : (state === "expired" || state === "failed") && current ? <Again last={current} price={amount} failed={state === "failed"} afterPay={read} /> : null}
   </div>;
 }
 
@@ -128,9 +134,10 @@ function MethodOption({ method, label, hint, price, checked, onChange }: { metho
 
 /**
  * The method and bank. After an expired or failed try it starts from that try's method and bank and makes "Buat
- * pembayaran baru"; opened with "Ganti cara bayar", it takes focus and has "Batal" back to the one-tap button.
+ * pembayaran baru"; opened with "Ganti cara bayar", it takes focus and has "Batal" back to the one-tap button. Once
+ * `pay` answers, the button stays busy until `afterPay` has read the server's clock again (#807).
  */
-function PayForm({ price, from, onCancel }: { price: number; from?: { method: PaymentMethod; bank?: VaBank }; onCancel?: () => void }) {
+function PayForm({ price, from, onCancel, afterPay }: { price: number; from?: { method: PaymentMethod; bank?: VaBank }; onCancel?: () => void; afterPay: () => Promise<void> }) {
   const pay = useMutation(api.leaguePayments.pay);
   // The merchant API takes fewer banks than the old one (#755); until the list loads, every bank shows.
   const offered = useQuery(api.leaguePayments.banks, {});
@@ -147,7 +154,7 @@ function PayForm({ price, from, onCancel }: { price: number; from?: { method: Pa
     event.preventDefault();
     if (method === "va" && !bank) { setBankError("Pilih bank untuk virtual account."); return; }
     setBusy(true); setError("");
-    try { await pay(method === "va" ? { method, bank: bank as VaBank } : { method }); } catch (cause) { setError(readableError(cause)); } finally { setBusy(false); }
+    try { await pay(method === "va" ? { method, bank: bank as VaBank } : { method }); await afterPay(); } catch (cause) { setError(readableError(cause)); } finally { setBusy(false); }
   }
   return <form className="league-pay-form" ref={form} onSubmit={(event) => void submit(event)} noValidate>
     <fieldset className="league-track-field" disabled={busy}><legend>Cara bayar</legend>
@@ -203,9 +210,10 @@ function PaymentCode({ attempt, now }: { attempt: Attempt; now: number }) {
 /**
  * After a code expired or failed: "Buat pembayaran baru" makes one with the same method, bank and price in one tap
  * (#675), and "Ganti cara bayar" opens the form. A bank the configured API no longer takes (#755) goes straight to the
- * form. A failed one says what to do if it keeps failing (#756).
+ * form. A failed one says what to do if it keeps failing (#756). `pay` hands back a code the server still holds, and
+ * reading its clock again (`afterPay`) then shows that code here, so the button is never one that does nothing (#807).
  */
-function Again({ last, price, failed }: { last: Attempt; price: number; failed: boolean }) {
+function Again({ last, price, failed, afterPay }: { last: Attempt; price: number; failed: boolean; afterPay: () => Promise<void> }) {
   const pay = useMutation(api.leaguePayments.pay);
   const offered = useQuery(api.leaguePayments.banks, {});
   const [choosing, setChoosing] = useState(false);
@@ -215,10 +223,10 @@ function Again({ last, price, failed }: { last: Attempt; price: number; failed: 
     : last.bank && isVaBank(last.bank) && (!offered || offered.includes(last.bank)) ? { method: "va", bank: last.bank } : null;
   async function again(choice: Choice) {
     setBusy(true); setError("");
-    try { await pay(choice); } catch (cause) { setError(readableError(cause)); } finally { setBusy(false); }
+    try { await pay(choice); await afterPay(); } catch (cause) { setError(readableError(cause)); } finally { setBusy(false); }
   }
   return <>
-    {choosing || !same ? <PayForm price={price} from={same ?? { method: last.method === "va" ? "va" : "qris" }} onCancel={same ? () => setChoosing(false) : undefined} /> : <>
+    {choosing || !same ? <PayForm price={price} from={same ?? { method: last.method === "va" ? "va" : "qris" }} onCancel={same ? () => setChoosing(false) : undefined} afterPay={afterPay} /> : <>
       <div className="league-pay-actions">
         <button type="button" className="button button-blue" disabled={busy} onClick={() => void again(same)}>{busy ? "Membuat kode…" : "Buat pembayaran baru"} <Arrow /></button>
         <button type="button" className="text-button" disabled={busy} onClick={() => setChoosing(true)}>Ganti cara bayar</button>

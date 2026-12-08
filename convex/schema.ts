@@ -365,7 +365,9 @@ export default defineSchema({
     ownerId: v.string(), season: v.string(), fullName: v.string(), institutionKind, campus: v.string(), studyProgram: v.string(),
     completedAt: v.number(), updatedAt: v.number(),
     removal: v.optional(v.object({ teamName: v.string(), captainName: v.string(), at: v.number() })),
-  }).index("by_owner", ["ownerId", "season"]),
+  }).index("by_owner", ["ownerId", "season"])
+    // "Lihat sebagai" finds a participant who isn't a member by name (#805).
+    .searchIndex("search_name", { searchField: "fullName", filterFields: ["season"] }),
   // One attempt to pay a Tech League team's registration (#461, PRD 8.4), and where the team's paid state comes from: a
   // team is paid once it has a `paid` row. The captain's "Bayar pendaftaran" inserts a `claimed` row, and only then does
   // an action ask Ngonlenin for a payment (it has no idempotency key), storing `paymentTransactionId`, the QR string or
@@ -583,6 +585,10 @@ export default defineSchema({
     from: v.string(), to: v.string(), assignmentId: v.optional(v.id("assignments")),
     cohortId: v.optional(v.id("cohorts")), enrolmentId: v.optional(v.id("enrolments")), gatheringId: v.optional(v.id("gatherings")),
     roleId: v.optional(v.id("roles")), detail: v.optional(v.string()),
+    // The "Lihat sebagai" view a row happened in (#810): its start, its end, and each file opened during it, under the
+    // staff account. The view's row id (gone once it ends, still the same on all of them), the member viewed as (empty
+    // for a role) and its `detail` ("user" or "role:<name>").
+    viewAs: v.optional(v.object({ id: v.id("viewAs"), targetId: v.string(), detail: v.string() })),
   })
     .index("by_at", ["at"])
     .index("by_target", ["targetId", "at"]),

@@ -61,7 +61,7 @@ export const permissionCatalog = {
   },
   "impersonate.view": {
     group: "access", label: "Lihat sebagai", personalData: true,
-    description: "Melihat dashboard dan Tech League persis seperti seorang anggota, peserta, atau peran untuk menyelesaikan masalah. Hanya baca, 15, 30, atau 60 menit, dan setiap kali tercatat di riwayat akses beserta alasannya.",
+    description: "Melihat dashboard dan Tech League persis seperti seorang anggota, peserta, atau peran untuk menyelesaikan masalah. Hanya baca, kecuali membuka berkas yang bisa dibuka orang itu; 15, 30, atau 60 menit; setiap kali tercatat di riwayat akses beserta alasannya dan setiap berkas yang dibuka.",
   },
   "assignments.manage": {
     group: "programs", label: "Kelola tugas",

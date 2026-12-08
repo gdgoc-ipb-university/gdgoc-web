@@ -82,6 +82,12 @@ export const pay = mutation({
   },
 });
 
+/**
+ * The server's clock, for the captain's payment step (#807): a code's countdown and expiry are the server's, and a
+ * phone's clock is often minutes off. A mutation, so the answer is read when asked, never a cached query result.
+ */
+export const clock = mutation({ args: {}, handler: async () => Date.now() });
+
 /** The team home: where the league sends the payer back to, on this deployment's league host. */
 function returnUrl() {
   try { return process.env.LEAGUE_URL ? `${new URL(process.env.LEAGUE_URL).origin}/daftar` : undefined; } catch { return undefined; }

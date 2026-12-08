@@ -1,13 +1,17 @@
 "use client";
 
-import { createContext, useContext, useEffect, useId, useState, useSyncExternalStore, type ReactNode } from "react";
+import { createContext, useContext, useEffect, useId, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
+import { createPortal } from "react-dom";
 import type { FunctionReturnType } from "convex/server";
-import { useConvexAuth, useQuery } from "convex/react";
+import { useConvexAuth, useMutation, useQuery } from "convex/react";
 import { api } from "../../convex/_generated/api";
+import { readableError } from "@/lib/draft-session";
+import { leagueHref, leagueUrl, mainHref } from "@/lib/league";
+import { PixelIcon } from "./pixel-icons";
 
-// "Lihat sebagai" in the browser (#804, ADR 0024). While the session views the site as someone, every page that reads
-// the account stays the member's but cannot write: the client refuses every write before sending it (the server
-// refuses anyway), and write controls are dimmed with a tooltip.
+// "Lihat sebagai" in the browser (#804, ADR 0024). While the session views the site as someone, a bar sits on top of
+// every page that reads the account, on both hosts, and the page stays the member's but cannot write: the client
+// refuses every write before sending it (the server refuses anyway), and write controls are dimmed with a tooltip.
 
 export type ViewAs = NonNullable<FunctionReturnType<typeof api.viewAs.current>>;
 
@@ -20,6 +24,8 @@ export function useViewAs() { return useContext(ViewAsContext); }
 export function viewedLabel(view: Pick<ViewAs, "mode" | "name">) {
   return view.mode === "role" && view.name !== "Member tanpa peran" ? `peran “${view.name}”` : view.name;
 }
+
+export const kindLabels: Record<ViewAs["kind"], string> = { member: "Anggota", participant: "Peserta Tech League", account: "Belum punya profil", role: "Peran" };
 
 /** The refusal a write gets during a view, before it reaches the server. */
 export const readOnlyTip = (view: Pick<ViewAs, "mode" | "name">) => `Hanya baca: kamu sedang melihat sebagai ${viewedLabel(view)}.`;
@@ -39,9 +45,24 @@ function useFirstHolder() {
   return useSyncExternalStore(subscribeHolders, () => holders[0] === me, () => false);
 }
 
+/** The time, a second at a time while `ticking`; read afresh on each render otherwise. */
+const everySecond = (tick: () => void) => { const timer = setInterval(tick, 1000); return () => clearInterval(timer); };
+const never = () => () => {};
+const useNow = (ticking: boolean) => useSyncExternalStore(ticking ? everySecond : never, () => Math.floor(Date.now() / 1000) * 1000, () => 0);
+
+/** Whether this page is on the league's host (or under /league where the league has none). */
+const onLeagueHost = () => (leagueUrl ? window.location.origin === leagueUrl : window.location.pathname.startsWith("/league"));
+
+/** The container the bar is drawn into: the first thing in the body, so it is also the first thing read. */
+function chromeRoot() {
+  let root = document.querySelector<HTMLElement>("[data-view-as-root]");
+  if (!root) { root = document.createElement("div"); root.dataset.viewAsRoot = ""; document.body.prepend(root); }
+  return root;
+}
+
 /**
- * Mounted by `MemberProvider` inside its Convex provider: reads the view, locks the page's write controls, and hands
- * `onReadOnly` the refusal its client gives every write while the view runs (null when none runs).
+ * Mounted by `MemberProvider` inside its Convex provider: reads the view, locks the page's write controls, shows the
+ * bar, and hands `onReadOnly` the refusal its client gives every write while the view runs (null when none runs).
  */
 export function ViewAsLayer({ children, onReadOnly }: { children: ReactNode; onReadOnly?: (tip: string | null) => void }) {
   const { isAuthenticated } = useConvexAuth();
@@ -52,12 +73,74 @@ export function ViewAsLayer({ children, onReadOnly }: { children: ReactNode; onR
     onReadOnly?.(tip);
     return () => onReadOnly?.(null);
   }, [onReadOnly, tip]);
-  return <ViewAsContext.Provider value={view}>{children}{first && <ReadOnlyControls tip={tip} />}</ViewAsContext.Provider>;
+  return <ViewAsContext.Provider value={view}>{children}{first && <ViewAsChrome view={view} />}</ViewAsContext.Provider>;
 }
 
-function ReadOnlyControls({ tip }: { tip: string | null }) {
-  useReadOnlyControls(tip);
-  return null;
+/** The bar, the read-only controls, and a notice for a few seconds once a view ends. */
+function ViewAsChrome({ view }: { view: ViewAs | null }) {
+  const now = useNow(Boolean(view));
+  const [last, setLast] = useState(view);
+  const [ended, setEnded] = useState<string | null>(null);
+  if (view !== last) {
+    setLast(view);
+    setEnded(!view && last ? `Selesai melihat sebagai ${viewedLabel(last)}${last.expiresAt <= now + 1000 ? " karena waktunya habis" : ""}. Ini akunmu lagi.` : null);
+  }
+  useEffect(() => {
+    if (!ended) return;
+    const timer = setTimeout(() => setEnded(null), 6000);
+    return () => clearTimeout(timer);
+  }, [ended]);
+  useReadOnlyControls(view ? readOnlyTip(view) : null);
+  if (!view && !ended) return null;
+  return createPortal(view ? <ViewAsBar view={view} /> : <p className="view-as-ended" role="status">{ended}</p>, chromeRoot());
+}
+
+const clock = (ms: number) => { const seconds = Math.max(0, Math.ceil(ms / 1000)); return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`; };
+
+export function ViewAsBar({ view }: { view: ViewAs }) {
+  const stop = useMutation(api.viewAs.stop);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const onLeague = useSyncExternalStore(never, onLeagueHost, () => false);
+  const bar = useRef<HTMLElement>(null);
+  const left = view.expiresAt - useNow(true);
+  const minutes = Math.ceil(left / 60000);
+  // Sticky headers and sidebars on both hosts sit below the bar: they add its height to their `top`.
+  useEffect(() => {
+    const element = bar.current, html = document.documentElement;
+    if (!element) return;
+    html.dataset.viewAs = "";
+    const measure = () => html.style.setProperty("--view-as-h", `${element.offsetHeight}px`);
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(element);
+    return () => { observer.disconnect(); delete html.dataset.viewAs; html.style.removeProperty("--view-as-h"); };
+  }, []);
+  async function end() {
+    setBusy(true); setError("");
+    try { await stop({}); } catch (cause) { setError(readableError(cause)); setBusy(false); }
+  }
+  const other = onLeague ? { href: mainHref("/dashboard"), label: "Dashboard member" } : { href: leagueHref("/peserta"), label: "Dashboard Peserta" };
+  const who = viewedLabel(view);
+  return <section ref={bar} className="view-as-bar" data-view-as-bar="" data-allowed={view.allowed} aria-label="Mode lihat sebagai">
+    <div className="view-as-who">
+      <span className="view-as-icon" aria-hidden="true"><PixelIcon name="eye" size={18} /></span>
+      <p>{view.allowed ? "Melihat sebagai" : "Berhenti melihat sebagai"} <strong>{who}</strong>
+        {view.mode === "user" && <span className="view-as-kind"> · {kindLabels[view.kind]}</span>}</p>
+    </div>
+    <div className="view-as-facts">
+      <span className="view-as-chip">{view.allowed ? "Hanya baca" : "Akses berubah"}</span>
+      {view.allowed
+        ? <span className="view-as-time"><span className="visually-hidden">Sisa waktu </span><span aria-hidden="true">{clock(left)}</span><span className="visually-hidden">{minutes} menit</span></span>
+        : <span className="view-as-note">Halaman ini menampilkan akunmu sendiri. Tekan Selesai.</span>}
+      {view.allowed && <span className="view-as-reason" title={view.reason}><span className="visually-hidden">Alasan: </span>{view.reason}</span>}
+      {view.allowed && <a className="view-as-link" href={other.href}>{other.label}<PixelIcon name="arrow-right" size={14} /></a>}
+    </div>
+    <button type="button" className="view-as-end" onClick={() => void end()} disabled={busy}>{busy ? "Menyelesaikan…" : "Selesai"}</button>
+    {error && <p className="view-as-error" role="alert">{error}</p>}
+    {/* Said out loud at five minutes and at one minute left; the ticking clock itself stays quiet. */}
+    <p className="visually-hidden" role="status">{minutes === 5 || minutes === 1 ? `Tinggal ${minutes} menit melihat sebagai ${who}.` : ""}</p>
+  </section>;
 }
 
 /** Controls that write: submit buttons outside forms that only read, file pickers, and anything marked `data-write`. */

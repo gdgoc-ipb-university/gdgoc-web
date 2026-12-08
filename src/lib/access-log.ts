@@ -8,6 +8,8 @@ export type AccessEntry = {
   from: string; to: string; detail?: string | null; actor: string | null; target: string | null; assignment: { title: string | null } | null;
   cohort?: { name: string | null; roles: { key: string; name: string }[] } | null;
   gathering?: { title: string | null } | null;
+  /** The "Lihat sebagai" view a file was opened in (#810): its `detail` and the member's name. */
+  viewing?: { detail: string; target: string | null } | null;
 };
 
 /** A community tag as the log stores it ("core:Technical") in words ("Core Team · Technical"). */
@@ -39,7 +41,7 @@ export function roleChanges(from: string, to: string, detail: string | null | un
 }
 
 /** Whom a "Lihat sebagai" view showed (#801), from the log's `detail`: the member, a role by name, or no role. */
-function viewedAs(entry: AccessEntry) {
+function viewedAs(entry: { detail?: string | null; target: string | null }) {
   if (!entry.detail?.startsWith("role:")) return entry.target ?? "anggota yang akunnya sudah dihapus";
   const role = entry.detail.slice(5);
   return role ? `peran “${role}”` : "member tanpa peran";
@@ -64,6 +66,13 @@ export const accessAreaChanges: Record<Exclude<AccessArea, "all">, readonly Acce
 
 /** One log row as a sentence, e.g. "Aldio Lisafron menjadikan Rania Putri admin." Deleted accounts have no name left. */
 export function accessSentence(entry: AccessEntry) {
+  const sentence = changeSentence(entry);
+  // A file opened while viewing the site as someone (#810) says so; the view's own start and end already do.
+  const during = entry.viewing && entry.change !== "viewAsStarted" && entry.change !== "viewAsEnded";
+  return during ? `${sentence.slice(0, -1)}, saat melihat sebagai ${viewedAs(entry.viewing!)}.` : sentence;
+}
+
+function changeSentence(entry: AccessEntry) {
   const actor = entry.actor ?? "Pengurus yang akunnya sudah dihapus";
   const target = entry.target ?? "anggota yang akunnya sudah dihapus";
   const task = entry.assignment?.title ? `tugas “${entry.assignment.title}”` : "tugas yang sudah dihapus";

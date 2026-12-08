@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { api, components } from "./_generated/api";
 import schema from "./schema";
 import { giveRole, systemRoleId, takeRole, withSeededRoles } from "./roles.testing";
+import { leagueSeason } from "../src/lib/league-team";
 
 const modules = import.meta.glob("./**/*.ts");
 const page = { numItems: 20, cursor: null };
@@ -244,6 +245,40 @@ describe("dashboard roles and member management", () => {
     // An assignment deleted later keeps its log rows, without a title.
     await t.run((ctx) => ctx.db.delete(assignment));
     expect((await owner.query(api.dashboard.accessLog, { ownerId: member.id, paginationOpts: page })).page[0].assignment).toEqual({ _id: assignment, slug: undefined, title: null });
+  });
+
+  it("says whether a log row's target is a member, and the team of a participant who is not one (#818)", async () => {
+    const t = setup();
+    const owner = await account(t, "owner@example.com", { name: "Pemilik" });
+    const member = await account(t, "member@example.com", { name: "Rania Putri" });
+    const unfinished = await account(t, "unfinished@example.com", { name: "Belum Selesai", onboarded: false });
+    // Tech League participants without a member profile: one on a team, one on none.
+    const participant = async (email: string, name: string) => (await t.mutation(components.betterAuth.adapter.create, {
+      input: { model: "user", data: { name, email, emailVerified: true, createdAt: Date.now(), updatedAt: Date.now() } },
+    }))._id as string;
+    const seated = await participant("seated@example.com", "Bima Peserta");
+    const teamless = await participant("teamless@example.com", "Sari Peserta");
+    await t.run(async (ctx) => {
+      const now = Date.now();
+      for (const [ownerId, fullName] of [[seated, "Bima Peserta"], [teamless, "Sari Peserta"], [member.id, "Rania Putri"]]) {
+        await ctx.db.insert("leagueParticipants", { ownerId, season: leagueSeason, fullName, institutionKind: "school", campus: "SMA Contoh", studyProgram: "IPA", completedAt: now, updatedAt: now });
+      }
+      const teamId = await ctx.db.insert("leagueTeams", { season: leagueSeason, name: "Tim Contoh", track: "software", code: "CONTOH", inviteToken: "invite", captainId: seated, createdBy: seated, createdAt: now, updatedAt: now });
+      // A member on a team stays a member: their row links to the member page.
+      for (const ownerId of [seated, member.id]) await ctx.db.insert("leagueTeamMembers", { teamId, season: leagueSeason, ownerId, joinedAt: now });
+      for (const [targetId, at] of [[member.id, 1], [seated, 2], [teamless, 3], [unfinished.id, 4], ["", 5]] as const) {
+        await ctx.db.insert("accessLog", { at, actorId: owner.id, targetId, change: "viewAsStarted", from: "15", to: "Cek", detail: "user" });
+      }
+    });
+
+    const { page: rows } = await owner.query(api.dashboard.accessLog, { paginationOpts: page });
+    expect(rows.map(({ targetId, target, targetMember, targetTeamCode }) => [targetId, target, targetMember, targetTeamCode])).toEqual([
+      ["", null, false, null],
+      [unfinished.id, "Belum Selesai", false, null],
+      [teamless, "Sari Peserta", false, null],
+      [seated, "Bima Peserta", false, "CONTOH"],
+      [member.id, "Rania Putri", true, null],
+    ]);
   });
 
   it("lets owners delete a member's account and everything tied to it, keeping only a count", async () => {

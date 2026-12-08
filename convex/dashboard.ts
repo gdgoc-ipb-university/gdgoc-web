@@ -16,7 +16,7 @@ export { ownerIds };
 import { memberType } from "./schema";
 import { syncBoardVisibility } from "./bogorRun";
 import { clearPhoto, photoUrl } from "./photos";
-import { removeRow } from "./league";
+import { membershipOf, removeRow } from "./league";
 import { deleteFlagRows } from "./flags";
 import { linkOf, removeLink } from "./discordLinks";
 import { roleSetup, syncRolesOf } from "./discordRoles";
@@ -244,7 +244,9 @@ export const member = query({
 
 /**
  * The access log for `accessLog.view`, newest first: everyone's, or one member's. Names come from the profile, then the sign-in
- * account; a deleted account has neither and comes back as null.
+ * account; a deleted account has neither and comes back as null. Each row also says where staff see its target (#818): the
+ * member page for a member (a finished member profile, as `member` needs), or else the code of the Tech League team they are
+ * on this season, whose page shows a participant.
  */
 export const accessLog = query({
   args: { ownerId: v.optional(v.string()), area: v.optional(v.union(...accessAreas.map((value) => v.literal(value)))), paginationOpts: paginationOptsValidator },
@@ -257,13 +259,16 @@ export const accessLog = query({
     // read far for a rare area is split by Convex, and `usePaginatedQuery` continues it.
     const changes = area === "all" ? null : accessAreaChanges[area];
     const result = await (changes ? rows.filter((q) => q.or(...changes.map((change) => q.eq(q.field("change"), change)))) : rows).paginate(paginationOpts);
-    const names = new Map<string, Promise<string | null>>();
-    const nameOf = (id: string) => {
-      if (!names.has(id)) names.set(id, (async () => {
+    const people = new Map<string, Promise<{ name: string | null; member: boolean; teamCode: string | null }>>();
+    const personOf = (id: string) => {
+      if (!people.has(id)) people.set(id, (async () => {
         const profile = await ctx.db.query("memberProfiles").withIndex("by_owner", (q) => q.eq("ownerId", id)).unique();
-        return profile?.fullName || (await authComponent.getAnyUserById(ctx, id))?.name || null;
+        const name = profile?.fullName || (await authComponent.getAnyUserById(ctx, id))?.name || null;
+        if (profile?.completedAt) return { name, member: true, teamCode: null };
+        const seat = await membershipOf(ctx, id);
+        return { name, member: false, teamCode: seat ? (await ctx.db.get(seat.teamId))?.code ?? null : null };
       })());
-      return names.get(id)!;
+      return people.get(id)!;
     };
     return {
       ...result,
@@ -273,9 +278,11 @@ export const accessLog = query({
         const gathering = row.gatheringId ? await ctx.db.get(row.gatheringId) : null;
         // An enrolment change for someone who has not signed in yet has no account: the oprec name stands in while the row exists.
         const enrolment = !row.targetId && row.enrolmentId ? await ctx.db.get(row.enrolmentId) : null;
+        const target = row.targetId ? await personOf(row.targetId) : null;
         return {
           _id: row._id, at: row.at, change: row.change, from: row.from, to: row.to, detail: row.detail ?? null, actorId: row.actorId, targetId: row.targetId,
-          actor: await nameOf(row.actorId), target: row.targetId ? await nameOf(row.targetId) : enrolment?.name ?? null,
+          actor: (await personOf(row.actorId)).name, target: target ? target.name : enrolment?.name ?? null,
+          targetMember: target?.member ?? false, targetTeamCode: target?.teamCode ?? null,
           cohort: row.cohortId ? { name: cohort?.name ?? null, slug: cohort?.slug ?? null, roles: cohort?.roles ?? [] } : null,
           gathering: row.gatheringId ? { _id: row.gatheringId, title: gathering?.title ?? null } : null,
           assignment: row.assignmentId ? (assignment ? { _id: assignment._id, slug: assignment.slug, title: assignment.title } : { _id: row.assignmentId, slug: undefined, title: null }) : null,

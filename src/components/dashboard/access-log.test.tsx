@@ -61,11 +61,27 @@ describe("Riwayat akses (#685)", () => {
   });
 
   it("shows each change as a sentence with links to what it is about", async () => {
-    rows = [{ _id: "l1", at: Date.parse("2026-12-07T10:00:00+07:00"), change: "roleAssigned", from: "", to: "Admin", detail: null, actorId: "a", targetId: "u1", actor: "Pemilik", target: "Rania Putri", cohort: null, gathering: null, assignment: null }];
+    rows = [{ _id: "l1", at: Date.parse("2026-12-07T10:00:00+07:00"), change: "roleAssigned", from: "", to: "Admin", detail: null, actorId: "a", targetId: "u1", actor: "Pemilik", target: "Rania Putri", targetMember: true, targetTeamCode: null, cohort: null, gathering: null, assignment: null }];
     const { container } = show();
     const entry = container.querySelector<HTMLElement>(".dash-access-log li")!;
     expect(entry.textContent).toContain("Pemilik memberi Rania Putri peran “Admin”.");
     expect(within(entry).getByRole("link", { name: "Anggota" }).getAttribute("href")).toBe("/dashboard/anggota/u1");
+    await accessible(container);
+  });
+
+  it("links a participant who is not a member to their team's page, and someone on neither page nowhere (#818)", async () => {
+    const at = Date.parse("2026-12-07T10:00:00+07:00");
+    const row = { at, change: "viewAsStarted", from: "15", to: "Cek", detail: "user", actorId: "a", actor: "Pemilik", cohort: null, gathering: null, assignment: null };
+    rows = [
+      { ...row, _id: "l1", targetId: "p1", target: "Bima Peserta", targetMember: false, targetTeamCode: "CONTOH" },
+      { ...row, _id: "l2", targetId: "p2", target: "Sari Peserta", targetMember: false, targetTeamCode: null },
+      { ...row, _id: "l3", targetId: "u1", target: "Rania Putri", targetMember: true, targetTeamCode: null },
+    ];
+    const { container } = show();
+    const [seated, teamless, member] = [...container.querySelectorAll<HTMLElement>(".dash-access-log li")];
+    expect(within(seated).getAllByRole("link").map((link) => [link.textContent, link.getAttribute("href")])).toEqual([["Tim", "/dashboard/tech-league/dokumen/CONTOH"]]);
+    expect(within(teamless).queryAllByRole("link")).toEqual([]);
+    expect(within(member).getAllByRole("link").map((link) => [link.textContent, link.getAttribute("href")])).toEqual([["Anggota", "/dashboard/anggota/u1"]]);
     await accessible(container);
   });
 

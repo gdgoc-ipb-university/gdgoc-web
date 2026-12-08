@@ -106,7 +106,8 @@ function requireTeamRegistration() {
   if (state !== "open") fail("CLOSED", teamRegistrationClosed[state]);
 }
 
-async function membershipOf(ctx: QueryCtx | MutationCtx, ownerId: string) {
+/** Where an account sits in this season's Tech League: its `leagueTeamMembers` row, or null when it is on no team. */
+export async function membershipOf(ctx: QueryCtx | MutationCtx, ownerId: string) {
   return ctx.db.query("leagueTeamMembers").withIndex("by_owner", (q) => q.eq("ownerId", ownerId).eq("season", leagueSeason)).first();
 }
 

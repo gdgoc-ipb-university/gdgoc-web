@@ -195,3 +195,4 @@ Never force-push this branch, and never open a pull request from it.
 | `issue-787/kehadiran-tech-support` | #787 a member's Riwayat kehadiran and Tech Support requests with the compact pager in their narrow column, at 1440 and the end of each list at 390 (local seeded data, made-up gatherings and requests) | #796 |
 | `issue-787/program-peran` | #787 a program's Tim section a page at a time, and Peran, a role's holders and the Program list paged in the browser, at 1440 and 390 (local seeded data, made-up programs, roles and members) | #797 |
 | `issue-787/timings` | #787 before and after timings of every paged list on a local backend seeded to production's size, with the seed and timing scripts and their results | #792–#797 |
+| `issue-799/faq-eligibility` | #799 the Tech League FAQ card "Siapa yang bisa ikut?" without "di Indonesia", before (production) and after (`next dev`), at 1440 and 390 | #800 |

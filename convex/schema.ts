@@ -365,7 +365,9 @@ export default defineSchema({
     ownerId: v.string(), season: v.string(), fullName: v.string(), institutionKind, campus: v.string(), studyProgram: v.string(),
     completedAt: v.number(), updatedAt: v.number(),
     removal: v.optional(v.object({ teamName: v.string(), captainName: v.string(), at: v.number() })),
-  }).index("by_owner", ["ownerId", "season"]),
+  }).index("by_owner", ["ownerId", "season"])
+    // "Lihat sebagai" finds a participant who isn't a member by name (#805).
+    .searchIndex("search_name", { searchField: "fullName", filterFields: ["season"] }),
   // One attempt to pay a Tech League team's registration (#461, PRD 8.4), and where the team's paid state comes from: a
   // team is paid once it has a `paid` row. The captain's "Bayar pendaftaran" inserts a `claimed` row, and only then does
   // an action ask Ngonlenin for a payment (it has no idempotency key), storing `paymentTransactionId`, the QR string or

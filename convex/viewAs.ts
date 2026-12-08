@@ -1,7 +1,7 @@
 import { ConvexError, v } from "convex/values";
 import { internalMutation, internalQuery, query, type MutationCtx, type QueryCtx } from "./_generated/server";
 import { endViewMutation, mutation } from "./functions";
-import { internal } from "./_generated/api";
+import { components, internal } from "./_generated/api";
 import type { Doc, Id } from "./_generated/dataModel";
 import { authComponent } from "./auth";
 import { isActive, labelsOf, permissionsOf, realAccess, requirePermission, roleOf, sessionIdOf, unauthenticated, viewOf } from "./access";
@@ -39,11 +39,16 @@ export async function userSubject(ctx: Ctx, ownerId: string): Promise<Subject | 
   return { mode: "user", ownerId, user, profile, participant, owner: role === "owner", keys, name: profile?.fullName || participant?.fullName || user.name };
 }
 
-/** A role as a view would hold it: its catalog keys; no role at all for a member without one. Null when it was deleted. */
+/** A role as a view holds it: its catalog keys, or none for a member without a role. */
+const asRole = (role: Doc<"roles"> | null): Subject => (role
+  ? { mode: "role", role, keys: new Set(role.permissions.filter(isPermission)), name: role.name }
+  : { mode: "role", role: null, keys: new Set(), name: "Member tanpa peran" });
+
+/** A role as a view would hold it; null when it was deleted. */
 export async function roleSubject(ctx: Ctx, roleId: Id<"roles"> | null): Promise<Subject | null> {
-  if (!roleId) return { mode: "role", role: null, keys: new Set(), name: "Member tanpa peran" };
+  if (!roleId) return asRole(null);
   const role = await ctx.db.get(roleId);
-  return role && { mode: "role", role, keys: new Set(role.permissions.filter(isPermission)), name: role.name };
+  return role && asRole(role);
 }
 
 /**
@@ -58,6 +63,9 @@ export function refusalOf(actor: { user: { _id: string }; permissions: ReadonlyS
   const who = subject.mode === "user" ? `${subject.name}: ia memegang` : `peran “${subject.name}”: peran ini membawa`;
   return `Kamu tidak bisa melihat sebagai ${who} izin yang tidak kamu pegang: ${labelsOf(missing)}.`;
 }
+
+/** How a view shows an account: a member, a Tech League participant who isn't one, or an account with neither profile. */
+const kindOf = (subject: Extract<Subject, { mode: "user" }>) => (subject.profile?.completedAt ? "member" as const : subject.participant ? "participant" as const : "account" as const);
 
 const notFound = () => new ConvexError({ code: "NOT_FOUND", message: "Akun atau peran ini tidak ditemukan." });
 
@@ -146,10 +154,63 @@ export const current = query({
     const view = await viewOf(ctx);
     if (!view) return null;
     const subject = view.mode === "user" ? await userSubject(ctx, view.targetId ?? "") : await roleSubject(ctx, view.roleId ?? null);
-    const kind = subject?.mode === "user" ? (subject.profile?.completedAt ? "member" : subject.participant ? "participant" : "account") : "role";
+    const kind = subject?.mode === "user" ? kindOf(subject) : "role";
     return {
       mode: view.mode, kind, name: subject?.name ?? (view.mode === "role" ? view.detail.slice(5) : "Akun yang sudah dihapus"),
       reason: view.reason, startedAt: view.startedAt, expiresAt: view.expiresAt, allowed: await stillAllowed(ctx, view),
     };
+  },
+});
+
+type Actor = Parameters<typeof refusalOf>[0];
+
+/** One account as the picker lists it: who, how a view would show it, and why the caller can't view as it, if so. */
+async function pickable(ctx: QueryCtx, actor: Actor, ownerId: string) {
+  const subject = await userSubject(ctx, ownerId);
+  if (subject?.mode !== "user") return null;
+  return { ownerId, name: subject.name, email: subject.user.email, kind: kindOf(subject), refusal: refusalOf(actor, subject) };
+}
+
+/**
+ * Accounts to view as (#805): up to eight members and this season's Tech League participants whose name matches, or,
+ * for a whole email address, its one account, which also finds accounts stuck before onboarding.
+ */
+export const targets = query({
+  args: { search: v.string() },
+  handler: async (ctx, { search }) => {
+    const actor = await requirePermission(ctx, "impersonate.view");
+    const term = search.trim().slice(0, 100);
+    if (term.length < 2) return [];
+    let ids: string[];
+    if (term.includes("@")) {
+      const user: { _id: string } | null = await ctx.runQuery(components.betterAuth.adapter.findOne, { model: "user", where: [{ field: "email", operator: "eq", value: term.toLowerCase() }] });
+      ids = user ? [user._id] : [];
+    } else {
+      const [members, participants] = await Promise.all([
+        ctx.db.query("memberProfiles").withSearchIndex("search_name", (q) => q.search("fullName", term)).take(8),
+        ctx.db.query("leagueParticipants").withSearchIndex("search_name", (q) => q.search("fullName", term).eq("season", leagueSeason)).take(8),
+      ]);
+      ids = [...new Set([...members, ...participants].map((row) => row.ownerId))].slice(0, 8);
+    }
+    return (await Promise.all(ids.map((id) => pickable(ctx, actor, id)))).filter((row) => row !== null);
+  },
+});
+
+/** One account by ID, for "Lihat sebagai" on a member's page; null when it is gone. */
+export const target = query({
+  args: { ownerId: v.string() },
+  handler: async (ctx, { ownerId }) => pickable(ctx, await requirePermission(ctx, "impersonate.view"), ownerId),
+});
+
+/** The roles to view as (#805), by name, after "Member tanpa peran"; each with its key count and why not, if so. */
+export const roles = query({
+  args: {},
+  handler: async (ctx) => {
+    const actor = await requirePermission(ctx, "impersonate.view");
+    const roles = (await ctx.db.query("roles").collect()).sort((a, b) => a.name.localeCompare(b.name, "id"));
+    return [null, ...roles].map((role) => {
+      const subject = asRole(role);
+      return { roleId: role?._id ?? null, name: subject.name, keys: subject.keys.size, refusal: refusalOf(actor, subject) };
+    });
   },
 });

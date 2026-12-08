@@ -17,12 +17,33 @@ export function isActive(role: DashboardRole, profile: Doc<"memberProfiles"> | n
   return role === "owner" || !profile?.deactivatedAt;
 }
 
-export async function dashboardAccess(ctx: QueryCtx | MutationCtx) {
+/** The signed-in account itself, never the one a "Lihat sebagai" view shows: what starting and ending a view check. */
+export async function realAccess(ctx: QueryCtx | MutationCtx) {
   const user = await authComponent.safeGetAuthUser(ctx);
   if (!user?.emailVerified) return null;
   const profile = await ctx.db.query("memberProfiles").withIndex("by_owner", (q) => q.eq("ownerId", user._id)).unique();
   const role = roleOf(user.email, user.emailVerified);
   return { user, profile, role, active: isActive(role, profile) };
+}
+
+export async function dashboardAccess(ctx: QueryCtx | MutationCtx) {
+  return realAccess(ctx);
+}
+
+// ── Lihat sebagai (#801, ADR 0024) ─────────────────────────────────────────────────────────────────────────────────────
+
+/** The Better Auth session behind the caller's Convex token. One login covers both hosts, so it is the same on each. */
+export async function sessionIdOf(ctx: { auth: QueryCtx["auth"] }) {
+  const identity = await ctx.auth.getUserIdentity();
+  return typeof identity?.sessionId === "string" ? identity.sessionId : null;
+}
+
+/** The view the caller's session is running, if any: one indexed read. A row past its end counts as ended. */
+export async function viewOf(ctx: QueryCtx | MutationCtx) {
+  const sessionId = await sessionIdOf(ctx);
+  if (!sessionId) return null;
+  const view = await ctx.db.query("viewAs").withIndex("by_session", (q) => q.eq("sessionId", sessionId)).unique();
+  return view && view.expiresAt > Date.now() ? view : null;
 }
 
 export const unauthenticated = () => new ConvexError({ code: "UNAUTHENTICATED", message: "Masuk kembali dengan akun Google untuk melanjutkan." });
@@ -158,7 +179,7 @@ export function can(access: { permissions: ReadonlySet<Permission> }, permission
 }
 
 /** Keys in words for a refusal: "Lihat anggota" or "Lihat anggota, Kelola anggota". */
-const labelsOf = (keys: readonly Permission[]) => keys.map((key) => `“${permissionCatalog[key].label}”`).join(", ");
+export const labelsOf = (keys: readonly Permission[]) => keys.map((key) => `“${permissionCatalog[key].label}”`).join(", ");
 
 /**
  * Refuses giving or taking access the actor does not hold (ADR 0023): every key in `keys` must be the actor's own. Owners

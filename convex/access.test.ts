@@ -277,6 +277,7 @@ const mutations: [string, Any, Role[], (ids: Ids) => object][] = [
   ["roles.remove", api.roles.remove, OWNER, (ids) => ({ id: ids.role })],
   ["roles.assign", api.roles.assign, OWNER, (ids) => ({ roleId: ids.role, ownerId: ids.member })],
   ["roles.unassign", api.roles.unassign, OWNER, (ids) => ({ roleId: ids.role, ownerId: ids.member })],
+  ["viewAs.start", api.viewAs.start, OWNER, (ids) => ({ target: { kind: "user", ownerId: ids.member }, reason: "Tiket uji: halaman lambat" })],
 ];
 
 // Door helpers of one gathering also use gatherings.list, get, absent and checkIn; gatherings.test.ts covers them.
@@ -312,6 +313,7 @@ const KEYS: Record<string, [Permission, ...Permission[]]> = {
     .map((name) => [`gogo.${name}`, ["gogo.manage"]])),
   ...Object.fromEntries(["teacherCandidates", "allowTeacher", "removeTeacher"].map((name) => [`gogo.${name}`, ["gogo.teachers.manage"]])),
   ...Object.fromEntries(["list", "get", "candidates", "memberRoles", "create", "update", "remove", "assign", "unassign"].map((name) => [`roles.${name}`, ["roles.manage"]])),
+  "viewAs.start": ["impersonate.view"],
 };
 
 /** Other keys that open the same function, left out of the role holding "every other key". */
@@ -372,6 +374,7 @@ const OPEN: Record<string, string> = {
   "techSupport.mine": "own requests, active members", "techSupport.submit": "own request, active members (techSupport.test.ts)",
   "discord.mine": "own Discord link, during onboarding too", "discord.unlink": "own Discord link, any signed-in account (discord.test.ts)",
   "discord.retryJoin": "own Discord link, active accounts (discord.test.ts)",
+  "viewAs.current": "the caller's own session's view, or null (viewAs.test.ts)", "viewAs.stop": "ends the caller's own session's view (viewAs.test.ts)",
 };
 
 beforeEach(() => {

@@ -56,7 +56,13 @@ export const accessChange = v.union(
   // how many members held it in `to`. None of these is about one member, so `targetId` is empty. Given to or taken from
   // a member (the target): the role's name in `to` or `from`, the other side empty.
   v.literal("roleCreated"), v.literal("roleUpdated"), v.literal("roleDeleted"), v.literal("roleAssigned"), v.literal("roleRemoved"),
+  // Viewing the site as someone (#801, ADR 0024). Started: the member viewed as is the target (empty for a role), the
+  // reason in `to`, its length in minutes (15, 30 or 60) in `from`, "user" or "role:<name>" in `detail` ("role:" for a
+  // member without a role), and the role's `roleId`. Ended: the same target, `detail` and `roleId`, and in `to` how:
+  // "stopped", "expired" or "revoked" (the viewer lost the key, or the member gained one the viewer lacks).
+  v.literal("viewAsStarted"), v.literal("viewAsEnded"),
 );
+export const viewAsMode = v.union(v.literal("user"), v.literal("role"));
 export const gatheringStatus = v.union(v.literal("draft"), v.literal("open"), v.literal("closed"));
 export const rubricBreakdown = v.array(v.object({ name: v.string(), max: v.number(), points: v.number() }));
 export const institutionKind = v.union(v.literal("campus"), v.literal("school"));
@@ -562,6 +568,14 @@ export default defineSchema({
   roleAssignments: defineTable({ ownerId: v.string(), roleId: v.id("roles"), assignedBy: v.string(), assignedAt: v.number() })
     .index("by_owner", ["ownerId", "roleId"])
     .index("by_role", ["roleId"]),
+  // A signed-in session viewing the site as someone (#801, ADR 0024), one row per Better Auth session (`sessionId` in
+  // the Convex token), deleted when the view ends; the access log keeps the history. `targetId` for a member, `roleId`
+  // for a role (neither for a member without a role); `detail` as the log writes it ("user", "role:<name at start>").
+  // Read-only: every public write is refused while a row is here.
+  viewAs: defineTable({
+    sessionId: v.string(), actorId: v.string(), mode: viewAsMode, targetId: v.optional(v.string()), roleId: v.optional(v.id("roles")),
+    detail: v.string(), reason: v.string(), startedAt: v.number(), expiresAt: v.number(),
+  }).index("by_session", ["sessionId"]),
   accessLog: defineTable({
     at: v.number(), actorId: v.string(), targetId: v.string(), change: accessChange,
     // The value before and after: "admin"/"member", "on"/"off", "active"/"deactivated", a community tag as "core:Technical",

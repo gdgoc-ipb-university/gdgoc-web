@@ -202,6 +202,7 @@ const queries: [string, Any, Role[], (ids: Ids) => object][] = [
   ["appreciations.history", api.appreciations.history, APRESIASI, (ids) => ({ id: ids.appreciation })],
   ["techSupport.queue", api.techSupport.queue, HANDLERS, () => ({ search: "", status: "open", page: 1, pageSize: 25 })],
   ["assignments.list", api.assignments.list, MEMBERS, () => ({})],
+  ["assignments.mine", api.assignments.mine, MEMBERS, () => ({ status: "published", page: 1, pageSize: 25 })],
   ["assignments.reviewing", api.assignments.reviewing, MEMBERS, () => ({})],
   ["cohorts.mentoring", api.cohorts.mentoring, MEMBERS, () => ({})],
   ["cohorts.myTeams", api.cohorts.myTeams, MEMBERS, () => ({})],

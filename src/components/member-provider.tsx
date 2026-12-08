@@ -1,8 +1,10 @@
 "use client";
 
 import { useCallback, useEffect, useState, type ReactNode } from "react";
-import { ConvexReactClient, ConvexProviderWithAuth } from "convex/react";
+import { ConvexProviderWithAuth } from "convex/react";
 import { authClient } from "@/lib/auth-client";
+import { ViewAsLayer } from "./view-as";
+import { ViewAwareClient } from "./view-as-client";
 
 /**
  * The waits before reading the session or the Convex token again after a read failed (#345). A 5xx, a timeout or a lost
@@ -15,8 +17,9 @@ export const RETRY_WAITS_MS = [1000, 2000, 4000];
 const unknownOutcome = (status: number | undefined) => status === undefined || status >= 500 || status === 429;
 
 export function MemberProvider({ children }: { children: ReactNode }) {
-  const [convex] = useState(() => new ConvexReactClient(process.env.NEXT_PUBLIC_CONVEX_URL!));
-  return <ConvexProviderWithAuth client={convex} useAuth={useMemberAuth}>{children}</ConvexProviderWithAuth>;
+  const [convex] = useState(() => new ViewAwareClient(process.env.NEXT_PUBLIC_CONVEX_URL!));
+  // "Lihat sebagai" (#804): the bar and the read-only guard sit inside every signed-in page, on both hosts.
+  return <ConvexProviderWithAuth client={convex} useAuth={useMemberAuth}><ViewAsLayer onReadOnly={convex.setReadOnly}>{children}</ViewAsLayer></ConvexProviderWithAuth>;
 }
 
 // Same-origin Next.js auth: obtain the Convex JWT on each requested refresh.

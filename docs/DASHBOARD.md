@@ -142,6 +142,8 @@ Holders of `impersonate.view` (owners by default; not the Admin role) can view t
 
 While a row runs, `dashboardAccess` answers with the shown account, or with your own account holding only the role's keys, and every access helper and `auth.viewer`, `dashboard.viewer`, `members.*`, `appreciations`, `cohorts` and `bogorRun` follow it. The check runs again on every call, so losing the key, or the member gaining one you lack, shows your own account again. Every public mutation and action comes from `convex/functions.ts`, which refuses while the session views as someone; `functions.test.ts` fails on one built from Convex's own builders, and calls every public write during a view, with arguments made from its validator, expecting the refusal. `viewAs.stop` is the one write built from `endViewMutation`. Inside a mutation, `dashboardAccess` refuses too, which covers internal mutations that actions call.
 
+In the browser, `MemberProvider` mounts `ViewAsLayer` (`src/components/view-as.tsx`) on every signed-in page of both hosts. While `viewAs.current` returns a view, it dims every write control: submit buttons, file pickers and anything marked `data-write`, outside forms marked `data-read`. Pressing one shows the tooltip "Hanya baca: kamu sedang melihat sebagai …" and does nothing else. The page's Convex client (`view-as-client.ts`) refuses every mutation and action but `viewAs.stop` before sending it, and Discord linking, which goes through Better Auth, refuses too. `useViewAs()` tells a page whom it shows.
+
 ### Member oprec
 
 Member intake runs in batches, so owners open and close it from Anggota (#464, [ADR 0018](decisions/0018-member-oprec-owners-switch.md)). Until an owner first opens it, it is closed.

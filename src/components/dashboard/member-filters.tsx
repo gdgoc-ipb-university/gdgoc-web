@@ -85,7 +85,7 @@ function FilterForm({ initial, search, stats, onCancel, onApply }: { initial: Me
     tag: { all: stats.core + stats.bod, confirmed: stats.core + stats.bod - stats.unconfirmed, unconfirmed: stats.unconfirmed },
     league: { all: stats.members, only: stats.league },
   };
-  return <form className="dash-dialog-form" onSubmit={(event) => { event.preventDefault(); onApply(draft); }}>
+  return <form className="dash-dialog-form" data-read onSubmit={(event) => { event.preventDefault(); onApply(draft); }}>
     <DialogContent>
       <div className="dash-filter-groups">
         <MultiGroup label="Peran" hint="Yang diberikan langsung. Peran otomatis mengikuti peran komunitas, divisi, dan konfirmasinya." value={draft.roles} onChange={(roles) => set({ roles })}

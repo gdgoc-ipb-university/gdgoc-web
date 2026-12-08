@@ -8,7 +8,7 @@
 /* The gradient keeps the sidebar tint below the sticky sidebar on long pages. */
 .dash-app { display: grid; grid-template-columns: 272px minmax(0, 1fr); min-height: 100dvh; background: linear-gradient(90deg, #f4f3ea 271px, var(--line) 271px 272px, var(--paper) 272px); }
 .dash-topbar { display: none; }
-.dash-sidebar { position: sticky; top: 0; height: 100dvh; display: flex; flex-direction: column; gap: 26px; padding: 26px 18px 22px; border-right: 1px solid var(--line); background: #f4f3ea; overflow-y: auto; }
+.dash-sidebar { position: sticky; top: var(--view-as-h); height: calc(100dvh - var(--view-as-h)); display: flex; flex-direction: column; gap: 26px; padding: 26px 18px 22px; border-right: 1px solid var(--line); background: #f4f3ea; overflow-y: auto; }
 .dash-brand { flex-shrink: 0; display: block; padding: 0 8px; }
 .dash-brand img, .dash-topbar-brand img { display: block; width: 204px; height: auto; }
 /* Only the nav scrolls, so the brand and the account block stay in view on short windows. The padding keeps the focus outline and the current link's shadow inside the scroll box; the shadows at either end show there is more to scroll. */
@@ -310,15 +310,15 @@ a.dash-file:hover { text-decoration: underline; text-underline-offset: 3px; }
 }
 @media (max-width: 960px) {
   .dash-app { display: block; background: var(--paper); }
-  .dash-topbar { position: sticky; top: 0; z-index: 30; display: flex; align-items: center; justify-content: space-between; gap: 16px; height: 68px; padding: 0 20px; background: var(--paper); border-bottom: 1px solid var(--line); }
+  .dash-topbar { position: sticky; top: var(--view-as-h); z-index: 30; display: flex; align-items: center; justify-content: space-between; gap: 16px; height: 68px; padding: 0 20px; background: var(--paper); border-bottom: 1px solid var(--line); }
   .dash-topbar-brand img { width: 172px; }
   .dash-menu-button { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; padding: 8px 12px; font: 500 12px var(--font-body), sans-serif; color: var(--ink); background: #fffefa; border: 1px solid var(--ink); box-shadow: 2px 2px 0 var(--ink); cursor: pointer; }
   /* The drawer and its backdrop open below the top bar, so its Tutup stays in view; the page behind stays put. */
-  .dash-sidebar { position: fixed; z-index: 40; inset: 68px auto 0 0; width: min(300px, 86vw); height: auto; transform: translateX(-100%); visibility: hidden; transition: transform .22s ease, visibility 0s linear .22s; box-shadow: 6px 0 0 #172d4314; }
+  .dash-sidebar { position: fixed; z-index: 40; inset: calc(68px + var(--view-as-h)) auto 0 0; width: min(300px, 86vw); height: auto; transform: translateX(-100%); visibility: hidden; transition: transform .22s ease, visibility 0s linear .22s; box-shadow: 6px 0 0 #172d4314; }
   /* Visible immediately when opening, so focus can move into the drawer. */
   .dash-sidebar[data-open="true"] { transform: none; visibility: visible; transition: transform .22s ease, visibility 0s; }
   .dash-sidebar .dash-brand { display: none; }
-  .dash-backdrop { display: block; position: fixed; inset: 68px 0 0; z-index: 35; background: #172d4366; }
+  .dash-backdrop { display: block; position: fixed; inset: calc(68px + var(--view-as-h)) 0 0; z-index: 35; background: #172d4366; }
   :root:has(.dash-app[data-menu-open="true"]) { overflow: hidden; }
   .dash-profile-grid { grid-template-columns: 1fr; }
 }
@@ -815,7 +815,7 @@ th[aria-sort="ascending"] .dash-sort, th[aria-sort="descending"] .dash-sort { co
 .dash-menu-item[data-tone="danger"][data-focused] { background: #fbe8e5; }
 .dash-menu-separator { height: 1px; margin: 4px 0; background: #e8ece4; border: 0; }
 
-.dash-modal-overlay { position: fixed; inset: 0; z-index: 300; display: grid; place-items: center; padding: 16px; background: #172d4366; }
+.dash-modal-overlay { position: fixed; inset: var(--view-as-h) 0 0; z-index: 300; display: grid; place-items: center; padding: 16px; background: #172d4366; }
 .dash-modal-overlay[data-entering] { animation: dash-fade .2s ease-out; }
 .dash-modal-overlay[data-exiting] { animation: dash-fade .16s ease-in reverse forwards; }
 .dash-modal { display: flex; flex-direction: column; width: min(480px, 100%); max-height: calc(100dvh - 32px); overflow: hidden; font-family: var(--font-body), sans-serif; color: var(--ink); background: #fffefa; border: 1px solid var(--ink); box-shadow: 6px 6px 0 var(--ink); }

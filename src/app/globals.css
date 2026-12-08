@@ -11,12 +11,14 @@
   --gutter: clamp(22px, 5vw, 88px);
   /* A faint 20px grid, drawn over the paper on the loading screen. */
   --paper-grid: linear-gradient(#172d430e 1px, transparent 1px), linear-gradient(90deg, #172d430e 1px, transparent 1px);
+  /* The "Lihat sebagai" bar's height while a view runs (#804), set by the bar: sticky headers and sidebars sit below it. */
+  --view-as-h: 0px;
 }
 * {
   box-sizing: border-box;
 }
 html {
-  scroll-padding-top: 100px;
+  scroll-padding-top: calc(100px + var(--view-as-h));
 }
 body {
   margin: 0;
@@ -25,6 +27,7 @@ body {
   font-family: var(--font-body), sans-serif;
   font-size: 14px;
   line-height: 1.8;
+  padding-top: var(--view-as-h);
 }
 a {
   color: inherit;
@@ -391,7 +394,7 @@ summary:focus-visible {
   justify-content: space-between;
   padding: 0 var(--gutter);
   position: sticky;
-  top: 0;
+  top: var(--view-as-h);
   z-index: 20;
   background: var(--paper);
   border-bottom: 1px solid #172d430c;
@@ -1734,7 +1737,7 @@ body:has(.osd) .footer-bottom {
  */
 /* The league's header (#512): slim, with the Tech League lockup, one primary button that follows the visitor, and a small menu (a <details>, so it opens without script) for the other links and the motion switch. */
 :root { --league-header: 56px; }
-.league-header { position: sticky; top: 0; z-index: 20; display: flex; align-items: center; gap: 10px; height: var(--league-header); padding: 0 var(--gutter); border-bottom: 1px solid #172d430c; background: var(--paper); }
+.league-header { position: sticky; top: var(--view-as-h); z-index: 20; display: flex; align-items: center; gap: 10px; height: var(--league-header); padding: 0 var(--gutter); border-bottom: 1px solid #172d430c; background: var(--paper); }
 .league-header-brand { display: flex; flex: none; align-items: center; gap: 14px; margin-right: auto; }
 /* The chapter's logo, a thin rule, then the league's lockup; phones narrower than 640 px keep the lockup alone. */
 .league-header-chapter { display: none; }
@@ -1879,7 +1882,7 @@ body:has(.osd) .footer-bottom {
 .league-ask-board .league-ask-gogo { --u: 1px; }
 @media (min-width: 900px) {
   .league-ask-board { grid-template-columns: auto minmax(0, 1fr); align-items: start; }
-  .league-ask-board .league-ask-gogo { --u: 2px; position: sticky; top: calc(var(--league-header) + 40px); }
+  .league-ask-board .league-ask-gogo { --u: 2px; position: sticky; top: calc(var(--league-header) + 40px + var(--view-as-h)); }
 }
 /* Tanya jawab: a header with the topics as jump links and Gogo, then each topic, its name beside its cards on wide screens. */
 .league-ask-page { padding-block: clamp(36px, 6vh, 64px) 96px; }
@@ -1901,7 +1904,7 @@ body:has(.osd) .footer-bottom {
 @media (min-width: 760px) { .league-ask-head .league-ask-gogo { --u: 2px; } }
 @media (min-width: 960px) {
   .league-ask-group { display: grid; grid-template-columns: 240px minmax(0, 1fr); align-items: start; column-gap: 48px; }
-  .league-ask-group h2 { position: sticky; top: calc(var(--league-header) + 28px); margin: 14px 0 0; }
+  .league-ask-group h2 { position: sticky; top: calc(var(--league-header) + 28px + var(--view-as-h)); margin: 14px 0 0; }
 }
 
 /* The home's category scenes lead to their pages (#549): the label carries an arrow, and a scene lifts under the pointer. */
@@ -2241,7 +2244,7 @@ body:has(.osd) .footer-bottom {
  * below it.
  */
 .league-portal { position: relative; background: #0d1d2e; color: #fff; }
-.league-portal-stage { position: sticky; top: var(--league-header); isolation: isolate; display: grid; place-content: center; justify-items: center; gap: clamp(14px, 3vh, 32px); height: calc(100svh - var(--league-header)); min-height: 440px; padding: 24px var(--gutter); overflow: hidden; text-align: center; }
+.league-portal-stage { position: sticky; top: calc(var(--league-header) + var(--view-as-h)); isolation: isolate; display: grid; place-content: center; justify-items: center; gap: clamp(14px, 3vh, 32px); height: calc(100svh - var(--league-header) - var(--view-as-h)); min-height: 440px; padding: 24px var(--gutter); overflow: hidden; text-align: center; }
 .league-portal h2 { --edge: clamp(3px, .36vw, 6px); position: relative; font: 400 min(14vw, max(64px, 9vw), 150px)/.95 var(--font-vcr), var(--font-pixel), monospace; letter-spacing: 0; text-transform: uppercase; text-wrap: balance; text-shadow: var(--edge) 0 #0d1d2e, calc(-1 * var(--edge)) 0 #0d1d2e, 0 var(--edge) #0d1d2e, 0 calc(-1 * var(--edge)) #0d1d2e, var(--edge) var(--edge) #0d1d2e, calc(-1 * var(--edge)) var(--edge) #0d1d2e, var(--edge) calc(-1 * var(--edge)) #0d1d2e, calc(-1 * var(--edge)) calc(-1 * var(--edge)) #0d1d2e, calc(2 * var(--edge)) calc(2 * var(--edge)) #0d1d2e; }
 .league-portal-blocks { position: absolute; inset: 0; z-index: -1; pointer-events: none; }
 .league-portal-blocks i { --c: var(--google-blue); position: absolute; top: 50%; left: 50%; width: calc(var(--w) * 1vmax); height: calc(var(--h) * 1vmax); margin: calc(var(--h) * -.5vmax) 0 0 calc(var(--w) * -.5vmax); background: color-mix(in srgb, var(--c) calc(var(--light) * 100%), #0d1d2e); transform: translate(calc(var(--x) * var(--to) * 1vmax), calc(var(--y) * var(--to) * 1vmax)) scale(var(--to)); }
@@ -2385,3 +2388,55 @@ body:has(.osd) .footer-bottom {
 .view-as-tip { position: fixed; z-index: 950; max-width: min(320px, calc(100vw - 16px)); padding: 5px 9px; color: #fff; background: var(--ink); font: 500 12px/1.4 var(--font-body), sans-serif; pointer-events: none; }
 .view-as-tip[hidden] { display: none; }
 @media (forced-colors: active) { .view-as-tip { border: 1px solid CanvasText; } }
+/*
+ * "Lihat sebagai" (#804, ADR 0024). While staff view the site as a member or a role, an ink bar with a yellow rule sits
+ * on top of every signed-in page on both hosts, above the page's own header and dialogs: one row on wide screens, and
+ * on phones the name and Selesai above the facts. The page under it stays the member's, with its write controls dimmed.
+ */
+.view-as-bar {
+  position: fixed;
+  inset: 0 0 auto;
+  z-index: 900;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  grid-template-areas: "who facts end";
+  align-items: center;
+  gap: 4px 24px;
+  min-height: 48px;
+  padding: 6px max(16px, env(safe-area-inset-right)) 6px max(16px, env(safe-area-inset-left));
+  color: var(--paper);
+  background: var(--ink);
+  border-bottom: 3px solid var(--yellow);
+  font: 400 13px/1.4 var(--font-body), sans-serif;
+}
+.view-as-bar[data-allowed="false"] { border-bottom-color: var(--red); }
+.view-as-bar :focus-visible { outline: 3px solid var(--yellow); outline-offset: 2px; }
+.view-as-who { grid-area: who; display: flex; align-items: center; gap: 10px; min-width: 0; }
+.view-as-who p { margin: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.view-as-who strong { font-weight: 600; }
+.view-as-icon { flex: none; display: grid; color: var(--yellow); }
+.view-as-kind, .view-as-reason, .view-as-note { color: #c5ced6; }
+.view-as-facts { grid-area: facts; display: flex; align-items: center; gap: 14px; min-width: 0; }
+.view-as-chip { flex: none; padding: 1px 8px; color: var(--ink); background: var(--yellow); font-size: 12px; font-weight: 600; }
+.view-as-bar[data-allowed="false"] .view-as-chip { background: #ffd9d4; }
+.view-as-time { flex: none; font-weight: 600; font-variant-numeric: tabular-nums; }
+.view-as-reason, .view-as-note { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.view-as-link { flex: none; display: inline-flex; align-items: center; gap: 6px; margin-left: auto; text-decoration: underline; text-underline-offset: 3px; }
+.view-as-link:hover { color: #fff; text-decoration-color: var(--yellow); }
+.view-as-end { grid-area: end; min-height: 36px; padding: 0 18px; color: var(--ink); background: var(--paper); border: 0; font-weight: 600; }
+.view-as-end:hover { background: #fff; }
+.view-as-end:disabled { cursor: progress; opacity: .75; }
+.view-as-error { grid-column: 1 / -1; margin: 0; color: #ffc9c2; }
+/* On a phone, two short rows: the kind and the reason give way (the reason stays in the log and for screen readers). */
+@media (max-width: 720px) {
+  .view-as-bar { grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "who end" "facts facts"; column-gap: 12px; padding-block: 8px 10px; }
+  .view-as-facts { gap: 12px; }
+  .view-as-kind { display: none; }
+  .view-as-reason { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+}
+/* Said once when a view ends, where the bar was. */
+.view-as-ended { position: fixed; z-index: 900; top: 12px; left: 50%; max-width: calc(100vw - 32px); margin: 0; padding: 10px 16px; color: var(--paper); background: var(--ink); border-bottom: 3px solid var(--green); font: 500 13px/1.4 var(--font-body), sans-serif; transform: translateX(-50%); }
+@media (forced-colors: active) {
+  .view-as-bar, .view-as-ended { border-bottom-color: CanvasText; }
+  .view-as-chip { border: 1px solid CanvasText; }
+}

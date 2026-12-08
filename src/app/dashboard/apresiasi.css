@@ -176,7 +176,7 @@
 .app-submit-bar strong { font-size: 13px; font-weight: 500; }
 .app-submit-bar p { font-size: 11px; color: var(--muted); max-width: 250px; }
 .app-submit-bar .button { flex-shrink: 0; }
-.editor-sidebar { position: sticky; top: 116px; padding-top: 14px; }
+.editor-sidebar { position: sticky; top: calc(116px + var(--view-as-h)); padding-top: 14px; }
 .editor-sidebar h3 { font-size: 26px; line-height: 1.2; margin-block: 16px; }
 .editor-sidebar p:not(.eyebrow) { color: var(--muted); font-size: 12px; margin-top: 12px; }
 .sidebar-divider { height: 1px; background: var(--line); margin-block: 27px; }

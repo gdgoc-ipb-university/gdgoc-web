@@ -13,6 +13,11 @@ export const registrationFilters = ["all", "pending", "lapsed", "paid", "none"] 
 export type RegistrationFilter = (typeof registrationFilters)[number];
 export const registrationFilterLabels: Record<RegistrationFilter, string> = { all: "Semua tim", ...registrationLabels };
 
+/** The Pengunduran diri tab's filter (#685): every request first, then each state a request moves through. */
+export const withdrawalFilters = ["all", "waiting", "confirmed", "refused"] as const;
+export type WithdrawalFilter = (typeof withdrawalFilters)[number];
+export const withdrawalFilterLabels: Record<WithdrawalFilter, string> = { all: "Semua", waiting: "Menunggu", confirmed: "Dikonfirmasi", refused: "Ditolak" };
+
 export const standingFilters = ["all", "complete", "forming", "flagged"] as const satisfies readonly ("all" | TeamStanding)[];
 export type StandingFilter = (typeof standingFilters)[number];
 export const standingFilterLabels: Record<StandingFilter, string> = { all: "Semua", ...standingLabels };

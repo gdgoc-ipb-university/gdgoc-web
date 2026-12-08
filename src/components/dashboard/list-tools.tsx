@@ -14,9 +14,10 @@ const count = new Intl.NumberFormat("id-ID");
 /**
  * A list's search, filters, page and page size, read from the URL and written back to it: a change of filter or page
  * adds a history entry, so back and forward move between them, and typing replaces one 300 ms after the last key.
- * `input` is the search box's text, which runs ahead of `state.search` while the viewer types.
+ * `input` is the search box's text, which runs ahead of `state.search` while the viewer types. A list inside a page's
+ * tab names that tab's key in `keep`, so its reset leaves the tab open.
  */
-export function useListParams<F extends Record<string, string>>(spec: ListSpec<F>) {
+export function useListParams<F extends Record<string, string>>(spec: ListSpec<F>, { keep = [] }: { keep?: readonly (keyof F & string)[] } = {}) {
   const pathname = usePathname();
   const state = readListParams(useSearchParams(), spec);
   const href = (change: Change<F>) => `${pathname}${listParamsString({ ...state, ...change, filters: { ...state.filters, ...change.filters } as F }, spec)}`;
@@ -44,8 +45,11 @@ export function useListParams<F extends Record<string, string>>(spec: ListSpec<F
       const above = top?.current?.getBoundingClientRect().top ?? 0;
       if (above < 0) top?.current?.scrollIntoView({ block: "start", behavior: document.documentElement.dataset.motion === "on" ? "smooth" : "auto" });
     },
-    /** Empties the search and puts every filter back to its default. */
-    reset() { setInput(""); go({ search: "", filters: Object.fromEntries(Object.entries(spec).map(([key, values]) => [key, (values as readonly string[])[0]])) as F, page: 1 }); },
+    /** Empties the search and puts every filter but those in `keep` back to its default. */
+    reset() {
+      setInput("");
+      go({ search: "", filters: Object.fromEntries(Object.entries(spec).filter(([key]) => !keep.includes(key)).map(([key, values]) => [key, (values as readonly string[])[0]])) as Partial<F>, page: 1 });
+    },
   };
 }
 

@@ -196,7 +196,7 @@ function SubmissionList({ assignment, now }: { assignment: Doc<"assignments">; n
       </div>
       <StateTabs label="Status penilaian" value={review} onChange={(value) => list.filter("review", value)}
         tabs={submissionFilters.map((value) => ({ value, label: submissionFilterLabels[value], count: data.counts[value] }))} />
-      <p className="app-small dash-submissions-moved" role="status">{left}</p>
+      <p className="app-small dash-list-moved" role="status">{left}</p>
       {!data.total ? (search || review === "all"
         ? <ListEmpty title="Tidak ada kiriman yang cocok." onReset={list.reset}>Tidak ada nama member yang cocok dengan “{search}”{review !== "all" && ` di tab “${submissionFilterLabels[review]}”`}.</ListEmpty>
         : <ListEmpty title={emptyReviewTabs[review][0]}>{emptyReviewTabs[review][1]}</ListEmpty>)

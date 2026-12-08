@@ -72,7 +72,7 @@ const notFound = () => new ConvexError({ code: "NOT_FOUND", message: "Akun atau 
 /** Ends a view: deletes its row and logs how ("stopped", "expired" or "revoked"). */
 async function endView(ctx: MutationCtx, view: Doc<"viewAs">, how: "stopped" | "expired" | "revoked") {
   await ctx.db.delete(view._id);
-  await logAccess(ctx, { actorId: view.actorId, targetId: view.targetId ?? "", change: "viewAsEnded", from: "", to: how, detail: view.detail, ...(view.roleId ? { roleId: view.roleId } : {}) });
+  await logAccess(ctx, { actorId: view.actorId, targetId: view.targetId ?? "", change: "viewAsEnded", from: "", to: how, detail: view.detail, ...(view.roleId ? { roleId: view.roleId } : {}), viewAs: { id: view._id, targetId: view.targetId ?? "", detail: view.detail } });
 }
 
 /** Whether the actor of a running view may still see it: the key, and every key the member or role holds now. */
@@ -111,7 +111,7 @@ export const start = mutation({
       : { ...(subject.role ? { roleId: subject.role._id } : {}), detail: `role:${subject.role?.name ?? ""}` };
     const id = await ctx.db.insert("viewAs", { sessionId, actorId: actor.user._id, mode: subject.mode, ...who, reason: cleanReason(reason), startedAt, expiresAt });
     await ctx.scheduler.runAt(expiresAt, internal.viewAs.expire, { id });
-    await logAccess(ctx, { actorId: actor.user._id, targetId: who.targetId ?? "", change: "viewAsStarted", from: String(minutes), to: cleanReason(reason), detail: who.detail, ...(who.roleId ? { roleId: who.roleId } : {}) });
+    await logAccess(ctx, { actorId: actor.user._id, targetId: who.targetId ?? "", change: "viewAsStarted", from: String(minutes), to: cleanReason(reason), detail: who.detail, ...(who.roleId ? { roleId: who.roleId } : {}), viewAs: { id, targetId: who.targetId ?? "", detail: who.detail } });
     const league = subject.mode === "user" && !subject.profile?.completedAt && subject.participant !== null;
     return { expiresAt, home: league ? "league" as const : "dashboard" as const };
   },

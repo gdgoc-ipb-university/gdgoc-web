@@ -2,7 +2,8 @@
 /**
  * Read-only while viewing as someone (#803, ADR 0024). Every public mutation and action must come from the builders in
  * `functions.ts`, and each one is called here as an owner viewing a member's account, with arguments made from its own
- * validator, and must be refused before its handler runs. Only `viewAs.stop` may write during a view.
+ * validator, and must be refused before its handler runs. Only `viewAs.stop` may write during a view, and the downloads
+ * in `fileOpens` may open a file (#810).
  */
 import { convexTest } from "convex-test";
 import betterAuthTest from "@convex-dev/better-auth/test";
@@ -12,10 +13,12 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { api, components, internal } from "./_generated/api";
 import schema from "./schema";
 import { withSeededRoles } from "./roles.testing";
+import { fileOpens } from "../src/lib/view-as";
 
 const modules = import.meta.glob("./**/*.ts");
 const sources = readdirSync(__dirname).filter((file) => /^[^.]+\.ts$/.test(file)).map((file) => ({ file, text: readFileSync(`${__dirname}/${file}`, "utf8") }));
 const READ_ONLY = /Hanya baca/;
+const opens: string[] = fileOpens.map((name) => name.replace(":", "."));
 
 type Validator = { type: string; value?: unknown; tableName?: string; keys?: unknown };
 type Field = { fieldType: Validator; optional: boolean };
@@ -74,9 +77,12 @@ describe("the builders every public write comes from (#803)", () => {
     expect(raw.map(({ file }) => file), "import mutation and action from ./functions").toEqual([]);
   });
 
-  it("leave Convex's own builder to ending a view, and nothing else", () => {
-    const uses = sources.flatMap(({ file, text }) => [...text.matchAll(/^export const (\w+) = endViewMutation\(/gm)].map((match) => `${file.slice(0, -3)}.${match[1]}`));
-    expect(uses).toEqual(["viewAs.stop"]);
+  it("leave Convex's own builders to ending a view and opening a file, and nothing else", () => {
+    const uses = (builder: string) => sources.flatMap(({ file, text }) => [...text.matchAll(new RegExp(`^export const (\\w+) = ${builder}\\(`, "gm"))].map((match) => `${file.slice(0, -3)}.${match[1]}`));
+    expect(uses("endViewMutation")).toEqual(["viewAs.stop"]);
+    expect(uses("fileOpenAction").sort()).toEqual([...opens].sort());
+    // Only those downloads' access mutations may resolve a view inside a mutation (#810).
+    expect(sources.filter(({ text }) => text.includes("{ opening: true }")).map(({ file }) => file)).toEqual(["leagueDocuments.ts", "leagueUploads.ts", "leagueWithdrawals.ts"]);
   });
 
   it("find every public write, actions included", async () => {
@@ -95,8 +101,8 @@ describe("while viewing as someone (#803)", () => {
     return { t, owner, member };
   }
 
-  it("refuses every public mutation and action but ending the view", async () => {
-    const writes = (await publicWrites()).filter(([name]) => name !== "viewAs.stop");
+  it("refuses every public mutation and action but ending the view and opening a file", async () => {
+    const writes = (await publicWrites()).filter(([name]) => name !== "viewAs.stop" && !opens.includes(name));
     const { owner } = await viewing();
     const passed: string[] = [];
     for (const [name, args, kind] of writes) {
@@ -111,7 +117,6 @@ describe("while viewing as someone (#803)", () => {
 
   it("refuses an internal mutation an action calls with the caller's identity", async () => {
     const { owner } = await viewing();
-    await expect(owner.mutation(internal.leagueUploads.access, { uploadId: "1leagueUploads" as never })).rejects.toThrow(READ_ONLY);
     await expect(owner.mutation(internal.leagueUploads.claim, { field: "x", name: "x", type: "x", size: 1 })).rejects.toThrow(READ_ONLY);
   });
 

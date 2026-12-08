@@ -196,6 +196,22 @@ describe("Lihat sebagai in the log (#801)", () => {
   });
 });
 
+describe("files opened during a view (#810)", () => {
+  it("say whom the site was viewed as, after the open itself", () => {
+    expect([
+      entry("leagueDocumentDownload", "Bukti pelajar · Bima Siswa, tim “Tim A”", "ktm.jpg", { target: "Bima Siswa", viewing: { detail: "user", target: "Bima Siswa" } }),
+      entry("leagueFileDownload", "Tim A", "K7M2Q9XA_SOFTWARE_PROPOSAL.pdf", { viewing: { detail: "role:Humas Tech League", target: null } }),
+      entry("leagueWithdrawalDownload", "Pengunduran diri tim · Rania Putri, tim “Tim A”", "surat.pdf", { viewing: { detail: "user", target: null } }),
+      entry("leagueDocumentDownload", "Bukti pelajar · Bima Siswa, tim “Tim A”", "ktm.jpg", { viewing: null }),
+    ].map(accessSentence)).toEqual([
+      "Aldio Lisafron membuka dokumen Tech League: Bukti pelajar · Bima Siswa, tim “Tim A” (ktm.jpg), saat melihat sebagai Bima Siswa.",
+      "Aldio Lisafron mengunduh berkas karya tim Tech League “Tim A” (K7M2Q9XA_SOFTWARE_PROPOSAL.pdf), saat melihat sebagai peran “Humas Tech League”.",
+      "Aldio Lisafron membuka surat pengunduran diri Tech League: Pengunduran diri tim · Rania Putri, tim “Tim A” (surat.pdf), saat melihat sebagai anggota yang akunnya sudah dihapus.",
+      "Aldio Lisafron membuka dokumen Tech League: Bukti pelajar · Bima Siswa, tim “Tim A” (ktm.jpg).",
+    ]);
+  });
+});
+
 describe("Riwayat akses areas (#685)", () => {
   it("puts every change the log can hold in exactly one area", () => {
     const inAreas = Object.values(accessAreaChanges).flat();

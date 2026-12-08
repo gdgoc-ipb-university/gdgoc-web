@@ -24,3 +24,9 @@ export function reasonProblem(text: string) {
   if (length > reasonLimits.max) return `Alasan paling panjang ${reasonLimits.max} karakter.`;
   return null;
 }
+
+/**
+ * The one exception to read-only (#810, ADR 0024): opening a Tech League file the viewed account can open. The server
+ * checks it as that account and logs it under the staff account; the browser lets these through during a view.
+ */
+export const fileOpens = ["leagueUploads:download", "leagueDocuments:download", "leagueWithdrawals:download"] as const;

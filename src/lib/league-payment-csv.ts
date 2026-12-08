@@ -3,7 +3,7 @@ import { bankLabel, methodLabels, statusLabels, viaLabels, type AttemptMethod, t
 import { jakartaStamp } from "./league-team";
 import { waveOf, type LeagueWave } from "./tech-league";
 
-/** One payment attempt as staff see it (`leaguePayments.staffPayments`). */
+/** One payment attempt as staff see it (`leaguePayments.staffPayments`, and every one for the CSV from `leaguePayments.exportAttempts`). */
 export type StaffPayment = {
   team: { name: string; code: string } | null; wave: LeagueWave; price: number; fee: number; amount: number; method: AttemptMethod; bank: string | null; status: PaymentStatus;
   reference: string; paymentTransactionId: string | null; createdAt: number; expiresAt: number | null; paidAt: number | null;

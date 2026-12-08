@@ -17,12 +17,58 @@ export function isActive(role: DashboardRole, profile: Doc<"memberProfiles"> | n
   return role === "owner" || !profile?.deactivatedAt;
 }
 
-export async function dashboardAccess(ctx: QueryCtx | MutationCtx) {
+/** The signed-in account itself, never the one a "Lihat sebagai" view shows: what starting and ending a view check. */
+export async function realAccess(ctx: QueryCtx | MutationCtx) {
   const user = await authComponent.safeGetAuthUser(ctx);
   if (!user?.emailVerified) return null;
   const profile = await ctx.db.query("memberProfiles").withIndex("by_owner", (q) => q.eq("ownerId", user._id)).unique();
   const role = roleOf(user.email, user.emailVerified);
   return { user, profile, role, active: isActive(role, profile) };
+}
+
+/**
+ * The account the caller's requests act as, and every access helper builds on (`requireMember`, `requirePermission`,
+ * `participantAccess`, `requireLeagueAccount`, `requireParticipant`): the signed-in one, or, while its session views as
+ * someone (ADR 0024), the account or role the view shows, with the real actor in `viewAs`. Viewing as a role keeps the
+ * actor's own account and profile, as a member holding only that role. Null when signed out or the email is unverified.
+ * `opening` is for the `access` mutations of the downloads in `fileOpens` alone (#810): they may run during a view.
+ */
+export async function dashboardAccess(ctx: QueryCtx | MutationCtx, { opening = false }: { opening?: boolean } = {}) {
+  const real = await authComponent.safeGetAuthUser(ctx);
+  if (!real) return null;
+  const { user, viewAs } = await shownAccount(ctx, real, opening);
+  if (!user.emailVerified) return null;
+  const profile = await ctx.db.query("memberProfiles").withIndex("by_owner", (q) => q.eq("ownerId", user._id)).unique();
+  const role = viewAs ? "member" : roleOf(user.email, user.emailVerified);
+  return { user, profile, role, active: isActive(role, profile), viewAs };
+}
+
+/** The account a request acts as, verified or not, for the few functions that read it before `dashboardAccess`. */
+export async function sessionUser(ctx: QueryCtx | MutationCtx) {
+  const real = await authComponent.safeGetAuthUser(ctx);
+  return real ? (await shownAccount(ctx, real)).user : null;
+}
+
+// ── Lihat sebagai (#801, ADR 0024) ─────────────────────────────────────────────────────────────────────────────────────
+
+/** The Better Auth session behind the caller's Convex token. One login covers both hosts, so it is the same on each. */
+export async function sessionIdOf(ctx: { auth: QueryCtx["auth"] }) {
+  const identity = await ctx.auth.getUserIdentity();
+  return typeof identity?.sessionId === "string" ? identity.sessionId : null;
+}
+
+export const readOnlyMessage = "Hanya baca: kamu sedang melihat situs sebagai orang lain. Tekan “Selesai” di atas untuk kembali ke akunmu.";
+export const readOnly = () => new ConvexError({ code: "VIEW_AS_READ_ONLY", message: readOnlyMessage });
+
+/** A mutation's database can write; a query's can only read. */
+const writes = (ctx: QueryCtx | MutationCtx): ctx is MutationCtx => "insert" in ctx.db;
+
+/** The view the caller's session is running, if any: one indexed read. A row past its end counts as ended. */
+export async function viewOf(ctx: QueryCtx | MutationCtx) {
+  const sessionId = await sessionIdOf(ctx);
+  if (!sessionId) return null;
+  const view = await ctx.db.query("viewAs").withIndex("by_session", (q) => q.eq("sessionId", sessionId)).unique();
+  return view && view.expiresAt > Date.now() ? view : null;
 }
 
 export const unauthenticated = () => new ConvexError({ code: "UNAUTHENTICATED", message: "Masuk kembali dengan akun Google untuk melanjutkan." });
@@ -131,8 +177,15 @@ export async function roleBook(ctx: QueryCtx | MutationCtx) {
   };
 }
 
-/** An account's permissions. Owners, and accounts that hold nothing anyway, read no roles. */
-export async function permissionsOf(ctx: QueryCtx | MutationCtx, access: Holder & { user: { _id: string } }) {
+/** The roles behind an account's keys: a role view's one role, or the account's own (none for owners or inactive accounts). */
+export async function heldRoles(ctx: QueryCtx | MutationCtx, access: Holder & { user: { _id: string }; viewAs?: ViewAs | null }) {
+  if (access.role === "owner" || !access.active || !access.profile?.completedAt) return [];
+  return access.viewAs?.mode === "role" ? access.viewAs.roles : rolesOf(ctx, access.user._id, access.profile);
+}
+
+/** An account's permissions. Owners, and accounts that hold nothing anyway, read no roles; a role view holds that role's. */
+export async function permissionsOf(ctx: QueryCtx | MutationCtx, access: Holder & { user: { _id: string }; viewAs?: ViewAs | null }) {
+  if (access.viewAs?.mode === "role") return combinePermissions(access, access.viewAs.roles);
   if (access.role === "owner" || !access.active || !access.profile?.completedAt) return combinePermissions(access, []);
   return combinePermissions(access, await rolesOf(ctx, access.user._id, access.profile));
 }
@@ -157,8 +210,66 @@ export function can(access: { permissions: ReadonlySet<Permission> }, permission
   return access.permissions.has(permission);
 }
 
+type AuthUser = NonNullable<Awaited<ReturnType<typeof authComponent.safeGetAuthUser>>>;
+/**
+ * A running view as the access helpers carry it: who really asks, and for a role, the role it holds (none for "Member
+ * tanpa peran"); with the row's id, the member (empty for a role) and its `detail`, for the log of a file opened during it.
+ */
+export type ViewAs = { actorId: string; mode: "user" | "role"; roles: Doc<"roles">[]; id: Doc<"viewAs">["_id"]; targetId: string; detail: string };
+
+/**
+ * Applies the session's view, if any, to the signed-in account `real` (ADR 0024). Inside a mutation a running view
+ * refuses: this covers internal mutations an action calls with the caller's identity, beside the builders in
+ * `functions.ts`, except for `opening` a file (#810). Checked on every call: an actor who lost `impersonate.view`, a member who became an owner or gained a
+ * key the actor lacks, or a role or account that is gone, shows the actor's own account again. Owners hold every key,
+ * so their check reads nothing more.
+ */
+export async function shownAccount(ctx: QueryCtx | MutationCtx, real: AuthUser, opening = false): Promise<{ user: AuthUser; viewAs: ViewAs | null }> {
+  const view = await viewOf(ctx);
+  if (!view) return { user: real, viewAs: null };
+  if (writes(ctx) && !opening) throw readOnly();
+  const shown = await viewed(ctx, real, view);
+  // A file opens during a view only as the account or role it shows (#810); a view that shows the actor's own again opens nothing.
+  if (opening && !shown.viewAs) throw readOnly();
+  return shown;
+}
+
+/** What a running view shows the signed-in account `real`: the member, the role, or `real` itself when it no longer may. */
+async function viewed(ctx: QueryCtx | MutationCtx, real: AuthUser, view: Doc<"viewAs">): Promise<{ user: AuthUser; viewAs: ViewAs | null }> {
+  const own = { user: real, viewAs: null };
+  if (view.actorId !== real._id) return own;
+  const realRole = roleOf(real.email, real.emailVerified);
+  const actorKeys = realRole === "owner" ? null : await (async () => {
+    const profile = await ctx.db.query("memberProfiles").withIndex("by_owner", (q) => q.eq("ownerId", real._id)).unique();
+    return permissionsOf(ctx, { user: real, profile, role: realRole, active: isActive(realRole, profile) });
+  })();
+  if (actorKeys && !actorKeys.has("impersonate.view")) return own;
+  const within = (keys: Iterable<string>) => !actorKeys || [...keys].filter(isPermission).every((key) => actorKeys.has(key));
+  if (view.mode === "role") {
+    const role = view.roleId ? await ctx.db.get(view.roleId) : null;
+    if ((view.roleId && !role) || !within(role?.permissions ?? [])) return own;
+    return { user: real, viewAs: { actorId: real._id, mode: "role", roles: role ? [role] : [], id: view._id, targetId: "", detail: view.detail } };
+  }
+  const target = view.targetId && view.targetId !== real._id ? await authComponent.getAnyUserById(ctx, view.targetId) : null;
+  if (!target || isOwner(target.email, target.emailVerified)) return own;
+  if (actorKeys) {
+    const profile = await ctx.db.query("memberProfiles").withIndex("by_owner", (q) => q.eq("ownerId", target._id)).unique();
+    if (!within(await permissionsOf(ctx, { user: target, profile, role: "member", active: isActive("member", profile) }))) return own;
+  }
+  return { user: target, viewAs: { actorId: real._id, mode: "user", roles: [], id: view._id, targetId: target._id, detail: view.detail } };
+}
+
+/**
+ * Who opened a file, for the owners' log (#810): the signed-in account, or during a view the real staff account, never
+ * the one the view shows, with the view it happened in.
+ */
+export function openedBy(caller: { user: { _id: string }; viewAs: ViewAs | null }) {
+  const view = caller.viewAs;
+  return view ? { actorId: view.actorId, viewAs: { id: view.id, targetId: view.targetId, detail: view.detail } } : { actorId: caller.user._id };
+}
+
 /** Keys in words for a refusal: "Lihat anggota" or "Lihat anggota, Kelola anggota". */
-const labelsOf = (keys: readonly Permission[]) => keys.map((key) => `“${permissionCatalog[key].label}”`).join(", ");
+export const labelsOf = (keys: readonly Permission[]) => keys.map((key) => `“${permissionCatalog[key].label}”`).join(", ");
 
 /**
  * Refuses giving or taking access the actor does not hold (ADR 0023): every key in `keys` must be the actor's own. Owners

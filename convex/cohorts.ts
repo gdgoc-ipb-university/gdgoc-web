@@ -1,9 +1,10 @@
 import { ConvexError, v } from "convex/values";
-import { internalMutation, mutation, query, type MutationCtx, type QueryCtx } from "./_generated/server";
+import { internalMutation, query, type MutationCtx, type QueryCtx } from "./_generated/server";
+import { mutation } from "./functions";
 import { components } from "./_generated/api";
 import type { Doc, Id } from "./_generated/dataModel";
 import { authComponent, isOwner } from "./auth";
-import { holdsByRole, requireMember, requirePermission } from "./access";
+import { holdsByRole, requireMember, requirePermission, sessionUser } from "./access";
 import { logAccess } from "./accessLog";
 import { memberOptions } from "./memberOptions";
 import { cohortRole, cohortStatus } from "./schema";
@@ -89,7 +90,7 @@ export const update = mutation({
 export const claimMine = mutation({
   args: {},
   handler: async (ctx) => {
-    const user = await authComponent.safeGetAuthUser(ctx);
+    const user = await sessionUser(ctx);
     if (!user?.emailVerified) return 0;
     const rows = await ctx.db.query("enrolments").withIndex("by_email", (q) => q.eq("email", normalizeEmail(user.email))).collect();
     const unclaimed = rows.filter((row) => row.ownerId === undefined);
@@ -368,7 +369,7 @@ export const exportBevy = query({
 export const myInvitation = query({
   args: {},
   handler: async (ctx) => {
-    const user = await authComponent.safeGetAuthUser(ctx);
+    const user = await sessionUser(ctx);
     if (!user?.emailVerified) return null;
     const rows = await ctx.db.query("enrolments").withIndex("by_email", (q) => q.eq("email", normalizeEmail(user.email))).collect();
     const row = rows.find((item) => item.status === "active" && (item.ownerId === undefined || item.ownerId === user._id));

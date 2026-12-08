@@ -1,8 +1,9 @@
 import { ConvexError, v } from "convex/values";
-import { action, internalMutation, internalQuery, mutation, query, type MutationCtx, type QueryCtx } from "./_generated/server";
+import { internalMutation, internalQuery, query, type MutationCtx, type QueryCtx } from "./_generated/server";
+import { action, fileOpenAction, mutation } from "./functions";
 import { internal } from "./_generated/api";
 import type { Doc, Id } from "./_generated/dataModel";
-import { dashboardAccess, participantAccess, permissionsOf, requirePermission } from "./access";
+import { dashboardAccess, openedBy, participantAccess, permissionsOf, requirePermission } from "./access";
 import { logAccess } from "./accessLog";
 import { syncTeamRoles } from "./discordRoles";
 import { isLocked, myTeam, profileName, removeByCaptain, removeRow } from "./league";
@@ -204,25 +205,26 @@ export async function withdrawalLabel(ctx: Ctx, row: Doc<"leagueWithdrawals">, t
 
 /**
  * Who may open a statement, and under which name: the one who asked, under the name it was uploaded with; or staff,
- * under the team's code and who asked, with a line in the owners' log.
+ * under the team's code and who asked, with a line in the owners' log. During a view (#810), as the account the view
+ * shows, and every open is logged under the staff account.
  */
 export const access = internalMutation({
   args: { withdrawalId: v.id("leagueWithdrawals") },
   handler: async (ctx, { withdrawalId }) => {
-    const caller = await dashboardAccess(ctx);
+    const caller = await dashboardAccess(ctx, { opening: true });
     const row = await ctx.db.get(withdrawalId);
     const team = row && await ctx.db.get(row.teamId);
     if (!caller?.active || !row || !team || (row.state !== "waiting" && row.state !== "refused" && row.state !== "confirmed")) fail("NOT_FOUND", gone);
-    if (row.ownerId === caller.user._id) return { key: row.key, name: row.name };
-    if (!(await permissionsOf(ctx, caller)).has("league.withdrawals.review")) fail("NOT_FOUND", gone);
-    const name = withdrawalFileName(team.code, row.kind, await profileName(ctx, leaverOf(row) ?? row.ownerId));
-    await logAccess(ctx, { actorId: caller.user._id, targetId: leaverOf(row) ?? row.ownerId, change: "leagueWithdrawalDownload", from: await withdrawalLabel(ctx, row, team), to: name });
+    const own = row.ownerId === caller.user._id;
+    if (!own && !(await permissionsOf(ctx, caller)).has("league.withdrawals.review")) fail("NOT_FOUND", gone);
+    const name = own ? row.name : withdrawalFileName(team.code, row.kind, await profileName(ctx, leaverOf(row) ?? row.ownerId));
+    if (!own || caller.viewAs) await logAccess(ctx, { ...openedBy(caller), targetId: leaverOf(row) ?? row.ownerId, change: "leagueWithdrawalDownload", from: await withdrawalLabel(ctx, row, team), to: name });
     return { key: row.key, name };
   },
 });
 
 /** A download address for one statement, for five minutes. */
-export const download = action({
+export const download = fileOpenAction({
   args: { withdrawalId: v.id("leagueWithdrawals") },
   handler: async (ctx, { withdrawalId }): Promise<string> => {
     const { key, name } = await ctx.runMutation(internal.leagueWithdrawals.access, { withdrawalId });

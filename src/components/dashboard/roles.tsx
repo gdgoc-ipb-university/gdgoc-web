@@ -17,6 +17,7 @@ import { Select } from "../select";
 import { ConfirmDialog, Pagination } from "./data-table";
 import { useListParams, useServerPage } from "./list-tools";
 import { NoAccess } from "./no-access";
+import { ViewAsButton } from "./view-as-picker";
 import { can, useDashboardViewer } from "./viewer";
 
 type Role = FunctionReturnType<typeof api.roles.list>[number];
@@ -129,9 +130,10 @@ export function RolePage({ id }: { id: string }) {
   }
   return <>
     {back}
-    <div className="dash-intro"><h1>{role.name}</h1>
+    <div className="dash-intro dash-intro-action"><div><h1>{role.name}</h1>
       <p>{role.system ? "Peran bawaan, dibuat untuk meniru akses sebelum ada peran. Namanya, deskripsinya, dan izinnya bisa diubah, tetapi peran ini tidak bisa dihapus." : "Perubahan langsung berlaku untuk semua pemegang peran ini."}</p>
       <RoleBadges role={role} /></div>
+      <ViewAsButton target={{ kind: "role", roleId: role.id }} label="Lihat sebagai peran ini" /></div>
     <RoleHolders role={role} lacking={lacking} />
     <RoleForm key={role.id} initial={initial} given={role.members.length} submitLabel="Simpan perubahan" onCancel={() => router.push("/dashboard/peran")}
       saved={saved} onChange={() => setSaved(false)}

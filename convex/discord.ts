@@ -1,5 +1,6 @@
 import { ConvexError, v, type Infer } from "convex/values";
-import { internalAction, internalMutation, internalQuery, mutation, query, type QueryCtx } from "./_generated/server";
+import { internalAction, internalMutation, internalQuery, query, type QueryCtx } from "./_generated/server";
+import { mutation } from "./functions";
 import { components, internal } from "./_generated/api";
 import { authComponent, createAuth } from "./auth";
 import { dashboardAccess, isActive, roleOf } from "./access";

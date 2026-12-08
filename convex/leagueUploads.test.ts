@@ -181,4 +181,22 @@ describe("Tech League submission files", () => {
     expect(staff.searchParams.get("response-content-disposition")).toBe('attachment; filename="K7M2Q9XA_SOFTWARE_PROPOSAL.pdf"');
     expect(await t.run((ctx) => ctx.db.query("accessLog").collect())).toMatchObject([{ actorId: owner.id, targetId: captain.id, change: "leagueFileDownload", from: "Tim software", to: "K7M2Q9XA_SOFTWARE_PROPOSAL.pdf" }]);
   });
+
+  it("gives staff viewing as a teammate the team's file, logged under the staff account (#810)", async () => {
+    const t = setup();
+    const store = fakeBucket();
+    const { captain, mate } = await team(t);
+    const { url, uploadId } = await captain.action(api.leagueUploads.request, proposal());
+    store.put(url, pdf());
+    await captain.action(api.leagueUploads.confirm, { uploadId });
+    vi.stubEnv("APPRECIATION_ADMIN_EMAILS", "owner@example.com");
+    const owner = await account(t, "owner@example.com");
+    await t.run((ctx) => ctx.db.insert("memberProfiles", { ownerId: owner.id, fullName: "Owner", campus: "IPB University", studyProgram: "Ilmu Komputer", nextStep: 4, revision: 1, updatedAt: Date.now(), memberType: "member", completedAt: Date.now() }));
+    await owner.mutation(api.viewAs.start, { target: { kind: "user", ownerId: mate.id }, reason: "Tiket #7: proposal tidak terbuka" });
+    const view = (await t.run((ctx) => ctx.db.query("viewAs").first()))!._id;
+    expect(new URL(await owner.action(api.leagueUploads.download, { uploadId })).searchParams.get("response-content-disposition")).toBe('attachment; filename="SoftDev_Tim_Kapten_Proposal.pdf"');
+    expect(await t.run(async (ctx) => (await ctx.db.query("accessLog").collect()).filter((row) => row.change === "leagueFileDownload"))).toMatchObject([
+      { actorId: owner.id, targetId: captain.id, from: "Tim software", to: "SoftDev_Tim_Kapten_Proposal.pdf", viewAs: { id: view, targetId: mate.id, detail: "user" } },
+    ]);
+  });
 });

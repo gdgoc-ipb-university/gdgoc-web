@@ -24,6 +24,7 @@ import { CopyIconButton } from "./data-table";
 import { ProfileForm } from "./profile-form";
 import { can, useDashboardViewer } from "./viewer";
 import { Breadcrumbs } from "./breadcrumbs";
+import { ViewAsButton } from "./view-as-picker";
 
 /** One member's profile and activity for staff: submissions, Apresiasi, assignments they review, and the last access change. */
 export function MemberDetail({ ownerId }: { ownerId: string }) {
@@ -40,7 +41,9 @@ export function MemberDetail({ ownerId }: { ownerId: string }) {
       <MemberAvatar name={member.fullName} photo={member.photo} size={64} className="dash-member-avatar" />
       <div className="dash-member-heading"><h1>{member.fullName}{member.ownerId === viewer.id && <span className="app-small"> (kamu)</span>}</h1>
         <div className="dash-badges"><AccessBadges row={member} /><ActiveBadge active={member.active} /></div></div>
-      <div className="dash-member-header-actions"><MemberActions row={member} viewer={viewer} labelled /></div>
+      <div className="dash-member-header-actions">
+        {member.ownerId !== viewer.id && member.role !== "owner" && <ViewAsButton target={{ kind: "user", ownerId: member.ownerId }} />}
+        <MemberActions row={member} viewer={viewer} labelled /></div>
     </header>
 
     <dl className="dash-facts dash-member-facts">

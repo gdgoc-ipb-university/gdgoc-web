@@ -1,6 +1,7 @@
 import { paginationOptsValidator } from "convex/server";
 import { ConvexError, v } from "convex/values";
-import { internalMutation, mutation, query, type MutationCtx, type QueryCtx } from "./_generated/server";
+import { internalMutation, query, type MutationCtx, type QueryCtx } from "./_generated/server";
+import { mutation } from "./functions";
 import type { Doc, Id } from "./_generated/dataModel";
 import { authComponent, emailsOf, isOwner } from "./auth";
 import { can, forbidden, holdersOf, holdsByRole, ownerIds, requireMember, requireMemberPermissions, requirePermission } from "./access";

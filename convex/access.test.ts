@@ -387,7 +387,7 @@ afterEach(() => vi.unstubAllEnvs());
 describe("access matrix", () => {
   it("covers every public function, so a new one has to be placed in the matrix or on the open list", () => {
     const found = readdirSync(__dirname).filter((file) => file.endsWith(".ts") && !file.endsWith(".test.ts")).flatMap((file) =>
-      [...readFileSync(`${__dirname}/${file}`, "utf8").matchAll(/^export const (\w+) = (?:query|mutation|action)\(/gm)].map((match) => `${file.slice(0, -3)}.${match[1]}`));
+      [...readFileSync(`${__dirname}/${file}`, "utf8").matchAll(/^export const (\w+) = (?:query|mutation|action|endViewMutation)\(/gm)].map((match) => `${file.slice(0, -3)}.${match[1]}`));
     const placed = [...queries, ...mutations].map(([name]) => name).concat(Object.keys(OPEN));
     expect(found.filter((name) => !placed.includes(name)), "not in the matrix or OPEN").toEqual([]);
     expect(placed.filter((name) => !found.includes(name)), "listed but gone").toEqual([]);

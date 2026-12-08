@@ -111,7 +111,7 @@ describe("a running view (#802)", () => {
     expect(await owner.query(api.viewAs.current, {})).toEqual({
       mode: "user", kind: "member", name: "Rania Putri", reason, startedAt: expect.any(Number), expiresAt: expect.any(Number), allowed: true,
     });
-    await expect(owner.mutation(api.viewAs.start, { target: user(entrant.id), reason })).rejects.toThrow("Selesaikan dulu");
+    await expect(owner.mutation(api.viewAs.start, { target: user(entrant.id), reason })).rejects.toThrow("Hanya baca");
     // The same account on another device has its own session, and no view.
     const elsewhere = t.withIdentity({ subject: owner.id, sessionId: "another-session", email: "owner@example.com" });
     expect(await elsewhere.query(api.viewAs.current, {})).toBeNull();
@@ -174,7 +174,7 @@ describe("a running view (#802)", () => {
       const { expiresAt } = await owner.mutation(api.viewAs.start, { target: user(member.id), reason, minutes });
       expect(expiresAt - Date.now()).toBe(minutes * 60_000);
       // More time means ending this view and starting a new one, with a new reason.
-      await expect(owner.mutation(api.viewAs.start, { target: user(member.id), reason, minutes: 60 })).rejects.toThrow("Selesaikan dulu");
+      await expect(owner.mutation(api.viewAs.start, { target: user(member.id), reason, minutes: 60 })).rejects.toThrow("Hanya baca");
       vi.advanceTimersByTime(minutes * 60_000);
       await t.finishInProgressScheduledFunctions();
       expect(await owner.query(api.viewAs.current, {})).toBeNull();
@@ -192,5 +192,84 @@ describe("a running view (#802)", () => {
     expect(await support.query(api.viewAs.current, {})).toMatchObject({ allowed: false });
     await support.mutation(api.viewAs.stop, {});
     expect((await log(t)).at(-1)).toMatchObject({ change: "viewAsEnded", to: "revoked" });
+  });
+});
+
+describe("what a view shows (#803)", () => {
+  it("is the member's own account on both hosts, which share the session", async () => {
+    const t = setup();
+    const { owner, member, entrant } = await people(t);
+    await owner.mutation(api.viewAs.start, { target: user(member.id), reason });
+    // The member dashboard (www) and the Tech League pages read the same session, so both show the member.
+    expect(await owner.query(api.dashboard.viewer, {})).toMatchObject({ id: member.id, name: "Rania Putri", role: "member", permissions: [], roles: [] });
+    expect(await owner.query(api.auth.viewer, {})).toMatchObject({ id: member.id, email: "member@example.com", owner: false });
+    expect(await owner.query(api.members.profile, {})).toMatchObject({ ownerId: member.id });
+    expect(await owner.query(api.league.mine, {})).toMatchObject({ eligible: false, reason: "profile" });
+    await owner.mutation(api.viewAs.stop, {});
+    await owner.mutation(api.viewAs.start, { target: user(entrant.id), reason });
+    expect(await owner.query(api.league.mine, {})).toMatchObject({ eligible: true, member: false, profile: { fullName: "Bima Siswa", campus: "SMA Negeri 1 Bogor" }, team: null });
+    expect(await owner.query(api.dashboard.viewer, {})).toMatchObject({ id: entrant.id, onboarded: false });
+    // Staff pages refuse as they refuse the participant, who has no member profile.
+    await expect(owner.query(api.dashboard.members, { search: "", filters: {}, page: 1, pageSize: 25 })).rejects.toThrow("Selesaikan perkenalan");
+    await owner.mutation(api.viewAs.stop, {});
+    expect(await owner.query(api.dashboard.viewer, {})).toMatchObject({ id: owner.id, role: "owner" });
+  });
+
+  it("is the viewer's own account holding only the role's keys, or none", async () => {
+    const t = setup();
+    const { owner } = await people(t);
+    await owner.mutation(api.viewAs.start, { target: role(await systemRoleId(t, "admin")), reason });
+    const asAdmin = await owner.query(api.dashboard.viewer, {});
+    expect(asAdmin).toMatchObject({ id: owner.id, role: "member", roles: ["Admin"] });
+    expect(asAdmin?.permissions).toContain("members.view");
+    expect(asAdmin?.permissions).not.toContain("members.export");
+    await expect(owner.query(api.dashboard.members, { search: "", filters: {}, page: 1, pageSize: 25 })).resolves.toBeTruthy();
+    await expect(owner.query(api.dashboard.accessLog, { paginationOpts: { numItems: 5, cursor: null } })).rejects.toThrow("hanya untuk");
+    await owner.mutation(api.viewAs.stop, {});
+    await owner.mutation(api.viewAs.start, { target: role(null), reason });
+    expect(await owner.query(api.dashboard.viewer, {})).toMatchObject({ id: owner.id, role: "member", permissions: [], roles: [] });
+    await expect(owner.query(api.dashboard.members, { search: "", filters: {}, page: 1, pageSize: 25 })).rejects.toThrow("hanya untuk");
+  });
+
+  it("shows a deactivated member as deactivated", async () => {
+    const t = setup();
+    const { owner, member } = await people(t);
+    await owner.mutation(api.dashboard.setActive, { ownerId: member.id, active: false });
+    await owner.mutation(api.viewAs.start, { target: user(member.id), reason });
+    expect(await owner.query(api.dashboard.viewer, {})).toMatchObject({ id: member.id, active: false });
+  });
+
+  it("goes back to the viewer's own account when the member gains a key the viewer lacks, or the viewer loses the key", async () => {
+    const t = setup();
+    const { owner, member, support } = await people(t);
+    await support.mutation(api.viewAs.start, { target: user(member.id), reason });
+    expect(await support.query(api.dashboard.viewer, {})).toMatchObject({ id: member.id });
+    await giveRole(t, owner, member.id, "leagueDocumentReviewer");
+    expect(await support.query(api.dashboard.viewer, {})).toMatchObject({ id: support.id });
+    // Still read-only until the view is ended.
+    await expect(support.mutation(api.cards.ensure, {})).rejects.toThrow("Hanya baca");
+    await support.mutation(api.viewAs.stop, {});
+
+    await support.mutation(api.viewAs.start, { target: role(null), reason });
+    expect(await support.query(api.dashboard.viewer, {})).toMatchObject({ permissions: [] });
+    await t.run(async (ctx) => {
+      const own = (await ctx.db.query("roleAssignments").withIndex("by_owner", (q) => q.eq("ownerId", support.id)).collect())[0];
+      await ctx.db.patch(own.roleId, { permissions: ["members.view"] });
+    });
+    expect(await support.query(api.dashboard.viewer, {})).toMatchObject({ id: support.id, permissions: ["members.view"] });
+  });
+
+  it("ends with its 30 minutes on both hosts", async () => {
+    vi.useFakeTimers();
+    const t = setup();
+    const { owner, entrant } = await people(t);
+    await owner.mutation(api.viewAs.start, { target: user(entrant.id), reason });
+    expect(await owner.query(api.league.mine, {})).toMatchObject({ profile: { fullName: "Bima Siswa" } });
+    vi.advanceTimersByTime(30 * 60_000);
+    // Past its end, a view shows nothing more even before the scheduled end runs, and writes work again.
+    expect(await owner.query(api.dashboard.viewer, {})).toMatchObject({ id: owner.id });
+    await expect(owner.mutation(api.cards.ensure, {})).resolves.not.toThrow();
+    await t.finishInProgressScheduledFunctions();
+    expect(await owner.query(api.league.mine, {})).toMatchObject({ reason: "profile" });
   });
 });

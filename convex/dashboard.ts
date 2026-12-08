@@ -1,13 +1,14 @@
 import { paginationOptsValidator } from "convex/server";
 import { ConvexError, v } from "convex/values";
-import { mutation, query, type MutationCtx, type QueryCtx } from "./_generated/server";
+import { query, type MutationCtx, type QueryCtx } from "./_generated/server";
+import { mutation } from "./functions";
 import { components } from "./_generated/api";
 import type { Doc } from "./_generated/dataModel";
 import { authComponent, isOwner } from "./auth";
 import { logAccess, tagValue } from "./accessLog";
 import {
-  combinePermissions, dashboardAccess, isActive, ownerIds, requireHolds, requireNotProtected, requirePermission,
-  roleBook, rolesOf, tagDivisionOf, tagRolesOf,
+  combinePermissions, dashboardAccess, heldRoles, isActive, ownerIds, requireHolds, requireNotProtected, requirePermission,
+  roleBook, tagDivisionOf, tagRolesOf,
 } from "./access";
 import { permissions as everyPermission, protectedPermissions } from "../src/lib/permissions";
 
@@ -33,7 +34,7 @@ export const viewer = query({
     const access = await dashboardAccess(ctx);
     if (!access) return null;
     // The roles behind the account's keys (#700): owners hold every key without one, and inactive accounts hold none.
-    const held = access.role === "owner" || !access.active || !access.profile?.completedAt ? [] : await rolesOf(ctx, access.user._id, access.profile);
+    const held = await heldRoles(ctx, access);
     const keys = combinePermissions(access, held);
     return {
       id: access.user._id, name: access.profile?.fullName || access.user.name, email: access.user.email,

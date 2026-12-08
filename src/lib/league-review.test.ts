@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { compareReviewRows, countDocuments, matchesTeamSearch, presetReasons, reviewStateOf, waitedLabel } from "./league-review";
+import { compareReviewRows, countDocuments, filterReviewFacts, matchesTeamSearch, noReviewFilters, presetReasons, reviewKindLabels, reviewStateOf, teamLevel, waitedLabel, type ReviewFact } from "./league-review";
 import { leagueDocuments, maxReasonLength } from "./league-document";
 
 describe("league document review", () => {
@@ -37,6 +37,63 @@ describe("league document review", () => {
     expect(matchesTeamSearch("k7m2", team)).toBe(true);
     expect(matchesTeamSearch("rania", team, ["Rania Pratama"])).toBe(true);
     expect(matchesTeamSearch("bima", team, ["Rania Pratama"])).toBe(false);
+  });
+});
+
+describe("the list's filters (#786)", () => {
+  const counts = (waiting: number, accepted: number, needed: number) => ({ needed, accepted, waiting, again: 0, missing: needed - waiting - accepted, waitingSince: waiting ? 1 : null });
+  const fact = (name: string, given: Partial<ReviewFact>, pelajar = counts(0, 0, 2)): ReviewFact & { name: string } => ({
+    name, track: "software", registration: "none", level: "campus", requests: false, withdrawn: false,
+    documents: { all: counts(pelajar.waiting, pelajar.accepted, 6), pelajar, instagram: counts(0, 0, 2), twibbon: counts(0, 0, 2) }, ...given,
+  });
+  const facts = [
+    fact("a", { registration: "paid" }, counts(1, 0, 2)),
+    fact("b", { level: "school", track: "uiux" }, counts(0, 2, 2)),
+    fact("c", { level: "mixed", requests: true }, counts(1, 1, 2)),
+    fact("d", { registration: "paid", withdrawn: true }, counts(1, 0, 2)),
+  ];
+  const shown = (filters: Partial<Parameters<typeof filterReviewFacts>[1]>) => filterReviewFacts(facts, { state: "all", ...noReviewFilters, ...filters }).shown.map((row) => row.name);
+
+  it("names each kind as the guidebooks do, without the account's handle", () => {
+    expect(reviewKindLabels).toEqual({ all: "Semua dokumen", pelajar: "Bukti pelajar atau mahasiswa aktif", instagram: "Bukti mengikuti Instagram", twibbon: "Bukti unggahan twibbon" });
+  });
+
+  it("gives a team one level, mixed when its members' differ, none while none is known", () => {
+    expect(teamLevel(["school", "school"])).toBe("school");
+    expect(teamLevel(["campus", undefined])).toBe("campus");
+    expect(teamLevel(["school", "campus", "school"])).toBe("mixed");
+    expect(teamLevel([undefined])).toBeNull();
+    expect(teamLevel([])).toBeNull();
+  });
+
+  it("counts one kind's documents, one per member", () => {
+    const teams = countDocuments([{ teamId: "a", ownerId: "u1" }, { teamId: "a", ownerId: "u2" }], [{ teamId: "a", ownerId: "u1", review: "accepted", at: 3 }], 1);
+    expect(teams.get("a")).toMatchObject({ needed: 2, accepted: 1, missing: 1 });
+  });
+
+  it("keeps a team in every filter, alone and together", () => {
+    expect(shown({})).toEqual(["a", "b", "c", "d"]);
+    expect(shown({ registration: "paid" })).toEqual(["a", "d"]);
+    expect(shown({ level: "school" })).toEqual(["b"]);
+    expect(shown({ level: "mixed" })).toEqual(["c"]);
+    expect(shown({ requests: "waiting" })).toEqual(["c"]);
+    expect(shown({ requests: "none" })).toEqual(["a", "b", "d"]);
+    expect(shown({ track: "uiux" })).toEqual(["b"]);
+    // A withdrawn team is in its own state, whatever waits.
+    expect(shown({ state: "waiting" })).toEqual(["a", "c"]);
+    expect(shown({ state: "waiting", kind: "instagram" })).toEqual([]);
+    expect(shown({ state: "accepted", kind: "pelajar" })).toEqual(["b"]);
+    expect(shown({ state: "waiting", registration: "paid", requests: "none", level: "campus", track: "software", kind: "pelajar" })).toEqual(["a"]);
+  });
+
+  it("counts each tab in the other filters, and each option with the rest unchanged", () => {
+    const result = filterReviewFacts(facts, { ...noReviewFilters, state: "waiting", registration: "paid" });
+    expect(result.counts).toEqual({ waiting: 1, again: 0, missing: 0, accepted: 0, withdrawn: 1 });
+    expect(result.all).toBe(2);
+    expect(result.options.registration).toEqual({ all: 2, pending: 0, lapsed: 0, paid: 1, none: 1 });
+    expect(result.options.level).toEqual({ all: 1, school: 0, campus: 1, mixed: 0 });
+    expect(result.options.kind).toEqual({ all: 1, pelajar: 1, instagram: 0, twibbon: 0 });
+    expect(filterReviewFacts(facts, { ...noReviewFilters, state: "all" }, { levels: false }).options.level).toBeNull();
   });
 });
 

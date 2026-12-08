@@ -1,9 +1,10 @@
 /// <reference types="vite/client" />
 import { convexTest } from "convex-test";
+import type { FunctionArgs } from "convex/server";
 import betterAuthTest from "@convex-dev/better-auth/test";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { api, components } from "./_generated/api";
-import type { Id } from "./_generated/dataModel";
+import type { Doc, Id } from "./_generated/dataModel";
 import schema from "./schema";
 import { leagueSeason } from "../src/lib/league-team";
 
@@ -15,25 +16,25 @@ type Test = ReturnType<typeof setup>;
 const code = (promise: Promise<unknown>) => promise.then(() => "OK", (error) => error.data?.code as string);
 const minute = 60_000;
 
-async function account(t: Test, email: string, { participant = true, member = false } = {}) {
+async function account(t: Test, email: string, { participant = true, member = false, level = "school" as "school" | "campus" } = {}) {
   const now = Date.now();
   const user = await t.mutation(components.betterAuth.adapter.create, { input: { model: "user", data: { name: email.split("@")[0], email, emailVerified: true, createdAt: now, updatedAt: now } } });
   const session = await t.mutation(components.betterAuth.adapter.create, { input: { model: "session", data: { userId: user._id, token: crypto.randomUUID(), expiresAt: now + 90 * 86400000, createdAt: now, updatedAt: now } } });
   const fullName = `Nama ${email.split("@")[0]}`;
-  if (participant) await t.run((ctx) => ctx.db.insert("leagueParticipants", { ownerId: user._id, season: leagueSeason, fullName, institutionKind: "school", campus: "SMAN 1 Bogor", studyProgram: "IPA", completedAt: now, updatedAt: now }));
+  if (participant) await t.run((ctx) => ctx.db.insert("leagueParticipants", { ownerId: user._id, season: leagueSeason, fullName, institutionKind: level, campus: level === "school" ? "SMAN 1 Bogor" : "IPB University", studyProgram: "IPA", completedAt: now, updatedAt: now }));
   if (member) await t.run((ctx) => ctx.db.insert("memberProfiles", { ownerId: user._id, fullName, campus: "IPB University", studyProgram: "Ilmu Komputer", nextStep: 4, revision: 1, updatedAt: now, memberType: "member", completedAt: now }));
   return Object.assign(t.withIdentity({ subject: user._id, sessionId: session._id, email }), { id: user._id as string });
 }
 
-/** A team of `size` participants named after `tag`, created `ago` minutes back. */
-async function team(t: Test, tag: string, { size = 2, track = "software" as "software" | "uiux" | "business", withdrawn = false } = {}) {
+/** A team of `size` participants named after `tag`, each of the level in `levels` (a school student when not given), and `extra` on the team's row. */
+async function team(t: Test, tag: string, { size = 2, track = "software" as "software" | "uiux" | "business", withdrawn = false, levels = [] as ("school" | "campus")[], extra = {} as Partial<Doc<"leagueTeams">> } = {}) {
   const people: Awaited<ReturnType<typeof account>>[] = [];
-  for (let index = 0; index < size; index++) people.push(await account(t, `${tag}-${index}@example.com`));
+  for (let index = 0; index < size; index++) people.push(await account(t, `${tag}-${index}@example.com`, { level: levels[index] }));
   const now = Date.now();
   const teamId = await t.run(async (ctx) => {
     const id = await ctx.db.insert("leagueTeams", {
       season: leagueSeason, name: `Tim ${tag}`, track, code: `C${tag.toUpperCase().padEnd(5, "X")}`, inviteToken: `INV${tag.toUpperCase().padEnd(5, "X")}`,
-      captainId: people[0].id, createdBy: people[0].id, createdAt: now, updatedAt: now, ...(withdrawn ? { withdrawnAt: now } : {}),
+      captainId: people[0].id, createdBy: people[0].id, createdAt: now, updatedAt: now, ...(withdrawn ? { withdrawnAt: now } : {}), ...extra,
     });
     for (const person of people) await ctx.db.insert("leagueTeamMembers", { teamId: id, season: leagueSeason, ownerId: person.id, joinedAt: now });
     return id;
@@ -108,6 +109,131 @@ describe("documents reviewed per team", () => {
     expect(await find("Nama kopi-1")).toEqual(["Tim kopi"]);
     expect(await find("tidak ada")).toEqual([]);
     expect(kopi.people).toHaveLength(2);
+  });
+
+  describe("filters (#786)", () => {
+    /**
+     * Five teams, one per registration state but two paid: alfa (paid, campus, a student card waiting), beta (Daftar
+     * pressed, school, an Instagram proof asked again), cakra (deadline passed, mixed, a card accepted and an Instagram
+     * proof waiting), dirga (not registered, campus, a removal request waiting, a card waiting) and elang (paid through
+     * the import, school, every document accepted).
+     */
+    async function season(t: Test) {
+      const start = Date.now();
+      const lock = (payBy: number) => ({ registrationLock: { wave: "early" as const, price: 69000, payBy, lockedAt: start, lockedBy: "x", termsAcceptedAt: start } });
+      const alfa = await team(t, "alfa", { levels: ["campus", "campus"], extra: lock(start + 3 * 86400000) });
+      const beta = await team(t, "beta", { track: "uiux", extra: lock(start + 86400000) });
+      const cakra = await team(t, "cakra", { levels: ["school", "campus"], extra: lock(start - 60_000) });
+      const dirga = await team(t, "dirga", { track: "business", levels: ["campus", "campus"] });
+      const elang = await team(t, "elang", { size: 3, extra: { registration: { paid: true, importedAt: start, importedBy: "x" } } });
+      await t.run((ctx) => ctx.db.insert("leaguePayments", { teamId: alfa.teamId, season: leagueSeason, reference: "TL-A", status: "paid", method: "qris", amount: 71281, wave: "early", startedBy: alfa.people[0].id, createdAt: start, updatedAt: start, paidAt: start }));
+      // An expired attempt does not make beta paid.
+      await t.run((ctx) => ctx.db.insert("leaguePayments", { teamId: beta.teamId, season: leagueSeason, reference: "TL-B", status: "expired", method: "qris", amount: 71281, wave: "early", startedBy: beta.people[0].id, createdAt: start, updatedAt: start }));
+      await t.run((ctx) => ctx.db.insert("leagueWithdrawals", { teamId: dirga.teamId, season: leagueSeason, ownerId: dirga.people[0].id, kind: "removal", targetId: dirga.people[1].id, key: "r", name: "keluar.pdf", size: 100, state: "waiting", createdAt: start, checkedAt: start }));
+      // A request staff already decided is not waiting.
+      await t.run((ctx) => ctx.db.insert("leagueWithdrawals", { teamId: alfa.teamId, season: leagueSeason, ownerId: alfa.people[1].id, kind: "member", key: "m", name: "keluar.pdf", size: 100, state: "refused", createdAt: start, checkedAt: start }));
+      await stored(t, alfa.teamId, alfa.people[0].id, "pelajar", "waiting", start + 5 * minute);
+      await stored(t, alfa.teamId, alfa.people[1].id, "twibbon", "accepted", start);
+      await stored(t, beta.teamId, beta.people[0].id, "instagram", "again", start, "Terpotong.");
+      await stored(t, cakra.teamId, cakra.people[0].id, "pelajar", "accepted", start);
+      await stored(t, cakra.teamId, cakra.people[0].id, "instagram", "waiting", start + minute);
+      await stored(t, dirga.teamId, dirga.people[1].id, "pelajar", "waiting", start + 3 * minute);
+      for (const person of elang.people) for (const kind of ["pelajar", "instagram", "twibbon"]) await stored(t, elang.teamId, person.id, kind, "accepted");
+      return start;
+    }
+    const names = async (owner: Awaited<ReturnType<typeof account>>, args: Partial<FunctionArgs<typeof api.leagueDocuments.reviewTeams>>) =>
+      (await owner.query(api.leagueDocuments.reviewTeams, { ...list, ...args })).rows.map((row) => row.name.replace("Tim ", ""));
+
+    it("narrows to one document kind: the tabs, the numbers and the wait are that kind's", async () => {
+      const t = setup();
+      const owner = await account(t, "owner@example.com", { participant: false, member: true });
+      const start = await season(t);
+      const cards = await owner.query(api.leagueDocuments.reviewTeams, { ...list, kind: "pelajar", state: "waiting" });
+      // Dirga's card has waited longer than alfa's; cakra's Instagram proof waits, but its card is accepted.
+      expect(cards.rows.map((row) => row.name)).toEqual(["Tim dirga", "Tim alfa"]);
+      expect(cards.counts).toEqual({ waiting: 2, again: 0, missing: 2, accepted: 1, withdrawn: 0 });
+      expect(cards.rows[1]).toMatchObject({ members: 2, documents: { needed: 2, accepted: 0, waiting: 1, again: 0, missing: 1 }, waitingSince: start + 5 * minute, state: "waiting" });
+      expect(await names(owner, { kind: "instagram", state: "waiting" })).toEqual(["cakra"]);
+      expect(await names(owner, { kind: "instagram", state: "again" })).toEqual(["beta"]);
+      // Alfa's twibbon is accepted, the other member's is missing: not every document is in.
+      expect(await names(owner, { kind: "twibbon", state: "accepted" })).toEqual(["elang"]);
+      // Without a kind, cakra waits too and every member's three documents count.
+      expect(await names(owner, { state: "waiting" })).toEqual(["cakra", "dirga", "alfa"]);
+    });
+
+    it("narrows by registration, level and waiting requests, each alone", async () => {
+      const t = setup();
+      const owner = await account(t, "owner@example.com", { participant: false, member: true });
+      await season(t);
+      const every = { state: "all" as const };
+      expect(await names(owner, { ...every, registration: "paid" })).toEqual(["alfa", "elang"]);
+      expect(await names(owner, { ...every, registration: "pending" })).toEqual(["beta"]);
+      expect(await names(owner, { ...every, registration: "lapsed" })).toEqual(["cakra"]);
+      expect(await names(owner, { ...every, registration: "none" })).toEqual(["dirga"]);
+      expect(await names(owner, { ...every, level: "school" })).toEqual(["beta", "elang"]);
+      expect(await names(owner, { ...every, level: "campus" })).toEqual(["dirga", "alfa"]);
+      expect(await names(owner, { ...every, level: "mixed" })).toEqual(["cakra"]);
+      expect(await names(owner, { ...every, requests: "waiting" })).toEqual(["dirga"]);
+      expect(await names(owner, { ...every, requests: "none" })).toEqual(["cakra", "alfa", "beta", "elang"]);
+
+      const all = await owner.query(api.leagueDocuments.reviewTeams, list);
+      expect(all.rows.map((row) => [row.name, row.registration, row.paid, row.requests, row.accepted])).toEqual([
+        ["Tim cakra", "lapsed", false, false, false], ["Tim dirga", "none", false, true, false], ["Tim alfa", "paid", true, false, false],
+        ["Tim beta", "pending", false, false, false], ["Tim elang", "paid", true, false, true],
+      ]);
+      // Each select's options counted with the other filters as they are; the levels only once participants are read.
+      expect(all.options).toEqual({
+        kind: { all: 5, pelajar: 5, instagram: 5, twibbon: 5 }, registration: { all: 5, pending: 1, lapsed: 1, paid: 2, none: 1 },
+        level: null, track: { all: 5, software: 3, uiux: 1, business: 1 }, requests: { all: 5, waiting: 1, none: 4 },
+      });
+      expect((await owner.query(api.leagueDocuments.reviewTeams, { ...list, level: "school" })).options.level).toEqual({ all: 5, school: 2, campus: 2, mixed: 1 });
+      expect((await owner.query(api.leagueDocuments.reviewTeams, { ...list, search: "tim" })).options.level).toEqual({ all: 5, school: 2, campus: 2, mixed: 1 });
+    });
+
+    it("combines every filter with the search, the tabs and their counts", async () => {
+      const t = setup();
+      const owner = await account(t, "owner@example.com", { participant: false, member: true });
+      await season(t);
+      expect(await names(owner, { state: "waiting", requests: "none" })).toEqual(["cakra", "alfa"]);
+      expect(await names(owner, { state: "waiting", track: "software", registration: "paid", level: "campus" })).toEqual(["alfa"]);
+      expect(await names(owner, { state: "waiting", track: "software", registration: "paid", level: "school" })).toEqual([]);
+      expect(await names(owner, { state: "waiting", kind: "instagram", level: "mixed", registration: "lapsed" })).toEqual(["cakra"]);
+      expect(await names(owner, { state: "all", search: "Nama dirga-1", requests: "waiting", kind: "pelajar" })).toEqual(["dirga"]);
+      expect(await names(owner, { state: "all", search: "Nama dirga-1", requests: "none" })).toEqual([]);
+
+      const paid = await owner.query(api.leagueDocuments.reviewTeams, { ...list, state: "accepted", registration: "paid" });
+      expect(paid.rows.map((row) => row.name)).toEqual(["Tim elang"]);
+      expect(paid).toMatchObject({ counts: { waiting: 1, again: 0, missing: 0, accepted: 1, withdrawn: 0 }, all: 2, total: 1 });
+      // The kind's counts follow the tab: student cards waiting, per registration state.
+      const cards = await owner.query(api.leagueDocuments.reviewTeams, { ...list, kind: "pelajar", state: "waiting" });
+      expect(cards.options.registration).toEqual({ all: 2, pending: 0, lapsed: 0, paid: 1, none: 1 });
+      expect(cards.options.kind).toEqual({ all: 3, pelajar: 2, instagram: 1, twibbon: 0 });
+    });
+
+    it("pages the filtered teams on the server, and pulls a page past the end back", async () => {
+      const t = setup();
+      const owner = await account(t, "owner@example.com", { participant: false, member: true });
+      await season(t);
+      for (let index = 0; index < 11; index++) await team(t, `x${index.toString().padStart(2, "0")}`, { levels: ["campus", "campus"] });
+      const args = { ...list, state: "all" as const, registration: "none" as const, level: "campus" as const, pageSize: 10 };
+      const first = await owner.query(api.leagueDocuments.reviewTeams, args);
+      // Dirga waits; the others, with nothing waiting, follow by name.
+      expect(first).toMatchObject({ total: 12, page: 1, pageCount: 2 });
+      expect(first.rows.map((row) => row.name).slice(0, 3)).toEqual(["Tim dirga", "Tim x00", "Tim x01"]);
+      const second = await owner.query(api.leagueDocuments.reviewTeams, { ...args, page: 2 });
+      expect(second.rows.map((row) => row.name)).toEqual(["Tim x09", "Tim x10"]);
+      expect(await owner.query(api.leagueDocuments.reviewTeams, { ...args, page: 9 })).toMatchObject({ page: 2, pageCount: 2 });
+      expect(await owner.query(api.leagueDocuments.reviewTeams, { ...args, requests: "waiting" })).toMatchObject({ total: 1, page: 1, pageCount: 1 });
+    });
+
+    it("refuses anyone without league.documents.review, whatever the filters, and refuses a value it does not know", async () => {
+      const t = setup();
+      const owner = await account(t, "owner@example.com", { participant: false, member: true });
+      const member = await account(t, "biasa@example.com", { participant: false, member: true });
+      await season(t);
+      expect(await code(member.query(api.leagueDocuments.reviewTeams, { ...list, kind: "pelajar", registration: "paid", level: "school", requests: "none" }))).toBe("FORBIDDEN");
+      await expect(owner.query(api.leagueDocuments.reviewTeams, { ...list, level: "smp" } as unknown as typeof list)).rejects.toThrow(/Validator/);
+    });
   });
 
   it("shows one team's members with their own documents, the team's papers, and the next team waiting", async () => {

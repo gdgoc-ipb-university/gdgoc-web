@@ -3,7 +3,7 @@ import { convex } from "@convex-dev/better-auth/plugins";
 import { betterAuth, type BetterAuthOptions } from "better-auth/minimal";
 import { components, internal } from "./_generated/api";
 import type { DataModel } from "./_generated/dataModel";
-import { internalAction, query, type QueryCtx } from "./_generated/server";
+import { internalAction, query, type MutationCtx, type QueryCtx } from "./_generated/server";
 import authConfig from "./auth.config";
 import { isActive, permissionsOf, roleOf, shownAccount } from "./access";
 import { discordAuthOptions } from "./discordAuth";
@@ -37,9 +37,10 @@ export function isOwner(email: string, verified: boolean) {
 
 /**
  * The emails of these accounts by id, in one call to the auth component rather than one per account, which costs
- * about 20 ms each (#684).
+ * about 20 ms each (#684). Mutations use it too: the registration import looked up every captain alone and ran past its
+ * second (#727).
  */
-export async function emailsOf(ctx: QueryCtx, ids: string[]) {
+export async function emailsOf(ctx: QueryCtx | MutationCtx, ids: string[]) {
   const wanted = [...new Set(ids)];
   if (!wanted.length) return new Map<string, string>();
   const { page }: { page: { _id: string; email: string }[] } = await ctx.runQuery(components.betterAuth.adapter.findMany, {

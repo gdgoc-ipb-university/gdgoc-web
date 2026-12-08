@@ -216,6 +216,9 @@ const queries: [string, Any, Role[], (ids: Ids) => object][] = [
   ["roles.get", api.roles.get, OWNER, (ids) => ({ id: ids.role })],
   ["roles.candidates", api.roles.candidates, OWNER, (ids) => ({ roleId: ids.role, search: "Rania" })],
   ["roles.memberRoles", api.roles.memberRoles, OWNER, (ids) => ({ ownerId: ids.member })],
+  ["viewAs.targets", api.viewAs.targets, OWNER, () => ({ search: "Rania" })],
+  ["viewAs.target", api.viewAs.target, OWNER, (ids) => ({ ownerId: ids.member })],
+  ["viewAs.roles", api.viewAs.roles, OWNER, () => ({})],
 ];
 
 const mutations: [string, Any, Role[], (ids: Ids) => object][] = [
@@ -313,7 +316,7 @@ const KEYS: Record<string, [Permission, ...Permission[]]> = {
     .map((name) => [`gogo.${name}`, ["gogo.manage"]])),
   ...Object.fromEntries(["teacherCandidates", "allowTeacher", "removeTeacher"].map((name) => [`gogo.${name}`, ["gogo.teachers.manage"]])),
   ...Object.fromEntries(["list", "get", "candidates", "memberRoles", "create", "update", "remove", "assign", "unassign"].map((name) => [`roles.${name}`, ["roles.manage"]])),
-  "viewAs.start": ["impersonate.view"],
+  ...Object.fromEntries(["start", "targets", "target", "roles"].map((name) => [`viewAs.${name}`, ["impersonate.view"]])),
 };
 
 /** Other keys that open the same function, left out of the role holding "every other key". */

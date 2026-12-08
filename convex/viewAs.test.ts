@@ -273,3 +273,36 @@ describe("what a view shows (#803)", () => {
     expect(await owner.query(api.league.mine, {})).toMatchObject({ reason: "profile" });
   });
 });
+
+describe("the picker (#805)", () => {
+  it("finds members and participants by name, each with how a view shows them and why not", async () => {
+    const t = setup();
+    const { owner, member, entrant, admin, support } = await people(t);
+    expect(await support.query(api.viewAs.targets, { search: "Rania" })).toEqual([{ ownerId: member.id, name: "Rania Putri", email: "member@example.com", kind: "member", refusal: null }]);
+    expect(await support.query(api.viewAs.targets, { search: "Bima" })).toEqual([{ ownerId: entrant.id, name: "Bima Siswa", email: "entrant@example.com", kind: "participant", refusal: null }]);
+    const [refused] = await support.query(api.viewAs.targets, { search: "Admin" });
+    expect(refused).toMatchObject({ ownerId: admin.id, refusal: expect.stringContaining(holdsOut) });
+    expect((await support.query(api.viewAs.targets, { search: "Aldio" }))[0].refusal).toMatch("Tampilan pemilik tidak bisa dibuka");
+    expect((await owner.query(api.viewAs.targets, { search: "Admin" }))[0].refusal).toBeNull();
+    expect(await support.query(api.viewAs.targets, { search: " R " })).toEqual([]);
+  });
+
+  it("finds an account stuck before onboarding by its whole email", async () => {
+    const t = setup();
+    const { support } = await people(t);
+    const stuck = await account(t, "baru@example.com", "Akun Baru", { member: false });
+    expect(await support.query(api.viewAs.targets, { search: " Baru@Example.com " })).toEqual([{ ownerId: stuck.id, name: "Akun Baru", email: "baru@example.com", kind: "account", refusal: null }]);
+    expect(await support.query(api.viewAs.targets, { search: "baru@example" })).toEqual([]);
+    expect(await support.query(api.viewAs.target, { ownerId: stuck.id })).toMatchObject({ name: "Akun Baru", kind: "account", refusal: null });
+  });
+
+  it("lists the roles after a member without one, with what each carries", async () => {
+    const t = setup();
+    const { owner, support } = await people(t);
+    const rows = await support.query(api.viewAs.roles, {});
+    expect(rows[0]).toEqual({ roleId: null, name: "Member tanpa peran", keys: 0, refusal: null });
+    expect(rows.find((row) => row.name === "Admin")).toMatchObject({ keys: expect.any(Number), refusal: expect.stringContaining(holdsOut) });
+    expect(rows.find((row) => row.name === "Peran Dukungan")).toMatchObject({ keys: 2, refusal: null });
+    expect((await owner.query(api.viewAs.roles, {})).every((row) => row.refusal === null)).toBe(true);
+  });
+});

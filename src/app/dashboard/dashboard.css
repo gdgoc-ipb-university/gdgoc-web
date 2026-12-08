@@ -617,7 +617,7 @@ a.dash-file:hover { text-decoration: underline; text-underline-offset: 3px; }
 .dash-member-avatar { width: 64px; height: 64px; font-size: 38px; }
 .dash-member-heading h1 { font: 600 clamp(34px, 4.4vw, 56px)/1.06 var(--font-pixel), monospace; letter-spacing: -.04em; margin-block: 10px 12px; overflow-wrap: anywhere; }
 .dash-member-heading h1 .app-small { font: 400 14px/1 var(--font-body), sans-serif; letter-spacing: 0; }
-.dash-member-header-actions { align-self: start; padding-top: 6px; }
+.dash-member-header-actions { align-self: start; display: flex; flex-wrap: wrap; gap: 8px; padding-top: 6px; }
 .dash-member-facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 0 28px; margin: 0 0 8px; padding: 6px 22px; background: white; border: 1px solid #dfe5dc; }
 .dash-fact-row { display: inline-flex; align-items: center; gap: 4px; max-width: 100%; }
 .dash-fact-row a { overflow-wrap: anywhere; text-decoration: underline; text-decoration-color: #b9c7b0; text-underline-offset: 3px; }
@@ -1259,3 +1259,22 @@ html:has(.dash-role-savebar) { scroll-padding-bottom: 140px; }
 @media (max-width: 760px) {
   .dash-holder-add > .button { margin-top: 0; }
 }
+/* "Lihat sebagai" (#805): the picker's accounts and roles as plain rows, then the last step's whom, terms and reason. */
+.view-as-tabs { margin-bottom: 16px; }
+.view-as-tabs .dash-tab { min-height: 44px; }
+.view-as-tabs .dash-tab[aria-pressed="true"] { color: var(--ink); border-bottom-color: var(--blue); }
+.view-as-options { margin: 14px 0 0; padding: 0; list-style: none; border-top: 1px solid var(--line); }
+.view-as-option { display: flex; align-items: center; justify-content: space-between; gap: 14px; width: 100%; min-height: 56px; padding: 10px 8px; font: inherit; color: var(--ink); text-align: left; background: none; border: 0; border-bottom: 1px solid var(--line); cursor: pointer; }
+.view-as-option:hover { background: #f4f3ea; }
+.view-as-option:focus-visible { outline: 3px solid #2563eb; outline-offset: -3px; }
+.view-as-option > span:first-child, .view-as-chosen > div { display: grid; min-width: 0; line-height: 1.5; }
+.view-as-option strong, .view-as-chosen strong, .view-as-terms strong { font-weight: 600; }
+.view-as-option small, .view-as-chosen small { font-size: 12px; color: var(--muted); overflow-wrap: anywhere; }
+.view-as-refused { flex: none; padding: 1px 8px; font-size: 11px; font-weight: 600; color: #9b2c1f; background: #fde8e4; }
+.view-as-empty { margin-top: 14px; }
+.view-as-chosen { display: flex; align-items: center; gap: 12px; margin-bottom: 16px; padding: 12px 14px; background: #f4f3ea; border-left: 3px solid var(--yellow); }
+.view-as-chosen > svg { flex: none; }
+.view-as-terms { display: grid; gap: 8px; margin: 0 0 20px; padding-left: 18px; font-size: 13px; line-height: 1.6; }
+fieldset.app-field { min-width: 0; margin: 0; padding: 0; border: 0; }
+/* Dialogs sit outside the page, so the reason box takes the body's font itself. */
+fieldset.app-field textarea { font-family: inherit; }

@@ -16,6 +16,8 @@ import { Arrow, PixelDino } from "../icons";
 import { MemberAvatar } from "../member-avatar";
 import { PixelIcon, type PixelIconName } from "../pixel-icons";
 import { MemberTagNotice } from "./profile";
+import { ViewAsDialog } from "./view-as-picker";
+import { useViewAs } from "../view-as";
 import { ViewerContext, accessLabel, can, type DashboardViewer } from "./viewer";
 
 
@@ -64,6 +66,8 @@ export const manageItems: { href: string; label: string; icon: PixelIconName; pe
 function AppFrame({ viewer, children }: { viewer: DashboardViewer; children: ReactNode }) {
   const pathname = usePathname();
   const [open, setOpen] = useState(false);
+  const [picking, setPicking] = useState(false);
+  const viewing = useViewAs();
   const toggle = useRef<HTMLButtonElement>(null);
   const firstLink = useRef<HTMLAnchorElement>(null);
   // On a phone the sidebar is a drawer under the top bar (#686): while it is open the page behind it is inert, so the
@@ -121,11 +125,13 @@ function AppFrame({ viewer, children }: { viewer: DashboardViewer; children: Rea
       <div className="dash-account">
         <div className="dash-account-identity"><MemberAvatar name={viewer.name} photo={viewer.photo} /><div><strong>{viewer.name}</strong><span>{viewer.email}</span></div></div>
         <div className="dash-account-badges"><span className="dash-role" data-role={viewer.role === "owner" ? "owner" : viewer.roles.length ? "admin" : "member"}>{accessLabel(viewer)}</span>{viewer.memberType && <span className="dash-role" data-role={viewer.memberType}>{viewer.memberType === "core" && viewer.division ? viewer.division : memberTypeLabels[viewer.memberType]}</span>}</div>
+        {can(viewer, "impersonate.view") && !viewing && <button type="button" className="dash-account-link" onClick={() => { setOpen(false); setPicking(true); }}><PixelIcon name="eye" size={18} />Lihat sebagai…</button>}
         <Link className="dash-account-link" href="/" onClick={() => setOpen(false)}><PixelIcon name="arrow-left" size={18} />Ke beranda situs</Link>
         <SignOutButton />
       </div>
     </aside>
     {open && <div className="dash-backdrop" aria-hidden="true" onClick={shut} data-lenis-prevent />}
+    <ViewAsDialog open={picking} onClose={() => setPicking(false)} />
     <div className="dash-body" inert={open}>
       <main id="main" className="appreciation-page dashboard-page">{children}</main>
       <AppreciationFooter label="Informasi dashboard" />

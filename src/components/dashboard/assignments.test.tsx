@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import axe from "axe-core";
 import { getFunctionName, type FunctionReference } from "convex/server";
@@ -22,26 +22,34 @@ const richDoc = { type: "doc", content: [
 const richTask = { ...plainTask, description: "Langkah\nGabung Discord", descriptionDoc: JSON.stringify(richDoc) };
 let detail: object = {};
 let submissions: object[] = [];
+// One page of every submission, the same object for the same list, as Convex's cache gives.
+const pages = new WeakMap<object[], object>();
+function submissionPage() {
+  if (!pages.has(submissions)) pages.set(submissions, { rows: submissions, total: submissions.length, page: 1, pageSize: 25, pageCount: 1, counts: { all: submissions.length, waiting: 0, reviewed: 0, revision: 0 }, submitted: submissions.length, late: 0 });
+  return pages.get(submissions);
+}
 const create = vi.fn(async () => "a2");
 const update = vi.fn(async () => "landing-page");
 const review = vi.fn(async () => null);
 const requestRevision = vi.fn(async () => null);
+const setReviewer = vi.fn(async () => null);
+// The server's answer for "ra": the members it would add as reviewers (#683).
+const reviewerOptions = [{ ownerId: "u1", name: "Rania Putri", campus: "IPB University" }];
 vi.mock("convex/react", () => ({
-  useQuery: (ref: FunctionReference<"query">, args: unknown) => args === "skip" ? undefined : ({ "assignments:get": detail, "assignments:slugPreview": "landing-page", "cohorts:list": [] } as Record<string, unknown>)[getFunctionName(ref)],
-  useMutation: (ref: FunctionReference<"mutation">) => ({ "assignments:create": create, "assignments:update": update, "assignments:review": review, "assignments:requestRevision": requestRevision } as Record<string, unknown>)[getFunctionName(ref)] ?? vi.fn(async () => null),
-  usePaginatedQuery: (ref: FunctionReference<"query">) => ({ results: getFunctionName(ref) === "assignments:submissions" ? submissions : [], status: "Exhausted", loadMore: vi.fn() }),
+  useQuery: (ref: FunctionReference<"query">, args: unknown) => args === "skip" ? undefined : ({ "assignments:get": detail, "assignments:slugPreview": "landing-page", "cohorts:list": [], "assignments:submissions": submissionPage(), "assignments:reviewerOptions": reviewerOptions } as Record<string, unknown>)[getFunctionName(ref)],
+  useMutation: (ref: FunctionReference<"mutation">) => ({ "assignments:create": create, "assignments:update": update, "assignments:review": review, "assignments:requestRevision": requestRevision, "assignments:setReviewer": setReviewer } as Record<string, unknown>)[getFunctionName(ref)] ?? vi.fn(async () => null),
   useConvex: () => ({}),
 }));
-vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn(), replace: vi.fn() }) }));
+vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn(), replace: vi.fn() }), usePathname: () => "/dashboard/tugas/landing-page", useSearchParams: () => new URLSearchParams() }));
 vi.mock("./rich-text-editor", async () => ({ RichTextEditor: (await import("./rich-text-editor.stub")).RichTextEditorStub }));
 
-const viewer: DashboardViewer = { id: "me" as DashboardViewer["id"], name: "Saya", email: "me@example.com", role: "admin", active: true, onboarded: true, permissions: keysFor("admin"), roles: ["Admin"], memberType: null, division: null, tagConfirmed: false, campus: "", studyProgram: "", instagram: "", doorHelper: false, photo: null, photoUploaded: false };
+const viewer: DashboardViewer = { id: "me" as DashboardViewer["id"], name: "Saya", email: "me@example.com", role: "member", active: true, onboarded: true, permissions: keysFor("admin"), roles: ["Admin"], memberType: null, division: null, tagConfirmed: false, campus: "", studyProgram: "", instagram: "", doorHelper: false, photo: null, photoUploaded: false };
 const show = (page: React.ReactNode) => render(<ViewerContext.Provider value={viewer}>{page}</ViewerContext.Provider>);
 const instructions = () => screen.getByRole("textbox", { name: /Instruksi/ }) as HTMLTextAreaElement;
 const sent = (mock: typeof create | typeof update) => (mock.mock.calls[0] as unknown as [{ values: Record<string, string | undefined> }])[0].values;
 const staffDetail = (assignment: object) => ({ assignment, canManage: true, canReview: true, cohort: null, reviewers: [], flag: null, submission: null, files: [] });
 
-afterEach(() => { cleanup(); create.mockClear(); update.mockClear(); review.mockClear(); requestRevision.mockClear(); submissions = []; });
+afterEach(() => { cleanup(); create.mockClear(); update.mockClear(); review.mockClear(); requestRevision.mockClear(); setReviewer.mockClear(); submissions = []; vi.unstubAllGlobals(); });
 
 describe("task instructions (#288)", () => {
   it("sends the document with its plain text, and focuses the editor when it is empty", async () => {
@@ -96,6 +104,24 @@ describe("task instructions (#288)", () => {
     detail = staffDetail(plainTask);
     const old = show(<AssignmentDetail id="landing-page" />);
     expect(old.container.querySelector(".dash-instructions")?.outerHTML).toBe('<div class="dash-instructions">Langkah 1\nLangkah 2</div>');
+  });
+});
+
+describe("the task's reviewers (#683)", () => {
+  it("adds a member the server offers as a reviewer, by name, and removes one", async () => {
+    vi.stubGlobal("ResizeObserver", class { observe() {} unobserve() {} disconnect() {} });
+    Element.prototype.scrollIntoView = vi.fn();
+    detail = { ...staffDetail(plainTask), reviewers: [{ ownerId: "r1", name: "Sari Sekben" }] };
+    const user = userEvent.setup();
+    show(<AssignmentDetail id="landing-page" />);
+    const section = screen.getByRole("region", { name: "Penilai tugas ini" });
+    await user.type(within(section).getByRole("combobox", { name: "Tambah penilai" }), "ra");
+    await user.click(await screen.findByRole("option", { name: "Rania Putri" }));
+    await user.click(within(section).getByRole("button", { name: "Jadikan Rania Putri penilai" }));
+    expect(setReviewer).toHaveBeenCalledWith({ id: "a1", ownerId: "u1", reviewer: true });
+    expect(within(section).getByRole("status").textContent).toBe("Rania Putri ditambahkan sebagai penilai.");
+    await user.click(within(section).getByRole("button", { name: "Hapus Sari Sekben dari penilai" }));
+    expect(setReviewer).toHaveBeenLastCalledWith({ id: "a1", ownerId: "r1", reviewer: false });
   });
 });
 

@@ -5,21 +5,30 @@ import type { Doc, Id } from "./_generated/dataModel";
 import { participantAccess, requirePermission } from "./access";
 import { logAccess } from "./accessLog";
 import { authComponent } from "./auth";
-import { leaguePaymentTest, myTeam, profileName } from "./league";
-import { amountDue, chargeFor, chargeOf, defaultExpiryMs, isLive, isVaBank, newPaymentReference } from "../src/lib/league-payment";
+import { leaguePaymentTest, myTeam, profileName, requireNoMaintenance } from "./league";
+import { amountDue, chargeFor, chargeOf, defaultExpiryMs, isLive, isVaBank, maxAttemptsPerHour, newPaymentReference, qrisLifetimeMs, vaBanksFor } from "../src/lib/league-payment";
 import { jakartaStamp, leagueSeason } from "../src/lib/league-team";
-import { createPayment, ngonleninConfig } from "../src/lib/ngonlenin";
+import { inPaymentFilter, paymentFilters, type PaymentFilter } from "../src/lib/league-staff";
+import { matchesSearch } from "../src/lib/list-params";
+import { pageSlice } from "../src/lib/member-table";
+import { wibLabel } from "../src/lib/league-time";
+import { createPayment, failureText, ngonleninConfig, paymentState, readPayment, retryable } from "../src/lib/ngonlenin";
 import { payByOf, paymentOpen } from "../src/lib/tech-league";
 
-// Paying a Tech League team's registration through Ngonlenin (#461, PRD 8.4, D20). Ngonlenin's create has no
+// Paying a Tech League team's registration through Ngonlenin (#461, PRD 8.4, D20). The old API's create has no
 // idempotency key, so the captain's "Bayar pendaftaran" first claims the team's one active attempt in a mutation (one
 // Convex transaction, so a double tap or a second device sees the first claim), and only then does an action call
-// Ngonlenin. The webhook and the polling that mark attempts paid are `ngonlenin.ts`; staff's view is at the end.
+// Ngonlenin. The merchant API's create is idempotent by our reference (#755), so there the action may send it again. The webhook and the polling that mark attempts paid are `ngonlenin.ts`; staff's view is at the end.
 
 function fail(code: string, message: string): never { throw new ConvexError({ code, message }); }
 
-/** The deployment's Ngonlenin settings from Convex env, or null without `NGONLENIN_API_KEY`: payment is then not open. */
-export const ngonlenin = () => ngonleninConfig({ NGONLENIN_API_KEY: process.env.NGONLENIN_API_KEY, NGONLENIN_API_URL: process.env.NGONLENIN_API_URL });
+/**
+ * The deployment's Ngonlenin settings from Convex env, or null without `NGONLENIN_API_KEY` (or, on the merchant API,
+ * `NGONLENIN_MERCHANT_ID`): payment is then not open.
+ */
+export const ngonlenin = () => ngonleninConfig({
+  NGONLENIN_API_KEY: process.env.NGONLENIN_API_KEY, NGONLENIN_API_URL: process.env.NGONLENIN_API_URL, NGONLENIN_MERCHANT_ID: process.env.NGONLENIN_MERCHANT_ID,
+});
 
 /** A team's attempts, newest first. */
 export function attemptsOf(ctx: QueryCtx | MutationCtx, teamId: Id<"leagueTeams">) {
@@ -31,7 +40,8 @@ export function attemptsOf(ctx: QueryCtx | MutationCtx, teamId: Id<"leagueTeams"
  * for the registration fee and the payment service fee on top (`chargeFor`, #611), so the chapter nets the fee.
  * A claim still waiting, or a payment that has not expired, is returned as it is, QR and all, whatever method this call
  * asks for, so a double tap or a second device never makes a second payment. A claim with no answer after
- * `claimTimeoutMs` is marked failed, and a new one is made. Payment needs an API key on the deployment, the day payment
+ * `claimTimeoutMs` is marked failed, and a new one is made. A team starts at most `maxAttemptsPerHour` payments in any
+ * hour (#675); the answer says when it may start the next. Payment needs an API key on the deployment, the day payment
  * opens, a lock from "Daftar" that has not lapsed, and a price. Staging's `LEAGUE_PAYMENT_TEST` opens it early, at
  * `testAmount` whatever the wave's price, with the service fee on top.
  */
@@ -40,18 +50,24 @@ export const pay = mutation({
   handler: async (ctx, { method, bank }): Promise<Id<"leaguePayments">> => {
     const { user, team } = await myTeam(ctx);
     if (team.captainId !== user._id) fail("FORBIDDEN", "Kapten timmu yang membayar pendaftaran.");
+    requireNoMaintenance("payment");
     const now = Date.now();
     const test = leaguePaymentTest();
-    if (!ngonlenin() || !paymentOpen(now, test)) fail("CLOSED", "Pembayaran pendaftaran belum dibuka.");
+    const config = ngonlenin();
+    if (!config || !paymentOpen(now, test)) fail("CLOSED", "Pembayaran pendaftaran belum dibuka.");
     const attempts = await attemptsOf(ctx, team._id);
     if (team.registration?.paid || attempts.some((attempt) => attempt.status === "paid")) fail("PAID", "Timmu sudah lunas.");
     const lock = team.registrationLock;
     if (!lock || now > payByOf(lock)) fail("NOT_REGISTERED", "Daftarkan timmu dulu di langkah Pendaftaran.");
     const live = attempts.find((attempt) => isLive(attempt, now));
     if (live) return live._id;
+    const lastHour = attempts.filter((attempt) => attempt.method !== "transfer" && attempt.createdAt > now - 3600_000);
+    if (lastHour.length >= maxAttemptsPerHour) {
+      fail("RATE_LIMITED", `Timmu sudah membuat ${maxAttemptsPerHour} pembayaran dalam satu jam terakhir. Buat lagi mulai ${wibLabel(lastHour[lastHour.length - 1].createdAt + 3600_000)}.`);
+    }
     const price = amountDue(lock, test);
     if (price === null) fail("NO_PRICE", "Harga gelombang timmu belum ditetapkan panitia.");
-    if (method === "va" ? !bank || !isVaBank(bank) : bank !== undefined) fail("VALIDATION", "Pilih bank untuk virtual account.");
+    if (method === "va" ? !bank || !isVaBank(bank, config.api) : bank !== undefined) fail("VALIDATION", "Pilih bank untuk virtual account.");
     for (const attempt of attempts) {
       if (attempt.status === "claimed") await ctx.db.patch(attempt._id, { status: "failed", error: "Tidak ada jawaban dari Ngonlenin; hasilnya tidak diketahui.", updatedAt: now });
     }
@@ -89,46 +105,96 @@ export const createRequest = internalQuery({
   },
 });
 
-/** Calls Ngonlenin for a claim, then stores the payment or releases the claim. */
-export const create = internalAction({
+/** How many times the merchant API's create is sent again, and how long after, while its claim holds (#755). */
+export const createRetries = 3;
+export const createRetryMs = 5_000;
+
+/**
+ * The team's earlier tries that might still turn out paid (#675): unpaid ones from the last day that Ngonlenin can
+ * read, by id or, on the merchant API, by reference. Newest first, at most five.
+ */
+export const earlier = internalQuery({
   args: { paymentId: v.id("leaguePayments") },
   handler: async (ctx, { paymentId }) => {
+    const row = await ctx.db.get(paymentId);
+    if (!row) return [];
+    const readable = ngonlenin()?.api === "merchant" ? () => true : (attempt: Doc<"leaguePayments">) => Boolean(attempt.paymentTransactionId);
+    return (await attemptsOf(ctx, row.teamId))
+      .filter((attempt) => attempt._id !== paymentId && attempt.method !== "transfer" && attempt.status !== "paid" && attempt.status !== "claimed")
+      .filter((attempt) => attempt.createdAt > row.createdAt - 86_400_000 && readable(attempt))
+      .slice(0, 5)
+      .map((attempt) => ({ _id: attempt._id, paymentTransactionId: attempt.paymentTransactionId ?? null, reference: attempt.reference }));
+  },
+});
+
+/**
+ * Calls Ngonlenin for a claim, then stores the payment or releases the claim with what Ngonlenin said. First, before
+ * any new code exists, it reads the team's earlier tries (`earlier`): one that reads paid settles the team, and no new
+ * code is made, so an old QR paid at the last moment is not followed by a second payment (#675). On the merchant
+ * API, whose create is idempotent by our reference, no answer, a 429 or a 5xx sends the same create again, and so does
+ * a payment still `processing` (no QR yet), `createRetries` times `createRetryMs` apart; a claim that has stopped
+ * waiting meanwhile ends the retries (`createRequest` is then null).
+ */
+export const create = internalAction({
+  args: { paymentId: v.id("leaguePayments"), tries: v.optional(v.number()) },
+  handler: async (ctx, { paymentId, tries = 0 }) => {
     const request = await ctx.runQuery(internal.leaguePayments.createRequest, { paymentId });
     const config = ngonlenin();
     if (!request || !config) {
       await ctx.runMutation(internal.leaguePayments.release, { paymentId, error: config ? "Data kapten tidak lengkap." : "Kunci API Ngonlenin belum dipasang." });
       return;
     }
+    if (!tries) {
+      for (const row of await ctx.runQuery(internal.leaguePayments.earlier, { paymentId })) {
+        const read = await readPayment(config, row);
+        if (!read.ok || paymentState(read.data.status) !== "paid") continue;
+        const { status, amount, paidAt } = read.data;
+        if (await ctx.runMutation(internal.ngonlenin.settle, { paymentId: row._id, read: { status, amount, paidAt }, final: false }) !== "paid") continue;
+        await ctx.runMutation(internal.leaguePayments.release, { paymentId, error: `Tidak dibuat: pembayaran ${row.reference} ternyata sudah lunas.` });
+        return;
+      }
+    }
     const result = await createPayment(config, request);
-    if (!result.ok) {
-      await ctx.runMutation(internal.leaguePayments.release, { paymentId, error: `${result.message}${result.status ? ` (HTTP ${result.status})` : ""}` });
+    const again = config.api === "merchant" && tries < createRetries && (result.ok ? paymentState(result.data.status) === "processing" : retryable(result));
+    if (again) {
+      await ctx.scheduler.runAfter(createRetryMs, internal.leaguePayments.create, { paymentId, tries: tries + 1 });
       return;
     }
-    const { paymentTransactionId, qrCode, vaNumber, paymentUrl, expiresAt } = result.data;
-    await ctx.runMutation(internal.leaguePayments.store, { paymentId, paymentTransactionId, qrCode, vaNumber, paymentUrl, expiresAt });
+    if (!result.ok) {
+      await ctx.runMutation(internal.leaguePayments.release, { paymentId, error: failureText(result) });
+      return;
+    }
+    const { paymentTransactionId, status, requestId, qrCode, vaNumber, paymentUrl, expiresAt } = result.data;
+    await ctx.runMutation(internal.leaguePayments.store, { paymentId, paymentTransactionId, status, requestId, qrCode, vaNumber, paymentUrl, expiresAt });
   },
 });
 
 const optionalText = v.union(v.string(), v.null());
 
 /**
- * Stores Ngonlenin's payment on its claim, which becomes pending until `expiresAt` (60 minutes when Ngonlenin leaves it
- * out). An answer with no QR string or VA number to show is failed. A claim already marked failed for taking too long
- * keeps that status but gets the transaction id, so a payment on it is still found.
+ * Stores Ngonlenin's payment on its claim, which becomes pending until `expiresAt`: when Ngonlenin leaves it out, as it
+ * does for every QRIS code, 150 seconds for QRIS (`qrisLifetimeMs`, #675) and 60 minutes for a virtual account. An answer with no QR string or VA number to show, or that Ngonlenin already calls failed, is failed with
+ * Ngonlenin's status and request id as the reason. A claim already marked failed for taking too long keeps that status
+ * but gets the transaction id, so a payment on it is still found.
  */
 export const store = internalMutation({
-  args: { paymentId: v.id("leaguePayments"), paymentTransactionId: v.string(), qrCode: optionalText, vaNumber: optionalText, paymentUrl: optionalText, expiresAt: v.union(v.number(), v.null()) },
-  handler: async (ctx, { paymentId, paymentTransactionId, qrCode, vaNumber, paymentUrl, expiresAt }) => {
+  args: {
+    paymentId: v.id("leaguePayments"), paymentTransactionId: v.string(), status: v.optional(v.string()), requestId: v.optional(optionalText),
+    qrCode: optionalText, vaNumber: optionalText, paymentUrl: optionalText, expiresAt: v.union(v.number(), v.null()),
+  },
+  handler: async (ctx, { paymentId, paymentTransactionId, status = "pending", requestId, qrCode, vaNumber, paymentUrl, expiresAt }) => {
     const row = await ctx.db.get(paymentId);
     if (!row) return;
     const now = Date.now();
     const shown = row.method === "qris" ? qrCode : vaNumber;
     const details = {
       paymentTransactionId, ...(qrCode ? { qrCode } : {}), ...(vaNumber ? { vaNumber } : {}), ...(paymentUrl ? { paymentUrl } : {}),
-      expiresAt: expiresAt ?? now + defaultExpiryMs, updatedAt: now,
+      expiresAt: expiresAt ?? now + (row.method === "qris" ? qrisLifetimeMs : defaultExpiryMs), updatedAt: now,
     };
+    const why = `status ${status}${requestId ? `, request ${requestId}` : ""}`;
     if (row.status !== "claimed") await ctx.db.patch(paymentId, details);
-    else if (!shown) await ctx.db.patch(paymentId, { ...details, status: "failed", error: "Ngonlenin tidak mengirim kode pembayaran." });
+    else if (paymentState(status) === "failed") await ctx.db.patch(paymentId, { ...details, status: "failed", error: `Ngonlenin gagal membuat pembayaran (${why}).` });
+    else if (!shown) await ctx.db.patch(paymentId, { ...details, status: "failed", error: `Ngonlenin tidak mengirim kode pembayaran (${why}).` });
     else await ctx.db.patch(paymentId, { ...details, status: "pending" });
   },
 });
@@ -140,6 +206,12 @@ export const release = internalMutation({
     const row = await ctx.db.get(paymentId);
     if (row?.status === "claimed") await ctx.db.patch(paymentId, { status: "failed", error: error.slice(0, 500), updatedAt: Date.now() });
   },
+});
+
+/** The virtual account banks the deployment's Ngonlenin API takes, for the captain's choice (#755). */
+export const banks = query({
+  args: {},
+  handler: async () => vaBanksFor(ngonlenin()?.api ?? "v1"),
 });
 
 /** An attempt as the captain's payment step shows it, `amount` being the total to pay. Ngonlenin's error text stays with staff. */
@@ -173,43 +245,83 @@ export const current = query({
 /** The largest amount staff can record for one team, well above any wave's price. */
 const maxAmount = 10_000_000;
 
+/** An attempt as staff see it on the Pembayaran tab and in its CSV: its team (null once deleted), its registration fee, service fee and total (`amount`), how a paid one was confirmed and why one failed. */
+function staffAttempt(row: Doc<"leaguePayments">, team: { _id: Id<"leagueTeams">; name: string; code: string } | null, confirmedBy: string | null) {
+  const { price, fee } = chargeOf(row);
+  return {
+    _id: row._id, team, wave: row.wave, amount: row.amount, price, fee, method: row.method, bank: row.bank ?? null, status: row.status,
+    reference: row.reference, paymentTransactionId: row.paymentTransactionId ?? null, createdAt: row.createdAt, expiresAt: row.expiresAt ?? null,
+    paidAt: row.paidAt ?? null, confirmedVia: row.confirmedVia ?? null, confirmedBy, reason: row.reason ?? null, error: row.error ?? null,
+  };
+}
+
+/** The season's attempts, newest first, and its teams by id, in two index ranges. */
+async function seasonPayments(ctx: QueryCtx) {
+  const [rows, teams] = await Promise.all([
+    ctx.db.query("leaguePayments").withIndex("by_season", (q) => q.eq("season", leagueSeason)).order("desc").collect(),
+    ctx.db.query("leagueTeams").withIndex("by_season", (q) => q.eq("season", leagueSeason)).collect(),
+  ]);
+  const byId = new Map(teams.map((team) => [team._id, { _id: team._id, name: team.name, code: team.code }]));
+  return { rows, teamOf: (id: Id<"leagueTeams">) => byId.get(id) ?? null };
+}
+
 /**
- * For owners and admins: every payment attempt of the season, newest first, with its team, its registration fee, service
- * fee and total (`amount`), how a paid one was confirmed and why one failed; and the paid payments Ngonlenin reported
- * that match no attempt, or not its total.
+ * For holders of `league.view` (#461): one page of the season's payment attempts, newest first (#787), in `status`
+ * ("waiting" holds those made and those waiting to be paid) and whose team name or code, reference or Ngonlenin id
+ * holds `search`; `counts` gives each status after the search. Beside the page, for the whole season: `summary` (the
+ * attempts, the paid ones and their registration fees), the teams that paid more than once (`twice`), and the paid
+ * payments Ngonlenin reported that match no attempt, or not its total (`unmatched`).
+ *
+ * The attempts and the season's teams are two index ranges and the payments to check two more; who confirmed an attempt
+ * is read only for the page's rows.
  */
 export const staffPayments = query({
-  args: {},
-  handler: async (ctx) => {
+  args: { search: v.string(), status: v.union(...paymentFilters.map((value) => v.literal(value))), page: v.number(), pageSize: v.number() },
+  handler: async (ctx, { search, status, page, pageSize }) => {
     await requirePermission(ctx, "league.view");
-    // The season's teams in one range, not a read per attempt's team (#727).
-    const [rows, season] = await Promise.all([
-      ctx.db.query("leaguePayments").withIndex("by_season", (q) => q.eq("season", leagueSeason)).order("desc").collect(),
-      ctx.db.query("leagueTeams").withIndex("by_season", (q) => q.eq("season", leagueSeason)).collect(),
+    const term = search.slice(0, 80);
+    const [{ rows, teamOf }, ...events] = await Promise.all([
+      seasonPayments(ctx),
+      ...(["unmatched", "mismatch"] as const).map((outcome) => ctx.db.query("leaguePaymentEvents").withIndex("by_outcome", (q) => q.eq("outcome", outcome)).collect()),
     ]);
-    const teams = new Map(season.map((team) => [team._id, team]));
-    const teamOf = async (id: Id<"leagueTeams">) => {
-      const team = teams.get(id) ?? await ctx.db.get(id);
-      return team ? { _id: team._id, name: team.name, code: team.code } : null;
-    };
-    const events = (await Promise.all((["unmatched", "mismatch"] as const).map((outcome) =>
-      ctx.db.query("leaguePaymentEvents").withIndex("by_outcome", (q) => q.eq("outcome", outcome)).collect()))).flat().sort((a, b) => b.receivedAt - a.receivedAt);
+    const paid = rows.filter((row) => row.status === "paid");
+    const paidTimes = new Map<Id<"leagueTeams">, number>();
+    for (const row of paid) paidTimes.set(row.teamId, (paidTimes.get(row.teamId) ?? 0) + 1);
+    const found = rows.filter((row) => matchesSearch(term, teamOf(row.teamId)?.name, teamOf(row.teamId)?.code, row.reference, row.paymentTransactionId));
+    const matching = found.filter((row) => inPaymentFilter(row.status, status));
+    const slice = pageSlice(matching.length, page, pageSize);
     return {
-      attempts: await Promise.all(rows.map(async (row) => ({
-        _id: row._id, team: await teamOf(row.teamId), wave: row.wave, amount: row.amount, price: chargeOf(row).price, fee: chargeOf(row).fee, method: row.method, bank: row.bank ?? null, status: row.status,
-        reference: row.reference, paymentTransactionId: row.paymentTransactionId ?? null, createdAt: row.createdAt, expiresAt: row.expiresAt ?? null,
-        paidAt: row.paidAt ?? null, confirmedVia: row.confirmedVia ?? null, confirmedBy: row.confirmedBy ? await profileName(ctx, row.confirmedBy) : null,
-        reason: row.reason ?? null, error: row.error ?? null,
+      rows: await Promise.all(matching.slice(slice.start, slice.end).map(async (row) => ({
+        ...staffAttempt(row, teamOf(row.teamId), row.confirmedBy ? await profileName(ctx, row.confirmedBy) : null),
+        // A team paid twice, an expired QR paid after "Tandai lunas" say, waits for a refund by hand.
+        paidTwice: row.status === "paid" && (paidTimes.get(row.teamId) ?? 0) > 1,
       }))),
-      unmatched: await Promise.all(events.map(async (event) => {
+      counts: Object.fromEntries(paymentFilters.map((key) => [key, found.filter((row) => inPaymentFilter(row.status, key)).length])) as Record<PaymentFilter, number>,
+      total: matching.length, page: slice.page, pageSize: slice.pageSize, pageCount: slice.pageCount,
+      summary: { attempts: rows.length, paid: paid.length, price: paid.reduce((sum, row) => sum + chargeOf(row).price, 0) },
+      twice: [...paidTimes].filter(([, times]) => times > 1).flatMap(([teamId]) => teamOf(teamId) ?? []),
+      unmatched: await Promise.all(events.flat().sort((a, b) => b.receivedAt - a.receivedAt).map(async (event) => {
         const attempt = event.paymentId ? await ctx.db.get(event.paymentId) : null;
         return {
           _id: event._id, paymentTransactionId: event.paymentTransactionId, receivedAt: event.receivedAt, outcome: event.outcome,
-          amount: event.readAmount ?? event.amount ?? null, status: event.readStatus ?? null, team: attempt ? await teamOf(attempt.teamId) : null,
+          amount: event.readAmount ?? event.amount ?? null, status: event.readStatus ?? null, team: attempt ? teamOf(attempt.teamId) : null,
           expected: attempt?.amount ?? null,
         };
       })),
     };
+  },
+});
+
+/** Every attempt of the season, newest first, for "Unduh CSV pembayaran" (#787): read when pressed, after `exportPayments` logs it. */
+export const exportAttempts = query({
+  args: {},
+  handler: async (ctx) => {
+    await requirePermission(ctx, "league.view");
+    const { rows, teamOf } = await seasonPayments(ctx);
+    // Only attempts staff marked paid name who did; one read per person.
+    const names = new Map<string, Promise<string>>();
+    const nameOf = (ownerId: string) => { if (!names.has(ownerId)) names.set(ownerId, profileName(ctx, ownerId)); return names.get(ownerId)!; };
+    return Promise.all(rows.map(async (row) => staffAttempt(row, teamOf(row.teamId), row.confirmedBy ? await nameOf(row.confirmedBy) : null)));
   },
 });
 

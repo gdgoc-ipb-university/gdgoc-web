@@ -4,14 +4,14 @@ import { internal } from "./_generated/api";
 import type { Doc, Id } from "./_generated/dataModel";
 import { can, dashboardAccess, participantAccess, permissionsOf, requirePermission } from "./access";
 import { logAccess } from "./accessLog";
-import { documentsOf, leagueDocumentsClosesAt, leagueTeamsOpenEarly, myTeam, profileName, storedDocuments } from "./league";
+import { documentsOf, leagueDocumentsClosesAt, leagueTeamsOpenEarly, myTeam, profileName, staffLockOf, storedDocuments } from "./league";
 import { bucket, isRegistered } from "./leagueSubmissions";
 import { readBack } from "./leagueUploads";
 import { documentFileName, documentKind, documentLimits, documentProgress, documentsClosed, documentsWindow, leagueDocuments, maxReasonLength } from "../src/lib/league-document";
-import { compareReviewRows, countDocuments, matchesTeamSearch, reviewFilters, reviewStateOf, reviewStates, type ReviewState } from "../src/lib/league-review";
+import { compareReviewRows, countDocuments, filterReviewFacts, levelFilters, matchesTeamSearch, noReviewFilters, requestFilters, reviewFilters, reviewKinds, reviewRegistrations, reviewStateIn, reviewStateOf, teamLevel, type ReviewFilters, type ReviewKind } from "../src/lib/league-review";
 import { pageSlice } from "../src/lib/member-table";
 import { fileFormats, fileProblem, formatOf, signedUrlSeconds, type FileFormat } from "../src/lib/league-submission";
-import { leagueSeason, trackName } from "../src/lib/league-team";
+import { leagueSeason, registrationState, trackName } from "../src/lib/league-team";
 import { attachment, inline, presign } from "../src/lib/s3-sign";
 
 // Each team member's registration documents (#520, PRD 8.2): proof of active study, of following @gdgoc.ipb, and of the
@@ -233,56 +233,76 @@ export const download = action({
 
 // ——— Review (#520) ———
 
+const literals = <T extends string>(values: readonly T[]) => v.union(...values.map((value) => v.literal(value)));
+
 /**
  * The season's teams for holders of `league.documents.review`, one row per team: its documents in numbers, where they
- * stand (`reviewStateOf`), since when the oldest waiting one has waited, and whether the team is paid and "Diterima".
- * One page of the teams in `state` (or all), in `track`, whose name, code or a member's name holds `search`; what waits
- * longest first. `counts` gives each state's number of teams for the filter, after the search and track.
+ * stand (`reviewStateOf`), since when the oldest waiting one has waited, where it stands with registration, whether a
+ * withdrawal or removal request waits (`requests`), and whether the team is "Diterima".
+ *
+ * One page of the teams in `state` (or all) whose name, code or a member's name holds `search`, in `track`,
+ * `registration`, `level` and `requests`; what waits longest first. `kind` narrows the documents counted, so the state,
+ * the numbers and the wait are that kind's, while "Diterima" still needs every kind. `counts` gives each state's number
+ * of teams in the other filters, and `options` each select's options' (#786). The filters other than the first three
+ * are optional, so a page from before them keeps working while the frontend and Convex deploy apart.
  *
  * It reads the season in a fixed number of index ranges, whatever the number of teams: the teams, their members, the
- * stored documents and the payments, and the participants only while searching (#471, #667).
+ * stored documents, the payments and the waiting requests (#471, #667). The participants, for a member's name and level,
+ * are a fifth more and only read for a search or a level, so `options.level` is null without one.
  */
 export const reviewTeams = query({
   args: {
-    search: v.string(), state: v.union(...reviewFilters.map((value) => v.literal(value))), track: v.string(),
+    search: v.string(), state: literals(reviewFilters), track: v.string(),
+    kind: v.optional(literals(reviewKinds)), registration: v.optional(literals(reviewRegistrations)), level: v.optional(literals(levelFilters)), requests: v.optional(literals(requestFilters)),
     page: v.number(), pageSize: v.number(),
   },
-  handler: async (ctx, { search, state, track, page, pageSize }) => {
+  handler: async (ctx, { search, page, pageSize, ...given }) => {
     await requirePermission(ctx, "league.documents.review");
+    const filters: ReviewFilters = { ...noReviewFilters, ...Object.fromEntries(Object.entries(given).filter(([, value]) => value !== undefined)) } as ReviewFilters;
     const term = search.trim().slice(0, 80);
-    const [teams, members, payments, ...stored] = await Promise.all([
+    const now = Date.now();
+    const levels = Boolean(term) || filters.level !== "all";
+    const [teams, members, payments, requests, participants, ...stored] = await Promise.all([
       ctx.db.query("leagueTeams").withIndex("by_season", (q) => q.eq("season", leagueSeason)).collect(),
       ctx.db.query("leagueTeamMembers").withIndex("by_season", (q) => q.eq("season", leagueSeason)).collect(),
       ctx.db.query("leaguePayments").withIndex("by_season", (q) => q.eq("season", leagueSeason)).collect(),
+      ctx.db.query("leagueWithdrawals").withIndex("by_state", (q) => q.eq("season", leagueSeason).eq("state", "waiting")).collect(),
+      levels ? ctx.db.query("leagueParticipants").collect() : [],
       ...(["waiting", "again", "accepted"] as const).map((review) => ctx.db.query("leagueDocuments").withIndex("by_review", (q) => q.eq("season", leagueSeason).eq("review", review)).collect()),
     ]);
-    const counted = countDocuments(members, stored.flat().filter((row) => row.status === "stored" && row.review).map((row) => ({ teamId: row.teamId, ownerId: row.ownerId, review: row.review!, at: row.checkedAt ?? row.createdAt })));
-    const paidTeams = new Set(payments.filter((row) => row.status === "paid").map((row) => row.teamId as string));
-    // A member's name only matters to a search, so the participants are read only then.
-    const names = new Map<string, string[]>();
-    if (term) {
-      const owners = new Map(members.map((row) => [row.ownerId, row.teamId as string]));
-      for (const participant of await ctx.db.query("leagueParticipants").collect()) {
-        const teamId = participant.season === leagueSeason && owners.get(participant.ownerId);
-        if (teamId) names.set(teamId, [...(names.get(teamId) ?? []), participant.fullName]);
-      }
-    }
-    const empty = { needed: 0, accepted: 0, waiting: 0, again: 0, missing: 0, waitingSince: null, lastUploadAt: null };
-    const rows = teams
-      .filter((team) => (track === "all" || team.track === track) && matchesTeamSearch(term, team, names.get(team._id)))
-      .map((team) => {
-        const { waitingSince, lastUploadAt, ...documents } = counted.get(team._id) ?? empty;
-        const paid = Boolean(team.registration?.paid || paidTeams.has(team._id));
+    const documents = stored.flat().filter((row) => row.status === "stored" && row.review).map((row) => ({ teamId: row.teamId, ownerId: row.ownerId, kind: row.kind, review: row.review!, at: row.checkedAt ?? row.createdAt }));
+    const counted = new Map(reviewKinds.map((kind) => [kind, kind === "all" ? countDocuments(members, documents) : countDocuments(members, documents.filter((row) => row.kind === kind), 1)]));
+    const paidRows = new Map(payments.filter((row) => row.status === "paid").map((row) => [row.teamId as string, row]));
+    const waitingRequests = new Set(requests.map((row) => row.teamId as string));
+    const profiles = new Map(participants.filter((row) => row.season === leagueSeason).map((row) => [row.ownerId, row]));
+    const rowsOf = new Map<string, typeof members>();
+    for (const row of members) { const rows = rowsOf.get(row.teamId); if (rows) rows.push(row); else rowsOf.set(row.teamId, [row]); }
+    const facts = teams.flatMap((team) => {
+      const rows = rowsOf.get(team._id) ?? [];
+      if (!matchesTeamSearch(term, team, rows.map((row) => profiles.get(row.ownerId)?.fullName ?? ""))) return [];
+      const withdrawn = Boolean(team.withdrawnAt);
+      const of = (kind: ReviewKind) => counted.get(kind)!.get(team._id) ?? { needed: 0, accepted: 0, waiting: 0, again: 0, missing: 0, waitingSince: null, lastUploadAt: null };
+      return [{
+        team, rows, withdrawn, track: team.track, requests: waitingRequests.has(team._id),
+        registration: registrationState({ registration: team.registration ?? null, lock: staffLockOf(team), paid: paidRows.get(team._id) ?? null }, now),
+        level: teamLevel(rows.map((row) => profiles.get(row.ownerId)?.institutionKind)),
+        documents: Object.fromEntries(reviewKinds.map((kind) => [kind, of(kind)])) as Record<ReviewKind, ReturnType<typeof of>>,
+      }];
+    });
+    const { shown, counts, all, options } = filterReviewFacts(facts, filters, { levels });
+    const sorted = shown.map((fact) => ({ fact, name: fact.team.name, waitingSince: fact.withdrawn ? null : fact.documents[filters.kind].waitingSince })).sort(compareReviewRows);
+    const slice = pageSlice(sorted.length, page, pageSize);
+    return {
+      rows: sorted.slice(slice.start, slice.end).map(({ fact, waitingSince }) => {
+        const { team } = fact, { needed, accepted, waiting, again, missing, lastUploadAt } = fact.documents[filters.kind], every = fact.documents.all;
         return {
-          _id: team._id, name: team.name, code: team.code, trackName: trackName(team.track), members: documents.needed / leagueDocuments.kinds.length,
-          documents, waitingSince: team.withdrawnAt ? null : waitingSince, lastUploadAt, paid, state: reviewStateOf(documents, Boolean(team.withdrawnAt)),
-          accepted: !team.withdrawnAt && paid && documents.needed > 0 && documents.accepted === documents.needed,
+          _id: team._id, name: team.name, code: team.code, trackName: trackName(team.track), members: fact.rows.length,
+          documents: { needed, accepted, waiting, again, missing }, waitingSince, lastUploadAt, paid: fact.registration === "paid", registration: fact.registration, requests: fact.requests,
+          state: reviewStateIn(fact, filters.kind), accepted: !fact.withdrawn && fact.registration === "paid" && every.needed > 0 && every.accepted === every.needed,
         };
-      });
-    const counts = Object.fromEntries([...reviewStates, "withdrawn" as const].map((key) => [key, rows.filter((row) => row.state === key).length])) as Record<ReviewState, number>;
-    const shown = (state === "all" ? rows : rows.filter((row) => row.state === state)).sort(compareReviewRows);
-    const slice = pageSlice(shown.length, page, pageSize);
-    return { rows: shown.slice(slice.start, slice.end), counts, all: rows.length, total: shown.length, page: slice.page, pageSize: slice.pageSize, pageCount: slice.pageCount };
+      }),
+      counts, all, options, total: sorted.length, page: slice.page, pageSize: slice.pageSize, pageCount: slice.pageCount,
+    };
   },
 });
 

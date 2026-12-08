@@ -70,14 +70,14 @@
 .app-record-top { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 /* Badges group on the left; the counts, level, or date at the end of the row sit on the right. */
 .app-record-top > :is(.app-small, .eyebrow, .app-inline-badges):last-child:not(:first-child) { margin-left: auto; }
-.app-status { font-size: 10px; font-weight: 500; letter-spacing: .02em; display: inline-flex; align-items: center; padding: 4px 10px; background: #ecefe9; color: #506044; white-space: nowrap; }
+.app-status { font-size: 11px; font-weight: 500; letter-spacing: .02em; display: inline-flex; align-items: center; padding: 4px 10px; background: #ecefe9; color: #506044; white-space: nowrap; }
 .app-status[data-status="submitted"], .app-status[data-status="reviewing"] { background: #e7eefa; color: #2457b8; }
 .app-status[data-status="revision"] { background: #fff0c5; color: #785511; }
 .app-status[data-status="published"] { background: #dfeedd; color: #2e692e; }
 .app-record h3 { margin-block: 26px 10px; font-size: 25px; line-height: 1.2; overflow-wrap: anywhere; }
 .app-record > p { color: var(--muted); font-size: 13px; }
 .app-record-bottom { display: flex; align-items: end; justify-content: space-between; gap: 18px; padding-top: 28px; margin-top: auto; }
-.app-record-bottom > span { font-size: 10px; color: var(--muted); max-width: 180px; }
+.app-record-bottom > span { font-size: 11px; color: var(--muted); max-width: 180px; }
 .app-record-bottom button { flex-shrink: 0; }
 .app-load-more { margin-top: 28px; }
 .app-loading { margin-block: 28px; padding-block: 50px; text-align: center; font-size: 13px; }
@@ -100,7 +100,7 @@
 .app-field:last-child { margin-bottom: 0; }
 .app-field label { display: block; font-size: 12px; font-weight: 500; margin-bottom: 8px; }
 .field-required { color: #ad392f; padding-left: 2px; }
-.field-optional { font-size: 10px; color: var(--muted); font-weight: 400; margin-left: 4px; }
+.field-optional { font-size: 11px; color: var(--muted); font-weight: 400; margin-left: 4px; }
 .app-field input, .app-field select, .app-field textarea { display: block; width: 100%; border: 1px solid var(--control-line); border-radius: 0; background: white; color: var(--ink); padding: 11px 13px; min-height: var(--control-h); font-size: 14px; line-height: 1.6; }
 .app-field input:not([type="checkbox"], [type="radio"], [type="file"]) { height: var(--control-h); }
 .app-field input::placeholder, .app-field textarea::placeholder { color: #61706b; font-size: 12px; opacity: 1; }
@@ -134,6 +134,10 @@
 .select-option[data-focused] { color: #1d4fb0; background: #e7eefa; }
 .select-option[data-selected] { font-weight: 500; }
 .select-option svg { flex-shrink: 0; color: var(--blue); }
+.select-option-label { flex: 1; min-width: 0; }
+/* How many rows an option holds, as the members filter counts its options (`.dash-filter-count`). */
+.select-count { min-width: 22px; padding: 1px 6px; font: 500 11px/1.5 var(--font-mono), monospace; font-variant-numeric: tabular-nums; text-align: center; color: var(--muted); background: #eceee6; }
+.select-option[data-focused] .select-count, .select-option[data-selected] .select-count { color: #1d4fb0; background: #dfe8f9; }
 @media (forced-colors: active) { .select-option[data-focused] { outline: 2px solid Highlight; } }
 /* The searchable select (`searchable-select.tsx`): a field like `.select-trigger` that takes typing, the same list. */
 .search-select-control { display: flex; align-items: stretch; height: var(--control-h); background: white; border: 1px solid var(--control-line); }
@@ -152,6 +156,8 @@
 .search-select-popover { width: var(--trigger-width); }
 .search-select-text { display: grid; gap: 1px; min-width: 0; overflow-wrap: anywhere; }
 .search-select-text small { font-size: 12px; line-height: 1.5; font-weight: 400; color: var(--muted); }
+/* An icon before the detail, such as the Discord mark before a username. */
+.search-select-text small svg { vertical-align: -1px; margin-right: 4px; }
 .select-option[data-focused] .search-select-text small { color: #3a5f9e; }
 .search-select-note { display: flex; align-items: center; margin: 0; padding: 10px; font-size: 13px; line-height: 1.6; color: var(--muted); }
 @media (pointer: coarse) { .select-option { min-height: 44px; } }
@@ -210,9 +216,6 @@
 .admin-intro { margin-bottom: 34px; }
 .admin-intro h1 { font: 600 clamp(46px, 6vw, 72px)/1.05 var(--font-pixel); letter-spacing: -.04em; margin-block: 18px; }
 .admin-intro > p:last-child { color: var(--muted); }
-.review-filters { display: flex; gap: 8px; flex-wrap: wrap; margin-block: 0 25px; }
-.review-filters button { background: transparent; border: 1px solid #bac6bc; color: var(--muted); font-size: 12px; padding: 9px 16px; }
-.review-filters button[aria-pressed="true"] { color: white; background: var(--blue); border-color: var(--blue); }
 .review-queue { display: grid; grid-template-columns: 1fr 1fr; gap: 24px; align-items: start; }
 .review-card h2 { font-size: 26px; overflow-wrap: anywhere; }
 .review-card .record-details dl > div { grid-template-columns: 1fr; gap: 4px; }
@@ -270,7 +273,6 @@
   .app-review-actions { flex-direction: column-reverse; align-items: stretch; gap: 16px; }
   .record-details dl > div { grid-template-columns: 1fr; gap: 5px; }
   .app-panel h2 { font-size: 29px; }
-  .review-filters button { padding: 8px 12px; font-size: 11px; }
 }
 @media(max-width:360px) {
   .app-intro h1 { font-size: 39px; }
@@ -281,10 +283,7 @@
 }
 
 /* Review queue search and history */
-.review-search { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr) minmax(0, 1fr) auto; gap: 12px 16px; align-items: end; margin-bottom: 22px; }
-.review-search .app-field { margin: 0; }
 .review-handler { color: var(--blue); font-weight: 600; }
 .review-history { margin-top: 12px; }
 .review-history ol { list-style: none; padding: 0; margin: 10px 0 0; display: grid; gap: 10px; }
 .review-history li { border-left: 2px solid #bac6bc; padding-left: 12px; font-size: 13px; overflow-wrap: anywhere; }
-@media (max-width: 760px) { .review-search { grid-template-columns: 1fr 1fr; } .review-search .app-field:first-child { grid-column: 1 / -1; } }

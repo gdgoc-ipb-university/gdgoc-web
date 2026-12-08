@@ -2,18 +2,20 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useMemo, useState, type FormEvent } from "react";
+import { useMemo, useRef, useState, type FormEvent } from "react";
 import { useMutation, useQuery } from "convex/react";
 import type { FunctionReturnType } from "convex/server";
 import { api } from "../../../convex/_generated/api";
 import { readableError } from "@/lib/draft-session";
+import { pageOf } from "@/lib/list-params";
 import { divisions } from "@/lib/onboarding";
 import { normalizePermissions, permissionCatalog, permissionEntry, permissionGroups, permissions, permissionsIn, roleLimits, type Permission } from "@/lib/permissions";
 import { LoadingPanel } from "../appreciation/shared";
 import { PixelIcon } from "../pixel-icons";
 import { SearchableSelect, type SearchOption } from "../searchable-select";
 import { Select } from "../select";
-import { ConfirmDialog } from "./data-table";
+import { ConfirmDialog, Pagination } from "./data-table";
+import { useListParams, useServerPage } from "./list-tools";
 import { NoAccess } from "./no-access";
 import { can, useDashboardViewer } from "./viewer";
 
@@ -46,10 +48,19 @@ function RoleBadges({ role }: { role: Pick<Role, "system" | "tagDivision"> }) {
   </span>;
 }
 
-/** Holders of `roles.manage` (#701): every role, owners first as configuration, each opening its own page. */
+const pageSpec = {};
+
+/**
+ * Holders of `roles.manage` (#701): every role, owners first as configuration, each opening its own page. The roles,
+ * at most 50, load at once and page in the browser (#787), with the page in the URL.
+ */
 export function RolesPage() {
   const viewer = useDashboardViewer();
   const roles = useQuery(api.roles.list, can(viewer, "roles.manage") ? {} : "skip");
+  const list = useListParams(pageSpec);
+  const shown = roles && pageOf(roles, list.state.page, list.state.pageSize);
+  useServerPage(list, shown?.page);
+  const top = useRef<HTMLUListElement>(null);
   if (!can(viewer, "roles.manage")) return <NoAccess permission="roles.manage" />;
   const full = roles !== undefined && roles.length >= roleLimits.roles;
   return <>
@@ -58,19 +69,21 @@ export function RolesPage() {
       {!full && <Link className="button button-blue" href="/dashboard/peran/baru"><PixelIcon name="plus" size={18} />Buat peran</Link>}
     </div>
     {full && <p className="app-notice" role="status">Sudah ada {roleLimits.roles} peran, batas yang bisa dibuat. Hapus peran yang tidak dipakai lagi untuk membuat yang baru.</p>}
-    {roles === undefined ? <LoadingPanel label="Memuat peran…" /> : <ul className="dash-roles">
+    {shown === undefined ? <LoadingPanel label="Memuat peran…" /> : <><ul ref={top} className="dash-roles">
       <li className="dash-roles-item" data-kind="owner">
         <div className="dash-roles-head"><h2>Pemilik</h2><span className="dash-badges"><span className="dash-role" data-role="owner">Konfigurasi server</span></span></div>
         <p>Memegang semua izin. Ditentukan lewat konfigurasi server, jadi tidak diberikan, dicabut, atau diubah di sini.</p>
         <p className="dash-roles-facts"><span>Semua {permissions.length} izin</span></p>
       </li>
-      {roles.map((role) => <li key={role.id} className="dash-roles-item">
+      {shown.rows.map((role) => <li key={role.id} className="dash-roles-item">
         <div className="dash-roles-head"><h2><Link href={`/dashboard/peran/${role.id}`}>{role.name}</Link></h2><RoleBadges role={role} /></div>
         {role.description && <p>{role.description}</p>}
         <RoleFacts role={role} />
         <PixelIcon name="chevron-right" size={20} className="dash-roles-go" />
       </li>)}
-    </ul>}
+    </ul>
+    {shown.total > 0 && <Pagination label="Halaman peran" noun="peran" page={shown.page} pageCount={shown.pageCount} pageSize={shown.pageSize} total={shown.total}
+      onPage={(next) => list.turnPage(next, top)} onPageSize={(size) => list.go({ pageSize: size, page: 1 })} />}</>}
     {roles?.length === 0 && <div className="app-empty"><h2>Peran bawaan belum dibuat.</h2><p>Jalankan <code>npx convex run access:seedRoles</code> sekali di server ini untuk membuat peran yang meniru akses lama.</p></div>}
   </>;
 }
@@ -137,9 +150,19 @@ export function RolePage({ id }: { id: string }) {
 
 const since = new Intl.DateTimeFormat("id-ID", { day: "numeric", month: "short", year: "numeric", timeZone: "Asia/Jakarta" });
 
-/** Who holds a role: by tag, listed apart and changed on the members' pages; by hand, given and taken here. */
+/**
+ * Who holds a role: by tag, listed apart and changed on the members' pages; by hand, given and taken here. The holders,
+ * bounded by the chapter's staff, load at once and page in the browser (#787), with the page in the URL.
+ */
 function RoleHolders({ role, lacking }: { role: Detail; lacking: Permission[] }) {
   const viewer = useDashboardViewer();
+  const list = useListParams(pageSpec);
+  const holders = role.tagDivision ? role.byTag : role.members;
+  const shown = pageOf(holders, list.state.page, list.state.pageSize);
+  useServerPage(list, shown.page);
+  const top = useRef<HTMLUListElement>(null);
+  const pager = shown.total > 0 && <Pagination label="Halaman pemegang" noun="pemegang" page={shown.page} pageCount={shown.pageCount} pageSize={shown.pageSize} total={shown.total}
+    onPage={(next) => list.turnPage(next, top)} onPageSize={(size) => list.go({ pageSize: size, page: 1 })} />;
   const assign = useMutation(api.roles.assign);
   const unassign = useMutation(api.roles.unassign);
   const [search, setSearch] = useState("");
@@ -175,13 +198,13 @@ function RoleHolders({ role, lacking }: { role: Detail; lacking: Permission[] })
     <h2 id="holders-title">Pemegang</h2>
     {role.tagDivision ? <>
       <p className="app-small">Otomatis untuk Core Team dan BoD {role.tagDivision} yang tagnya sudah dikonfirmasi pengurus, {role.byTag.length ? `${role.byTag.length} anggota sekarang` : "belum ada sekarang"}. Tag diatur di halaman anggota, jadi peran ini tidak diberikan satu per satu.</p>
-      {role.byTag.length > 0 && <ul className="dash-holder-names">{role.byTag.map((holder) => <li key={holder.ownerId}>{name(holder)}</li>)}</ul>}
+      {role.byTag.length > 0 && <><ul ref={top} className="dash-holder-names">{(shown.rows as Detail["byTag"]).map((holder) => <li key={holder.ownerId}>{name(holder)}</li>)}</ul>{pager}</>}
     </> : <>
       <p className="app-small">{role.members.length ? `${role.members.length} anggota memegang peran ini.` : "Belum diberikan ke siapa pun."} Izinnya berlaku begitu diberikan dan hilang begitu dicabut.</p>
-      {role.members.length > 0 && <ul className="dash-reviewer-list">{role.members.map((holder) => <li key={holder.ownerId}>
+      {role.members.length > 0 && <><ul ref={top} className="dash-reviewer-list">{(shown.rows as Detail["members"]).map((holder) => <li key={holder.ownerId}>
         <span className="dash-holder">{name(holder)}<small className="app-small">Sejak {since.format(holder.since)}{!holder.active && " · akun nonaktif"}</small></span>
         {!lacking.length && <button type="button" className="text-button text-danger" disabled={busy} onClick={() => { setTaking(holder); setTakeError(""); }} aria-label={`Cabut peran dari ${holder.name}`}>Cabut</button>}
-      </li>)}</ul>}
+      </li>)}</ul>{pager}</>}
       {lacking.length > 0 ? <p className="app-small dash-holders-locked"><PixelIcon name="lock" size={14} />Memberi atau mencabut peran ini butuh semua izinnya, dan kamu tidak memegang {lacking.map(label).join(", ")}.</p>
         : <form className="dash-holder-add" onSubmit={give} noValidate>
           <SearchableSelect id="holder-search" label="Beri ke anggota" search={search} onSearchChange={(text) => { setSearch(text); setError(""); }}

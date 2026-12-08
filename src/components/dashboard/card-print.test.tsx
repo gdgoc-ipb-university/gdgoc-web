@@ -6,7 +6,7 @@ import { getFunctionName, type FunctionReference } from "convex/server";
 import { printSummary, type PrintCandidate } from "@/lib/card-print";
 import { CardPrintPage } from "./card-print";
 import { ViewerContext, type DashboardViewer } from "./viewer";
-import { keysFor } from "./viewer.testing";
+import { keysFor, roleFor, type TestViewer } from "./viewer.testing";
 
 // The "Cetak kartu" page (#159) against a fake Convex: the selection read page by page, and issuing numbers.
 const member = (name: string, number: string | null, extra: Partial<PrintCandidate> = {}): PrintCandidate => ({
@@ -42,8 +42,8 @@ vi.mock("./card-pdf", () => ({ buildCardPdf }));
 let params = new URLSearchParams();
 vi.mock("next/navigation", () => ({ useSearchParams: () => params }));
 
-const viewer = (role: DashboardViewer["role"]): DashboardViewer => ({ id: "me" as DashboardViewer["id"], name: "Saya", email: "me@example.com", role, active: true, onboarded: true, permissions: keysFor(role === "owner" ? "owner" : role === "admin" ? "admin" : "member"), roles: role === "admin" ? ["Admin"] : [], memberType: null, division: null, tagConfirmed: false, campus: "", studyProgram: "", instagram: "", doorHelper: false, photo: null, photoUploaded: false });
-const show = (role: DashboardViewer["role"] = "admin") => render(<ViewerContext.Provider value={viewer(role)}><CardPrintPage /></ViewerContext.Provider>);
+const viewer = (role: TestViewer): DashboardViewer => ({ id: "me" as DashboardViewer["id"], name: "Saya", email: "me@example.com", role: roleFor(role), active: true, onboarded: true, permissions: keysFor(role), roles: role === "admin" ? ["Admin"] : [], memberType: null, division: null, tagConfirmed: false, campus: "", studyProgram: "", instagram: "", doorHelper: false, photo: null, photoUploaded: false });
+const show = (role: TestViewer = "admin") => render(<ViewerContext.Provider value={viewer(role)}><CardPrintPage /></ViewerContext.Provider>);
 const stat = (label: string) => screen.getAllByText(label).find((element) => element.tagName === "DT")!.nextElementSibling!.textContent;
 
 afterEach(() => { cleanup(); sessionStorage.clear(); queried.length = 0; issueFor.mockClear(); query.mockClear(); vi.unstubAllGlobals(); });

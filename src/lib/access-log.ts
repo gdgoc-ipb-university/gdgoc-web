@@ -38,6 +38,20 @@ export function roleChanges(from: string, to: string, detail: string | null | un
   ];
 }
 
+/**
+ * The tabs of Riwayat akses (#685), each with the changes in it; every change is in one area (a test checks it against
+ * the schema). The area lives in the URL (`?area=`).
+ */
+export const accessAreas = ["all", "access", "members", "programs", "league"] as const;
+export type AccessArea = (typeof accessAreas)[number];
+export const accessAreaLabels: Record<AccessArea, string> = { all: "Semua", access: "Peran dan izin", members: "Anggota", programs: "Program", league: "Tech League" };
+export const accessAreaChanges: Record<Exclude<AccessArea, "all">, readonly AccessEntry["change"][]> = {
+  access: ["role", "reviewer", "assignmentReviewer", "techSupportHandler", "leagueDocumentReviewer", "gogoModerator", "gatheringHelper", "roleCreated", "roleUpdated", "roleDeleted", "roleAssigned", "roleRemoved"],
+  members: ["active", "deleted", "memberType", "tagConfirmed", "tagSelfChanged", "profile", "photo", "card", "cardIssued", "memberOprec", "memberOprecMessage"],
+  programs: ["enrolmentRole", "enrolmentStatus", "enrolmentEmail", "cohortMentor"],
+  league: ["leaguePaid", "leaguePaymentsExport", "leagueFileDownload", "leagueDocumentReview", "leagueDocumentDownload", "leagueWithdrawalDecision", "leagueWithdrawalDownload"],
+};
+
 /** One log row as a sentence, e.g. "Aldio Lisafron menjadikan Rania Putri admin." Deleted accounts have no name left. */
 export function accessSentence(entry: AccessEntry) {
   const actor = entry.actor ?? "Pengurus yang akunnya sudah dihapus";

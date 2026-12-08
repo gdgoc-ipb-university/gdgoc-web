@@ -1,9 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { cleanup, render, screen, within } from "@testing-library/react";
+import { act, cleanup, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import axe from "axe-core";
 import jsQR from "jsqr";
 import { getFunctionName, type FunctionReference } from "convex/server";
+import { qrisLifetimeMs } from "@/lib/league-payment";
 import { qrMatrix } from "@/lib/qr";
 import { techLeagueFees } from "@/lib/tech-league";
 import { LeagueTeamHome } from "./home";
@@ -46,7 +47,7 @@ const accessible = async (container: HTMLElement) => {
 };
 
 beforeEach(() => { vi.useFakeTimers({ toFake: ["Date"] }); vi.setSystemTime(now); });
-afterEach(() => { cleanup(); vi.useRealTimers(); pay.mockClear(); });
+afterEach(() => { cleanup(); vi.useRealTimers(); pay.mockClear(); delete queries["leaguePayments:banks"]; });
 
 describe("paying on the team home", () => {
   it("asks the captain to pay, by QRIS unless a bank is picked for a virtual account", async () => {
@@ -76,12 +77,13 @@ describe("paying on the team home", () => {
     expect(pay).toHaveBeenLastCalledWith({ method: "va", bank: "bca" });
   });
 
-  it("shows a live QRIS code that scans to Ngonlenin's string, with its expiry and our reference", () => {
-    show(mine(), attempt());
+  it("shows a live QRIS code that scans to Ngonlenin's string, with its breakdown, a countdown to the second and our reference", async () => {
+    const { container } = show(mine(), attempt());
     const registration = step();
+    expect(within(registration).getByRole("heading", { level: 3 }).textContent).toBe("Menunggu pembayaran");
     // The code is for the total, and the step says what it is made of.
-    expect(registration.textContent).toContain("Biaya pendaftaran Rp150.000 + biaya layanan pembayaran Rp4.959 = Rp154.959");
-    expect(registration.textContent).toContain("Total Rp154.959 sudah tercantum di kode.");
+    expect(registration.querySelector(".league-pay-receipt")!.textContent).toBe("Biaya pendaftaranRp150.000Biaya layanan pembayaranRp4.959Total bayarRp154.959");
+    expect(registration.textContent).toContain("Totalnya sudah tercantum di kode.");
     const qr = within(registration).getByRole("img", { name: "Kode QRIS untuk membayar Rp154.959" });
     expect(qr.getAttribute("viewBox")).toBe(`0 0 ${qrMatrix(attempt().qrCode).length} ${qrMatrix(attempt().qrCode).length}`);
     // The matrix drawn decodes back to the exact QRIS payload.
@@ -91,41 +93,117 @@ describe("paying on the team home", () => {
       for (let x = 0; x < size; x++) if (matrix[Math.floor(y / scale)][Math.floor(x / scale)]) pixels.fill(0, (y * size + x) * 4, (y * size + x) * 4 + 3);
     }
     expect(jsQR(pixels, size, size)?.data).toBe(attempt().qrCode);
-    expect(registration.textContent).toContain("Berlaku sampai Kamis, 10 Desember 2026, 10.45 WIB");
-    expect(registration.textContent).toContain("45 menit lagi");
+    expect(within(registration).getByRole("timer", { name: "Sisa waktu" }).textContent).toBe("45:00");
+    expect(registration.textContent).toContain("Berlaku sampai 10.45 WIB");
     expect(registration.textContent).toContain("Referensi TL23456789ABCDEFGHJK");
-    expect(within(registration).queryByRole("button", { name: /Bayar pendaftaran|Buat ulang/ })).toBeNull();
+    // The team's deadline to pay stays in view, with the time left.
+    expect(registration.textContent).toContain("Bayar sebelumSabtu, 12 Desember 2026, 23.59 WIB2 hari 13 jam lagi");
+    expect(within(registration).queryByRole("button", { name: /Bayar pendaftaran|Buat pembayaran baru/ })).toBeNull();
+    await accessible(container);
+  });
+
+  it("counts a QRIS code down each second, reds its last 30 seconds, and turns it expired at zero without a reload", () => {
+    vi.useRealTimers();
+    vi.useFakeTimers({ toFake: ["Date", "setInterval", "clearInterval"], now });
+    show(mine(), attempt({ expiresAt: now + qrisLifetimeMs, createdAt: now }));
+    const timer = () => within(step()).getByRole("timer");
+    expect(timer().textContent).toBe("02:30");
+    act(() => { vi.advanceTimersByTime(1000); });
+    expect(timer().textContent).toBe("02:29");
+    act(() => { vi.advanceTimersByTime(119_000); });
+    expect(timer().textContent).toBe("00:30");
+    expect(step().querySelector(".league-pay-timer")!.getAttribute("data-urgent")).toBe("true");
+    expect(step().textContent).toContain("Sisa waktu kurang dari 30 detik.");
+    act(() => { vi.advanceTimersByTime(30_000); });
+    expect(within(step()).queryByRole("timer")).toBeNull();
+    expect(within(step()).queryByRole("img")).toBeNull();
+    expect(within(step()).getByRole("heading", { level: 3 }).textContent).toBe("Kode pembayaran kedaluwarsa");
+    expect(within(step()).getByRole("button", { name: "Buat pembayaran baru" })).toBeTruthy();
   });
 
   it("shows a virtual account's bank, number and exact total, with a copy button", () => {
     show(mine(), attempt({ method: "va", bank: "mandiri", qrCode: null, vaNumber: "8908123456789012", amount: 157436, fee: 7436 }));
     const registration = step();
-    expect(registration.textContent).toContain("Biaya pendaftaran Rp150.000 + biaya layanan pembayaran Rp7.436 = Rp157.436");
+    expect(registration.querySelector(".league-pay-receipt")!.textContent).toBe("Biaya pendaftaranRp150.000Biaya layanan pembayaranRp7.436Total bayarRp157.436");
     expect(registration.textContent).toContain("BankMandiri");
     expect(registration.textContent).toContain("Nomor virtual account8908123456789012");
-    expect(registration.textContent).toContain("Total bayarRp157.436");
-    expect(registration.textContent).toContain("Transfer tepat Rp157.436 dari aplikasi atau ATM Mandiri.");
+    expect(registration.textContent).toContain("Transfer tepat Rp157.436 ke nomor ini dari aplikasi atau ATM Mandiri.");
+    expect(within(registration).getByRole("timer").textContent).toBe("45:00");
     expect(within(registration).getByRole("button", { name: "Salin nomor" })).toBeTruthy();
     expect(within(registration).queryByRole("img")).toBeNull();
   });
 
-  it("offers Buat ulang once the code expired, and says an earlier payment still counts", async () => {
+  it("makes a new payment with the same method and bank in one tap once the code expired, or opens the choice", async () => {
     const user = userEvent.setup();
-    show(mine(), attempt({ expiresAt: now - minute }));
-    const registration = step();
-    expect(registration.textContent).toContain("Kode pembayaran sebelumnya kedaluwarsa Kamis, 10 Desember 2026, 09.59 WIB.");
-    expect(registration.textContent).toContain("pembayarannya tetap tercatat");
-    await user.click(within(registration).getByRole("button", { name: "Buat ulang" }));
-    expect(pay).toHaveBeenCalledWith({ method: "qris" });
+    const { container } = show(mine(), attempt({ expiresAt: now - minute }));
+    let registration = step();
+    expect(within(registration).getByRole("heading", { level: 3 }).textContent).toBe("Kode pembayaran kedaluwarsa");
+    expect(registration.textContent).toContain("Kode QRIS untuk Rp154.959 berlaku sampai 09.59 WIB dan sudah tidak bisa dipakai.");
+    expect(registration.textContent).toContain("Sudah membayar dengan kode tadi? Jangan bayar lagi.");
+    // The expired code is gone, not shown as payable.
+    expect(within(registration).queryByRole("img")).toBeNull();
+    await accessible(container);
+    await user.click(within(registration).getByRole("button", { name: "Buat pembayaran baru" }));
+    expect(pay).toHaveBeenLastCalledWith({ method: "qris" });
+    // "Ganti cara bayar" opens the form at the last method, with focus, and Batal goes back.
+    await user.click(within(registration).getByRole("button", { name: "Ganti cara bayar" }));
+    expect(document.activeElement).toBe(within(registration).getByRole("radio", { name: /^QRIS/ }));
+    await user.click(within(registration).getByRole("radio", { name: /^Virtual account/ }));
+    await user.click(within(registration).getByRole("button", { name: /Bank/ }));
+    await user.click(screen.getByRole("option", { name: "BNI" }));
+    await user.click(within(registration).getByRole("button", { name: "Buat pembayaran baru" }));
+    expect(pay).toHaveBeenLastCalledWith({ method: "va", bank: "bni" });
+    await user.click(within(registration).getByRole("button", { name: "Batal" }));
+    expect(within(registration).getByRole("button", { name: "Ganti cara bayar" })).toBeTruthy();
+    cleanup();
+    // A virtual account comes back with its bank; one the configured API no longer takes opens the form (#755).
+    show(mine(), attempt({ method: "va", bank: "mandiri", qrCode: null, vaNumber: "8908123456789012", amount: 157436, fee: 7436, status: "expired" }));
+    registration = step();
+    expect(registration.textContent).toContain("Nomor virtual account Mandiri untuk Rp157.436 berlaku sampai 10.45 WIB");
+    await user.click(within(registration).getByRole("button", { name: "Buat pembayaran baru" }));
+    expect(pay).toHaveBeenLastCalledWith({ method: "va", bank: "mandiri" });
+    cleanup();
+    queries["leaguePayments:banks"] = ["bni", "bri", "mandiri", "permata"];
+    show(mine(), attempt({ method: "va", bank: "bca", qrCode: null, vaNumber: "8908123456789012", expiresAt: now - minute }));
+    expect(within(step()).queryByRole("button", { name: "Ganti cara bayar" })).toBeNull();
+    expect((within(step()).getByRole("radio", { name: /^Virtual account/ }) as HTMLInputElement).checked).toBe(true);
+    expect(within(step()).getByRole("button", { name: "Buat pembayaran baru" })).toBeTruthy();
   });
 
-  it("waits while Ngonlenin makes the code, and offers a retry after a failure", () => {
+  it("says when the team may try again once it made too many payments", async () => {
+    const user = userEvent.setup();
+    pay.mockRejectedValueOnce(Object.assign(new Error("RATE_LIMITED"), { data: { code: "RATE_LIMITED", message: "Timmu sudah membuat 8 pembayaran dalam satu jam terakhir. Buat lagi mulai Kamis, 10 Desember 2026, 10.42 WIB." } }));
+    show(mine(), attempt({ status: "expired" }));
+    await user.click(within(step()).getByRole("button", { name: "Buat pembayaran baru" }));
+    expect(within(step()).getByRole("alert").textContent).toBe("Timmu sudah membuat 8 pembayaran dalam satu jam terakhir. Buat lagi mulai Kamis, 10 Desember 2026, 10.42 WIB.");
+  });
+
+  it("waits while Ngonlenin makes the code, and says what to do after a failure", async () => {
+    const user = userEvent.setup();
     show(mine(), attempt({ status: "claimed", qrCode: null, expiresAt: null, createdAt: now - 5000 }));
-    expect(step().textContent).toContain("Menyiapkan kode pembayaran dari Ngonlenin");
+    expect(within(step()).getByRole("heading", { level: 3 }).textContent).toBe("Menyiapkan kode pembayaran");
+    expect(step().textContent).toContain("Ngonlenin sedang membuat kode QRIS untuk Rp154.959.");
     cleanup();
-    show(mine(), attempt({ status: "failed", qrCode: null, expiresAt: null }));
-    expect(step().textContent).toContain("Kode pembayaran belum berhasil dibuat. Coba lagi");
-    expect(within(step()).getByRole("button", { name: "Bayar pendaftaran" })).toBeTruthy();
+    // No code was made, or a claim Ngonlenin never answered: nothing to pay yet.
+    for (const failed of [attempt({ status: "failed", qrCode: null, expiresAt: null }), attempt({ status: "claimed", qrCode: null, expiresAt: null, createdAt: now - 3 * minute })]) {
+      const { container } = show(mine(), failed);
+      const registration = step();
+      expect(within(registration).getByRole("heading", { level: 3 }).textContent).toBe("Kode pembayaran belum berhasil dibuat");
+      expect(registration.textContent).toContain("Ngonlenin belum bisa membuat kode QRIS untuk Rp154.959, jadi belum ada yang perlu dibayar.");
+      const help = registration.querySelector(".league-pay-help")!;
+      expect(help.textContent).toContain("sebutkan referensi TL23456789ABCDEFGHJK");
+      expect(help.textContent).toContain("transfer bank sebagai cadangan");
+      expect(help.textContent).toContain("Kalau timmu sudah membayar dengan kode sebelumnya, pembayaran itu tetap tercatat.");
+      expect(within(help as HTMLElement).getByRole("link", { name: "Bantuan" }).getAttribute("href")).toBe("/league/peserta/bantuan");
+      await accessible(container);
+      await user.click(within(registration).getByRole("button", { name: "Buat pembayaran baru" }));
+      expect(pay).toHaveBeenLastCalledWith({ method: "qris" });
+      cleanup();
+    }
+    show(mine(), attempt({ status: "failed" }));
+    expect(within(step()).getByRole("heading", { level: 3 }).textContent).toBe("Pembayaran gagal");
+    expect(step().textContent).toContain("Kalau saldo atau rekeningmu sudah terpotong, simpan buktinya dan hubungi panitia.");
+    expect(within(step()).queryByRole("img")).toBeNull();
   });
 
   it("tells a teammate that the captain pays, without the payment", () => {

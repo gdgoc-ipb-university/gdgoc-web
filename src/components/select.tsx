@@ -4,7 +4,10 @@ import type { ReactNode } from "react";
 import { Button, FieldError, Label, ListBox, ListBoxItem, Popover, Select as AriaSelect, SelectValue, Text } from "react-aria-components/Select";
 import { PixelIcon } from "./pixel-icons";
 
-export type SelectOption<K extends string | number> = { value: K; label: string };
+/** `count`, when given, is how many rows the option holds, shown beside it in the list (e.g. a staff list's filter). */
+export type SelectOption<K extends string | number> = { value: K; label: string; count?: number };
+
+const counted = new Intl.NumberFormat("id-ID");
 
 type Props<K extends string | number> = {
   /** Set on the trigger, so a `#id` link or focus call lands on the control. */
@@ -38,7 +41,8 @@ export function Select<K extends string | number>({ id, label, value, onChange, 
   >
     <Label className="select-label">{label}</Label>
     <Button id={id} className="select-trigger">
-      <SelectValue className="select-value" />
+      {/* The chosen option's text, without the count or the check the list shows beside it. */}
+      <SelectValue className="select-value">{({ isPlaceholder, selectedText, defaultChildren }) => isPlaceholder ? defaultChildren : selectedText}</SelectValue>
       <PixelIcon name="chevron-down" size={18} className="select-chevron" />
     </Button>
     {hint && <Text slot="description" className="field-hint">{hint}</Text>}
@@ -46,7 +50,9 @@ export function Select<K extends string | number>({ id, label, value, onChange, 
     <Popover className="select-popover" offset={6} data-lenis-prevent>
       <ListBox className="select-list">
         {options.map((option) => <ListBoxItem key={option.value} id={option.value} textValue={option.label} className="select-option">
-          {({ isSelected }) => <><span>{option.label}</span>{isSelected && <PixelIcon name="check" size={18} />}</>}
+          {({ isSelected }) => <><span className="select-option-label">{option.label}</span>
+            {option.count !== undefined && <span className="select-count">{counted.format(option.count)}</span>}
+            {isSelected && <PixelIcon name="check" size={18} />}</>}
         </ListBoxItem>)}
       </ListBox>
     </Popover>

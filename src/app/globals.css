@@ -1483,15 +1483,6 @@ body:has(.osd) .footer-bottom {
 .league-profile-form .app-field, .league-profile-form fieldset.league-track-field, .league-profile-education { margin-bottom: 18px; }
 .league-levels { grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); }
 .league-profile-form .league-actions .button { margin-top: 0; }
-.league-profile-form .dash-combo-control { display: flex; align-items: stretch; height: var(--control-h); border: 1px solid var(--control-line); background: white; }
-.league-profile-form .dash-combo-control:focus-within { border-color: var(--blue); outline: 2px solid #4285f43d; outline-offset: 2px; }
-.league-profile-form .dash-combobox[data-invalid] .dash-combo-control { border-color: #c24032; }
-.league-profile-form .app-field .dash-combo-control input { flex: 1; min-width: 0; height: auto; border: 0; outline: none; background: transparent; }
-.league-profile-form .dash-combo-trigger { flex: none; width: 44px; display: grid; place-items: center; padding: 0; border: 0; background: transparent; color: var(--muted); cursor: pointer; }
-.dash-combo-popover { width: var(--trigger-width); }
-.dash-combo-text { display: grid; gap: 1px; min-width: 0; }
-.dash-combo-text small { font-size: 11px; line-height: 1.5; font-weight: 400; color: var(--muted); }
-.dash-combo-empty { margin: 0; padding: 10px; font-size: 13px; line-height: 1.6; color: var(--muted); }
 /* The team home on Daftar (#459): "Langkah berikutnya", then the Profil, Tim and Pendaftaran steps, phone width first. */
 .league-next { border-left: 3px solid var(--blue); }
 .league-daftar .league-next .league-deadline { display: flex; flex-wrap: wrap; gap: 4px 12px; margin: 0; font-size: 14px; }
@@ -1547,27 +1538,65 @@ body:has(.osd) .footer-bottom {
 .league-step-body > .league-find-team { margin-top: 20px; }
 .league-daftar .app-panel > .league-find-team-note { margin: 14px 0 0; font-size: 13px; color: var(--muted); }
 .league-daftar > .league-actions { margin-top: 28px; }
-/* The captain's payment on the Pendaftaran step (#461): the method, then the QRIS code or the VA number, and its expiry. */
-.league-step-body > .league-pay, .league-step-body > .league-pay-wait { margin-top: 20px; }
-.league-pay > .app-notice { margin: 0 0 16px; }
+/* The captain's payment on the Pendaftaran step (#461), one state at a time (#756): its head (a pixel mark tinted by
+   the state, the state's name and one line), then the form, the code to pay, or what to do after it expired or failed. */
+.league-step-body > .league-pay { margin-top: 20px; container-type: inline-size; }
 .league-step-body > .league-test-price { margin: 0; }
 .league-team-facts .league-fact-wide { grid-column: 1 / -1; }
-.league-pay fieldset { border: 0; padding: 0; margin: 16px 0 0; min-width: 0; }
+.league-team-facts dd small { display: block; margin-top: 2px; font-size: 12px; font-weight: 400; line-height: 1.4; color: var(--muted); }
+.league-pay-head { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 4px 14px; align-items: center; }
+.league-pay-mark { grid-row: span 2; align-self: start; display: grid; place-items: center; width: 36px; height: 36px; border: 2px solid var(--ink); background: #e7eefa; color: var(--blue); box-shadow: 2px 2px 0 var(--ink); }
+.league-pay[data-state="expired"] .league-pay-mark { background: #fff0c5; color: #785511; }
+.league-pay[data-state="failed"] .league-pay-mark { background: #fde6e2; color: #b23729; }
+.league-pay[data-state="received"] .league-pay-mark { background: #dfeedd; color: #2e692e; }
+.league-pay-head h3 { margin: 0; font-size: 19px; font-weight: 600; line-height: 1.3; text-wrap: balance; }
+.league-pay-head p { max-width: 68ch; margin: 0; font-size: 14px; line-height: 1.6; }
+.league-pay-head + * { margin-top: 22px; }
+.league-pay > p { margin-bottom: 0; }
+.league-pay fieldset { border: 0; padding: 0; margin: 0; min-width: 0; }
 .league-pay .league-track span { display: grid; gap: 2px; }
 .league-pay .league-track small { font-size: 12px; font-weight: 400; color: var(--muted); }
-/* Each method's total and service fee (#611), and the breakdown above the QR or VA number. */
+/* Each method's total and service fee (#611). */
 .league-pay .league-track .league-pay-total { margin-top: 6px; font-size: 16px; font-weight: 600; }
-.league-pay > .league-pay-breakdown { margin: 0 0 16px; font-size: 14px; }
-.league-team-facts dd small { display: block; margin-top: 2px; font-size: 12px; font-weight: 400; line-height: 1.4; color: var(--muted); }
 .league-pay .select-field { margin-top: 16px; }
-.league-pay > .field-hint { margin: 14px 0 0; }
-.league-pay-wait { padding: 22px; border: 1px solid #d5dcd0; background: #fffefa; }
-.league-qris { display: grid; justify-items: center; gap: 12px; margin: 0; }
-.league-qris svg { display: block; width: min(100%, 280px); height: auto; border: 1px solid var(--line); }
-.league-qris figcaption { max-width: 36ch; font-size: 14px; text-align: center; }
-.league-pay .league-va { margin-top: 0; }
-.league-va-copy { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin: 12px 0 0; }
-.league-pay .league-deadline { display: flex; flex-wrap: wrap; gap: 4px 12px; margin: 16px 0 0; font-size: 14px; }
+.league-pay .field-hint, .league-pay .field-error { margin: 14px 0 0; }
+.league-pay-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 22px; margin-top: 18px; }
+.league-pay .league-pay-actions .button { margin-top: 0; }
+.league-pay-head + .league-pay-actions { margin-top: 22px; }
+.league-pay-actions .text-button { font-size: 14px; font-weight: 500; }
+.league-pay .league-pay-note strong { color: var(--ink); }
+/* The code to pay: on a phone the countdown, the QR or VA number, the breakdown and the note in one column; where the
+   panel is wide, the code on the left and the rest beside it. The last 30 seconds turn the clock red. */
+.league-pay-code { display: grid; gap: 20px; grid-template-areas: "timer" "code" "receipt" "note"; }
+.league-pay-timer { grid-area: timer; display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px; }
+.league-pay-clock { display: grid; gap: 5px; margin: 0; padding: 8px 14px 7px; border: 2px solid var(--ink); background: #fff; box-shadow: 3px 3px 0 var(--ink); }
+.league-pay-clock small { color: var(--muted); font: 400 10px/1 var(--font-vcr), var(--font-pixel), monospace; letter-spacing: .08em; text-transform: uppercase; }
+.league-pay-clock b { color: var(--ink); font: 400 30px/1 var(--font-vcr), var(--font-pixel), monospace; font-variant-numeric: tabular-nums; }
+.league-pay-timer[data-urgent="true"] .league-pay-clock { border-color: #b23729; box-shadow: 3px 3px 0 #b23729; }
+.league-pay-timer[data-urgent="true"] .league-pay-clock b { color: #b23729; }
+.league-pay-until { margin: 0; font-size: 14px; }
+.league-qris { grid-area: code; display: grid; justify-items: center; margin: 0; }
+.league-qris svg { display: block; width: min(100%, 280px); height: auto; padding: 10px; border: 2px solid var(--ink); background: #fff; }
+.league-va { grid-area: code; }
+.league-va .league-team-facts { margin: 0; }
+.league-va .league-va-number { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px; }
+.league-pay-receipt { grid-area: receipt; display: grid; gap: 6px; max-width: 420px; margin: 0; font-size: 14px; }
+.league-pay-receipt div { display: flex; justify-content: space-between; gap: 16px; }
+.league-pay-receipt dd { margin: 0; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.league-pay-receipt .league-pay-receipt-total { margin-top: 4px; padding-top: 10px; border-top: 2px dashed var(--ink); font-size: 17px; font-weight: 600; }
+.league-pay-code > .league-pay-note { grid-area: note; max-width: 68ch; margin: 0; }
+@container (max-width: 619px) { .league-pay-head p { grid-column: 1 / -1; } }
+@container (min-width: 620px) {
+  .league-pay-code { grid-template-columns: auto minmax(0, 1fr); grid-template-areas: "code timer" "code receipt" "code note"; align-content: start; column-gap: 32px; }
+  .league-pay-code:has(.league-va) { grid-template-columns: minmax(0, 1fr); grid-template-areas: "timer" "code" "receipt" "note"; }
+  .league-va .league-team-facts { grid-template-columns: minmax(0, 1fr) minmax(0, 2fr); }
+  .league-qris svg { width: 248px; }
+}
+/* After a failed try: what to do if it keeps failing. */
+.league-pay-help { margin-top: 24px; padding-top: 18px; border-top: 1px solid var(--line); }
+.league-pay-help h4 { margin: 0 0 8px; font-size: 14px; font-weight: 600; }
+.league-pay-help ul { display: grid; gap: 6px; max-width: 68ch; margin: 0; padding-left: 18px; list-style: square; font-size: 14px; line-height: 1.6; }
+.league-pay-help a { font-weight: 600; text-decoration: underline; text-underline-offset: 3px; }
 @media (min-width: 640px) {
   .league-daftar .app-panel { padding: 36px; }
   .league-tracks { grid-template-columns: repeat(3, minmax(0, 1fr)); }
@@ -2329,3 +2358,22 @@ body:has(.osd) .footer-bottom {
 .league-action-soon:hover { background: var(--paper); }
 .league-daftar-soon .league-countdown { justify-items: start; margin: 18px 0 6px; }
 .league-daftar-soon .league-actions { flex-wrap: wrap; align-items: center; }
+
+/*
+ * The league's maintenance popup: a sign on paper in the league's pixel world, ink border and the hard ink shadow its
+ * countdown units carry, over a dimmed page. It rises once into place; with motion off it simply appears.
+ */
+.league-maintenance { width: min(440px, calc(100vw - 32px)); max-height: calc(100svh - 32px); margin: auto; padding: 28px 24px 24px; overflow: auto; border: 2px solid var(--ink); background-color: var(--paper); background-image: var(--paper-grid); background-size: 20px 20px; color: var(--ink); box-shadow: 6px 6px 0 var(--ink); text-align: center; }
+.league-maintenance::backdrop { background: #172d43a6; }
+.league-maintenance[open] { animation: league-maintenance-in .32s cubic-bezier(.16, 1, .3, 1) both; }
+@keyframes league-maintenance-in { from { opacity: 0; transform: translateY(12px); } }
+[data-motion="off"] .league-maintenance[open] { animation: none; }
+@media (prefers-reduced-motion: reduce) { .league-maintenance[open] { animation: none; } }
+.league-maintenance-sign { display: grid; place-items: center; width: 56px; height: 56px; margin: 0 auto 18px; border: 2px solid var(--ink); background: #fbbc04; color: var(--ink); box-shadow: 3px 3px 0 var(--ink); }
+.league-maintenance h2 { margin: 0 0 10px; font: 400 clamp(22px, 6vw, 28px)/1.1 var(--font-vcr), var(--font-pixel), monospace; letter-spacing: .02em; text-transform: uppercase; text-wrap: balance; }
+.league-maintenance p { margin: 0 auto; max-width: 36ch; color: #34475a; line-height: 1.55; text-wrap: pretty; }
+.league-maintenance-until { display: grid; justify-items: center; gap: 6px; margin: 20px 0 22px; padding: 14px 12px; border: 2px solid var(--ink); background: #fff; }
+.league-maintenance-until span { color: var(--muted); font: 400 11px/1 var(--font-vcr), var(--font-pixel), monospace; letter-spacing: .08em; text-transform: uppercase; }
+.league-maintenance-until strong { font-weight: 600; font-variant-numeric: tabular-nums; }
+.league-maintenance-until small { color: var(--blue); font: 400 13px/1 var(--font-vcr), var(--font-pixel), monospace; text-transform: uppercase; }
+.league-maintenance .button { width: 100%; justify-content: center; }

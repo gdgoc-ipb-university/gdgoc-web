@@ -5,11 +5,15 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { api, components, internal } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
 import schema from "./schema";
-import { withSeededRoles } from "./roles.testing";
+import { giveRole, withSeededRoles } from "./roles.testing";
 import { catalystCohort } from "../src/lib/cohort";
 
 const modules = import.meta.glob("./**/*.ts");
 const page = { numItems: 20, cursor: null };
+// Every submission on one page, for tests that read them all.
+const everySubmission = { search: "", review: "all", page: 1, pageSize: 100 } as const;
+// Everyone who has not submitted on one page, for tests that read them all.
+const everyMissing = { page: 1, pageSize: 100 };
 const hour = 3600000;
 
 function setup() { const t = convexTest(schema, modules); betterAuthTest.register(t); return withSeededRoles(t); }
@@ -29,6 +33,11 @@ async function account(t: Test, email: string, { verified = true, onboarded = tr
 }
 const enrol = (t: Test, cohortId: Id<"cohorts">, email: string, role: string, extra: { ownerId?: string; status?: "active" | "withdrawn" } = {}) =>
   t.run((ctx) => ctx.db.insert("enrolments", { cohortId, email, name: email.split("@")[0], role, status: "active", importedAt: Date.now(), importedBy: "test", ...extra }));
+
+// Every participant of a cohort on one page of the roster table (#685).
+type Caller = { query: Test["query"] };
+const everyone = (caller: Caller, cohortId: Id<"cohorts">) =>
+  caller.query(api.cohorts.participants, { cohortId, search: "", role: "all", status: "all", team: "all", page: 1, pageSize: 100 }).then((result) => result.rows);
 const mentor = (t: Test, cohortId: Id<"cohorts">, ownerId: string, role: string) =>
   t.run((ctx) => ctx.db.insert("cohortMentors", { cohortId, ownerId, role, addedBy: "test", addedAt: Date.now() }));
 const dueAt = () => new Date(Date.now() + 48 * hour).toISOString().slice(0, 16);
@@ -124,16 +133,16 @@ describe("cohorts", () => {
     });
     expect(await titles(hacker)).toEqual([]);
     expect(await hacker.query(api.assignments.get, { id: hackerTask })).toBeNull();
-    expect((await owner.query(api.assignments.submissions, { id: hackerTask, paginationOpts: page })).page).toHaveLength(1);
+    expect((await owner.query(api.assignments.submissions, { id: hackerTask, ...everySubmission })).rows).toHaveLength(1);
   });
 
   it("lets a role's mentors review that role's assignments, without emails or management", async () => {
     const { t, hacker, hackerMentor, cohort, hackerTask, allTask } = await world();
     await hacker.mutation(api.assignments.submit, { assignmentId: hackerTask, revision: 0, answer: "Selesai", fileIds: [] });
-    const submissions = await hackerMentor.query(api.assignments.submissions, { id: hackerTask, paginationOpts: page });
-    expect(submissions.page).toHaveLength(1);
-    expect(submissions.page[0].email).toBe("");
-    const submission = submissions.page[0];
+    const submissions = await hackerMentor.query(api.assignments.submissions, { id: hackerTask, ...everySubmission });
+    expect(submissions.rows).toHaveLength(1);
+    expect(submissions.rows[0].email).toBe("");
+    const submission = submissions.rows[0];
     await hackerMentor.mutation(api.assignments.review, { submissionId: submission._id, submissionRevision: submission.revision, score: 90, feedback: "Rapi." });
     expect((await hackerMentor.query(api.assignments.reviewing, {})).map((item) => item.title).sort()).toEqual(["Tugas Hacker", "Tugas semua peran"]);
     // Mentors are not participants: they review but do not get the tasks to submit.
@@ -144,27 +153,27 @@ describe("cohorts", () => {
     const hustlerMentor = await account(t, "mentor-hustler@example.com");
     await mentor(t, cohort, hustlerMentor.id, "hustler");
     expect((await hustlerMentor.query(api.assignments.reviewing, {})).map((item) => item.title)).toEqual(["Tugas semua peran"]);
-    await expect(hustlerMentor.query(api.assignments.submissions, { id: hackerTask, paginationOpts: page })).rejects.toThrow("penilai tugas ini");
-    expect((await hustlerMentor.query(api.assignments.submissions, { id: allTask, paginationOpts: page })).page).toHaveLength(0);
+    await expect(hustlerMentor.query(api.assignments.submissions, { id: hackerTask, ...everySubmission })).rejects.toThrow("penilai tugas ini");
+    expect((await hustlerMentor.query(api.assignments.submissions, { id: allTask, ...everySubmission })).rows).toHaveLength(0);
   });
 
   it("counts a cohort assignment's missing submissions from its participants, not community tags", async () => {
     const { owner, hacker, allTask } = await world();
     await hacker.mutation(api.assignments.submit, { assignmentId: allTask, revision: 0, answer: "Selesai", fileIds: [] });
-    const all = await owner.query(api.assignments.missing, { id: allTask });
+    const all = await owner.query(api.assignments.missing, { id: allTask, ...everyMissing });
     expect(all).toMatchObject({ active: 2, submitted: 1 });
-    expect(all.missing.map((row) => row.name)).toEqual(["Nama hustler"]);
+    expect(all.rows.map((row) => row.name)).toEqual(["Nama hustler"]);
   });
 
   it("counts participants who have not signed in as missing, with their email for staff only", async () => {
     const { t, owner, hackerMentor, cohort, hackerTask } = await world();
     await enrol(t, cohort, "belum@example.com", "hacker");
     await enrol(t, cohort, "keluar@example.com", "hacker", { status: "withdrawn" });
-    const staff = await owner.query(api.assignments.missing, { id: hackerTask });
+    const staff = await owner.query(api.assignments.missing, { id: hackerTask, ...everyMissing });
     expect(staff).toMatchObject({ active: 2, submitted: 0 });
-    expect(staff.missing.map((row) => [row.name, row.email, row.unclaimed])).toEqual([["belum", "belum@example.com", true], ["Nama hacker", "hacker@example.com", false]]);
-    const mentorView = await hackerMentor.query(api.assignments.missing, { id: hackerTask });
-    expect(mentorView.missing.map((row) => [row.name, row.email])).toEqual([["belum", ""], ["Nama hacker", ""]]);
+    expect(staff.rows.map((row) => [row.name, row.email, row.unclaimed])).toEqual([["belum", "belum@example.com", true], ["Nama hacker", "hacker@example.com", false]]);
+    const mentorView = await hackerMentor.query(api.assignments.missing, { id: hackerTask, ...everyMissing });
+    expect(mentorView.rows.map((row) => [row.name, row.email])).toEqual([["belum", ""], ["Nama hacker", ""]]);
   });
 
   it("deletes an account's enrolments, unclaimed ones for its email, and mentor grants", async () => {
@@ -198,12 +207,12 @@ describe("roster and import (#104)", () => {
     expect(await owner.mutation(api.cohorts.importEnrolments, { cohortId: cohort, rows: [
       { email: " Rania@Example.com", name: "Rania  Putri", role: "hipster" }, { email: "budi@example.com", name: "Budi", role: "hacker" },
     ] })).toEqual({ added: 2, updated: 0, unchanged: 0, linked: 1 });
-    const roster = await owner.query(api.cohorts.roster, { slug: "catalyst-2026" });
-    expect(roster?.rows.map((row) => [row.email, row.name, row.role, row.ownerId === member.id, row.fullName]).sort()).toEqual([
+    const roster = await everyone(owner, cohort);
+    expect(roster.map((row) => [row.email, row.name, row.role, row.ownerId === member.id, row.fullName]).sort()).toEqual([
       ["budi@example.com", "Budi", "hacker", false, null], ["rania@example.com", "Rania Putri", "hipster", true, "Nama rania"],
     ]);
 
-    const budi = roster!.rows.find((row) => row.email === "budi@example.com")!;
+    const budi = roster.find((row) => row.email === "budi@example.com")!;
     await owner.mutation(api.cohorts.setStatus, { id: budi._id, status: "withdrawn" });
     expect(await owner.mutation(api.cohorts.importEnrolments, { cohortId: cohort, rows: [
       { email: "rania@example.com", name: "Rania Putri", role: "hipster" }, { email: "budi@example.com", name: "Budi Santoso", role: "hustler" },
@@ -282,7 +291,7 @@ describe("roster and import (#104)", () => {
   it("exports active participants for Bevy to owners only, with the profile name once signed in", async () => {
     const { t, owner, cohort } = await staffWithCohort();
     const admin = await account(t, "admin@example.com");
-    await owner.mutation(api.dashboard.setRole, { ownerId: admin.id, role: "admin" });
+    await giveRole(t, owner, admin.id, "admin");
     await account(t, "rania@example.com");
     await owner.mutation(api.cohorts.importEnrolments, { cohortId: cohort, rows: [
       { email: "rania@example.com", name: "Rania P", role: "hacker" }, { email: "budi@example.com", name: "Budi", role: "hipster" }, { email: "eka@example.com", name: "Eka", role: "hustler" },
@@ -298,6 +307,52 @@ describe("roster and import (#104)", () => {
   it("returns null for an unknown cohort", async () => {
     const { owner } = await staffWithCohort();
     expect(await owner.query(api.cohorts.roster, { slug: "tidak-ada" })).toBeNull();
+  });
+
+  it("serves participants a page at a time by role, status and team, searching names and emails (#685)", async () => {
+    const { t, owner, cohort } = await staffWithCohort();
+    const rania = await account(t, "rania@example.com");
+    await enrol(t, cohort, "rania@example.com", "hipster", { ownerId: rania.id });
+    await enrol(t, cohort, "budi@example.com", "hacker");
+    await enrol(t, cohort, "citra@example.com", "hacker", { status: "withdrawn" });
+    const dina = await enrol(t, cohort, "dina@example.com", "hustler");
+    await enrol(t, cohort, "eka@example.com", "hacker");
+    const team = await owner.mutation(api.cohorts.createTeam, { cohortId: cohort, name: "Tim Kopi" });
+    await owner.mutation(api.cohorts.setTeam, { id: dina, teamId: team });
+    type Args = { search: string; role: string; status: "all" | "claimed" | "unclaimed" | "withdrawn"; team: "all" | "none"; page: number; pageSize: number };
+    const page = (args: Partial<Args>) => owner.query(api.cohorts.participants, { cohortId: cohort, search: "", role: "all", status: "all", team: "all", page: 1, pageSize: 25, ...args });
+    const names = async (args: Partial<Args>) => (await page(args)).rows.map((row) => row.name);
+
+    const all = await page({});
+    expect(all.rows.map((row) => row.name)).toEqual(["budi", "citra", "dina", "eka", "rania"]);
+    expect(all.counts).toEqual({ all: 5, hacker: 3, hipster: 1, hustler: 1 });
+    expect(all.rows[4]).toMatchObject({ fullName: "Nama rania", campus: "SMK Negeri 1 Bogor", teamId: null });
+    expect(await names({ role: "hacker" })).toEqual(["budi", "citra", "eka"]);
+    expect(await names({ status: "claimed" })).toEqual(["rania"]);
+    expect(await names({ status: "unclaimed" })).toEqual(["budi", "dina", "eka"]);
+    expect(await names({ status: "withdrawn" })).toEqual(["citra"]);
+    // Without a team: active participants only, so neither the withdrawn one nor the one in a team.
+    const loose = await page({ team: "none" });
+    expect(loose.rows.map((row) => row.name)).toEqual(["budi", "eka", "rania"]);
+    expect(loose.counts).toEqual({ all: 3, hacker: 2, hipster: 1, hustler: 0 });
+    // The profile name through the search index, an email, and the form's name.
+    expect(await names({ search: "Nama" })).toEqual(["rania"]);
+    expect(await names({ search: "budi@" })).toEqual(["budi"]);
+    expect(await names({ search: "EKA" })).toEqual(["eka"]);
+    // Two a page, and a page past the end comes back as the last.
+    expect(await page({ page: 2, pageSize: 2 })).toMatchObject({ rows: [{ name: "dina" }, { name: "eka" }], total: 5, page: 2, pageCount: 3 });
+    expect(await page({ page: 9, pageSize: 2 })).toMatchObject({ rows: [{ name: "rania" }], page: 3 });
+
+    // The roster gives the counts, and the team section's page (#787) the teams and who has none, by name, without emails.
+    const roster = (await owner.query(api.cohorts.roster, { slug: "catalyst-2026" }))!;
+    expect(roster.counts).toEqual({ participants: 5, active: 4, claimed: 1 });
+    expect(roster).not.toHaveProperty("members");
+    const teamPage = await owner.query(api.cohorts.teamList, { cohortId: cohort, page: 1, pageSize: 25 });
+    expect(teamPage).toMatchObject({ rows: [{ _id: team, name: "Tim Kopi", members: [{ name: "dina", role: "hustler" }] }], active: 4, assigned: 1, total: 1 });
+    expect(teamPage.unassigned.map((row) => [row.name, row.role])).toEqual([["budi", "hacker"], ["eka", "hacker"], ["rania", "hipster"]]);
+    expect(JSON.stringify(teamPage)).not.toContain("@");
+    // The import reads every participant, withdrawn too, to tell new rows from updates.
+    expect((await owner.query(api.cohorts.importRoster, { cohortId: cohort })).map((row) => row.email).sort()).toEqual(["budi@example.com", "citra@example.com", "dina@example.com", "eka@example.com", "rania@example.com"]);
   });
 });
 
@@ -341,7 +396,7 @@ describe("role tasks and mentors (#105)", () => {
     expect(await t.run(async (ctx) => (await ctx.db.get(hackerTask))!.reviewers ?? [])).toEqual([]);
 
     await hacker.mutation(api.assignments.submit, { assignmentId: hackerTask, revision: 0, answer: "Selesai", fileIds: [] });
-    const [submission] = (await hackerMentor.query(api.assignments.submissions, { id: hackerTask, paginationOpts: page })).page;
+    const [submission] = (await hackerMentor.query(api.assignments.submissions, { id: hackerTask, ...everySubmission })).rows;
     await hackerMentor.mutation(api.assignments.requestRevision, { submissionId: submission._id, submissionRevision: submission.revision, note: "Tambahkan README." });
     expect(await hacker.query(api.assignments.get, { id: hackerTask })).toMatchObject({ submission: { feedback: "Tambahkan README.", revisionRequestedAt: expect.any(Number) } });
     await hacker.mutation(api.assignments.submit, { assignmentId: hackerTask, revision: 1, answer: "Sudah ada README.", fileIds: [] });
@@ -354,11 +409,11 @@ describe("role tasks and mentors (#105)", () => {
     const hipsterSubmission = await t.run(async (ctx) => (await ctx.db.query("assignmentSubmissions").withIndex("by_assignment_owner", (q) => q.eq("assignmentId", hipsterTask).eq("ownerId", hipster.id)).unique())!);
     expect(await hackerMentor.query(api.assignments.get, { id: hipsterTask })).toBeNull();
     expect((await hackerMentor.query(api.assignments.reviewing, {})).map((item) => item.title)).not.toContain("Tugas Hipster");
-    await expect(hackerMentor.query(api.assignments.submissions, { id: hipsterTask, paginationOpts: page })).rejects.toThrow("penilai tugas ini");
-    await expect(hackerMentor.query(api.assignments.missing, { id: hipsterTask })).rejects.toThrow("penilai tugas ini");
+    await expect(hackerMentor.query(api.assignments.submissions, { id: hipsterTask, ...everySubmission })).rejects.toThrow("penilai tugas ini");
+    await expect(hackerMentor.query(api.assignments.missing, { id: hipsterTask, ...everyMissing })).rejects.toThrow("penilai tugas ini");
     await expect(hackerMentor.mutation(api.assignments.review, { submissionId: hipsterSubmission._id, submissionRevision: 1, score: 10, feedback: "" })).rejects.toThrow("penilai tugas ini");
     await expect(hackerMentor.mutation(api.assignments.requestRevision, { submissionId: hipsterSubmission._id, submissionRevision: 1, note: "Ulang." })).rejects.toThrow("penilai tugas ini");
-    expect((await hipsterMentor.query(api.assignments.submissions, { id: hipsterTask, paginationOpts: page })).page).toHaveLength(1);
+    expect((await hipsterMentor.query(api.assignments.submissions, { id: hipsterTask, ...everySubmission })).rows).toHaveLength(1);
   });
 
   it("lets staff add and remove a role's mentors by account, with the access log, and lists them on the roster", async () => {
@@ -423,15 +478,14 @@ describe("teams (#107)", () => {
   });
 
   it("keeps each participant in one team, refuses other cohorts and withdrawn participants, and shows the team on the roster", async () => {
-    const { t, owner, idOf, unclaimed, create } = await teams();
+    const { t, owner, cohort, idOf, unclaimed, create } = await teams();
     const one = await create("Tim 1");
     const two = await create("Tim 2");
     const set = (email: string, teamId: Id<"teams"> | null) => owner.mutation(api.cohorts.setTeam, { id: idOf(email), teamId });
     await set("hacker@example.com", one);
     await set("hacker@example.com", two); // moves, never in both
     await owner.mutation(api.cohorts.setTeam, { id: unclaimed, teamId: one }); // not signed in yet is fine
-    const roster = (await owner.query(api.cohorts.roster, { slug: "catalyst-2026" }))!;
-    expect(Object.fromEntries(roster.rows.map((row) => [row.email, row.teamId]))).toMatchObject({ "hacker@example.com": two, "belum@example.com": one, "hipster@example.com": null });
+    expect(Object.fromEntries((await everyone(owner, cohort)).map((row) => [row.email, row.teamId]))).toMatchObject({ "hacker@example.com": two, "belum@example.com": one, "hipster@example.com": null });
     await set("hacker@example.com", null);
     expect(await t.run(async (ctx) => (await ctx.db.get(idOf("hacker@example.com")))!.teamId ?? null)).toBeNull();
 
@@ -440,6 +494,28 @@ describe("teams (#107)", () => {
     await expect(set("hacker@example.com", elsewhere)).rejects.toThrow("bukan tim GDGoC Catalyst");
     await owner.mutation(api.cohorts.setStatus, { id: idOf("hipster@example.com"), status: "withdrawn" });
     await expect(set("hipster@example.com", one)).rejects.toThrow("Aktifkan kembali");
+  });
+
+  it("pages the teams by name, with members' profile names and who has no team by the form's name, for staff (#787)", async () => {
+    const { owner, outsider, cohort, idOf, unclaimed, create } = await teams();
+    const made: Id<"teams">[] = [];
+    for (let index = 1; index <= 12; index++) made.push(await create(`Tim ${index}`));
+    await owner.mutation(api.cohorts.setTeam, { id: idOf("hacker@example.com"), teamId: made[11] });
+    await owner.mutation(api.cohorts.setTeam, { id: idOf("hipster@example.com"), teamId: made[11] });
+    await owner.mutation(api.cohorts.setTeam, { id: unclaimed, teamId: made[0] });
+    const read = (page: number, pageSize = 5) => owner.query(api.cohorts.teamList, { cohortId: cohort, page, pageSize });
+
+    const first = await read(1);
+    expect(first).toMatchObject({ total: 12, page: 1, pageCount: 3, active: 4, assigned: 3 });
+    // By name, numbers in order.
+    expect(first.rows.map((row) => row.name)).toEqual(["Tim 1", "Tim 2", "Tim 3", "Tim 4", "Tim 5"]);
+    expect(first.rows[0].members).toEqual([{ _id: unclaimed, name: "belum", role: "hustler" }]);
+    const last = await read(9);
+    expect(last).toMatchObject({ page: 3, pageCount: 3 });
+    expect(last.rows.map((row) => [row.name, row.members.map((member) => member.name)])).toEqual([["Tim 11", []], ["Tim 12", ["Nama hacker", "Nama hipster"]]]);
+    expect(first.unassigned).toEqual([{ _id: idOf("hustler@example.com"), name: "hustler", role: "hustler" }]);
+    expect((await read(1, 500)).pageSize).toBe(100);
+    await expect(outsider.query(api.cohorts.teamList, { cohortId: cohort, page: 1, pageSize: 25 })).rejects.toThrow("hanya untuk pemegang izin");
   });
 
   it("deletes a team by clearing its participants' team", async () => {
@@ -514,7 +590,7 @@ describe("participant overview (#106)", () => {
   it("is empty for a member who is not enrolled, a withdrawn participant, and a cohort that ended", async () => {
     const { owner, hacker, hustler, outsider, cohort } = await world();
     expect(await outsider.query(api.cohorts.mine, {})).toEqual([]);
-    const rows = (await owner.query(api.cohorts.roster, { slug: "catalyst-2026" }))!.rows;
+    const rows = await everyone(owner, cohort);
     await owner.mutation(api.cohorts.setStatus, { id: rows.find((row) => row.email === "hustler@example.com")!._id, status: "withdrawn" });
     expect(await hustler.query(api.cohorts.mine, {})).toEqual([]);
     await owner.mutation(api.cohorts.update, { id: cohort, values: catalystCohort, status: "ended" });

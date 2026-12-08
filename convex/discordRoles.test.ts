@@ -5,7 +5,7 @@ import { createFunctionHandle } from "convex/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { api, components, internal } from "./_generated/api";
 import schema from "./schema";
-import { withSeededRoles } from "./roles.testing";
+import { giveRole, withSeededRoles } from "./roles.testing";
 import { retryDelays } from "./discordApi";
 import { reconcilePage, reconcileSpacingMs } from "./discordRoles";
 
@@ -505,7 +505,7 @@ describe("Discord roles for staff", () => {
   async function staff(t: T) {
     const owner = await account(t, "owner@example.com");
     const admin = await account(t, "admin@example.com");
-    await owner.mutation(api.dashboard.setRole, { ownerId: admin.id, role: "admin" });
+    await giveRole(t, owner, admin.id, "admin");
     return { owner, admin };
   }
 

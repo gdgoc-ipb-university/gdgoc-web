@@ -1,13 +1,22 @@
 /**
- * For test fixtures while the old grants live beside roles (#698–#702): a convex-test instance that runs
- * `access:seedRoles` before every function call, as if the migration had just run over whatever the fixture wrote, so a
- * profile written with `role: "admin"` or a grant holds its system role. Goes with the old grants in #702. The two dots
- * in the name keep it out of the deployed functions.
+ * Role helpers for test fixtures. The two dots in the name keep them out of the deployed functions.
+ *
+ * `giveRole` and `takeRole` give and take a system role through `roles.assign` and `roles.unassign`, as staff do from
+ * a member's page. `withSeededRoles` makes sure the system roles exist, as `access:seedRoles` did on every deployment.
  */
-import { internal } from "./_generated/api";
+import type { TestConvex, TestConvexForDataModel } from "convex-test";
+import type { DataModelFromSchemaDefinition } from "convex/server";
+import { api, internal } from "./_generated/api";
+import type { Id } from "./_generated/dataModel";
+import type schema from "./schema";
+import type { systemRoles } from "../src/lib/permissions";
 
 const calls = new Set(["query", "mutation", "action"]);
 
+/**
+ * A convex-test instance that runs `access:seedRoles` before every function call, so the system roles exist whatever
+ * the fixture wrote, and a confirmed Core Team or BoD tag holds its tag role.
+ */
 export function withSeededRoles<T extends object>(t: T): T {
   const seed = (target: object) => (target as { mutation: (ref: unknown, args: object) => Promise<unknown> }).mutation(internal.access.seedRoles, {});
   const wrap = <U extends object>(target: U, root: object): U => new Proxy(target, {
@@ -20,4 +29,24 @@ export function withSeededRoles<T extends object>(t: T): T {
     },
   });
   return wrap(t, t);
+}
+
+type Test = Pick<TestConvex<typeof schema>, "mutation" | "run">;
+/** Whoever gives or takes the role: an owner, or anyone holding `roles.manage` and every key of the role. */
+type Caller = Pick<TestConvexForDataModel<DataModelFromSchemaDefinition<typeof schema>>, "mutation">;
+/** A system role given by hand. The tag roles follow the community tag and are never given. */
+export type GivenRole = Exclude<(typeof systemRoles)[number], { tagDivision: string }>["system"];
+
+/** A system role's ID, seeding the system roles first, as `access:seedRoles` does on a deployment. */
+export async function systemRoleId(t: Test, system: (typeof systemRoles)[number]["system"]): Promise<Id<"roles">> {
+  await t.mutation(internal.access.seedRoles, {});
+  return (await t.run((ctx) => ctx.db.query("roles").withIndex("by_system", (q) => q.eq("system", system)).unique()))!._id;
+}
+
+export async function giveRole(t: Test, by: Caller, ownerId: string, system: GivenRole) {
+  await by.mutation(api.roles.assign, { roleId: await systemRoleId(t, system), ownerId });
+}
+
+export async function takeRole(t: Test, by: Caller, ownerId: string, system: GivenRole) {
+  await by.mutation(api.roles.unassign, { roleId: await systemRoleId(t, system), ownerId });
 }

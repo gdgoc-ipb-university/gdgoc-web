@@ -4,13 +4,14 @@ import { internal } from "./_generated/api";
 import type { Doc } from "./_generated/dataModel";
 import { reply } from "./botApi";
 import { ngonlenin } from "./leaguePayments";
-import { finalCheckAfterMs } from "../src/lib/league-payment";
-import { checkSignature, readPayment, webhookHeaders } from "../src/lib/ngonlenin";
+import { lateReadsMs } from "../src/lib/league-payment";
+import { paidAttempt } from "./league";
+import { checkSignature, paymentState, readPayment, webhookEvent, webhookHeaders } from "../src/lib/ngonlenin";
 
 // How a Tech League payment becomes paid (#461, PRD 8.4): Ngonlenin's `payment.paid` webhook makes it fast, and a cron
-// that reads every pending payment each minute makes it sure, since the webhook is sent once, with a 10-second timeout
-// and no retry. Either way only Ngonlenin's own read (`GET /payments/:id`) marks an attempt paid, and only for the
-// attempt's amount.
+// that reads every pending payment each minute, until ten minutes after it expires, makes it sure, since the webhook is sent once, with a 10-second timeout
+// and no retry on the old API (the merchant API retries it, #755). Either way only Ngonlenin's own read marks an attempt
+// paid, and only for the attempt's amount.
 
 export const webhookPath = "/league/payments/ngonlenin";
 /** The largest webhook body read; Ngonlenin's is about 250 bytes. */
@@ -24,25 +25,33 @@ const rupiah = (amount: number) => `Rp${amount.toLocaleString("id-ID")}`;
 /**
  * Applies one read of Ngonlenin's payment to its attempt: paid for the attempt's amount marks it paid, however it was
  * before (a payment confirmed late, after it expired, still counts); paid for another amount fails it for staff to look
- * at; failed or cancelled fails it. `final` is the read after expiry: still pending there means expired. A read that
- * failed (null) changes nothing, so the next minute tries again.
+ * at; failed, cancelled, reversed or refunded fails it; expired or superseded expires it. `final` is the read after
+ * expiry: still pending there means expired. A read that failed (null) changes nothing, so the next minute tries again.
+ * The merchant API's read has no paid time, so the webhook's `paidAt` stands in for it.
+ *
+ * A team is settled once (#675): its paid state is its earliest paid attempt (`paidAttempt`). Should a second code of
+ * the same team be paid too, as when an old QR is paid while a new one is made, that attempt is still recorded paid,
+ * with a reason telling staff to return it, and changes nothing for the team.
  */
-async function settleAttempt(ctx: MutationCtx, row: Doc<"leaguePayments">, result: Read, via: "webhook" | "poll", final: boolean) {
+async function settleAttempt(ctx: MutationCtx, row: Doc<"leaguePayments">, result: Read, via: "webhook" | "poll", final: boolean, paidAt?: number) {
   if (row.status === "paid") return "paid" as const;
   const now = Date.now();
   if (!result) return "unconfirmed" as const;
   const checked = { checkedAt: now, updatedAt: now };
-  if (result.status === "paid") {
+  const state = paymentState(result.status);
+  if (state === "paid") {
     if (result.amount !== row.amount) {
       await ctx.db.patch(row._id, { ...checked, status: "failed", error: `Ngonlenin mencatat lunas ${rupiah(result.amount)}, bukan ${rupiah(row.amount)}.` });
       return "mismatch" as const;
     }
-    await ctx.db.patch(row._id, { ...checked, status: "paid", paidAt: result.paidAt ?? now, confirmedVia: via, error: undefined });
+    const earlier = await paidAttempt(ctx, row.teamId);
+    const reason = earlier ? `Pembayaran kedua: tim ini sudah lunas lewat ${earlier.reference}. Kembalikan ${rupiah(row.amount)} ke kapten.` : undefined;
+    await ctx.db.patch(row._id, { ...checked, status: "paid", paidAt: result.paidAt ?? paidAt ?? now, confirmedVia: via, error: undefined, ...(reason ? { reason } : {}) });
     return "paid" as const;
   }
-  if (row.status === "pending" && (result.status === "failed" || result.status === "cancelled")) {
+  if (row.status === "pending" && state === "failed") {
     await ctx.db.patch(row._id, { ...checked, status: "failed", error: `Ngonlenin: ${result.status}.` });
-  } else if (row.status === "pending" && final && result.status === "pending") {
+  } else if (row.status === "pending" && (state === "expired" || final)) {
     await ctx.db.patch(row._id, { ...checked, status: "expired" });
   } else {
     await ctx.db.patch(row._id, checked);
@@ -51,17 +60,21 @@ async function settleAttempt(ctx: MutationCtx, row: Doc<"leaguePayments">, resul
 }
 
 /**
- * Records a `payment.paid` webhook once per `paymentTransactionId`. Returns null for a replay, else the attempt it
- * names, if any. A store sale (`orderId`) that names no attempt is recorded as ignored and needs no read.
+ * Records a `payment.paid` webhook once per `paymentTransactionId`, so a delivery the merchant API retries is answered
+ * as a duplicate. Returns null for a replay, else the event and the attempt it names, by Ngonlenin's id or, on the
+ * merchant API, by our reference (which also gives the id to an attempt whose create answer was lost). A store sale
+ * (`orderId`) that names no attempt is recorded as ignored and needs no read.
  */
 export const receive = internalMutation({
-  args: { paymentTransactionId: v.string(), amount: v.optional(v.number()), paidAt: v.optional(v.number()), orderId: v.optional(v.string()) },
-  handler: async (ctx, args) => {
+  args: { paymentTransactionId: v.string(), orderReference: v.optional(v.string()), amount: v.optional(v.number()), paidAt: v.optional(v.number()), orderId: v.optional(v.string()) },
+  handler: async (ctx, { orderReference, ...args }) => {
     if (await ctx.db.query("leaguePaymentEvents").withIndex("by_transaction", (q) => q.eq("paymentTransactionId", args.paymentTransactionId)).first()) return null;
-    const attempt = await ctx.db.query("leaguePayments").withIndex("by_transaction", (q) => q.eq("paymentTransactionId", args.paymentTransactionId)).first();
+    const attempt = await ctx.db.query("leaguePayments").withIndex("by_transaction", (q) => q.eq("paymentTransactionId", args.paymentTransactionId)).first()
+      ?? (orderReference ? await ctx.db.query("leaguePayments").withIndex("by_reference", (q) => q.eq("reference", orderReference)).first() : null);
+    if (attempt && !attempt.paymentTransactionId) await ctx.db.patch(attempt._id, { paymentTransactionId: args.paymentTransactionId });
     const outcome = !attempt && args.orderId ? "ignored" as const : "received" as const;
     const eventId = await ctx.db.insert("leaguePaymentEvents", { ...args, receivedAt: Date.now(), outcome, ...(attempt ? { paymentId: attempt._id } : {}) });
-    return { eventId, known: Boolean(attempt), ignored: outcome === "ignored" };
+    return { eventId, ignored: outcome === "ignored", reference: attempt?.reference ?? orderReference ?? "" };
   },
 });
 
@@ -73,15 +86,16 @@ export const resolve = internalMutation({
     if (!event) return;
     const readFields = result ? { readStatus: result.status, readAmount: result.amount } : {};
     const attempt = event.paymentId && await ctx.db.get(event.paymentId);
-    const outcome = attempt ? await settleAttempt(ctx, attempt, result, "webhook", false) : "unmatched";
+    const outcome = attempt ? await settleAttempt(ctx, attempt, result, "webhook", false, event.paidAt) : "unmatched";
     await ctx.db.patch(eventId, { outcome, ...readFields });
   },
 });
 
 /**
- * Ngonlenin's `payment.paid` webhook (WEBHOOK.md). Without `NGONLENIN_WEBHOOK_SECRET` it answers 503. A missing, wrong
- * or more than five minutes old signature gets 400, as WEBHOOK.md asks; so does a body that isn't JSON. The dashboard's
- * test webhook and other events get 200 and change nothing. A payment is processed once: Ngonlenin's read decides.
+ * Ngonlenin's `payment.paid` webhook (WEBHOOK.md), in either body shape (`webhookEvent`). Without
+ * `NGONLENIN_WEBHOOK_SECRET` it answers 503. A missing, wrong or more than five minutes old signature gets 400, as
+ * WEBHOOK.md asks; so does a body that isn't JSON. The dashboard's test webhook and other events get 200 and change
+ * nothing. A payment is processed once: Ngonlenin's read decides.
  */
 export const webhook = httpAction(async (ctx, request) => {
   const secret = process.env.NGONLENIN_WEBHOOK_SECRET?.trim();
@@ -90,48 +104,48 @@ export const webhook = httpAction(async (ctx, request) => {
   if (raw.length > maxBody) return reply(413, { error: "too_large" });
   const check = await checkSignature(secret, { signature: request.headers.get(webhookHeaders.signature), timestamp: request.headers.get(webhookHeaders.timestamp) }, raw, Date.now());
   if (check !== "ok") return reply(400, { error: check === "stale" ? "stale_timestamp" : "invalid_signature" });
-  let body: Record<string, unknown>;
+  let body: unknown;
   try { body = JSON.parse(raw); } catch { return reply(400, { error: "bad_request" }); }
-  if (body?.test === true) return reply(200, { ok: true, test: true });
-  const event = request.headers.get(webhookHeaders.event) ?? body?.event;
-  const id = typeof body?.paymentTransactionId === "string" ? body.paymentTransactionId : "";
-  if (event !== "payment.paid" || !id) return reply(200, { ok: true, ignored: true });
-  const paidAt = typeof body.paidAt === "string" ? Date.parse(body.paidAt) : NaN;
-  const received = await ctx.runMutation(internal.ngonlenin.receive, {
-    paymentTransactionId: id, ...(typeof body.amount === "number" ? { amount: body.amount } : {}), ...(Number.isFinite(paidAt) ? { paidAt } : {}),
-    ...(typeof body.orderId === "string" && body.orderId ? { orderId: body.orderId } : {}),
-  });
+  const event = webhookEvent(request.headers.get(webhookHeaders.event), body && typeof body === "object" ? body as Record<string, unknown> : {});
+  if (event.kind === "test") return reply(200, { ok: true, test: true });
+  if (event.kind !== "paid") return reply(200, { ok: true, ignored: true });
+  const received = await ctx.runMutation(internal.ngonlenin.receive, event.paid);
   if (!received) return reply(200, { ok: true, duplicate: true });
   if (received.ignored) return reply(200, { ok: true, ignored: true });
   const config = ngonlenin();
-  await ctx.runMutation(internal.ngonlenin.resolve, { eventId: received.eventId, read: config ? readOf(await readPayment(config, id)) : null });
+  const payment = { paymentTransactionId: event.paid.paymentTransactionId, reference: received.reference };
+  await ctx.runMutation(internal.ngonlenin.resolve, { eventId: received.eventId, read: config ? readOf(await readPayment(config, payment)) : null });
   return reply(200, { ok: true });
 });
 
-/** Pending attempts to read at `now`: each until it expires, then once `finalCheckAfterMs` after, oldest read first. */
+/**
+ * Pending attempts to read at `now`, oldest read first: each until `lateReadsMs` after it expires, the read past that
+ * being its last (`final`).
+ */
 export const due = internalQuery({
   args: { now: v.number() },
   handler: async (ctx, { now }) => {
     const rows = await ctx.db.query("leaguePayments").withIndex("by_status", (q) => q.eq("status", "pending")).collect();
     return rows
-      .filter((row) => row.paymentTransactionId && row.expiresAt !== undefined && (now < row.expiresAt || now >= row.expiresAt + finalCheckAfterMs))
+      .filter((row) => row.paymentTransactionId && row.expiresAt !== undefined)
       .sort((a, b) => (a.checkedAt ?? 0) - (b.checkedAt ?? 0))
       .slice(0, 200)
-      .map((row) => ({ _id: row._id, paymentTransactionId: row.paymentTransactionId!, final: now >= row.expiresAt! }));
+      .map((row) => ({ _id: row._id, paymentTransactionId: row.paymentTransactionId!, reference: row.reference, final: now >= row.expiresAt! + lateReadsMs }));
   },
 });
 
+/** Applies a read to an attempt, for the poll and for the check before a new code (`leaguePayments.create`). */
 export const settle = internalMutation({
   args: { paymentId: v.id("leaguePayments"), read, final: v.boolean() },
   handler: async (ctx, { paymentId, read: result, final }) => {
     const row = await ctx.db.get(paymentId);
-    if (row) await settleAttempt(ctx, row, result, "poll", final);
+    return row ? await settleAttempt(ctx, row, result, "poll", final) : null;
   },
 });
 
 /**
- * Every minute (crons.ts): reads each pending payment at Ngonlenin until it expires and once after, so a lost webhook
- * only delays "Terdaftar". Ten reads at a time.
+ * Every minute (crons.ts): reads each pending payment at Ngonlenin until ten minutes after it expires, so a lost
+ * webhook only delays "Terdaftar". Ten reads at a time.
  */
 export const poll = internalAction({
   args: {},
@@ -141,7 +155,7 @@ export const poll = internalAction({
     const rows = await ctx.runQuery(internal.ngonlenin.due, { now: Date.now() });
     for (let start = 0; start < rows.length; start += 10) {
       await Promise.all(rows.slice(start, start + 10).map(async (row) => {
-        const result = readOf(await readPayment(config, row.paymentTransactionId));
+        const result = readOf(await readPayment(config, row));
         await ctx.runMutation(internal.ngonlenin.settle, { paymentId: row._id, read: result, final: row.final });
       }));
     }

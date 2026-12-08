@@ -65,7 +65,7 @@ vi.mock("convex/react", () => ({
   useMutation: (ref: FunctionReference<"mutation">) => ({ "league:importRegistrations": importRegistrations } as Record<string, unknown>)[getFunctionName(ref)] ?? vi.fn(async () => null),
 }));
 
-const viewer: DashboardViewer = { id: "me" as DashboardViewer["id"], name: "Saya", email: "me@example.com", role: "admin", active: true, onboarded: true, permissions: keysFor("admin"), roles: ["Admin"], memberType: null, division: null, tagConfirmed: false, campus: "", studyProgram: "", instagram: "", doorHelper: false, photo: null, photoUploaded: false };
+const viewer: DashboardViewer = { id: "me" as DashboardViewer["id"], name: "Saya", email: "me@example.com", role: "member", active: true, onboarded: true, permissions: keysFor("admin"), roles: ["Admin"], memberType: null, division: null, tagConfirmed: false, campus: "", studyProgram: "", instagram: "", doorHelper: false, photo: null, photoUploaded: false };
 const show = (permissions = keysFor("admin")) => render(<ViewerContext.Provider value={{ ...viewer, permissions }}><TechLeagueTeams /></ViewerContext.Provider>);
 const names = (name: string) => asked.filter(([asked]) => asked === name).map(([, args]) => args);
 
@@ -104,7 +104,7 @@ describe("Tech League for staff", () => {
     const table = screen.getByRole("table");
     const [, fajar, kabut, hujan, senja, pelangi] = within(table).getAllByRole("row");
     // A captain's request to remove a member (#672) waits for staff, who decide on the Pengunduran diri tab.
-    expect(fajar.textContent).toContain("Kapten minta mengeluarkan Bima Sakti, diajukan 2026-12-09 08:00 WIB.");
+    expect(fajar.textContent).toContain("Kapten minta mengeluarkan Bima Sakti, diajukan 9 Des 2026, 08.00 WIB.");
     expect(within(fajar).getByRole("link", { name: "Putuskan di Pengunduran diri" }).getAttribute("href")).toBe("/dashboard/tech-league?tab=pengunduran");
     expect(kabut.textContent).toContain("Tanpa kapten");
     expect(hujan.textContent).toContain("rania@example.com");
@@ -116,7 +116,7 @@ describe("Tech League for staff", () => {
     expect(table.textContent).not.toContain("bima");
     // "Daftar"'s lock (#459): wave, price, when (here before the guidebook was linked) and the deadline to pay.
     expect(senja.textContent).toContain("Menunggu pembayaran");
-    expect(senja.textContent).toContain("Gelombang awal · Harga belum ditetapkan · didaftarkan 2026-12-07 09:30 WIB, sebelum guidebook terbit · bayar sebelum 2099-12-12 23:59 WIB");
+    expect(senja.textContent).toContain("Gelombang awal · Harga belum ditetapkan · didaftarkan 7 Des 2026, 09.30 WIB, sebelum guidebook terbit · bayar sebelum 12 Des 2099, 23.59 WIB");
     expect(within(senja).getByRole("button", { name: "Tandai Tim Senja lunas" })).toBeTruthy();
     expect(within(pelangi).queryByRole("button", { name: /^Tandai/ })).toBeNull();
     // Only members link to a member page (#458).
@@ -150,7 +150,8 @@ describe("Tech League for staff", () => {
 
   it("opens a tab from its link without loading the teams", () => {
     window.history.replaceState(null, "", "/dashboard/tech-league?tab=karya");
-    answer = (name) => name === "leagueSubmissions:staffSubmissions" ? [] : summary;
+    const works = { rows: [], all: 0, total: 0, page: 1, pageSize: 25, pageCount: 1 };
+    answer = (name) => name === "leagueSubmissions:staffSubmissions" ? works : summary;
     show();
     expect(within(screen.getByRole("navigation", { name: "Bagian Tech League" })).getByRole("link", { name: "Karya 12" }).getAttribute("aria-current")).toBe("page");
     expect(screen.getByRole("heading", { name: "Karya" })).toBeTruthy();

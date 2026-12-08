@@ -111,19 +111,12 @@ export default defineSchema({
     // Community tag: Member from onboarding; Core Team, BoD and divisions only from staff (#156). Tags members chose
     // themselves before that stay until staff change or confirm them; profiles from before this field register as Member once.
     memberType: v.optional(memberType), division: v.optional(v.string()),
-    // Dashboard access. Owners come from APPRECIATION_ADMIN_EMAILS, never from this table.
-    role: v.optional(v.literal("admin")), deactivatedAt: v.optional(v.number()), accessUpdatedBy: v.optional(v.string()),
-    // Apresiasi review granted by an owner; separate from `role`, and suspended while deactivated.
-    appreciationReviewer: v.optional(v.boolean()),
+    // Dashboard access. Owners come from APPRECIATION_ADMIN_EMAILS, never from this table; everyone else's access comes
+    // from their roles (roleAssignments, and the tag roles of a confirmed tag). Deactivation suspends it.
+    deactivatedAt: v.optional(v.number()), accessUpdatedBy: v.optional(v.string()),
     // Set when staff set or confirm the community tag; cleared when the member changes it themselves. A confirmed
-    // Media & Creative Core Team or BoD tag also grants Apresiasi review (auth.reviewsByTag).
+    // Core Team or BoD tag holds its division's tag roles.
     tagConfirmedAt: v.optional(v.number()), tagConfirmedBy: v.optional(v.string()),
-    // The Tech Support queue granted by an owner, like `appreciationReviewer`; owners and admins handle it by role.
-    techSupportHandler: v.optional(v.boolean()),
-    // Review of Tech League registration documents (#520), granted by an owner the same way; owners and admins review by role.
-    leagueDocumentReviewer: v.optional(v.boolean()),
-    // Moderator Discord (#673), granted by an owner the same way: the Gogo page, its teachers included, and nothing else.
-    gogoModerator: v.optional(v.boolean()),
     // The member's own photo for the dashboard and the printed card (#146), ahead of the Google photo (photos.ts).
     photoStorageId: v.optional(v.id("_storage")), photoUploadedAt: v.optional(v.number()),
     // Set when the kenalan was finished from Tech League's path while its team registration was open (#464), which lets
@@ -387,6 +380,7 @@ export default defineSchema({
   })
     .index("by_team", ["teamId", "createdAt"])
     .index("by_transaction", ["paymentTransactionId"])
+    .index("by_reference", ["reference"])
     .index("by_status", ["status", "expiresAt"])
     .index("by_season", ["season", "createdAt"]),
   // A `payment.paid` webhook from Ngonlenin (#461), one row per `paymentTransactionId`: the first is processed, and a

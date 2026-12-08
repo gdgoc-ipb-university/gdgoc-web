@@ -34,4 +34,4 @@ The options were: keep adding booleans; a fixed list of roles in code; or roles 
 - Editing a role changes access for everyone holding it at once. The access log keeps each change with what was added or removed.
 - Owners remain the only way to manage roles until someone is given `roles.manage`. Giving it is itself limited to what the giver holds.
 - Per-object grants are not roles: a door helper, an assignment's reviewer or a cohort's mentor is still set on that gathering, assignment or cohort.
-- Until step 6 of #696, the old booleans and `role` are written beside the assignments. Code that adds a grant in that window must write both, or the preview shows a difference.
+- Until step 6 of #696 (#702), the old booleans and `role` were written beside the assignments, so the preview could compare them. #702 stopped writing and reading them, cleared them (`access:unsetOldGrants`) and dropped them from the schema.

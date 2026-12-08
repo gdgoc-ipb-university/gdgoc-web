@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Button, Dialog, Heading, Modal, ModalOverlay } from "react-aria-components/Modal";
 import { useMutation, useQuery } from "convex/react";
 import type { FunctionReturnType } from "convex/server";
@@ -15,7 +15,8 @@ import { LoadingPanel } from "../appreciation/shared";
 import { BackIllustration, MemberCard, PassArt, passFont } from "../member-card-face";
 import { QrCode } from "../qr-code";
 import { cardImagePng } from "./card-image";
-import { ConfirmDialog } from "./data-table";
+import { ConfirmDialog, Pagination, useKeptResult } from "./data-table";
+import { useListParams, useServerPage } from "./list-tools";
 
 type Card = NonNullable<FunctionReturnType<typeof api.cards.mine>>;
 
@@ -93,14 +94,26 @@ function CardActions({ card }: { card: Card }) {
   </section>;
 }
 
-/** The member's own check-ins at gatherings (#117). Lists only; rates wait for one check-in model with Catalyst (#109). */
+const historySpec = {};
+
+/**
+ * The member's own check-ins at gatherings (#117), a page at a time (#787), with the page in the URL. Lists only; rates
+ * wait for one check-in model with Catalyst (#109).
+ */
 function CheckInHistory() {
-  const rows = useQuery(api.gatherings.mine);
-  if (!rows) return null;
-  return <section className="app-panel member-card-history" aria-labelledby="history-title">
+  const list = useListParams(historySpec);
+  const { page, pageSize } = list.state;
+  const { data, reloading } = useKeptResult(useQuery(api.gatherings.mine, { page, pageSize }));
+  useServerPage(list, data && !reloading ? data.page : undefined);
+  const top = useRef<HTMLElement>(null);
+  if (!data) return null;
+  return <section ref={top} className="app-panel member-card-history dash-narrow-list" aria-labelledby="history-title">
     <h2 id="history-title">Riwayat kehadiran</h2>
-    {!rows.length ? <p className="app-small">Kehadiranmu di rapat dan kumpul member akan tercatat di sini setelah kartumu dipindai.</p>
-      : <ul>{rows.map((row) => <li key={row._id}><strong>{row.title}</strong><span className="app-small">{gatheringTimeLabel(row)} · {row.venue}</span><span className="app-small">Hadir {clockLabel(row.checkedInAt)}</span></li>)}</ul>}
+    {!data.total ? <p className="app-small">Kehadiranmu di rapat dan kumpul member akan tercatat di sini setelah kartumu dipindai.</p> : <>
+      <ul aria-busy={reloading}>{data.rows.map((row) => <li key={row._id}><strong>{row.title}</strong><span className="app-small">{gatheringTimeLabel(row)} · {row.venue}</span><span className="app-small">Hadir {clockLabel(row.checkedInAt)}</span></li>)}</ul>
+      <Pagination label="Halaman riwayat kehadiran" noun="kehadiran" page={data.page} pageCount={data.pageCount} pageSize={data.pageSize} total={data.total}
+        onPage={(next) => list.turnPage(next, top)} onPageSize={(size) => list.go({ pageSize: size, page: 1 })} />
+    </>}
   </section>;
 }
 

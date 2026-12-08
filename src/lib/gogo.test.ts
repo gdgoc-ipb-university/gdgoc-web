@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import vectors from "./gogo-fact-vectors.json";
-import { checkFact, cleanKeywords, cleanTopic, isDay, isPaused, isSnowflake, namesIn, recentDays, validPauseEnd, type FactInput } from "./gogo";
+import { checkFact, cleanKeywords, cleanTopic, inFactFilter, isDay, isPaused, isSnowflake, matchesFact, namesIn, recentDays, validPauseEnd, type FactInput } from "./gogo";
 
 const teacher = "123456789012345678";
 const fact = (over: Partial<FactInput> = {}): FactInput => ({ kind: "fact", text: "Nongkrong rutin tiap Jumat sore di Kantin Sapta", topic: "Acara", source: "member", teacherId: null, triggers: [], ...over });
@@ -113,5 +113,23 @@ describe("days and pauses", () => {
     expect(isPaused({ paused: true, pausedUntil: null }, now)).toBe(true);
     expect(isPaused({ paused: true, pausedUntil: now - 1 }, now)).toBe(false);
     expect(isPaused({ paused: false }, now)).toBe(false);
+  });
+});
+
+describe("Ingatan's search and tabs (#685)", () => {
+  const rule = { kind: "rule" as const, text: "Kalau ada yang bilang imphnen, jawab: enggan ngoding", topic: "lelucon", triggers: ["imphnen"], pinned: false };
+  const pinned = { kind: "fact" as const, text: "Nongkrong rutin tiap Jumat sore di Kantin Sapta", topic: "acara", triggers: [], pinned: true };
+
+  it("searches the text, topic and triggers, ignoring case and spaces around", () => {
+    expect(matchesFact(rule, "IMPHNEN")).toBe(true);
+    expect(matchesFact(rule, " lelucon ")).toBe(true);
+    expect(matchesFact(pinned, "kantin sapta")).toBe(true);
+    expect(matchesFact(pinned, "lelucon")).toBe(false);
+    expect(matchesFact(pinned, "  ")).toBe(true);
+  });
+
+  it("puts each fact in its tabs", () => {
+    expect(["all", "facts", "rules", "pinned"].filter((tab) => inFactFilter(rule, tab as "all"))).toEqual(["all", "rules"]);
+    expect(["all", "facts", "rules", "pinned"].filter((tab) => inFactFilter(pinned, tab as "all"))).toEqual(["all", "facts", "pinned"]);
   });
 });

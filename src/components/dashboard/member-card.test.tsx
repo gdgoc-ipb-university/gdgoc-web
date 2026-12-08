@@ -1,9 +1,11 @@
 import { readFileSync } from "node:fs";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { useEffect, useReducer } from "react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import axe from "axe-core";
 import { getFunctionName, type FunctionReference } from "convex/server";
+import { pageOf } from "@/lib/list-params";
 import { MemberCardPage } from "./member-card";
 
 // The card page against a fake Convex that serves one card.
@@ -16,12 +18,38 @@ const ensure = vi.fn(async () => null);
 const reissue = vi.fn(async () => null);
 // next/font runs at build time; in tests it only has to name the font.
 vi.mock("next/font/local", () => ({ default: () => ({ className: "font-vcr", variable: "font-vcr", style: { fontFamily: "'vcr'" } }) }));
+// The member's check-ins, newest first; the server's page (#787) is cut from them, the same object for the same arguments.
+type CheckIn = { _id: string; title: string; venue: string; startsAt: number; endsAt: number; checkedInAt: number };
+let checkIns: CheckIn[] | undefined;
+const checkInPages = new Map<string, unknown>();
+const asked: { page: number; pageSize: number }[] = [];
+function checkInPage(args: (typeof asked)[number]) {
+  asked.push(args);
+  const key = JSON.stringify(args);
+  if (checkIns && !checkInPages.has(key)) checkInPages.set(key, pageOf(checkIns, args.page, args.pageSize));
+  return checkIns && checkInPages.get(key);
+}
 vi.mock("convex/react", () => ({
-  useQuery: (ref: FunctionReference<"query">) => getFunctionName(ref) === "cards:mine" ? mine : undefined,
+  useQuery: (ref: FunctionReference<"query">, args: (typeof asked)[number]) => ({ "cards:mine": () => mine, "gatherings:mine": () => checkInPage(args) } as Record<string, () => unknown>)[getFunctionName(ref)]?.(),
   useMutation: (ref: FunctionReference<"mutation">) => ({ "cards:ensure": ensure, "cards:reissue": reissue })[getFunctionName(ref)] ?? vi.fn(),
 }));
 
-afterEach(() => { cleanup(); mine = card; ensure.mockClear(); reissue.mockClear(); });
+// Next updates `useSearchParams` after pushState and replaceState; the fake does the same with an event.
+vi.mock("next/navigation", () => ({
+  usePathname: () => window.location.pathname,
+  useSearchParams: () => {
+    const [, rerender] = useReducer((count: number) => count + 1, 0);
+    useEffect(() => { window.addEventListener("test:url", rerender); return () => window.removeEventListener("test:url", rerender); }, []);
+    return new URLSearchParams(window.location.search);
+  },
+}));
+beforeEach(() => {
+  for (const method of ["pushState", "replaceState"] as const) {
+    const original = window.history[method].bind(window.history);
+    vi.spyOn(window.history, method).mockImplementation((...args) => { original(...args); window.dispatchEvent(new Event("test:url")); });
+  }
+});
+afterEach(() => { cleanup(); vi.restoreAllMocks(); mine = card; checkIns = undefined; checkInPages.clear(); asked.length = 0; ensure.mockClear(); reissue.mockClear(); });
 
 describe("member card page", () => {
   it("opens the card on load and shows both sides, with the facts as text and a labelled QR, accessibly", async () => {
@@ -109,5 +137,28 @@ describe("member card page", () => {
     mine = null;
     render(<MemberCardPage />);
     expect(screen.getByRole("status").textContent).toContain("Menyiapkan kartu");
+  });
+
+  it("shows the check-ins a page at a time, every one reachable, and says when there are none (#787)", async () => {
+    const day = Date.parse("2026-11-02T16:00:00+07:00");
+    checkIns = Array.from({ length: 12 }, (_, index) => ({ _id: `c${index}`, title: `Kumpul ${12 - index}`, venue: "Sekre", startsAt: day - index * 86_400_000, endsAt: day - index * 86_400_000 + 7_200_000, checkedInAt: day - index * 86_400_000 + 600_000 }));
+    window.history.replaceState(null, "", "/dashboard/kartu?size=10&page=4");
+    const { unmount } = render(<MemberCardPage />);
+    const history = () => screen.getByRole("region", { name: "Riwayat kehadiran" });
+    const titles = () => [...history().querySelectorAll(":scope > ul > li strong")].map((title) => title.textContent);
+    expect(asked[0]).toEqual({ page: 4, pageSize: 10 });
+    await waitFor(() => expect(window.location.search).toBe("?page=2&size=10"));
+    expect(titles()).toEqual(["Kumpul 2", "Kumpul 1"]);
+    expect(within(history()).getByText(/^Menampilkan/).textContent).toBe("Menampilkan 11–12 dari 12 kehadiran");
+    await userEvent.click(within(history()).getByRole("button", { name: "Halaman sebelumnya" }));
+    expect(window.location.search).toBe("?size=10");
+    expect(titles()).toHaveLength(10);
+    unmount();
+
+    checkIns = [];
+    checkInPages.clear();
+    render(<MemberCardPage />);
+    expect(within(history()).getByText(/akan tercatat di sini setelah kartumu dipindai/)).toBeTruthy();
+    expect(within(history()).queryByRole("navigation")).toBeNull();
   });
 });

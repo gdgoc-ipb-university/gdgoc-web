@@ -1,8 +1,9 @@
 import { ConvexError, v } from "convex/values";
 import { internalMutation, mutation, query, type MutationCtx, type QueryCtx } from "./_generated/server";
-import { components, internal } from "./_generated/api";
+import { internal } from "./_generated/api";
 import type { Doc, Id } from "./_generated/dataModel";
 import { participantAccess, requireLeagueAccount, requireParticipant, requirePermission } from "./access";
+import { emailsOf } from "./auth";
 import { syncRolesOf, syncTeamRoles } from "./discordRoles";
 import { institutionKind, leagueTrack } from "./schema";
 import {
@@ -20,6 +21,7 @@ import { payByFor, payByOf, paymentOpen, teamRegistrationClosed, teamRegistratio
 import { chargeOf } from "../src/lib/league-payment";
 import { ngonleninConfig } from "../src/lib/ngonlenin";
 import { teamLocked } from "../src/lib/league-withdrawal";
+import { maintenanceFrom, maintenanceMessage, pausedAt, type MaintenancePart } from "../src/lib/league-maintenance";
 
 // Tech League teams (#183). Every function checks that the caller has a participant profile this season
 // (requireParticipant, #458), so every teammate has one, not only the captain; members and non-members alike, and none
@@ -79,7 +81,26 @@ export async function documentsOf(ctx: QueryCtx | MutationCtx, teamId: Id<"leagu
 }
 
 /** Forming and joining a team follow `techLeague.registration`; managing a team that exists does not. */
+/**
+ * The maintenance switch (`LEAGUE_MAINTENANCE`, `LEAGUE_MAINTENANCE_UNTIL`; see `src/lib/league-maintenance.ts`): what
+ * is paused and until when, or null. Set on the deployment, so pausing and resuming needs no release.
+ */
+export const leagueMaintenance = () => maintenanceFrom({ LEAGUE_MAINTENANCE: process.env.LEAGUE_MAINTENANCE, LEAGUE_MAINTENANCE_UNTIL: process.env.LEAGUE_MAINTENANCE_UNTIL });
+
+/** Refuses with `MAINTENANCE` while `part` is paused, on the server's clock. */
+export function requireNoMaintenance(part: MaintenancePart) {
+  const maintenance = leagueMaintenance();
+  if (pausedAt(maintenance, Date.now()).includes(part)) fail("MAINTENANCE", maintenanceMessage([part], maintenance!.until));
+}
+
+/**
+ * The maintenance switch for the league pages' popup. It gives the setting, not whether it is over: a query that read
+ * the clock would keep answering "paused" after `until` until something else changed, so pages compare on their clock.
+ */
+export const maintenance = query({ args: {}, handler: async () => leagueMaintenance() });
+
 function requireTeamRegistration() {
+  requireNoMaintenance("registration");
   const state = teamRegistrationState(Date.now(), openEarly());
   if (state !== "open") fail("CLOSED", teamRegistrationClosed[state]);
 }
@@ -158,19 +179,6 @@ export async function profileName(ctx: QueryCtx, ownerId: string) {
   const participant = await participantOf(ctx, ownerId);
   if (participant) return participant.fullName;
   return (await memberProfileOf(ctx, ownerId))?.fullName || "Peserta";
-}
-
-/**
- * The emails of these accounts by id, in one call to the auth component rather than one per account, which costs
- * about 20 ms each (#684): a mutation that looked up every captain alone ran past its second (#727).
- */
-export async function emailsOf(ctx: QueryCtx | MutationCtx, ids: string[]) {
-  const wanted = [...new Set(ids)];
-  if (!wanted.length) return new Map<string, string>();
-  const { page }: { page: { _id: string; email: string }[] } = await ctx.runQuery(components.betterAuth.adapter.findMany, {
-    model: "user", where: [{ field: "_id", operator: "in", value: wanted }], select: ["_id", "email"], paginationOpts: { numItems: wanted.length, cursor: null },
-  });
-  return new Map(page.map((user) => [user._id, user.email]));
 }
 
 /** A team's paid payment attempt (#461), the earliest should it ever pay twice, or null: the team's paid state. */
@@ -319,6 +327,7 @@ export const saveProfile = mutation({
   args: { fullName: v.string(), institutionKind, campus: v.string(), studyProgram: v.string() },
   handler: async (ctx, args) => {
     const { user, participant } = await requireLeagueAccount(ctx);
+    requireNoMaintenance("registration");
     if (teamRegistrationState(Date.now(), openEarly()) === "upcoming") fail("PROFILE_CLOSED", profileClosed);
     const values = normalizeParticipant(args);
     const errors = validateParticipant(values);

@@ -4,9 +4,9 @@ import betterAuthTest from "@convex-dev/better-auth/test";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { api, components, internal } from "./_generated/api";
 import schema from "./schema";
-import { withSeededRoles } from "./roles.testing";
+import { giveRole, takeRole, withSeededRoles } from "./roles.testing";
 import { ownerIds, scanStats } from "./dashboard";
-import { countedStats, deleteProfile, insertProfile, patchProfile } from "./memberCounts";
+import { audienceCounts, countedStats, deleteProfile, insertProfile, patchProfile } from "./memberCounts";
 
 const modules = import.meta.glob("./**/*.ts");
 const values = { fullName: "Teman Pengujian", campus: "IPB University", studyProgram: "Ilmu Komputer", instagram: "teman.uji" };
@@ -58,7 +58,7 @@ describe("member counts (#471)", () => {
     expect(await owner.query(api.dashboard.stats)).toMatchObject({ members: 3, owners: 1 });
 
     expect(await t.mutation(internal.memberCounts.rebuild, {})).toEqual({ members: 3, drift: [] });
-    expect(await expectAgree(t)).toMatchObject({ members: 3, owners: 1, admins: 0 });
+    expect(await expectAgree(t)).toMatchObject({ members: 3, owners: 1 });
     expect(await owner.query(api.dashboard.stats)).toMatchObject({ members: 3, owners: 1 });
     // Running it again changes nothing.
     expect(await t.mutation(internal.memberCounts.rebuild, {})).toEqual({ members: 3, drift: [] });
@@ -81,10 +81,12 @@ describe("member counts (#471)", () => {
       expect((await expectAgree(t)).members).toBe(step === 6 ? 5 : 4);
     }
 
-    await owner.mutation(api.dashboard.setRole, { ownerId: admin.id, role: "admin" });
-    expect((await expectAgree(t)).admins).toBe(1);
-    await owner.mutation(api.dashboard.setReviewer, { ownerId: member.id, reviewer: true });
-    expect((await expectAgree(t)).reviewers).toBe(1);
+    // Roles are counted from their assignments when read (#702), so giving one changes no stored count.
+    await giveRole(t, owner, admin.id, "admin");
+    await giveRole(t, owner, member.id, "appreciationReviewer");
+    await expectAgree(t);
+    const held = (name: string) => expect.objectContaining({ name, members: 1 });
+    expect(await owner.query(api.dashboard.stats)).toMatchObject({ withRoles: 2, roles: expect.arrayContaining([held("Admin"), held("Peninjau Apresiasi")]) });
     await admin.mutation(api.dashboard.setActive, { ownerId: member.id, active: false });
     expect((await expectAgree(t)).deactivated).toBe(1);
     await admin.mutation(api.dashboard.setActive, { ownerId: member.id, active: true });
@@ -93,8 +95,8 @@ describe("member counts (#471)", () => {
     expect(await expectAgree(t)).toMatchObject({ core: 1, unconfirmed: 0, divisions: expect.objectContaining({ "Media & Creative": 1 }) });
     await admin.mutation(api.dashboard.setMemberType, { ownerId: member.id, memberType: "bod", division: "Technical" });
     expect(await expectAgree(t)).toMatchObject({ core: 0, bod: 1, divisions: expect.objectContaining({ "Media & Creative": 0, Technical: 1 }) });
-    await owner.mutation(api.dashboard.setRole, { ownerId: admin.id, role: "member" });
-    expect((await expectAgree(t)).admins).toBe(0);
+    await takeRole(t, owner, admin.id, "admin");
+    expect(await owner.query(api.dashboard.stats)).toMatchObject({ withRoles: 1 });
 
     await owner.mutation(api.dashboard.deleteAccount, { ownerId: leaver.id, confirmName: "leaver" });
     expect((await expectAgree(t)).members).toBe(4);
@@ -112,16 +114,16 @@ describe("member counts (#471)", () => {
     await t.run((ctx) => patchProfile(ctx, id, { completedAt: 1, joinedVia: "league" }));
     expect(await expectAgree(t)).toMatchObject({ members: 2, core: 1, unconfirmed: 1, league: 1 });
     await t.run((ctx) => patchProfile(ctx, id, { tagConfirmedAt: 2, division: "Media & Creative" }));
-    expect(await expectAgree(t)).toMatchObject({ unconfirmed: 0, reviewers: 1 }); // a confirmed Media & Creative tag reviews
-    await t.run((ctx) => patchProfile(ctx, id, { role: "admin", deactivatedAt: 3 }));
-    expect(await expectAgree(t)).toMatchObject({ admins: 1, deactivated: 1 });
+    expect(await expectAgree(t)).toMatchObject({ unconfirmed: 0 });
+    await t.run((ctx) => patchProfile(ctx, id, { deactivatedAt: 3 }));
+    expect(await expectAgree(t)).toMatchObject({ deactivated: 1 });
     await t.run((ctx) => patchProfile(ctx, id, { division: undefined, memberType: "member", deactivatedAt: undefined }));
-    expect(await expectAgree(t)).toMatchObject({ core: 0, reviewers: 0, deactivated: 0 });
+    expect(await expectAgree(t)).toMatchObject({ core: 0, deactivated: 0 });
 
-    // An owner's stored role or deactivation never counts: the allowlist makes them owner and active.
+    // An owner's deactivation never counts: the allowlist makes them owner and active.
     const ownerProfile = (await profileOf(t, owner.id))!;
-    await t.run((ctx) => patchProfile(ctx, ownerProfile._id, { role: "admin", deactivatedAt: 4 }));
-    expect(await expectAgree(t)).toMatchObject({ owners: 1, admins: 1, deactivated: 0 });
+    await t.run((ctx) => patchProfile(ctx, ownerProfile._id, { deactivatedAt: 4 }));
+    expect(await expectAgree(t)).toMatchObject({ owners: 1, deactivated: 0 });
 
     // A name or photo edit touches no count, so it leaves the row alone.
     const before = await t.run((ctx) => ctx.db.query("memberStats").first());
@@ -129,7 +131,7 @@ describe("member counts (#471)", () => {
     expect(await t.run((ctx) => ctx.db.query("memberStats").first())).toEqual(before);
 
     await t.run((ctx) => deleteProfile(ctx, id));
-    expect(await expectAgree(t)).toMatchObject({ members: 1, admins: 0, league: 0 });
+    expect(await expectAgree(t)).toMatchObject({ members: 1, league: 0 });
   });
 
   it("corrects counts a write around the helpers left wrong, and says which", async () => {
@@ -138,13 +140,41 @@ describe("member counts (#471)", () => {
     const member = await account(t, "member@example.com");
     await t.mutation(internal.memberCounts.rebuild, {});
     const profile = (await profileOf(t, member.id))!;
-    await t.run((ctx) => ctx.db.patch(profile._id, { role: "admin" }));
-    expect((await both(t)).counted).toMatchObject({ admins: 0 });
+    await t.run((ctx) => ctx.db.patch(profile._id, { joinedVia: "league" }));
+    expect((await both(t)).counted).toMatchObject({ league: 0 });
     const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
-    expect(await t.mutation(internal.memberCounts.rebuild, {})).toEqual({ members: 2, drift: ["admins"] });
-    expect(warn).toHaveBeenCalledWith(expect.stringContaining("admins"));
+    expect(await t.mutation(internal.memberCounts.rebuild, {})).toEqual({ members: 2, drift: ["league"] });
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining("league"));
     warn.mockRestore();
     await expectAgree(t);
+  });
+
+  it("counts each community tag's active members for gathering audiences, from the first rebuild that adds them (#685)", async () => {
+    const t = setup();
+    await account(t, "owner@example.com");
+    const member = await account(t, "member@example.com");
+    await account(t, "other@example.com");
+    await t.mutation(internal.memberCounts.rebuild, {});
+    expect(await t.run((ctx) => audienceCounts(ctx))).toEqual({ member: 3, core: 0, bod: 0 });
+
+    // A row stored before these counts: writes leave them out until the rebuild adds them whole.
+    await t.run(async (ctx) => {
+      const row = (await ctx.db.query("memberStats").first())!;
+      await ctx.db.patch(row._id, { counts: row.counts.filter(({ key }) => !key.startsWith("audience:")) });
+    });
+    expect(await t.run((ctx) => audienceCounts(ctx))).toBeNull();
+    const profile = (await profileOf(t, member.id))!;
+    await t.run((ctx) => patchProfile(ctx, profile._id, { deactivatedAt: 1 }));
+    expect(await t.run((ctx) => audienceCounts(ctx))).toBeNull();
+    expect((await expectAgree(t)).deactivated).toBe(1);
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    expect((await t.mutation(internal.memberCounts.rebuild, {})).drift).toEqual(["audience:member"]);
+    warn.mockRestore();
+    expect(await t.run((ctx) => audienceCounts(ctx))).toEqual({ member: 2, core: 0, bod: 0 });
+
+    await t.run((ctx) => patchProfile(ctx, profile._id, { deactivatedAt: undefined, memberType: "core", division: "Technical" }));
+    expect(await t.run((ctx) => audienceCounts(ctx))).toEqual({ member: 2, core: 1, bod: 0 });
+    expect(await t.mutation(internal.memberCounts.rebuild, {})).toEqual({ members: 3, drift: [] });
   });
 });
 

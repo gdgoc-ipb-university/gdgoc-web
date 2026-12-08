@@ -94,7 +94,7 @@ export const removeFor = mutation({
     const profile = await ctx.db.query("memberProfiles").withIndex("by_owner", (q) => q.eq("ownerId", ownerId)).unique();
     if (!profile?.completedAt) throw new ConvexError({ code: "NOT_FOUND", message: "Member tidak ditemukan." });
     const user = await authComponent.getAnyUserById(ctx, ownerId);
-    const role = roleOf(user?.email ?? "", Boolean(user?.emailVerified), profile);
+    const role = roleOf(user?.email ?? "", Boolean(user?.emailVerified));
     if (role === "owner") throw new ConvexError("Foto pemilik tidak bisa dihapus dari dashboard.");
     await requireNotProtected(ctx, actor, ownerId, profile);
     if (await clearPhoto(ctx, profile)) await logAccess(ctx, { actorId: actor.user._id, targetId: ownerId, change: "photo", from: "uploaded", to: "removed" });

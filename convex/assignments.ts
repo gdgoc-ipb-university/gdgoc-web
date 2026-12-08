@@ -2,16 +2,18 @@ import { paginationOptsValidator } from "convex/server";
 import { ConvexError, v } from "convex/values";
 import { internalMutation, mutation, query, type MutationCtx, type QueryCtx } from "./_generated/server";
 import type { Doc, Id } from "./_generated/dataModel";
-import { authComponent, isOwner } from "./auth";
-import { can, forbidden, holdersOf, holdsByRole, requireMember, requireMemberPermissions, requirePermission } from "./access";
+import { authComponent, emailsOf, isOwner } from "./auth";
+import { can, forbidden, holdersOf, holdsByRole, ownerIds, requireMember, requireMemberPermissions, requirePermission } from "./access";
 import type { Permission } from "../src/lib/permissions";
 import { memberType } from "./schema";
 import { logAccess } from "./accessLog";
 import { enrolledRoles, mentoredRoles, mentors } from "./cohorts";
 import { storedFileInUse } from "./photos";
+import { memberOptions } from "./memberOptions";
 import { inCohortRoles } from "../src/lib/cohort";
 import { parseRichDoc, richField, richLength, richText } from "../src/lib/rich-text";
-import { assignmentAudience, assignmentLimits, assignmentMaxScore, cleanFileName, fileProblem, fromJakartaInput, inAudience, isLate, isStaleReview, maxSlugLength, maxSubmissionFiles, normalizeAssignment, parseRubric, pendingFileLifetime, reservedSlugs, slugify, validateAssignment, type RubricScore } from "../src/lib/assignment";
+import { assignmentAudience, assignmentListFilters, assignmentLimits, assignmentMaxScore, cleanFileName, fileProblem, fromJakartaInput, inAudience, isLate, isStaleReview, matchesAssignment, maxSlugLength, memberTaskTabs, maxSubmissionFiles, normalizeAssignment, parseRubric, pendingFileLifetime, reservedSlugs, slugify, submissionFilters, submissionState, validateAssignment, type RubricScore, type AssignmentListFilter, type SubmissionFilter } from "../src/lib/assignment";
+import { pageSlice } from "../src/lib/member-table";
 import { flagPointsOf, normalizeFlag, parseFlagPoints, validateFlag, type FlagInput } from "../src/lib/flag-task";
 import { checkFlag, flagOf, flagSummary, removeFlagRows, setFlag, solveOf, solvesOf, type FlagResult } from "./flags";
 
@@ -183,12 +185,11 @@ async function findAssignment(ctx: QueryCtx, slugOrId: string) {
  * Up to `limit` tasks of one status by deadline in `order`, then up to `limit` without a deadline (#276), oldest first
  * for "asc". The index puts a missing deadline before every date, so the two are read as separate ranges.
  */
-export async function byStatusDue(ctx: QueryCtx, status: Doc<"assignments">["status"], order: "asc" | "desc", limit: number) {
-  const [dated, undated] = await Promise.all([
-    ctx.db.query("assignments").withIndex("by_status_due", (q) => q.eq("status", status).gt("dueAt", undefined)).order(order).take(limit),
-    ctx.db.query("assignments").withIndex("by_status_due", (q) => q.eq("status", status).eq("dueAt", undefined)).order(order).take(limit),
-  ]);
-  return [...dated, ...undated];
+export async function byStatusDue(ctx: QueryCtx, status: Doc<"assignments">["status"], order: "asc" | "desc", limit?: number) {
+  const dated = ctx.db.query("assignments").withIndex("by_status_due", (q) => q.eq("status", status).gt("dueAt", undefined)).order(order);
+  const undated = ctx.db.query("assignments").withIndex("by_status_due", (q) => q.eq("status", status).eq("dueAt", undefined)).order(order);
+  const [withDue, withoutDue] = await Promise.all(limit === undefined ? [dated.collect(), undated.collect()] : [dated.take(limit), undated.take(limit)]);
+  return [...withDue, ...withoutDue];
 }
 
 async function submissionsOf(ctx: QueryCtx | MutationCtx, id: Id<"assignments">) {
@@ -212,6 +213,17 @@ async function removeFiles(ctx: MutationCtx, files: Doc<"submissionFiles">[]) {
 
 // ——— Administrators ———
 
+/** A task as staff list it: its cohort, and how many submitted, came late, were reviewed, or solved a flag task. */
+async function withCounts(ctx: QueryCtx, assignment: Doc<"assignments">) {
+  const submissions = await submissionsOf(ctx, assignment._id);
+  return {
+    ...assignment, cohort: await cohortOf(ctx, assignment), submissionCount: submissions.length,
+    solveCount: assignment.kind === "flag" ? (await solvesOf(ctx, assignment._id)).length : 0, lateCount: submissions.filter((item) => isLate(item.submittedAt, assignment.dueAt)).length,
+    reviewedCount: submissions.filter((item) => submissionState(item) === "reviewed").length,
+  };
+}
+
+/** The most recently changed tasks, a cursor page at a time, for the overview's recent tasks. */
 export const adminList = query({
   args: { paginationOpts: paginationOptsValidator },
   handler: async (ctx, { paginationOpts }) => {
@@ -219,17 +231,35 @@ export const adminList = query({
     const access = await requireMemberPermissions(ctx);
     if (!seesEveryTask(access)) throw forbidden("assignments.manage");
     const result = await ctx.db.query("assignments").withIndex("by_updated").order("desc").paginate(paginationOpts);
-    return {
-      ...result,
-      page: await Promise.all(result.page.map(async (assignment) => {
-        const submissions = await submissionsOf(ctx, assignment._id);
-        return {
-          ...assignment, cohort: await cohortOf(ctx, assignment), submissionCount: submissions.length,
-          solveCount: assignment.kind === "flag" ? (await solvesOf(ctx, assignment._id)).length : 0, lateCount: submissions.filter((item) => isLate(item.submittedAt, assignment.dueAt)).length,
-          reviewedCount: submissions.filter((item) => item.reviewedAt !== undefined && !isStaleReview(item) && !item.revisionRequestedAt).length,
-        };
-      })),
-    };
+    return { ...result, page: await Promise.all(result.page.map((assignment) => withCounts(ctx, assignment))) };
+  },
+});
+
+/**
+ * Kelola tugas (#685): one page of every task, most recently changed first, by status with each tab's count after the
+ * search, which matches the title or slug. Tasks number in the hundreds at most, so they are read in one range and
+ * filtered here; counts are read for the page's tasks only, and each row carries the start of its instructions, not
+ * the whole document. The same keys as `adminList`.
+ */
+export const staffList = query({
+  args: { search: v.string(), status: v.union(...assignmentListFilters.map((value) => v.literal(value))), page: v.number(), pageSize: v.number() },
+  handler: async (ctx, { search, status, page, pageSize }) => {
+    const access = await requireMemberPermissions(ctx);
+    if (!seesEveryTask(access)) throw forbidden("assignments.manage");
+    const all = await ctx.db.query("assignments").withIndex("by_updated").order("desc").collect();
+    const found = all.filter((assignment) => matchesAssignment(assignment, search.slice(0, 80)));
+    const counts = Object.fromEntries(assignmentListFilters.map((value) => [value, found.filter((assignment) => value === "all" || assignment.status === value).length])) as Record<AssignmentListFilter, number>;
+    const matching = found.filter((assignment) => status === "all" || assignment.status === status);
+    const slice = pageSlice(matching.length, page, pageSize);
+    const rows = await Promise.all(matching.slice(slice.start, slice.end).map(async (assignment) => {
+      const row = await withCounts(ctx, assignment);
+      return {
+        _id: row._id, slug: row.slug, title: row.title, summary: row.description.slice(0, 220), status: row.status, kind: row.kind, audience: row.audience,
+        cohort: row.cohort, cohortRoles: row.cohortRoles, dueAt: row.dueAt, submissionCount: row.submissionCount, solveCount: row.solveCount,
+        lateCount: row.lateCount, reviewedCount: row.reviewedCount,
+      };
+    }));
+    return { rows, total: matching.length, page: slice.page, pageSize: slice.pageSize, pageCount: slice.pageCount, counts };
   },
 });
 
@@ -326,21 +356,34 @@ export const remove = mutation({
   },
 });
 
+/**
+ * A task's submissions (#685), newest first, a page at a time: by review state, with each tab's count after the search,
+ * which matches the member's name. They are read in one range, as the task's counts already are; names, files and the
+ * reviewer are read for the page only. Emails are for `assignments.review` only.
+ */
 export const submissions = query({
-  args: { id: v.id("assignments"), paginationOpts: paginationOptsValidator },
-  handler: async (ctx, { id, paginationOpts }) => {
+  args: { id: v.id("assignments"), search: v.string(), review: v.union(...submissionFilters.map((value) => v.literal(value))), page: v.number(), pageSize: v.number() },
+  handler: async (ctx, { id, search, review, page, pageSize }) => {
     const { assignment, staff } = await requireReviewer(ctx, id);
-    const result = await ctx.db.query("assignmentSubmissions").withIndex("by_assignment_submitted", (q) => q.eq("assignmentId", id)).order("desc").paginate(paginationOpts);
+    const all = await ctx.db.query("assignmentSubmissions").withIndex("by_assignment_submitted", (q) => q.eq("assignmentId", id)).order("desc").collect();
+    const term = search.trim().slice(0, 80);
+    const named = term ? new Set((await ctx.db.query("memberProfiles").withSearchIndex("search_name", (q) => q.search("fullName", term)).take(256)).map((profile) => profile.ownerId)) : null;
+    const found = named ? all.filter((submission) => named.has(submission.ownerId)) : all;
+    const counts: Record<SubmissionFilter, number> = { all: found.length, waiting: 0, reviewed: 0, revision: 0 };
+    for (const submission of found) counts[submissionState(submission)]++;
+    const matching = review === "all" ? found : found.filter((submission) => submissionState(submission) === review);
+    const slice = pageSlice(matching.length, page, pageSize);
     return {
-      ...result,
-      page: await Promise.all(result.page.map(async (submission) => {
-        const [who, files, review] = await Promise.all([nameOf(ctx, submission.ownerId), attachedFiles(ctx, submission._id), reviewView(ctx, submission)]);
+      rows: await Promise.all(matching.slice(slice.start, slice.end).map(async (submission) => {
+        const [who, files, reviewed] = await Promise.all([nameOf(ctx, submission.ownerId), attachedFiles(ctx, submission._id), reviewView(ctx, submission)]);
         return {
           _id: submission._id, revision: submission.revision, answer: submission.answer, answerDoc: submission.answerDoc ?? null, submittedAt: submission.submittedAt, late: isLate(submission.submittedAt, assignment.dueAt),
-          ...who, email: staff ? who.email : "", ...review,
+          ...who, email: staff ? who.email : "", ...reviewed,
           files: await Promise.all(files.map((file) => fileView(ctx, file))),
         };
       })),
+      total: matching.length, page: slice.page, pageSize: slice.pageSize, pageCount: slice.pageCount, counts,
+      submitted: all.length, late: all.filter((submission) => isLate(submission.submittedAt, assignment.dueAt)).length,
     };
   },
 });
@@ -365,48 +408,77 @@ export const exportPage = query({
   },
 });
 
+type Missing = { key: string; ownerId: string | null; name: string; email: string; campus: string; unclaimed: boolean };
+
 /**
- * Who is expected to submit and has not. A community task expects active, onboarded members of its audience. A cohort task
- * counts from the roster: its roles' active participants, including those who have not signed in yet (`unclaimed`, shown
- * as "Belum masuk"). Owners, accounts whose roles set or review every task, and this assignment's reviewers are not
- * expected to submit, so they are left out of both counts. Emails are for `assignments.review` only.
+ * Who is expected to submit and has not, by name. A community task expects active, onboarded members of its audience. A
+ * cohort task counts from the roster: its roles' active participants, including those who have not signed in yet
+ * (`unclaimed`, shown as "Belum masuk"), with the roster's email. Owners, accounts whose roles set or review every task, and
+ * this assignment's reviewers are not expected to submit, so they are left out of both counts. Owners come from the
+ * allowlist (`ownerIds`), so no member's sign-in account is read here; a community member's email is left for the caller.
+ */
+async function missingOf(ctx: QueryCtx, assignment: Doc<"assignments">) {
+  // A flag task is solved, not submitted; staff see its solves instead (#240).
+  if (assignment.kind === "flag") return { active: 0, missing: [] as Missing[] };
+  // Those who set or review every task are not expected to hand one in.
+  const [aboveTasks, owners, submissions] = await Promise.all([holdersOf(ctx, everyTask), ownerIds(ctx), submissionsOf(ctx, assignment._id)]);
+  // This assignment's reviewers judge it rather than submit to it.
+  const reviewers = new Set(assignment.reviewers ?? []);
+  const submitted = new Set(submissions.map((item) => item.ownerId));
+  const missing: Missing[] = [];
+  let active = 0;
+  const cohortId = assignment.cohortId;
+  if (cohortId) {
+    const rows = (await ctx.db.query("enrolments").withIndex("by_cohort_email", (q) => q.eq("cohortId", cohortId)).collect())
+      .filter((row) => row.status === "active" && inCohortRoles(assignment, row.role) && !(row.ownerId && reviewers.has(row.ownerId)));
+    for (const row of rows) {
+      const profile = row.ownerId ? await ctx.db.query("memberProfiles").withIndex("by_owner", (q) => q.eq("ownerId", row.ownerId!)).unique() : null;
+      if (profile?.deactivatedAt) continue;
+      active++;
+      if (row.ownerId && submitted.has(row.ownerId)) continue;
+      missing.push({ key: row._id, ownerId: row.ownerId ?? null, name: profile?.fullName || row.name, email: row.email, campus: profile?.campus ?? "", unclaimed: !row.ownerId });
+    }
+  } else {
+    const profiles = await ctx.db.query("memberProfiles").withIndex("by_completed", (q) => q.gt("completedAt", 0)).collect();
+    for (const profile of profiles) {
+      if (profile.deactivatedAt || owners.has(profile.ownerId) || aboveTasks(profile.ownerId, profile) || reviewers.has(profile.ownerId) || !inAudience(assignment, profile.memberType)) continue;
+      active++;
+      if (!submitted.has(profile.ownerId)) missing.push({ key: profile.ownerId, ownerId: profile.ownerId, name: profile.fullName, email: "", campus: profile.campus, unclaimed: false });
+    }
+  }
+  missing.sort((a, b) => a.name.localeCompare(b.name, "id"));
+  return { active, missing };
+}
+
+/** These rows' emails for `assignments.review`, from the roster or in one call to the auth component; none for others. */
+async function withEmails(ctx: QueryCtx, rows: Missing[], staff: boolean) {
+  const emails = staff ? await emailsOf(ctx, rows.flatMap((row) => !row.email && row.ownerId ? [row.ownerId] : [])) : new Map<string, string>();
+  return rows.map(({ ownerId, ...row }) => ({ ...row, email: staff ? row.email || emails.get(ownerId ?? "") || "" : "" }));
+}
+
+/**
+ * Who has not submitted (`missingOf`), a page at a time (#685), with each row's email for `assignments.review` only, read
+ * for the page's rows.
  */
 export const missing = query({
+  args: { id: v.id("assignments"), page: v.number(), pageSize: v.number() },
+  handler: async (ctx, { id, page, pageSize }) => {
+    const { staff, assignment } = await requireReviewer(ctx, id);
+    const { active, missing } = await missingOf(ctx, assignment);
+    const slice = pageSlice(missing.length, page, pageSize);
+    return {
+      active, submitted: active - missing.length, total: missing.length, page: slice.page, pageSize: slice.pageSize, pageCount: slice.pageCount,
+      rows: await withEmails(ctx, missing.slice(slice.start, slice.end), staff),
+    };
+  },
+});
+
+/** Everyone who has not submitted, by name, as "Salin daftar" copies them: with emails for `assignments.review` only. */
+export const missingContacts = query({
   args: { id: v.id("assignments") },
   handler: async (ctx, { id }) => {
     const { staff, assignment } = await requireReviewer(ctx, id);
-    // Those who set or review every task are not expected to hand one in.
-    const aboveTasks = await holdersOf(ctx, everyTask);
-    // A flag task is solved, not submitted; staff see its solves instead (#240).
-    if (assignment.kind === "flag") return { active: 0, submitted: 0, missing: [] };
-    // This assignment's reviewers judge it rather than submit to it.
-    const reviewers = new Set(assignment.reviewers ?? []);
-    const submitted = new Set((await submissionsOf(ctx, id)).map((item) => item.ownerId));
-    const missing: { key: string; name: string; email: string; campus: string; unclaimed: boolean }[] = [];
-    let active = 0;
-    const cohortId = assignment.cohortId;
-    if (cohortId) {
-      const rows = (await ctx.db.query("enrolments").withIndex("by_cohort_email", (q) => q.eq("cohortId", cohortId)).collect())
-        .filter((row) => row.status === "active" && inCohortRoles(assignment, row.role) && !(row.ownerId && reviewers.has(row.ownerId)));
-      for (const row of rows) {
-        const profile = row.ownerId ? await ctx.db.query("memberProfiles").withIndex("by_owner", (q) => q.eq("ownerId", row.ownerId!)).unique() : null;
-        if (profile?.deactivatedAt) continue;
-        active++;
-        if (row.ownerId && submitted.has(row.ownerId)) continue;
-        missing.push({ key: row._id, name: profile?.fullName || row.name, email: staff ? row.email : "", campus: profile?.campus ?? "", unclaimed: !row.ownerId });
-      }
-    } else {
-      const profiles = await ctx.db.query("memberProfiles").withIndex("by_completed", (q) => q.gt("completedAt", 0)).collect();
-      for (const profile of profiles) {
-        if (profile.deactivatedAt || aboveTasks(profile.ownerId, profile) || reviewers.has(profile.ownerId) || !inAudience(assignment, profile.memberType)) continue;
-        const user = await authComponent.getAnyUserById(ctx, profile.ownerId);
-        if (isOwner(user?.email ?? "", Boolean(user?.emailVerified))) continue;
-        active++;
-        if (!submitted.has(profile.ownerId)) missing.push({ key: profile.ownerId, name: profile.fullName, email: staff ? user?.email ?? "" : "", campus: profile.campus, unclaimed: false });
-      }
-    }
-    missing.sort((a, b) => a.name.localeCompare(b.name, "id"));
-    return { active, submitted: active - missing.length, missing };
+    return (await withEmails(ctx, (await missingOf(ctx, assignment)).missing, staff)).map(({ name, email }) => ({ name, email }));
   },
 });
 
@@ -517,6 +589,22 @@ export const setReviewer = mutation({
   },
 });
 
+/**
+ * The members whose name matches `search` that `setReviewer` would add to this task (#683): active, not an owner, not
+ * holding `assignments.review` by a role, and not a reviewer of it already. None for a flag task.
+ */
+export const reviewerOptions = query({
+  args: { id: v.id("assignments"), search: v.string() },
+  handler: async (ctx, { id, search }) => {
+    const viewer = await requirePermission(ctx, "assignments.manage");
+    const assignment = await ctx.db.get(id);
+    if (!assignment) notFound();
+    if (assignment.kind === "flag") return [];
+    const picked = new Set(assignment.reviewers ?? []);
+    return memberOptions(ctx, viewer, search, { holds: "assignments.review", skip: (profile) => picked.has(profile.ownerId) });
+  },
+});
+
 /** Assignments the signed-in member reviews, newest first, with how many submissions wait for a review. */
 export const reviewing = query({
   args: {},
@@ -538,6 +626,19 @@ export const reviewing = query({
 
 // ——— Members ———
 
+/** A task as a member's lists show it, with their own submission, or their solve of a flag task. */
+function memberView(assignment: Doc<"assignments">, mine: Doc<"assignmentSubmissions"> | null, solve: Doc<"flagSolves"> | null) {
+  return {
+    _id: assignment._id, slug: assignment.slug, title: assignment.title, summary: assignment.description.slice(0, 220), dueAt: assignment.dueAt ?? null, status: assignment.status,
+    // A solved flag task counts as handed in, at its solve time, with its locked points.
+    kind: assignment.kind ?? null, points: solve?.points ?? null,
+    submittedAt: mine?.submittedAt ?? solve?.solvedAt ?? null, late: mine ? isLate(mine.submittedAt, assignment.dueAt) : false,
+    maxScore: assignmentMaxScore(assignment), score: mine?.score ?? null, reviewedAt: mine?.reviewedAt ?? null, stale: mine ? isStaleReview(mine) : false,
+    revisionRequestedAt: mine?.revisionRequestedAt ?? null,
+  };
+}
+
+/** The member's nearest tasks for the overview and the profile's counts: up to 100 open and 50 closed of each kind of deadline. */
 export const list = query({
   args: {},
   handler: async (ctx) => {
@@ -547,16 +648,36 @@ export const list = query({
     const [open, ended] = await Promise.all([byStatusDue(ctx, "published", "asc", 100), byStatusDue(ctx, "closed", "desc", 50)]);
     return Promise.all([...open, ...ended].filter((assignment) => reaches(assignment, access)).map(async (assignment) => {
       const mine = await ctx.db.query("assignmentSubmissions").withIndex("by_assignment_owner", (q) => q.eq("assignmentId", assignment._id).eq("ownerId", user._id)).unique();
-      // A solved flag task counts as handed in, at its solve time, with its locked points.
-      const solve = assignment.kind === "flag" ? await solveOf(ctx, assignment._id, user._id) : null;
-      return {
-        _id: assignment._id, slug: assignment.slug, title: assignment.title, summary: assignment.description.slice(0, 220), dueAt: assignment.dueAt ?? null, status: assignment.status,
-        kind: assignment.kind ?? null, points: solve?.points ?? null,
-        submittedAt: mine?.submittedAt ?? solve?.solvedAt ?? null, late: mine ? isLate(mine.submittedAt, assignment.dueAt) : false,
-        maxScore: assignmentMaxScore(assignment), score: mine?.score ?? null, reviewedAt: mine?.reviewedAt ?? null, stale: mine ? isStaleReview(mine) : false,
-        revisionRequestedAt: mine?.revisionRequestedAt ?? null,
-      };
+      return memberView(assignment, mine, assignment.kind === "flag" ? await solveOf(ctx, assignment._id, user._id) : null);
     }));
+  },
+});
+
+/**
+ * One page of the member's Tugas tab (#787): the tasks open now, soonest deadline first, or those closed, latest first;
+ * tasks without a deadline come after each. `counts` gives both tabs. It reads both statuses' tasks in their
+ * `by_status_due` ranges and the member's own submissions and solves in one `by_owner` range each, so nothing is read
+ * per task, and every closed task can be reached.
+ */
+export const mine = query({
+  args: { status: v.union(...memberTaskTabs.map((value) => v.literal(value))), page: v.number(), pageSize: v.number() },
+  handler: async (ctx, { status, page, pageSize }) => {
+    const access = await reachOf(ctx, await requireMemberPermissions(ctx));
+    const [open, ended, submissions, solves] = await Promise.all([
+      byStatusDue(ctx, "published", "asc"), byStatusDue(ctx, "closed", "desc"),
+      ctx.db.query("assignmentSubmissions").withIndex("by_owner", (q) => q.eq("ownerId", access.user._id)).collect(),
+      ctx.db.query("flagSolves").withIndex("by_owner", (q) => q.eq("ownerId", access.user._id)).collect(),
+    ]);
+    const tabs = { published: open.filter((assignment) => reaches(assignment, access)), closed: ended.filter((assignment) => reaches(assignment, access)) };
+    const submitted = new Map(submissions.map((row) => [row.assignmentId, row]));
+    const solved = new Map(solves.map((row) => [row.assignmentId, row]));
+    const shown = tabs[status];
+    const slice = pageSlice(shown.length, page, pageSize);
+    return {
+      rows: shown.slice(slice.start, slice.end).map((assignment) => memberView(assignment, submitted.get(assignment._id) ?? null, assignment.kind === "flag" ? solved.get(assignment._id) ?? null : null)),
+      counts: { published: tabs.published.length, closed: tabs.closed.length },
+      total: shown.length, page: slice.page, pageSize: slice.pageSize, pageCount: slice.pageCount,
+    };
   },
 });
 

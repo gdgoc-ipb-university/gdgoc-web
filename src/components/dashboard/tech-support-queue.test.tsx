@@ -1,8 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { cleanup, render, screen, within } from "@testing-library/react";
+import { useEffect, useReducer } from "react";
+import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import axe from "axe-core";
 import { getFunctionName, type FunctionReference } from "convex/server";
+import { pageSlice } from "@/lib/member-table";
 import { TechSupportQueue } from "./tech-support-queue";
 import { ViewerContext, type DashboardViewer } from "./viewer";
 import { keysFor } from "./viewer.testing";
@@ -24,11 +26,39 @@ const requests = [
   { ...base, _id: "matched", competition: "Compfest", status: "matched", mentorName: "Dika Aprilio Wibowo", participation: "team", teamName: "Tim Dino", submittedAt: at("2026-10-26T09:00:00"), matchedAt: at("2026-10-27T09:00:00") },
   { ...base, _id: "closed", competition: "Arkavidia", status: "closed", submittedAt: at("2026-10-01T09:00:00") },
 ];
-const queue = { requests, kpis: { facilitated: 1, teams: 1, byStatus: { new: 2, matched: 1, inProgress: 0, closed: 1 } } };
+const kpis = { facilitated: 1, teams: 1, byStatus: { new: 2, matched: 1, inProgress: 0, closed: 1 } };
+
+// A fake queue that pages as the server does; the same arguments give the same object, as Convex's cache does.
+const results = new Map<string, unknown>();
+function queue(args: Record<string, unknown>) {
+  const key = JSON.stringify(args);
+  if (!results.has(key)) {
+    const term = String(args.search).toLowerCase();
+    const found = requests.filter((row) => !term || `${row.competition}\n${row.member.name}`.toLowerCase().includes(term));
+    const counts: Record<string, number> = { open: 0, all: found.length, new: 0, matched: 0, inProgress: 0, closed: 0 };
+    for (const row of found) { counts[row.status] += 1; if (row.status !== "closed") counts.open += 1; }
+    const matching = found.filter((row) => args.status === "all" || (args.status === "open" ? row.status !== "closed" : row.status === args.status));
+    const slice = pageSlice(matching.length, Number(args.page), Number(args.pageSize));
+    results.set(key, {
+      rows: matching.slice(slice.start, slice.end), counts, total: matching.length, page: slice.page, pageSize: slice.pageSize, pageCount: slice.pageCount,
+      kpis, waiting: requests.filter((row) => row.status === "new").map((row) => row.submittedAt),
+    });
+  }
+  return results.get(key);
+}
 const mutations: Record<string, ReturnType<typeof vi.fn>> = { "techSupport:handle": vi.fn(async () => null) };
 vi.mock("convex/react", () => ({
-  useQuery: (ref: FunctionReference<"query">, args: unknown) => args === "skip" ? undefined : ({ "techSupport:queue": queue } as Record<string, unknown>)[getFunctionName(ref)],
+  useQuery: (ref: FunctionReference<"query">, args: Record<string, unknown> | "skip") => args === "skip" ? undefined : getFunctionName(ref) === "techSupport:queue" ? queue(args) : undefined,
   useMutation: (ref: FunctionReference<"mutation">) => mutations[getFunctionName(ref)] ?? vi.fn(async () => null),
+}));
+// Next updates `useSearchParams` after pushState and replaceState; the fake does the same with an event.
+vi.mock("next/navigation", () => ({
+  usePathname: () => window.location.pathname,
+  useSearchParams: () => {
+    const [, rerender] = useReducer((count: number) => count + 1, 0);
+    useEffect(() => { window.addEventListener("test:url", rerender); return () => window.removeEventListener("test:url", rerender); }, []);
+    return new URLSearchParams(window.location.search);
+  },
 }));
 
 const viewer: DashboardViewer = { id: "me" as DashboardViewer["id"], name: "Saya", email: "me@example.com", role: "member", active: true, onboarded: true, permissions: keysFor("member", ["techSupport.handle"]), roles: [], memberType: "core", division: "Community & External", tagConfirmed: false, campus: "", studyProgram: "", instagram: "", doorHelper: false, photo: null, photoUploaded: false };
@@ -38,8 +68,17 @@ const accessible = async (container: HTMLElement) => {
   expect(result.violations.map(({ id, nodes }) => ({ id, elements: nodes.map((node) => node.html) }))).toEqual([]);
 };
 
-beforeEach(() => { vi.useFakeTimers({ now, toFake: ["Date"] }); });
-afterEach(() => { vi.useRealTimers(); cleanup(); mutations["techSupport:handle"].mockClear(); });
+beforeEach(() => {
+  vi.useFakeTimers({ now, toFake: ["Date"] });
+  window.history.replaceState(null, "", "/dashboard/tech-support/antrean");
+  for (const method of ["pushState", "replaceState"] as const) {
+    const original = window.history[method].bind(window.history);
+    vi.spyOn(window.history, method).mockImplementation((...args) => { original(...args); window.dispatchEvent(new Event("test:url")); });
+  }
+});
+afterEach(() => { vi.useRealTimers(); cleanup(); vi.restoreAllMocks(); results.clear(); mutations["techSupport:handle"].mockClear(); });
+const competitions = () => within(screen.getByRole("region", { name: "Antrean permintaan" })).getAllByRole("row").slice(1)
+  .map((row) => row.textContent?.match(/Gemastik|Hology|Compfest|Arkavidia/)?.[0]);
 
 describe("Tech Support queue", () => {
   it("counts and marks new requests past three working days", async () => {
@@ -50,7 +89,7 @@ describe("Tech Support queue", () => {
     const table = screen.getByRole("region", { name: "Antrean permintaan" });
     const rows = within(table).getAllByRole("row").slice(1);
     // Closed requests are hidden until "Semua" is chosen.
-    expect(rows.map((row) => row.textContent?.match(/Gemastik|Hology|Compfest|Arkavidia/)?.[0])).toEqual(["Gemastik", "Hology", "Compfest"]);
+    expect(competitions()).toEqual(["Gemastik", "Hology", "Compfest"]);
     const [late, fresh, matched] = rows;
     expect(late.getAttribute("data-overdue")).toBe("true");
     expect(late.textContent).toContain("Lewat target · 4 hari kerja dari 3");
@@ -62,6 +101,37 @@ describe("Tech Support queue", () => {
     await accessible(container);
   });
 
+  it("shows each tab's count, keeps the tab and search in the URL, and offers a way back from a search that finds nothing (#685)", async () => {
+    vi.useRealTimers();
+    window.history.replaceState(null, "", "/dashboard/tech-support/antrean?status=closed");
+    show();
+    const tabs = screen.getByRole("group", { name: "Status permintaan" });
+    expect(within(tabs).getAllByRole("button").map((tab) => tab.textContent)).toEqual(["Belum selesai 3", "Semua 4", "Baru 2", "Mentor ditemukan 1", "Berjalan 0", "Selesai 1"]);
+    expect(competitions()).toEqual(["Arkavidia"]);
+    await userEvent.click(within(tabs).getByRole("button", { name: /Berjalan/ }));
+    expect(window.location.search).toBe("?status=inProgress");
+    expect(screen.getByText("Tidak ada pendampingan yang berjalan.")).toBeTruthy();
+    await userEvent.click(within(tabs).getByRole("button", { name: /Semua/ }));
+    await userEvent.type(screen.getByRole("searchbox", { name: "Cari kompetisi, tim, pemohon atau mentor" }), "bima");
+    await waitFor(() => expect(window.location.search).toBe("?q=bima&status=all"));
+    expect(competitions()).toEqual(["Hology"]);
+    await userEvent.clear(screen.getByRole("searchbox", { name: "Cari kompetisi, tim, pemohon atau mentor" }));
+    await userEvent.type(screen.getByRole("searchbox", { name: "Cari kompetisi, tim, pemohon atau mentor" }), "zaki");
+    expect(await screen.findByText("Tidak ada permintaan yang cocok.")).toBeTruthy();
+    await userEvent.click(screen.getByRole("button", { name: "Hapus pencarian dan filter" }));
+    expect(window.location.search).toBe("");
+    expect(competitions()).toEqual(["Gemastik", "Hology", "Compfest"]);
+  });
+
+  it("brings a page past the end back to the last one, in the URL too (#685)", async () => {
+    vi.useRealTimers();
+    window.history.replaceState(null, "", "/dashboard/tech-support/antrean?status=all&page=3");
+    show();
+    expect(competitions()).toEqual(["Gemastik", "Hology", "Compfest", "Arkavidia"]);
+    expect(screen.getByText(/^Menampilkan/).textContent).toBe("Menampilkan 1–4 dari 4 permintaan");
+    expect(window.location.search).toBe("?status=all");
+  });
+
   it("links the WhatsApp number to a chat, shows the Discord username, and a dash for older requests", async () => {
     show();
     const [late, fresh] = within(screen.getByRole("region", { name: "Antrean permintaan" })).getAllByRole("row").slice(1);
@@ -69,7 +139,8 @@ describe("Tech Support queue", () => {
     expect(chat.getAttribute("href")).toBe("https://wa.me/6281234567890");
     expect(late.textContent).toContain("Discord: rania.dev");
     expect(within(fresh).queryByRole("link", { name: /WhatsApp/ })).toBeNull();
-    expect(within(fresh).getAllByRole("cell")[2].textContent).toBe("—");
+    // The competition is the row's header, so the contact is the second cell.
+    expect(within(fresh).getAllByRole("cell")[1].textContent).toBe("—");
 
     vi.useRealTimers();
     await userEvent.click(screen.getByRole("button", { name: "Kelola permintaan Rania Putri untuk Gemastik" }));
@@ -115,7 +186,7 @@ describe("Tech Support queue", () => {
   });
 
   it("shows rich progress with clickable links, and older progress as plain text (#288)", async () => {
-    show({ role: "admin" });
+    show({ role: "member" });
     const detail = async (name: string) => {
       await userEvent.click(screen.getByRole("button", { name }));
       const dialog = screen.getByRole("dialog", { name: "Kelola permintaan" });

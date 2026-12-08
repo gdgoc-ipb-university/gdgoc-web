@@ -34,7 +34,7 @@ export function sumCounts(rows: readonly Counts[]): Counts {
 }
 
 function CountCells({ counts }: { counts: Counts }) {
-  return <>{columns.map((column) => <td key={column.key} className="dash-gogo-number">{number.format(counts[column.key])}</td>)}<td className="dash-gogo-number">{costLabel(counts.costMicroUsd)}</td></>;
+  return <>{columns.map((column) => <td key={column.key} className="dash-gogo-number" data-label={column.label}>{number.format(counts[column.key])}</td>)}<td className="dash-gogo-number" data-label="Biaya">{costLabel(counts.costMicroUsd)}</td></>;
 }
 
 /** Per WIB day and per channel: what Gogo did, how close it came to its daily limits, and what it cost. Counts only. */
@@ -61,18 +61,18 @@ export function GogoActivity() {
     </dl>
     {!data.channels.length ? <div className="app-empty"><h2>Belum ada aktivitas dalam {range} hari ini.</h2><p>Hitungan muncul setelah Gogo tersambung dan mengirimnya, setiap sekitar sepuluh menit.</p></div> : <>
       <h2 className="dash-gogo-heading">Per hari</h2>
-      <div className="dash-table-wrap" tabIndex={0} role="region" aria-label="Aktivitas per hari"><table className="dash-table dash-gogo-numbers">
+      <div className="dash-table-wrap" tabIndex={0} role="region" aria-label="Aktivitas per hari"><table className="dash-table dash-table-cards dash-gogo-numbers">
         <thead><tr><th scope="col">Hari</th>{countHeads}<th scope="col">Batas harian</th></tr></thead>
         <tbody>{days.map((day) => <tr key={day.day}>
           <th scope="row">{shortDay.format(startOfDay(day.day))}</th><CountCells counts={sumCounts(day.channels)} />
-          <td>{day.limits ? <div className="dash-gogo-limits">{(Object.keys(limitLabels) as (keyof typeof limitLabels)[]).map((kind) => {
+          <td className="dash-gogo-limit-cell" data-label="Batas harian">{day.limits ? <div className="dash-gogo-limits">{(Object.keys(limitLabels) as (keyof typeof limitLabels)[]).map((kind) => {
             const { used, cap } = day.limits![kind];
             return <span key={kind} data-full={(cap > 0 && used >= cap) || undefined}>{limitLabels[kind]} {number.format(used)}/{number.format(cap)}</span>;
           })}</div> : "—"}</td>
         </tr>)}</tbody>
       </table></div>
       <h2 className="dash-gogo-heading">Per channel</h2>
-      <div className="dash-table-wrap" tabIndex={0} role="region" aria-label="Aktivitas per channel"><table className="dash-table dash-gogo-numbers">
+      <div className="dash-table-wrap" tabIndex={0} role="region" aria-label="Aktivitas per channel"><table className="dash-table dash-table-cards dash-gogo-numbers">
         <thead><tr><th scope="col">Channel</th>{countHeads}</tr></thead>
         <tbody>{perChannel.map((channel) => <tr key={channel.channelId}><th scope="row">{names.get(channel.channelId)}</th><CountCells counts={channel.counts} /></tr>)}</tbody>
       </table></div>

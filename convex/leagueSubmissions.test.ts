@@ -210,7 +210,7 @@ describe("Tech League submissions", () => {
     vi.stubEnv("APPRECIATION_ADMIN_EMAILS", "owner@example.com");
     const owner = await account(t, "owner@example.com");
     await t.run((ctx) => ctx.db.insert("memberProfiles", { ownerId: owner.id, fullName: "Nama owner", campus: "IPB University", studyProgram: "Ilmu Komputer", nextStep: 4, revision: 1, updatedAt: Date.now(), memberType: "member", completedAt: Date.now() }));
-    expect(await owner.query(api.leagueSubmissions.staffSubmissions, {})).toEqual([]);
+    expect(await owner.query(api.leagueSubmissions.staffSubmissions, { search: "", track: "all", page: 1, pageSize: 25 })).toMatchObject({ rows: [], all: 0, total: 0 });
     await captain.mutation(api.leagueSubmissions.save, await formOf(t, teamId, captain.id));
     expect(await mate.query(api.leagueSubmissions.current, {})).toMatchObject({ draft: null, final: { version: 1 } });
     expect((await t.run((ctx) => ctx.db.query("leagueSubmissions").collect())).map((row) => row.revision)).toEqual([4]);
@@ -328,25 +328,47 @@ describe("Tech League submissions, saved whole", () => {
     vi.stubEnv("APPRECIATION_ADMIN_EMAILS", "owner@example.com");
     const staff = await account(t, "owner@example.com");
     await t.run((ctx) => ctx.db.insert("memberProfiles", { ownerId: staff.id, fullName: "Nama owner", campus: "IPB University", studyProgram: "Ilmu Komputer", nextStep: 4, revision: 1, updatedAt: Date.now(), memberType: "member", completedAt: Date.now() }));
-    const rows = await staff.query(api.leagueSubmissions.staffSubmissions, {});
+    const { rows } = await staff.query(api.leagueSubmissions.staffSubmissions, { search: "", track: "all", page: 1, pageSize: 25 });
     expect(rows[0]).toMatchObject({ name: "Tim software", code: "K7M2Q9XA", final: { receipt: second.receipt }, history: [{ receipt: first.receipt, links: expect.arrayContaining([{ field: "video", url: "https://youtu.be/abc" }]) }] });
   });
 
-  it("lists staff each team that handed in, its own saves only, the latest activity first", async () => {
+  it("gives staff a page of the teams that handed in, latest first, by track and by name or code (#787)", async () => {
     const t = setup();
-    const software = await team(t);
-    const uiux = await team(t, "uiux");
-    await team(t, "business");
-    const first = await software.captain.mutation(api.leagueSubmissions.save, { base: 0, links: softwareLinks, files: await uploads(t, software.teamId, software.captain.id, softwareFiles), accepted: true });
-    at("2026-12-23T08:00:00+07:00");
-    const design = await uiux.captain.mutation(api.leagueSubmissions.save, { base: 0, links: [{ field: "desain", url: "https://www.figma.com/design/abc" }], files: await uploads(t, uiux.teamId, uiux.captain.id, ["proposal", "riwayat", "poster", "orisinalitas"]), accepted: true });
     vi.stubEnv("APPRECIATION_ADMIN_EMAILS", "owner@example.com");
     const staff = await account(t, "owner@example.com");
-    await t.run((ctx) => ctx.db.insert("memberProfiles", { ownerId: staff.id, fullName: "Nama owner", campus: "IPB University", studyProgram: "Ilmu Komputer", nextStep: 4, revision: 1, updatedAt: Date.now(), memberType: "member", completedAt: Date.now() }));
-    // Business handed in nothing, so it is left out.
-    expect(await staff.query(api.leagueSubmissions.staffSubmissions, {})).toMatchObject([
-      { name: "Tim uiux", trackName: "UI/UX Design", final: { receipt: design.receipt }, history: [] },
-      { name: "Tim software", final: { receipt: first.receipt }, history: [] },
-    ]);
+    const member = await account(t, "member@example.com");
+    const now = Date.now();
+    await t.run(async (ctx) => {
+      for (const [owner, fullName] of [[staff, "Nama owner"], [member, "Nama member"]] as const) {
+        await ctx.db.insert("memberProfiles", { ownerId: owner.id, fullName, campus: "IPB University", studyProgram: "Ilmu Komputer", nextStep: 4, revision: 1, updatedAt: now, memberType: "member", completedAt: now });
+      }
+      // Hours after now each team last saved; Tim Fajar has handed in nothing.
+      const teams = [["Tim Hujan", "HUJAN234", "software", 3], ["Tim Pelangi", "PELANGI2", "uiux", 1], ["Tim Senja", "SENJA234", "software", 2], ["Tim Fajar", "FAJAR234", "software", null]] as const;
+      for (const [name, code, track, hours] of teams) {
+        const teamId = await ctx.db.insert("leagueTeams", { season: leagueSeason, name, track, code, inviteToken: `I${code}`, captainId: staff.id, createdBy: staff.id, createdAt: now, updatedAt: now });
+        if (hours === null) continue;
+        const submittedAt = now + hours * 3_600_000;
+        for (const version of [1, 2]) await ctx.db.insert("leagueSubmissionVersions", { teamId, season: leagueSeason, track, version, draftRevision: 0, receipt: `KR${version}${code}`, links: [], files: [], submittedAt: submittedAt - (2 - version), submittedBy: staff.id, guidebookAccepted: true });
+        await ctx.db.patch(teamId, { submittedAt });
+      }
+    });
+    const list = { search: "", track: "all", page: 1, pageSize: 2 };
+    const page = (args: Partial<typeof list>) => staff.query(api.leagueSubmissions.staffSubmissions, { ...list, ...args });
+    const names = (result: { rows: { name: string }[] }) => result.rows.map((row) => row.name);
+    const first = await page({});
+    expect(first).toMatchObject({ all: 3, total: 3, page: 1, pageSize: 2, pageCount: 2 });
+    expect(names(first)).toEqual(["Tim Hujan", "Tim Senja"]);
+    expect(first.rows[0]).toMatchObject({ code: "HUJAN234", final: { receipt: "KR2HUJAN234", submittedBy: "Nama owner" }, history: [{ receipt: "KR1HUJAN234" }] });
+    expect(names(await page({ page: 2 }))).toEqual(["Tim Pelangi"]);
+    // A page past the end comes back as the last one, and a page size outside 1–100 is kept inside it.
+    expect(await page({ page: 9 })).toMatchObject({ page: 2, pageCount: 2, rows: [{ name: "Tim Pelangi" }] });
+    expect(await page({ pageSize: 500 })).toMatchObject({ pageSize: 100, pageCount: 1 });
+    // The track and the search narrow the list before the page is cut; `all` still counts every team that handed in.
+    expect(await page({ track: "software", page: 2 })).toMatchObject({ all: 3, total: 2, page: 1, pageCount: 1, rows: [{ name: "Tim Hujan" }, { name: "Tim Senja" }] });
+    expect(names(await page({ search: "senja2" }))).toEqual(["Tim Senja"]);
+    expect(names(await page({ search: "pelangi" }))).toEqual(["Tim Pelangi"]);
+    expect(await page({ track: "uiux", search: "hujan" })).toMatchObject({ all: 3, total: 0, rows: [], page: 1, pageCount: 1 });
+    // A member without "Lihat Tech League" is refused.
+    expect(await code(member.query(api.leagueSubmissions.staffSubmissions, list))).toBe("FORBIDDEN");
   });
 });

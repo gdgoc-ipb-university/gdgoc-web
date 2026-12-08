@@ -1,11 +1,32 @@
 "use client";
 
-import { useRef, type ReactNode } from "react";
+import { useCallback, useRef, type ReactNode, type Ref } from "react";
 import { Button, ComboBox, FieldError, Input, Label, ListBox, ListBoxItem, Popover, Text } from "react-aria-components/ComboBox";
-import { PixelIcon } from "./pixel-icons";
+import { Group } from "react-aria-components/Group";
+import { PixelIcon, type PixelIconName } from "./pixel-icons";
 
-/** One choice: `id` is what is saved, `label` what is shown and typed, `detail` a quieter second line. */
-export type SearchOption = { id: string; label: string; detail?: string };
+/**
+ * One choice: `id` is what is saved, `label` what is shown and typed, `detail` a quieter second line. `detailIcon` goes
+ * before the detail, and `detailLabel` is read before it by screen readers only, such as "Discord:" before a username.
+ */
+export type SearchOption = { id: string; label: string; detail?: string; detailIcon?: PixelIconName; detailLabel?: string };
+
+/**
+ * `field` is the dashboard's field, like the shared `Select`. `onboarding` is the onboarding form's larger field, without
+ * the search icon (#235).
+ */
+const looks = {
+  field: {
+    root: "search-select app-field", mark: <span className="field-required" aria-hidden="true">*</span>, control: "search-select-control", search: true,
+    clear: "search-select-clear", toggle: "search-select-toggle", hint: "field-hint", error: "field-error", popover: "select-popover search-select-popover",
+    list: "select-list", option: "select-option", text: "search-select-text", note: "search-select-note", icon: 18,
+  },
+  onboarding: {
+    root: "search-select onboard-combobox", mark: <span aria-hidden="true"> *</span>, control: "onboard-combo-control", search: false,
+    clear: "onboard-combo-trigger", toggle: "onboard-combo-trigger", hint: "onboard-hint", error: "onboard-field-error", popover: "onboard-combo-popover",
+    list: "onboard-combo-list", option: "onboard-combo-option", text: "onboard-combo-text", note: "onboard-combo-empty", icon: 24,
+  },
+};
 
 type Props = {
   /** Set on the input, so a `#id` link or focus call lands on the control. */
@@ -37,7 +58,18 @@ type Props = {
   /** `focus` opens the list as soon as the field is focused, for short lists worth browsing. */
   menuTrigger?: "input" | "focus";
   className?: string;
+  look?: keyof typeof looks;
+  /** For the form around it, e.g. to move focus to the field. */
+  inputRef?: Ref<HTMLInputElement>;
+  enterKeyHint?: "search" | "next" | "done";
+  maxLength?: number;
+  autoCapitalize?: "off" | "words" | "sentences";
 };
+
+function setRef<T>(ref: Ref<T> | undefined, value: T | null) {
+  if (typeof ref === "function") ref(value);
+  else if (ref) (ref as { current: T | null }).current = value;
+}
 
 /** Where the list stands, said once for the list and once for screen readers. */
 export function searchNote({ search, options, minSearch = 0, emptyText = "Tidak ada yang cocok." }: Pick<Props, "search" | "options" | "minSearch" | "emptyText">) {
@@ -56,8 +88,11 @@ export function searchNote({ search, options, minSearch = 0, emptyText = "Tidak 
 export function SearchableSelect({
   id, label, hideLabel = false, search, onSearchChange, options, value, onChange, minSearch = 0, placeholder = "Ketik untuk mencari",
   hint, error, required, disabled, name, emptyText, allowsCustomValue = false, menuTrigger = "input", className = "",
+  look: lookName = "field", inputRef, enterKeyHint = "search", maxLength, autoCapitalize,
 }: Props) {
-  const input = useRef<HTMLInputElement>(null);
+  const look = looks[lookName];
+  const input = useRef<HTMLInputElement | null>(null);
+  const attach = useCallback((node: HTMLInputElement | null) => { input.current = node; setRef(inputRef, node); }, [inputRef]);
   const ready = search.trim().length >= minSearch;
   const shown = ready ? options ?? [] : [];
   // The chosen option stays in the list while its label is what is typed, so the combobox keeps showing it.
@@ -73,30 +108,34 @@ export function SearchableSelect({
     onChange(option);
   };
   return <ComboBox<SearchOption>
-    className={`search-select app-field ${className}`.trim()} items={items}
+    className={`${look.root} ${className}`.trim()} items={items}
     inputValue={search} onInputChange={type}
     value={value?.id ?? null} onChange={pick}
     allowsCustomValue={allowsCustomValue} allowsEmptyCollection menuTrigger={menuTrigger} formValue="key" name={name}
     isRequired={required} isDisabled={disabled} isInvalid={Boolean(error)} validationBehavior="aria"
   >
-    <Label className={hideLabel ? "sr-only" : undefined}>{label}{required && <span className="field-required" aria-hidden="true">*</span>}</Label>
-    <div className="search-select-control">
-      <PixelIcon name="search" size={18} className="search-select-icon" />
-      <Input id={id} ref={input} placeholder={placeholder} autoComplete="off" spellCheck={false} enterKeyHint="search" />
-      {(search || value) && !disabled && <button type="button" className="search-select-clear" aria-label="Kosongkan pencarian"
-        onMouseDown={(event) => event.preventDefault()} onClick={clear}><PixelIcon name="close" size={18} /></button>}
-      <Button className="search-select-toggle" aria-label="Tampilkan pilihan"><PixelIcon name="chevron-down" size={18} /></Button>
-    </div>
-    {hint && <Text slot="description" className="field-hint">{hint}</Text>}
-    <FieldError className="field-error">{error}</FieldError>
-    <Popover className="select-popover search-select-popover" offset={6} data-lenis-prevent>
+    <Label className={hideLabel ? "sr-only" : undefined}>{label}{required && look.mark}</Label>
+    {/* A Group, so the list lines up with the whole field, search icon included, rather than with the input. */}
+    <Group className={look.control} role="presentation">
+      {look.search && <PixelIcon name="search" size={18} className="search-select-icon" />}
+      <Input id={id} ref={attach} placeholder={placeholder} autoComplete="off" spellCheck={false}
+        enterKeyHint={enterKeyHint} maxLength={maxLength} autoCapitalize={autoCapitalize} />
+      {(search || value) && !disabled && <button type="button" className={look.clear} aria-label="Kosongkan pencarian"
+        onMouseDown={(event) => event.preventDefault()} onClick={clear}><PixelIcon name="close" size={look.icon} /></button>}
+      <Button className={look.toggle} aria-label="Tampilkan pilihan"><PixelIcon name="chevron-down" size={look.icon} /></Button>
+    </Group>
+    {hint && <Text slot="description" className={look.hint}>{hint}</Text>}
+    <FieldError className={look.error}>{error}</FieldError>
+    <Popover className={look.popover} offset={6} data-lenis-prevent>
       {/* Inside the popover, which stays visible to screen readers while the rest of the page is hidden from them. */}
       <span className="sr-only" role="status">{note.text}</span>
-      <ListBox<SearchOption> className="select-list"
-        renderEmptyState={() => <p className="search-select-note">{note.busy && <span className="status-dot" aria-hidden="true" />}{note.text}</p>}>
-        {(option) => <ListBoxItem id={option.id} textValue={option.label} className="select-option">{({ isSelected }) => <>
-          <span className="search-select-text"><Text slot="label">{option.label}</Text>{option.detail && <Text slot="description" elementType="small">{option.detail}</Text>}</span>
-          {isSelected && <PixelIcon name="check" size={18} />}
+      <ListBox<SearchOption> className={look.list}
+        renderEmptyState={() => <p className={look.note}>{note.busy && <span className="status-dot" aria-hidden="true" />}{note.text}</p>}>
+        {(option) => <ListBoxItem id={option.id} textValue={option.label} className={look.option}>{({ isSelected }) => <>
+          <span className={look.text}><Text slot="label">{option.label}</Text>{option.detail && <Text slot="description" elementType="small">
+            {option.detailIcon && <PixelIcon name={option.detailIcon} size={12} />}{option.detailLabel && <span className="sr-only">{option.detailLabel} </span>}{option.detail}
+          </Text>}</span>
+          {isSelected && <PixelIcon name="check" size={look.icon} />}
         </>}</ListBoxItem>}
       </ListBox>
     </Popover>

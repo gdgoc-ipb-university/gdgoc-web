@@ -187,4 +187,31 @@ export function isStaleReview(submission: { submittedAt: number; reviewedAt?: nu
 export function scoreLabel(score: number, maxScore: number) { return `${score}/${maxScore}`; }
 
 export const assignmentStatusLabels = { draft: "Draft", published: "Dibuka", closed: "Ditutup" } as const;
+
+/** The tabs of Kelola tugas (#685), "all" first as the default. */
+export const assignmentListFilters = ["all", "draft", "published", "closed"] as const;
+export type AssignmentListFilter = (typeof assignmentListFilters)[number];
+export const assignmentListFilterLabels: Record<AssignmentListFilter, string> = { all: "Semua", ...assignmentStatusLabels };
+
+/** A member's Tugas tabs (#787): the tasks open now, soonest deadline first, and those closed, latest first. */
+export const memberTaskTabs = ["published", "closed"] as const;
+export type MemberTaskTab = (typeof memberTaskTabs)[number];
+export const memberTaskTabLabels: Record<MemberTaskTab, string> = { published: "Sedang dibuka", closed: "Sudah ditutup" };
+
+/** Whether a task matches a staff search, in its title or slug, ignoring case. */
+export function matchesAssignment(assignment: { title: string; slug?: string }, search: string) {
+  const term = search.trim().toLowerCase();
+  return !term || assignment.title.toLowerCase().includes(term) || (assignment.slug ?? "").toLowerCase().includes(term);
+}
+
+/** The tabs on a task's submissions (#685): all, waiting for a review, reviewed, or sent back for a revision. */
+export const submissionFilters = ["all", "waiting", "reviewed", "revision"] as const;
+export type SubmissionFilter = (typeof submissionFilters)[number];
+export const submissionFilterLabels: Record<SubmissionFilter, string> = { all: "Semua", waiting: "Belum dinilai", reviewed: "Dinilai", revision: "Revisi diminta" };
+
+/** Where a submission stands for its reviewers. One changed after its review waits for a new one. */
+export function submissionState(submission: { submittedAt: number; reviewedAt?: number | null; revisionRequestedAt?: number | null }): Exclude<SubmissionFilter, "all"> {
+  if (submission.revisionRequestedAt != null) return "revision";
+  return submission.reviewedAt != null && !isStaleReview(submission) ? "reviewed" : "waiting";
+}
 export const roleLabels = { owner: "Pemilik", admin: "Admin", member: "Member" } as const;

@@ -29,6 +29,32 @@ export const livelinessLevels = ["quiet", "normal", "lively"] as const;
 export type Liveliness = (typeof livelinessLevels)[number];
 
 export const kindLabels: Record<"fact" | "rule", string> = { fact: "Fakta", rule: "Aturan" };
+
+/** The tabs of Ingatan on the staff page (#685), "all" first as the default. */
+export const factFilters = ["all", "facts", "rules", "pinned"] as const;
+export type FactFilter = (typeof factFilters)[number];
+export const factFilterLabels: Record<FactFilter, string> = { all: "Semua", facts: "Fakta", rules: "Aturan", pinned: "Disematkan" };
+
+/** Whether a fact or rule belongs in a tab of Ingatan. */
+export function inFactFilter(fact: { kind: "fact" | "rule"; pinned: boolean }, filter: FactFilter) {
+  return filter === "all" || (filter === "facts" && fact.kind === "fact") || (filter === "rules" && fact.kind === "rule") || (filter === "pinned" && fact.pinned);
+}
+
+/** Whether a fact matches a staff search, in its text, topic or triggers, ignoring case. */
+export function matchesFact(fact: { text: string; topic: string; triggers: readonly string[] }, search: string) {
+  const words = search.trim().toLowerCase();
+  return !words || [fact.text, fact.topic, ...fact.triggers].some((part) => part.toLowerCase().includes(words));
+}
+/** Riwayat's areas (#685): which part of Gogo a change touched. An import brought facts and teachers, so it is in both. */
+export const auditAreas = ["all", "memory", "teachers", "channels"] as const;
+export type AuditArea = (typeof auditAreas)[number];
+export const auditAreaLabels: Record<AuditArea, string> = { all: "Semua", memory: "Ingatan", teachers: "Pengajar", channels: "Channel" };
+export const auditAreaActions: Record<Exclude<AuditArea, "all">, readonly string[]> = {
+  memory: ["factAdded", "factEdited", "factPinned", "factUnpinned", "factDeleted", "imported"],
+  teachers: ["teacherAllowed", "teacherRemoved", "imported"],
+  channels: ["channelChanged", "channelsReset"],
+};
+
 export const sourceLabels: Record<FactSource, string> = { staff: "Pengurus", trusted: "Pengajar", member: "Member" };
 export const livelinessLabels: Record<Liveliness, string> = { quiet: "Kalem", normal: "Biasa", lively: "Ramai" };
 
@@ -181,4 +207,12 @@ export function validPauseEnd(pausedUntil: number | null, now: number) {
 /** Whether a channel's pause still holds at `now`. */
 export function isPaused(channel: { paused: boolean; pausedUntil?: number | null }, now: number) {
   return channel.paused && (channel.pausedUntil == null || channel.pausedUntil > now);
+}
+
+/** The Channel page's tabs (#685): every channel, those Gogo reads or not, and those paused now. */
+export const channelFilters = ["all", "read", "unread", "paused"] as const;
+export type ChannelFilter = (typeof channelFilters)[number];
+export const channelFilterLabels: Record<ChannelFilter, string> = { all: "Semua", read: "Dibaca", unread: "Tidak dibaca", paused: "Dijeda" };
+export function inChannelFilter(channel: { reads: boolean; paused: boolean; pausedUntil?: number | null }, filter: ChannelFilter, now: number) {
+  return filter === "all" || (filter === "paused" ? isPaused(channel, now) : channel.reads === (filter === "read"));
 }

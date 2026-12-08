@@ -3,8 +3,11 @@
 import { usePaginatedQuery } from "convex/react";
 import type { FunctionReturnType } from "convex/server";
 import { api } from "../../../../convex/_generated/api";
-import { livelinessLabels, type Liveliness } from "@/lib/gogo";
+import { auditAreaLabels, auditAreas, livelinessLabels, type AuditArea, type Liveliness } from "@/lib/gogo";
+import type { ListSpec } from "@/lib/list-params";
 import { dateLabel, LoadingPanel } from "../../appreciation/shared";
+import { ListEmpty, useListParams } from "../list-tools";
+import { Select } from "../../select";
 
 type Entry = FunctionReturnType<typeof api.gogo.auditLog>["page"][number];
 type AuditEntry = Pick<Entry, "via" | "action" | "target" | "detail" | "subject" | "actor" | "discord">;
@@ -55,13 +58,27 @@ export function auditSentence(entry: AuditEntry) {
   }
 }
 
-/** Every change to Gogo's memory, teachers and channels, newest first, with who made it. */
+// The area lives in the URL (#685): `?area=`.
+const listSpec: ListSpec<{ area: AuditArea }> = { area: auditAreas };
+const areaOptions = auditAreas.map((value) => ({ value, label: value === "all" ? "Semua bagian" : auditAreaLabels[value] }));
+const emptyAreas: Record<AuditArea, string> = {
+  all: "Setiap perubahan dari dashboard, dari Discord, atau yang dipelajari Gogo tercatat di sini.",
+  memory: "Fakta dan aturan yang ditambah, diubah, disematkan, dihapus, atau dipelajari Gogo tercatat di sini.",
+  teachers: "Pengajar yang diizinkan atau dihapus, di dashboard atau di Discord, tercatat di sini.",
+  channels: "Perubahan pengaturan channel tercatat di sini.",
+};
+
+/** Every change to Gogo's memory, teachers and channels, newest first, with who made it, by area. */
 export function GogoAudit({ pageSize = 25 }: { pageSize?: number }) {
-  const log = usePaginatedQuery(api.gogo.auditLog, {}, { initialNumItems: pageSize });
-  if (log.status === "LoadingFirstPage") return <LoadingPanel label="Memuat riwayat Gogo…" />;
+  const list = useListParams(listSpec);
+  const { area } = list.state.filters;
+  const log = usePaginatedQuery(api.gogo.auditLog, { area }, { initialNumItems: pageSize });
   return <>
     <p className="dash-gogo-lead">Riwayat menyimpan apa yang diubah dan oleh siapa, bukan isi ingatannya: yang tampil adalah isinya sekarang, selama ingatannya masih ada. Fakta yang dipelajari dari obrolan tidak mencatat siapa yang mengatakannya. Riwayat disimpan setahun.</p>
-    {!log.results.length ? <div className="app-empty"><h2>Belum ada perubahan.</h2><p>Setiap perubahan dari dashboard, dari Discord, atau yang dipelajari Gogo tercatat di sini.</p></div> : <>
+    {/* A select rather than a second row of tabs, whose names would repeat the page's own tabs above. */}
+    <div className="dash-toolbar"><Select variant="inline" id="gogo-audit-area" label="Perubahan di" value={area} onChange={(value) => list.filter("area", value)} options={areaOptions} /></div>
+    {log.status === "LoadingFirstPage" ? <LoadingPanel label="Memuat riwayat Gogo…" />
+      : !log.results.length ? <ListEmpty title={area === "all" ? "Belum ada perubahan." : `Belum ada perubahan di ${auditAreaLabels[area]}.`}>{emptyAreas[area]}</ListEmpty> : <>
       <ul className="dash-member-activity dash-access-log">{log.results.map((entry) => <li key={entry._id}>
         <div><span><strong>{auditActor(entry)}</strong> {auditSentence(entry)}</span><span className="app-small">{dateLabel(entry.at)}</span></div>
       </li>)}</ul>

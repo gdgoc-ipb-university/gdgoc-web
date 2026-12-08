@@ -66,12 +66,19 @@ function AppFrame({ viewer, children }: { viewer: DashboardViewer; children: Rea
   const [open, setOpen] = useState(false);
   const toggle = useRef<HTMLButtonElement>(null);
   const firstLink = useRef<HTMLAnchorElement>(null);
+  // On a phone the sidebar is a drawer under the top bar (#686): while it is open the page behind it is inert, so the
+  // focus stays in the top bar and the drawer. Escape or the backdrop closes it and gives the focus back to Menu, and
+  // a window that grows past the drawer's width closes it, since the sidebar is then always shown.
+  const shut = () => { setOpen(false); toggle.current?.focus(); };
   useEffect(() => {
     if (!open) return;
     firstLink.current?.focus();
     const close = (event: KeyboardEvent) => { if (event.key === "Escape") { setOpen(false); toggle.current?.focus(); } };
     window.addEventListener("keydown", close);
-    return () => window.removeEventListener("keydown", close);
+    const wide = typeof window.matchMedia === "function" ? window.matchMedia("(min-width: 961px)") : null;
+    const grown = () => { if (wide?.matches) setOpen(false); };
+    wide?.addEventListener("change", grown);
+    return () => { window.removeEventListener("keydown", close); wide?.removeEventListener("change", grown); };
   }, [open]);
   const at = (path: string) => pathname === path || pathname.startsWith(`${path}/`);
   // A nested item, such as Dokumen Tech League under Tech League, is current instead of its parent.
@@ -118,8 +125,8 @@ function AppFrame({ viewer, children }: { viewer: DashboardViewer; children: Rea
         <SignOutButton />
       </div>
     </aside>
-    {open && <div className="dash-backdrop" aria-hidden="true" onClick={() => setOpen(false)} />}
-    <div className="dash-body">
+    {open && <div className="dash-backdrop" aria-hidden="true" onClick={shut} data-lenis-prevent />}
+    <div className="dash-body" inert={open}>
       <main id="main" className="appreciation-page dashboard-page">{children}</main>
       <AppreciationFooter label="Informasi dashboard" />
     </div>

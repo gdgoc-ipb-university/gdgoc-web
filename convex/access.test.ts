@@ -11,7 +11,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { api, components, internal } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
 import schema from "./schema";
-import { withSeededRoles } from "./roles.testing";
+import { giveRole, withSeededRoles } from "./roles.testing";
 import { toJakartaInput } from "../src/lib/assignment";
 import { leagueSeason } from "../src/lib/league-team";
 import { normalizePermissions, permissions, type Permission } from "../src/lib/permissions";
@@ -101,10 +101,10 @@ async function fixture() {
     const tech = await ctx.db.query("memberProfiles").withIndex("by_owner", (q) => q.eq("ownerId", technicalSelf.id)).unique();
     await ctx.db.patch(tech!._id, { memberType: "core", division: "Technical" });
   });
-  await owner.mutation(api.dashboard.setRole, { ownerId: admin.id, role: "admin" });
-  await owner.mutation(api.dashboard.setReviewer, { ownerId: apresiasi.id, reviewer: true });
-  await owner.mutation(api.dashboard.setTechSupportHandler, { ownerId: handler.id, handler: true });
-  await owner.mutation(api.dashboard.setGogoModerator, { ownerId: moderator.id, moderator: true });
+  await giveRole(t, owner, admin.id, "admin");
+  await giveRole(t, owner, apresiasi.id, "appreciationReviewer");
+  await giveRole(t, owner, handler.id, "techSupportHandler");
+  await giveRole(t, owner, moderator.id, "gogoModerator");
   await owner.mutation(api.dashboard.setActive, { ownerId: inactive.id, active: false });
   await owner.mutation(api.dashboard.setMemberType, { ownerId: media.id, memberType: "core", division: "Media & Creative" });
   await owner.mutation(api.dashboard.setMemberType, { ownerId: technical.id, memberType: "core", division: "Technical" });
@@ -162,36 +162,48 @@ const queries: [string, Any, Role[], (ids: Ids) => object][] = [
   ["cards.printSelection", api.cards.printSelection, STAFF, () => ({ selection: { kind: "filters", search: "", filters: {} }, paginationOpts: page })],
   ["cards.printCards", api.cards.printCards, STAFF, (ids) => ({ ownerIds: [ids.member] })],
   ["assignments.adminList", api.assignments.adminList, STAFF, () => ({ paginationOpts: page })],
-  ["flags.solves", api.flags.solves, STAFF, (ids) => ({ id: ids.flagTask })],
+  ["assignments.staffList", api.assignments.staffList, STAFF, () => ({ search: "", status: "all" as const, page: 1, pageSize: 25 })],
+  ["flags.solves", api.flags.solves, STAFF, (ids) => ({ id: ids.flagTask, search: "", page: 1, pageSize: 25 })],
   ["cohorts.list", api.cohorts.list, STAFF, () => ({})],
   ["cohorts.roster", api.cohorts.roster, STAFF, () => ({ slug: "catalyst-2026" })],
+  ["cohorts.teamList", api.cohorts.teamList, STAFF, (ids) => ({ cohortId: ids.cohort, page: 1, pageSize: 25 })],
+  ["cohorts.participants", api.cohorts.participants, STAFF, (ids) => ({ cohortId: ids.cohort, search: "", role: "all", status: "all", team: "all", page: 1, pageSize: 25 })],
+  ["cohorts.importRoster", api.cohorts.importRoster, STAFF, (ids) => ({ cohortId: ids.cohort })],
   ["assignments.slugPreview", api.assignments.slugPreview, STAFF, () => ({ slug: "tugas-baru" })],
-  ["gatherings.list", api.gatherings.list, STAFF, () => ({})],
+  ["gatherings.list", api.gatherings.list, STAFF, () => ({ search: "", status: "all", page: 1, pageSize: 25 })],
   ["leagueStaff.teams", api.leagueStaff.teams, STAFF, () => ({ search: "", track: "all", standing: "all", registration: "all", page: 1, pageSize: 25 })],
   ["leagueStaff.summary", api.leagueStaff.summary, STAFF, () => ({})],
   ["leagueStaff.exportTeams", api.leagueStaff.exportTeams, STAFF, () => ({})],
-  ["leaguePayments.staffPayments", api.leaguePayments.staffPayments, STAFF, () => ({})],
-  ["leagueSubmissions.staffSubmissions", api.leagueSubmissions.staffSubmissions, STAFF, () => ({})],
+  ["leaguePayments.staffPayments", api.leaguePayments.staffPayments, STAFF, () => ({ search: "", status: "all" as const, page: 1, pageSize: 25 })],
+  ["leaguePayments.exportAttempts", api.leaguePayments.exportAttempts, STAFF, () => ({})],
+  ["leagueSubmissions.staffSubmissions", api.leagueSubmissions.staffSubmissions, STAFF, () => ({ search: "", track: "all", page: 1, pageSize: 25 })],
   ["leagueDocuments.reviewTeams", api.leagueDocuments.reviewTeams, STAFF, () => ({ search: "", state: "all", track: "all", page: 1, pageSize: 25 })],
   ["leagueDocuments.reviewTeam", api.leagueDocuments.reviewTeam, STAFF, () => ({ code: "K7M2Q9XA" })],
-  ["leagueWithdrawals.staffList", api.leagueWithdrawals.staffList, STAFF, () => ({})],
-  ["gatherings.get", api.gatherings.get, STAFF, (ids) => ({ id: ids.gathering })],
+  ["leagueWithdrawals.staffList", api.leagueWithdrawals.staffList, STAFF, () => ({ search: "", state: "all" as const, page: 1, pageSize: 25 })],
+  ["gatherings.get", api.gatherings.get, STAFF, (ids) => ({ id: ids.gathering, search: "", page: 1, pageSize: 25 })],
+  ["gatherings.helperOptions", api.gatherings.helperOptions, STAFF, (ids) => ({ id: ids.gathering, search: "Member" })],
+  ["assignments.reviewerOptions", api.assignments.reviewerOptions, STAFF, (ids) => ({ id: ids.assignment, search: "Member" })],
+  ["cohorts.mentorOptions", api.cohorts.mentorOptions, STAFF, (ids) => ({ cohortId: ids.cohort, role: "hipster", search: "Member" })],
+  ["gatherings.absent", api.gatherings.absent, STAFF, (ids) => ({ id: ids.gathering, search: "Anggota" })],
+  ["gatherings.exportCheckIns", api.gatherings.exportCheckIns, STAFF, (ids) => ({ id: ids.gathering })],
   ["discordRoles.health", api.discordRoles.health, STAFF, () => ({})],
   ["gogo.overview", api.gogo.overview, GOGO, () => ({})],
-  ["gogo.facts", api.gogo.facts, GOGO, () => ({})],
+  ["gogo.facts", api.gogo.facts, GOGO, () => ({ search: "", filter: "all" as const, page: 1, pageSize: 25 })],
   ["gogo.auditLog", api.gogo.auditLog, GOGO, () => ({ paginationOpts: page })],
-  ["gogo.teachers", api.gogo.teachers, GOGO, () => ({})],
+  ["gogo.teachers", api.gogo.teachers, GOGO, () => ({ search: "", page: 1, pageSize: 25 })],
   ["gogo.teacherCandidates", api.gogo.teacherCandidates, GOGO_TEACHERS, () => ({ search: "Rania" })],
-  ["gogo.channels", api.gogo.channels, GOGO, () => ({})],
+  ["gogo.channels", api.gogo.channels, GOGO, () => ({ search: "", show: "all", keep: [], now: 0, page: 1, pageSize: 25 })],
   ["gogo.activity", api.gogo.activity, GOGO, () => ({ days: 7 })],
-  ["assignments.submissions", api.assignments.submissions, GRADERS, (ids) => ({ id: ids.assignment, paginationOpts: page })],
+  ["assignments.submissions", api.assignments.submissions, GRADERS, (ids) => ({ id: ids.assignment, search: "", review: "all", page: 1, pageSize: 10 })],
   ["assignments.exportPage", api.assignments.exportPage, GRADERS, (ids) => ({ id: ids.assignment, paginationOpts: page })],
-  ["assignments.missing", api.assignments.missing, GRADERS, (ids) => ({ id: ids.assignment })],
+  ["assignments.missing", api.assignments.missing, GRADERS, (ids) => ({ id: ids.assignment, page: 1, pageSize: 10 })],
+  ["assignments.missingContacts", api.assignments.missingContacts, GRADERS, (ids) => ({ id: ids.assignment })],
   ["appreciations.queue", api.appreciations.queue, APRESIASI, () => ({ status: "submitted", paginationOpts: page })],
   ["appreciations.search", api.appreciations.search, APRESIASI, () => ({ status: "submitted", search: "", level: "", campus: "" })],
   ["appreciations.history", api.appreciations.history, APRESIASI, (ids) => ({ id: ids.appreciation })],
-  ["techSupport.queue", api.techSupport.queue, HANDLERS, () => ({})],
+  ["techSupport.queue", api.techSupport.queue, HANDLERS, () => ({ search: "", status: "open", page: 1, pageSize: 25 })],
   ["assignments.list", api.assignments.list, MEMBERS, () => ({})],
+  ["assignments.mine", api.assignments.mine, MEMBERS, () => ({ status: "published", page: 1, pageSize: 25 })],
   ["assignments.reviewing", api.assignments.reviewing, MEMBERS, () => ({})],
   ["cohorts.mentoring", api.cohorts.mentoring, MEMBERS, () => ({})],
   ["cohorts.myTeams", api.cohorts.myTeams, MEMBERS, () => ({})],
@@ -207,11 +219,6 @@ const queries: [string, Any, Role[], (ids: Ids) => object][] = [
 ];
 
 const mutations: [string, Any, Role[], (ids: Ids) => object][] = [
-  ["dashboard.setRole", api.dashboard.setRole, OWNER, (ids) => ({ ownerId: ids.member, role: "admin" })],
-  ["dashboard.setReviewer", api.dashboard.setReviewer, OWNER, (ids) => ({ ownerId: ids.member, reviewer: true })],
-  ["dashboard.setTechSupportHandler", api.dashboard.setTechSupportHandler, OWNER, (ids) => ({ ownerId: ids.member, handler: true })],
-  ["dashboard.setLeagueDocumentReviewer", api.dashboard.setLeagueDocumentReviewer, OWNER, (ids) => ({ ownerId: ids.member, reviewer: true })],
-  ["dashboard.setGogoModerator", api.dashboard.setGogoModerator, OWNER, (ids) => ({ ownerId: ids.member, moderator: true })],
   ["dashboard.deleteAccount", api.dashboard.deleteAccount, OWNER, (ids) => ({ ownerId: ids.member, confirmName: "Rania Putri" })],
   ["dashboard.setActive", api.dashboard.setActive, STAFF, (ids) => ({ ownerId: ids.member, active: false })],
   ["dashboard.setMemberType", api.dashboard.setMemberType, STAFF, (ids) => ({ ownerId: ids.member, memberType: "core", division: "Technical" })],
@@ -272,7 +279,7 @@ const mutations: [string, Any, Role[], (ids: Ids) => object][] = [
   ["roles.unassign", api.roles.unassign, OWNER, (ids) => ({ roleId: ids.role, ownerId: ids.member })],
 ];
 
-// Door helpers of one gathering also use gatherings.list, get and checkIn; gatherings.test.ts covers them.
+// Door helpers of one gathering also use gatherings.list, get, absent and checkIn; gatherings.test.ts covers them.
 
 /**
  * The key each staff function checks (#699), then any other key the narrowest working call in the matrix needs: giving
@@ -284,21 +291,18 @@ const KEYS: Record<string, [Permission, ...Permission[]]> = {
   "dashboard.accessLog": ["accessLog.view"], "dashboard.deleteAccount": ["members.delete"],
   "dashboard.setActive": ["members.manage"], "dashboard.correctProfile": ["members.manage"], "photos.removeFor": ["members.manage"],
   "dashboard.setMemberType": ["members.manage", "techSupport.handle"],
-  "dashboard.setRole": ["roles.manage", "members.manage", "assignments.manage", "assignments.review", "programs.manage", "gatherings.manage", "cards.manage", "appreciations.review", "techSupport.handle", "league.manage", "league.documents.review", "league.withdrawals.review", "gogo.manage", "games.moderate"],
-  "dashboard.setReviewer": ["roles.manage", "appreciations.review"], "dashboard.setTechSupportHandler": ["roles.manage", "techSupport.handle"],
-  "dashboard.setLeagueDocumentReviewer": ["roles.manage", "league.documents.review"], "dashboard.setGogoModerator": ["roles.manage", "gogo.teachers.manage"],
   "memberOprec.panel": ["members.oprec"], "memberOprec.set": ["members.oprec"], "discordRoles.resync": ["discord.resync"],
   "cards.printSelection": ["cards.manage"], "cards.printCards": ["cards.manage"], "cards.issueFor": ["cards.manage"], "cards.setRevoked": ["cards.manage"],
-  "assignments.adminList": ["assignments.manage"], "assignments.slugPreview": ["assignments.manage"], "assignments.create": ["assignments.manage"],
+  "assignments.adminList": ["assignments.manage"], "assignments.staffList": ["assignments.manage"], "assignments.slugPreview": ["assignments.manage"], "assignments.create": ["assignments.manage"],
   "assignments.update": ["assignments.manage"], "assignments.setStatus": ["assignments.manage"], "assignments.remove": ["assignments.manage"],
-  "assignments.setReviewer": ["assignments.manage"], "flags.solves": ["assignments.review"],
-  "cohorts.list": ["programs.view"], "cohorts.roster": ["programs.view"],
-  ...Object.fromEntries(["create", "update", "importEnrolments", "setRole", "setStatus", "setEmail", "setMentor", "createTeam", "renameTeam", "deleteTeam", "setTeam"]
+  "assignments.setReviewer": ["assignments.manage"], "assignments.reviewerOptions": ["assignments.manage"], "flags.solves": ["assignments.review"],
+  "cohorts.list": ["programs.view"], "cohorts.roster": ["programs.view"], "cohorts.teamList": ["programs.view"], "cohorts.participants": ["programs.view"], "cohorts.importRoster": ["programs.manage"],
+  ...Object.fromEntries(["create", "update", "importEnrolments", "setRole", "setStatus", "setEmail", "setMentor", "mentorOptions", "createTeam", "renameTeam", "deleteTeam", "setTeam"]
     .map((name) => [`cohorts.${name}`, ["programs.manage"]])),
-  ...Object.fromEntries(["get", "create", "update", "setStatus", "remove", "setHelper", "removeCheckIn"].map((name) => [`gatherings.${name}`, ["gatherings.manage"]])),
+  ...Object.fromEntries(["get", "exportCheckIns", "create", "update", "setStatus", "remove", "setHelper", "helperOptions", "removeCheckIn"].map((name) => [`gatherings.${name}`, ["gatherings.manage"]])),
   "bogorRun.setHidden": ["games.moderate"],
   "leagueStaff.teams": ["league.view"], "leagueStaff.summary": ["league.view"], "leagueStaff.exportTeams": ["league.view"],
-  "leaguePayments.staffPayments": ["league.view"], "leagueSubmissions.staffSubmissions": ["league.view"],
+  "leaguePayments.staffPayments": ["league.view"], "leaguePayments.exportAttempts": ["league.view"], "leagueSubmissions.staffSubmissions": ["league.view"],
   "league.importRegistrations": ["league.manage"], "leaguePayments.markPaid": ["league.manage"], "leaguePayments.exportPayments": ["league.manage"],
   ...Object.fromEntries(["reviewTeams", "reviewTeam", "decide", "acceptMember"].map((name) => [`leagueDocuments.${name}`, ["league.documents.review"]])),
   "leagueWithdrawals.staffList": ["league.withdrawals.review"], "leagueWithdrawals.decide": ["league.withdrawals.review"],
@@ -311,7 +315,7 @@ const KEYS: Record<string, [Permission, ...Permission[]]> = {
 };
 
 /** Other keys that open the same function, left out of the role holding "every other key". */
-const ALSO: Record<string, Permission[]> = { "assignments.adminList": ["assignments.review"] };
+const ALSO: Record<string, Permission[]> = { "assignments.adminList": ["assignments.review"], "assignments.staffList": ["assignments.review"] };
 
 /** An account holding one custom role with exactly these keys, stored as given (not normalised). */
 async function customRole(t: Test, email: string, keys: string[]) {
@@ -345,6 +349,7 @@ const OPEN: Record<string, string> = {
   "photos.uploadUrl": "own photo, active members", "photos.set": "own photo, active members (photos.test.ts)", "photos.remove": "own photo, active members",
   "league.mine": "own team, or why the caller can't take part yet",
   "league.opensEarly": "public: whether this deployment opens the league before registration does (staging's LEAGUE_TEAMS_OPEN)",
+  "league.maintenance": "public: the maintenance switch (LEAGUE_MAINTENANCE, LEAGUE_MAINTENANCE_UNTIL) for the league pages' popup",
   "league.join": "own membership by invite, participants (league.test.ts)", "league.leave": "own membership, participants",
   "league.handOver": "own team, its captain (league.test.ts)", "league.removeMember": "own team, its captain",
   "league.rotateInvite": "own team, its captain", "league.rename": "own team, its captain", "league.changeTrack": "own team, its captain",
@@ -363,6 +368,7 @@ const OPEN: Record<string, string> = {
   "leagueWithdrawals.decide": "holders of league.withdrawals.review, never on their own team's request (leagueWithdrawals.test.ts)",
   "leagueUploads.download": "the file's own team, or a holder of league.view with a log line (leagueUploads.test.ts)",
   "leaguePayments.pay": "own team, its captain (leaguePayments.test.ts)", "leaguePayments.current": "own team's latest attempt, its captain only (leaguePayments.test.ts)",
+  "leaguePayments.banks": "public: the virtual account banks the deployment's Ngonlenin API takes (leaguePayments.test.ts)",
   "techSupport.mine": "own requests, active members", "techSupport.submit": "own request, active members (techSupport.test.ts)",
   "discord.mine": "own Discord link, during onboarding too", "discord.unlink": "own Discord link, any signed-in account (discord.test.ts)",
   "discord.retryJoin": "own Discord link, active accounts (discord.test.ts)",
@@ -388,7 +394,7 @@ describe("access matrix", () => {
   it("keys every function it opens to staff and grant holders only (#699)", () => {
     const staffOnly = [OWNER, STAFF, APRESIASI, HANDLERS, GOGO, GOGO_TEACHERS];
     // Door helpers of one gathering use these too: they check `gatherings.manage` with `can`, beside the gathering's helpers.
-    const perObject = ["gatherings.list", "gatherings.checkIn"];
+    const perObject = ["gatherings.list", "gatherings.absent", "gatherings.checkIn"];
     const unkeyed = [...queries, ...mutations].filter(([name, , allowed]) => staffOnly.includes(allowed) && !perObject.includes(name) && !(name in KEYS));
     expect(unkeyed.map(([name]) => name)).toEqual([]);
   });
@@ -446,17 +452,17 @@ describe("permission keys (#699)", () => {
 describe("no escalation (#699)", () => {
   const holdsOut = "tidak kamu pegang";
 
-  it("gives an old grant only with every key it gives", async () => {
+  it("gives a system role only with every key it carries", async () => {
     const t = setup();
     const target = await account(t, "target@example.com", "Target");
     const rolesOnly = await customRole(t, "roles@example.com", ["roles.manage"]);
-    await expect(rolesOnly.mutation(api.dashboard.setReviewer, { ownerId: target.id, reviewer: true })).rejects.toThrow(`${holdsOut}: “Tinjau apresiasi”`);
+    await expect(giveRole(t, rolesOnly, target.id, "appreciationReviewer")).rejects.toThrow(`${holdsOut}: “Tinjau apresiasi”`);
     await expect(target.query(api.appreciations.queue, { status: "submitted", paginationOpts: page })).rejects.toThrow(DENIED);
     const reviewer = await customRole(t, "reviewer@example.com", ["roles.manage", "appreciations.review"]);
-    await reviewer.mutation(api.dashboard.setReviewer, { ownerId: target.id, reviewer: true });
+    await giveRole(t, reviewer, target.id, "appreciationReviewer");
     await expect(target.query(api.appreciations.queue, { status: "submitted", paginationOpts: page })).resolves.toBeTruthy();
-    // Admin brings keys the reviewer doesn't hold, so they can't make anyone an admin, nor take it away.
-    await expect(reviewer.mutation(api.dashboard.setRole, { ownerId: target.id, role: "admin" })).rejects.toThrow(holdsOut);
+    // Admin brings keys the reviewer doesn't hold, so they can't make anyone an admin.
+    await expect(giveRole(t, reviewer, target.id, "admin")).rejects.toThrow(holdsOut);
   });
 
   it("confirms a tag that brings a tag role only with that role's keys", async () => {
@@ -469,7 +475,7 @@ describe("no escalation (#699)", () => {
     await manager.mutation(api.dashboard.setMemberType, { ownerId: target.id, memberType: "core", division: "Community & External" });
     const technical = await customRole(t, "technical@example.com", normalizePermissions(["members.manage", "techSupport.handle"]));
     await technical.mutation(api.dashboard.setMemberType, { ownerId: target.id, memberType: "core", division: "Technical" });
-    await expect(target.query(api.techSupport.queue, {})).resolves.toBeTruthy();
+    await expect(target.query(api.techSupport.queue, { search: "", status: "open", page: 1, pageSize: 25 })).resolves.toBeTruthy();
     // Taking it away ends the tag role's keys too, so it also needs them.
     await expect(manager.mutation(api.dashboard.setMemberType, { ownerId: target.id, memberType: "member", division: "" })).rejects.toThrow(holdsOut);
   });
@@ -510,6 +516,7 @@ describe("what the dashboard offers (#700)", () => {
     const { t } = await fixture();
     const reviewer = await customRole(t, "review@example.com", ["assignments.review"]);
     expect((await reviewer.query(api.assignments.adminList, { paginationOpts: page })).page.length).toBeGreaterThan(0);
+    expect((await reviewer.query(api.assignments.staffList, { search: "", status: "all", page: 1, pageSize: 25 })).rows.length).toBeGreaterThan(0);
     // Creating and changing tasks stays with assignments.manage: the keyed tests above refuse every other key.
   });
 });

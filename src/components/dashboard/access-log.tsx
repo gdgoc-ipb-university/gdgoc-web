@@ -12,6 +12,7 @@ import type { ListSpec } from "@/lib/list-params";
 import { ListEmpty, StateTabs, useListParams } from "./list-tools";
 import { NoAccess } from "./no-access";
 import { Breadcrumbs } from "./breadcrumbs";
+import { reviewTeamPath } from "./league-review/shared";
 
 const emptyAreas: Record<AccessArea, string | null> = {
   all: null,
@@ -23,9 +24,11 @@ const emptyAreas: Record<AccessArea, string | null> = {
 
 /**
  * Access changes, newest first: everyone's in one area, or one member's when `ownerId` is set. Holders of
- * `accessLog.view` only (the server checks too).
+ * `accessLog.view` only (the server checks too). A row links to its target where staff see them (#818): a member's page,
+ * or for a Tech League participant who is not a member, their team's page; anyone else gets no link.
  */
 export function AccessLogList({ ownerId, area = "all", pageSize = 25 }: { ownerId?: string; area?: AccessArea; pageSize?: number }) {
+  const viewer = useDashboardViewer();
   const log = usePaginatedQuery(api.dashboard.accessLog, ownerId ? { ownerId } : { area }, { initialNumItems: pageSize });
   if (log.status === "LoadingFirstPage") return <LoadingPanel label="Memuat riwayat akses…" />;
   if (!log.results.length) return ownerId ? <p className="app-small">Belum ada perubahan akses untuk anggota ini.</p>
@@ -36,7 +39,8 @@ export function AccessLogList({ ownerId, area = "all", pageSize = 25 }: { ownerI
       <span className="app-inline-badges">
         {entry.assignment?.title && <Link className="text-button" href={assignmentPath({ _id: entry.assignment._id, slug: entry.assignment.slug })}>Tugas</Link>}
         {entry.cohort?.slug && <Link className="text-button" href={programPath(entry.cohort.slug)}>Program</Link>}
-        {!ownerId && entry.targetId && entry.target && entry.change !== "deleted" && <Link className="text-button" href={`/dashboard/anggota/${encodeURIComponent(entry.targetId)}`}>Anggota</Link>}
+        {!ownerId && entry.targetMember && <Link className="text-button" href={`/dashboard/anggota/${encodeURIComponent(entry.targetId)}`}>Anggota</Link>}
+        {!ownerId && entry.targetTeamCode && can(viewer, "league.documents.review") && <Link className="text-button" href={reviewTeamPath(entry.targetTeamCode)}>Tim</Link>}
       </span>
     </li>)}</ul>
     {log.status === "CanLoadMore" && <button className="button button-quiet app-load-more" onClick={() => log.loadMore(pageSize)}>Muat riwayat lainnya</button>}

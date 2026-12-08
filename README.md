@@ -197,3 +197,9 @@ Never force-push this branch, and never open a pull request from it.
 | `issue-787/timings` | #787 before and after timings of every paged list on a local backend seeded to production's size, with the seed and timing scripts and their results | #792–#797 |
 | `issue-799/faq-eligibility` | #799 the Tech League FAQ card "Siapa yang bisa ikut?" without "di Indonesia", before (production) and after (`next dev`), at 1440 and 390 | #800 |
 | `issue-807/server-clock` | #807 the Tech League payment step with the browser clock 5 minutes fast and slow: before (the code shows expired and "Buat pembayaran baru" changes nothing) and after (the server's 02:18 left), at 390 (`next dev`, fixed data, made-up team) | #808 |
+| `issue-802/lihat-sebagai-log` | #802 Riwayat akses after views as a member, a participant and a role, with each view's length and reason, at 1440 (local backend, made-up names) | #811 |
+| `issue-803/lihat-sebagai-queries` | #803 the dashboard and Dashboard Peserta as the viewed member, role or participant, at 1440 (local backend, made-up names) | #812 |
+| `issue-804/lihat-sebagai-bar` | #804 the Lihat sebagai bar on www and the league at 1440 and 390, a dimmed write control, and the notice after a view ends (local backend, made-up names) | #813, #814 |
+| `issue-805/lihat-sebagai-picker` | #805 the picker's search, Peran tab and last step with Lama, at 1440 and 390, and Lihat sebagai on a member's and a role's page (local backend, made-up names) | #815 |
+| `issue-806/privasi` | #806 the "Melihat situs sebagai member" section on /privasi at 1440 and 390 (`next dev`) | #817 |
+| `issue-810/lihat-sebagai-berkas` | #810 a registration document opened while viewing as the participant, and Riwayat akses showing the open under the staff account between the view's start and end, at 1440 (local backend, made-up team, stand-in bucket) | #816 |

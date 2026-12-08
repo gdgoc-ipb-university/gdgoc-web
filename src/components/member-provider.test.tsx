@@ -3,6 +3,10 @@ import { act, cleanup, render, screen, waitFor } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { MemberProvider } from "./member-provider";
 
+/** The "Lihat sebagai" layer has its own tests (view-as.test.tsx); here it passes the page through. */
+vi.mock("./view-as", () => ({ ViewAsLayer: ({ children }: { children: ReactNode }) => children }));
+vi.mock("./view-as-client", () => ({ ViewAwareClient: class {} }));
+
 /** The provider's auth state, as Convex's provider would see it. */
 vi.mock("convex/react", () => ({
   ConvexReactClient: class {},

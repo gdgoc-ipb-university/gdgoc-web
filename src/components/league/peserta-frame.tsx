@@ -2,6 +2,8 @@
 
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import Link from "next/link";
+import { useQuery } from "convex/react";
+import { api } from "../../../convex/_generated/api";
 import { MemberAvatar } from "@/components/member-avatar";
 import { MotionSwitch } from "@/components/motion-switch";
 import { PixelIcon, type PixelIconName } from "@/components/pixel-icons";
@@ -13,6 +15,7 @@ import { pesertaSections, type PesertaSection } from "@/lib/league-peserta";
 import { techLeagueTwibbon } from "@/lib/tech-league";
 import { PassBarcode, PassLanyard, PassSlot } from "./peserta-pass-art";
 import { SignOut } from "./sign-out";
+import { useViewAs } from "../view-as";
 
 /** Who is signed in, once `league.mine` has answered: the name from the participant profile and the role in the team. */
 export type PesertaAccount = { name: string; role: "Kapten" | "Anggota" | null; member: boolean };
@@ -125,7 +128,10 @@ function Lockup({ className }: { className: string }) {
  */
 function PesertaAccountBlock({ account }: { account: PesertaAccount | "loading" | null }) {
   const { data } = authClient.useSession();
-  const user = data?.user;
+  // The session is the viewer's own while viewing as someone (#804): show the participant's email, and no Google photo.
+  const view = useViewAs();
+  const shown = useQuery(api.auth.viewer, view ? {} : "skip");
+  const user = view ? { email: shown?.email, image: null } : data?.user;
   const ready = account && account !== "loading" ? account : null;
   return <div className="peserta-account">
     {account === "loading" && <div className="peserta-account-identity" aria-hidden="true"><span className="peserta-skeleton peserta-skeleton-avatar" /><div><span className="peserta-skeleton" /><span className="peserta-skeleton peserta-skeleton-short" /></div></div>}

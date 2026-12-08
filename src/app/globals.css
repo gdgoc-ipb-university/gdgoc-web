@@ -2377,3 +2377,11 @@ body:has(.osd) .footer-bottom {
 .league-maintenance-until strong { font-weight: 600; font-variant-numeric: tabular-nums; }
 .league-maintenance-until small { color: var(--blue); font: 400 13px/1 var(--font-vcr), var(--font-pixel), monospace; text-transform: uppercase; }
 .league-maintenance .button { width: 100%; justify-content: center; }
+/*
+ * "Lihat sebagai" (#804, ADR 0024): while staff view the site as someone, write controls stay visible as the member has
+ * them, dimmed, and one tooltip explains why on hover, focus or press.
+ */
+:root [data-view-as-locked] { cursor: not-allowed; opacity: .5; }
+.view-as-tip { position: fixed; z-index: 950; max-width: min(320px, calc(100vw - 16px)); padding: 5px 9px; color: #fff; background: var(--ink); font: 500 12px/1.4 var(--font-body), sans-serif; pointer-events: none; }
+.view-as-tip[hidden] { display: none; }
+@media (forced-colors: active) { .view-as-tip { border: 1px solid CanvasText; } }

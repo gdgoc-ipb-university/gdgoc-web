@@ -50,7 +50,7 @@ export function PesertaDiscord({ trackName }: { trackName: string | null }) {
       : <>
         <p className="league-peserta-discord-nudge"><strong>Hubungkan Discord supaya kamu masuk kanal cabang lombamu.</strong> Kamu juga langsung ditambahkan ke server.</p>
         <div className="league-actions">
-          <button type="button" className="button" disabled={busy !== null} onClick={() => void connect()}><PixelIcon name="discord" size={18} />{connectLabel}</button>
+          <button type="button" data-write className="button" disabled={busy !== null} onClick={() => void connect()}><PixelIcon name="discord" size={18} />{connectLabel}</button>
         </div>
         <p className="field-hint">Kami hanya meminta nama akun Discord-mu dan izin menambahkanmu ke server, tanpa email. Rinciannya ada di <a href={mainHref("/privasi")}>Kebijakan Privasi</a>.</p>
       </>}

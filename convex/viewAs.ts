@@ -1,5 +1,6 @@
 import { ConvexError, v } from "convex/values";
-import { internalMutation, mutation, query, type MutationCtx, type QueryCtx } from "./_generated/server";
+import { internalMutation, internalQuery, query, type MutationCtx, type QueryCtx } from "./_generated/server";
+import { endViewMutation, mutation } from "./functions";
 import { internal } from "./_generated/api";
 import type { Doc, Id } from "./_generated/dataModel";
 import { authComponent } from "./auth";
@@ -76,8 +77,9 @@ async function stillAllowed(ctx: Ctx, view: Doc<"viewAs">) {
 }
 
 /**
- * Starts viewing as a member or a role for 15, 30 or 60 minutes (30 unless asked), with a reason for the log. Refused while a view runs, so a
- * view can't start another. Returns where to go: the dashboard, or Dashboard Peserta for a participant who isn't a member.
+ * Starts viewing as a member or a role for 15, 30 or 60 minutes (30 unless asked), with a reason for the log. Like
+ * every write, refused while a view runs (`functions.ts`), so a view can't start another. Returns where to go: the
+ * dashboard, or Dashboard Peserta for a participant who isn't a member.
  */
 export const start = mutation({
   args: { target: viewTarget, reason: v.string(), minutes: v.optional(v.union(...viewAsLengths.map((length) => v.literal(length)))) },
@@ -85,14 +87,14 @@ export const start = mutation({
     const actor = await requirePermission(ctx, "impersonate.view");
     const sessionId = await sessionIdOf(ctx);
     if (!sessionId) throw unauthenticated();
-    const leftover = await ctx.db.query("viewAs").withIndex("by_session", (q) => q.eq("sessionId", sessionId)).unique();
-    if (leftover && leftover.expiresAt > Date.now()) throw new ConvexError({ code: "VIEW_AS", message: "Selesaikan dulu tampilan yang sedang berjalan." });
     const problem = reasonProblem(reason);
     if (problem) throw new ConvexError({ code: "VALIDATION", message: problem });
     const subject = target.kind === "user" ? await userSubject(ctx, target.ownerId) : await roleSubject(ctx, target.roleId);
     if (!subject) throw notFound();
     const refusal = refusalOf(actor, subject);
     if (refusal) throw new ConvexError({ code: "FORBIDDEN", message: refusal });
+    // The builder refused a running view; a row left past its end, before its scheduled end ran, ends here.
+    const leftover = await ctx.db.query("viewAs").withIndex("by_session", (q) => q.eq("sessionId", sessionId)).unique();
     if (leftover) await endView(ctx, leftover, "expired");
 
     const startedAt = Date.now(), expiresAt = startedAt + minutes * 60_000;
@@ -107,8 +109,11 @@ export const start = mutation({
   },
 });
 
-/** Ends the caller's own view, if one runs. Logged as "revoked" when the actor could no longer have started it. */
-export const stop = mutation({
+/**
+ * Ends the caller's own view, if one runs. Logged as "revoked" when the actor could no longer have started it. The one
+ * write allowed during a view, so it is built from Convex's own builder (`functions.ts`).
+ */
+export const stop = endViewMutation({
   args: {},
   handler: async (ctx) => {
     const sessionId = await sessionIdOf(ctx);
@@ -118,6 +123,9 @@ export const stop = mutation({
     return null;
   },
 });
+
+/** Whether the caller's session views as someone, for the action builder in `functions.ts`. */
+export const running = internalQuery({ args: {}, handler: async (ctx) => (await viewOf(ctx)) !== null });
 
 /** The end `start` schedules at the chosen length; nothing when the view already ended. */
 export const expire = internalMutation({

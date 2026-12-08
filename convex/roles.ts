@@ -8,7 +8,8 @@
  * so whoever made a change can still manage roles after it.
  */
 import { ConvexError, v } from "convex/values";
-import { mutation, query, type MutationCtx, type QueryCtx } from "./_generated/server";
+import { query, type MutationCtx, type QueryCtx } from "./_generated/server";
+import { mutation } from "./functions";
 import type { Doc, Id } from "./_generated/dataModel";
 import { authComponent, isOwner } from "./auth";
 import { combinePermissions, requireHolds, requirePermission, roleOf, rolesOf, tagDivisionOf } from "./access";

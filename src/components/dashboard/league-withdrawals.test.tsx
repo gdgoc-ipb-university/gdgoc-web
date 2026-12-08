@@ -4,6 +4,8 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-li
 import userEvent from "@testing-library/user-event";
 import axe from "axe-core";
 import { getFunctionName, type FunctionReference } from "convex/server";
+import { withdrawalFilters } from "@/lib/league-staff";
+import { matchesSearch, pageOf } from "@/lib/list-params";
 import { LeagueWithdrawals } from "./league-withdrawals";
 
 // The staff's withdrawal requests (#589) against a fake Convex.
@@ -11,11 +13,32 @@ const row = (extra: object = {}) => ({
   _id: "w1", kind: "member", state: "waiting", reason: null, askedAt: Date.parse("2026-12-20T10:00:00+07:00"), name: "pernyataan.pdf", size: 204_800, member: "Bima Sakti",
   team: { name: "Tim Hujan", code: "K7M2Q9XA", trackName: "Software Development", paid: true, members: 3 }, decidedAt: null, decidedBy: null, ...extra,
 });
-let rows: object[] | undefined = [];
+type Row = ReturnType<typeof row> & { target?: string | null };
+let rows: Row[] = [];
+// The server's page (#787) for the arguments, as `leagueWithdrawals.staffList` cuts it from `rows`, in their order. The
+// same rows and arguments give the same object, as Convex does, so the kept result settles.
+type Args = { search: string; state: (typeof withdrawalFilters)[number]; page: number; pageSize: number };
+const asked: Args[] = [];
+const served = new WeakMap<Row[], Map<string, unknown>>();
+function staffList(args: Args) {
+  asked.push(args);
+  const pages = served.get(rows) ?? new Map<string, unknown>();
+  served.set(rows, pages);
+  const key = JSON.stringify(args);
+  if (!pages.has(key)) {
+    const found = rows.filter((item) => matchesSearch(args.search, item.team.name, item.team.code, item.member, item.target));
+    const shown = pageOf(found.filter((item) => args.state === "all" || item.state === args.state), args.page, args.pageSize);
+    pages.set(key, {
+      rows: shown.rows, counts: Object.fromEntries(withdrawalFilters.map((key) => [key, found.filter((item) => key === "all" || item.state === key).length])),
+      requests: rows.length, waiting: rows.filter((item) => item.state === "waiting").length, total: shown.total, page: shown.page, pageSize: shown.pageSize, pageCount: shown.pageCount,
+    });
+  }
+  return pages.get(key);
+}
 const calls: [string, unknown][] = [];
 const call = (ref: FunctionReference<"mutation" | "action">) => async (args: unknown) => { calls.push([getFunctionName(ref), args]); return getFunctionName(ref) === "leagueWithdrawals:download" ? "https://bucket.example/get" : null; };
 vi.mock("convex/react", () => ({
-  useQuery: () => rows,
+  useQuery: (ref: FunctionReference<"query">, args: Args) => getFunctionName(ref) === "leagueWithdrawals:staffList" ? staffList(args) : undefined,
   useMutation: (ref: FunctionReference<"mutation">) => call(ref),
   useAction: (ref: FunctionReference<"action">) => call(ref),
 }));
@@ -45,7 +68,7 @@ beforeEach(() => {
     vi.spyOn(window.history, method).mockImplementation((...args) => { original(...args); window.dispatchEvent(new Event("test:url")); });
   }
 });
-afterEach(() => { cleanup(); vi.restoreAllMocks(); reloaded.mockClear(); calls.length = 0; vi.unstubAllGlobals(); });
+afterEach(() => { cleanup(); vi.restoreAllMocks(); reloaded.mockClear(); calls.length = 0; asked.length = 0; vi.unstubAllGlobals(); });
 
 describe("Tech League withdrawals for staff", () => {
   it("says when nothing waits, and that no fee is returned", () => {
@@ -131,6 +154,7 @@ describe("Tech League withdrawals for staff", () => {
     fireEvent.change(screen.getByRole("searchbox", { name: "Cari tim, kode, atau nama anggota" }), { target: { value: "plg1" } });
     await waitFor(() => expect(window.location.search).toBe("?q=plg1&tab=pengunduran&state=waiting"));
     expect(headings()).toEqual(["Anggota mengundurkan diri · Rania Putri"]);
+    expect(asked.at(-1)).toEqual({ search: "plg1", state: "waiting", page: 1, pageSize: 25 });
     expect(tab(/^Semua/).textContent).toBe("Semua 1");
     fireEvent.change(screen.getByRole("searchbox", { name: "Cari tim, kode, atau nama anggota" }), { target: { value: "tidak ada" } });
     await userEvent.click(await screen.findByRole("button", { name: "Hapus pencarian dan filter" }));
@@ -153,5 +177,18 @@ describe("Tech League withdrawals for staff", () => {
     expect(notice().textContent).toBe("“Anggota mengundurkan diri · Bima Sakti” dikonfirmasi dan pindah ke tab “Dikonfirmasi”.");
     expect(document.activeElement).toBe(screen.getByRole("heading", { name: "Pengunduran diri" }));
     expect(screen.getByRole("heading", { name: "Tidak ada pengajuan yang menunggu." })).toBeTruthy();
+  });
+
+  it("asks the server for one page at a time, and follows it back from a page past the end (#787)", () => {
+    rows = Array.from({ length: 12 }, (_, index) => row({ _id: `w${index}`, member: `Anggota ${index + 1}` }));
+    window.history.replaceState(null, "", "/dashboard/tech-league?tab=pengunduran&size=10&page=5");
+    render(<LeagueWithdrawals />);
+    expect(asked[0]).toEqual({ search: "", state: "all", page: 5, pageSize: 10 });
+    expect(window.location.search).toBe("?tab=pengunduran&page=2&size=10");
+    expect(screen.getAllByRole("heading", { level: 3 }).map((heading) => heading.textContent)).toEqual(["Anggota mengundurkan diri · Anggota 11", "Anggota mengundurkan diri · Anggota 12"]);
+    expect(screen.getByText(/^Menampilkan/).textContent).toBe("Menampilkan 11–12 dari 12 pengajuan");
+    fireEvent.click(screen.getByRole("button", { name: "Halaman 1" }));
+    expect(window.location.search).toBe("?tab=pengunduran&size=10");
+    expect(screen.getAllByRole("heading", { level: 3 })).toHaveLength(10);
   });
 });

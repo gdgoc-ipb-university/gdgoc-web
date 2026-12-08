@@ -150,7 +150,8 @@ describe("Tech League for staff", () => {
 
   it("opens a tab from its link without loading the teams", () => {
     window.history.replaceState(null, "", "/dashboard/tech-league?tab=karya");
-    answer = (name) => name === "leagueSubmissions:staffSubmissions" ? [] : summary;
+    const works = { rows: [], all: 0, total: 0, page: 1, pageSize: 25, pageCount: 1 };
+    answer = (name) => name === "leagueSubmissions:staffSubmissions" ? works : summary;
     show();
     expect(within(screen.getByRole("navigation", { name: "Bagian Tech League" })).getByRole("link", { name: "Karya 12" }).getAttribute("aria-current")).toBe("page");
     expect(screen.getByRole("heading", { name: "Karya" })).toBeTruthy();

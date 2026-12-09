@@ -612,7 +612,7 @@ describe("payments for staff", () => {
     const { t, ngonlenin, id, row, attempts } = await pending();
     const owner = await staff(t);
     const markPaid = () => owner.mutation(api.leaguePayments.markPaid, { teamId: row.teamId, amount: 150000, reason: "Transfer BCA 10 Des" });
-    await expect(markPaid()).rejects.toMatchObject({ data: { code: "PAYING", message: expect.stringContaining("berlaku sampai 2026-12-10 10:02 WIB") } });
+    await expect(markPaid()).rejects.toMatchObject({ data: { code: "PAYING", message: expect.stringContaining("berlaku sampai 2026-12-10 10:05 WIB") } });
     vi.advanceTimersByTime(qrisLifetimeMs);
     await markPaid();
     // The gateway still takes the expired QR: both payments count, and the later one says to return it (#675).

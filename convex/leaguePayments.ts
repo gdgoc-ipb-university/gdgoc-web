@@ -180,7 +180,7 @@ const optionalText = v.union(v.string(), v.null());
 
 /**
  * Stores Ngonlenin's payment on its claim, which becomes pending until `expiresAt`: when Ngonlenin leaves it out, as it
- * does for every QRIS code, 150 seconds for QRIS (`qrisLifetimeMs`, #675) and 60 minutes for a virtual account. An answer with no QR string or VA number to show, or that Ngonlenin already calls failed, is failed with
+ * does for every QRIS code, 5 minutes for QRIS (`qrisLifetimeMs`, #675, #834) and 60 minutes for a virtual account. An answer with no QR string or VA number to show, or that Ngonlenin already calls failed, is failed with
  * Ngonlenin's status and request id as the reason. A claim already marked failed for taking too long keeps that status
  * but gets the transaction id, so a payment on it is still found.
  */

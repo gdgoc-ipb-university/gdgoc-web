@@ -131,7 +131,7 @@ function MultiGroup({ label, hint, value, onChange, options }: { label: string; 
 }
 
 /** One choice in a group: the same chip, with a filled square instead of a check. */
-function SingleGroup<V extends string>({ label, hint, value, onChange, options }: { label: string; hint?: string; value: V; onChange: (value: V) => void; options: Option<V>[] }) {
+export function SingleGroup<V extends string>({ label, hint, value, onChange, options }: { label: string; hint?: string; value: V; onChange: (value: V) => void; options: Option<V>[] }) {
   return <RadioGroup className="dash-filter-group" value={value} onChange={(next) => onChange(next as V)} orientation="horizontal">
     <GroupLabel label={label} hint={hint} />
     <div className="dash-filter-options">{options.map((option) => <Radio key={option.value} value={option.value} className="dash-option">

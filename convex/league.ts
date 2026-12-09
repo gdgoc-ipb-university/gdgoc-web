@@ -83,20 +83,25 @@ export async function documentsOf(ctx: QueryCtx | MutationCtx, teamId: Id<"leagu
 
 /** Forming and joining a team follow `techLeague.registration`; managing a team that exists does not. */
 /**
- * The maintenance switch (`LEAGUE_MAINTENANCE`, `LEAGUE_MAINTENANCE_UNTIL`; see `src/lib/league-maintenance.ts`): what
- * is paused and until when, or null. Set on the deployment, so pausing and resuming needs no release.
+ * The maintenance switch (`LEAGUE_MAINTENANCE`, `LEAGUE_MAINTENANCE_FROM`, `LEAGUE_MAINTENANCE_UNTIL`,
+ * `LEAGUE_MAINTENANCE_KIND`; see `src/lib/league-maintenance.ts`): what is paused, from and until when, and its wording,
+ * or null. Set on the deployment, so pausing and resuming needs no release.
  */
-export const leagueMaintenance = () => maintenanceFrom({ LEAGUE_MAINTENANCE: process.env.LEAGUE_MAINTENANCE, LEAGUE_MAINTENANCE_UNTIL: process.env.LEAGUE_MAINTENANCE_UNTIL });
+export const leagueMaintenance = () => maintenanceFrom({
+  LEAGUE_MAINTENANCE: process.env.LEAGUE_MAINTENANCE, LEAGUE_MAINTENANCE_FROM: process.env.LEAGUE_MAINTENANCE_FROM,
+  LEAGUE_MAINTENANCE_UNTIL: process.env.LEAGUE_MAINTENANCE_UNTIL, LEAGUE_MAINTENANCE_KIND: process.env.LEAGUE_MAINTENANCE_KIND,
+});
 
-/** Refuses with `MAINTENANCE` while `part` is paused, on the server's clock. */
+/** Refuses with `MAINTENANCE` while `part` is paused, from its start to its end on the server's clock. */
 export function requireNoMaintenance(part: MaintenancePart) {
   const maintenance = leagueMaintenance();
-  if (pausedAt(maintenance, Date.now()).includes(part)) fail("MAINTENANCE", maintenanceMessage([part], maintenance!.until));
+  if (pausedAt(maintenance, Date.now()).includes(part)) fail("MAINTENANCE", maintenanceMessage([part], maintenance!.until, maintenance!.kind));
 }
 
 /**
- * The maintenance switch for the league pages' popup. It gives the setting, not whether it is over: a query that read
- * the clock would keep answering "paused" after `until` until something else changed, so pages compare on their clock.
+ * The maintenance switch for the league pages' popup and the notice before it. It gives the setting, not whether it has
+ * started or is over: a query that read the clock would keep its answer until something else changed, so pages compare
+ * `from` and `until` on their clock.
  */
 export const maintenance = query({ args: {}, handler: async () => leagueMaintenance() });
 

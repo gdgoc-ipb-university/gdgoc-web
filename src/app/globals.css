@@ -1652,6 +1652,7 @@ body:has(.osd) .footer-bottom {
 .league-doc-reason { margin: 0 0 8px; padding: 10px 12px; background: #fff0c5; color: #5c410c; font-size: 14px; overflow-wrap: anywhere; }
 .league-doc input[type="file"] { width: 100%; min-width: 0; padding: 10px; border: 1px dashed var(--control-line); background: white; font: inherit; font-size: 14px; }
 .league-doc input[type="file"]:disabled { background: #f1f3ef; color: #5d655c; }
+.league-doc-replace { display: block; margin: 4px 0 6px; font-size: 14px; }
 .league-doc .field-hint { margin: 6px 0 0; }
 .league-works-again { margin: 0 0 8px; }
 .league-works-submit .league-works-unsent { margin: 0 0 12px; }

@@ -3,9 +3,10 @@ import { paginationOptsValidator } from "convex/server";
 import { internal } from "./_generated/api";
 import { internalAction, internalMutation, internalQuery, query, type MutationCtx, type QueryCtx } from "./_generated/server";
 import type { Doc, Id } from "./_generated/dataModel";
-import { requireMember, requireStaff } from "./access";
+import { requireMember, requirePermission } from "./access";
 import { flagMatches, flagPointsFor, flagPointsOf, nextTryAt, triesAvailable } from "../src/lib/flag-task";
 import { shortName } from "../src/lib/bogor-run/leaderboard";
+import { DEFAULT_PAGE_SIZE, pageSizes, pageSlice } from "../src/lib/member-table";
 
 /** What a member's flag got: a solve with its locked points, or a refusal that still had to be written (#240). */
 export type FlagResult =
@@ -102,9 +103,6 @@ export const BOARD_REFRESH_MS = 10_000;
 export const BOARD_STALE_REQUEST_MS = 5 * 60_000;
 /** Rows per page the rebuild reads or writes, well inside one function's limits. */
 const BOARD_PAGE = 500;
-/** Rows a member may ask for per page of the board, and the default. */
-export const BOARD_PAGE_SIZES = [10, 25, 50, 100] as const;
-export const BOARD_PAGE_SIZE = 25;
 
 type BoardSolve = Pick<Doc<"flagSolves">, "assignmentId" | "ownerId" | "points" | "solvedAt">;
 export type RankedPlayer = { ownerId: string; rank: number; name: string; points: number; tasks: number; firstBloods: number; reachedAt: number };
@@ -131,8 +129,8 @@ export function rankSolves(solves: readonly BoardSolve[], names: ReadonlyMap<str
   return { ranked, solves: ranked.reduce((sum, row) => sum + row.tasks, 0) };
 }
 
-/** A page size the board accepts: one of BOARD_PAGE_SIZES, else the default. */
-const pageSizeOf = (size: number | undefined) => (BOARD_PAGE_SIZES as readonly number[]).includes(size ?? 0) ? size! : BOARD_PAGE_SIZE;
+/** A page size the board accepts: one the shared pager offers, else its default. */
+const pageSizeOf = (size: number | undefined) => (pageSizes as readonly number[]).includes(size ?? 0) ? size! : DEFAULT_PAGE_SIZE;
 
 /** What a member gets from the board: one page of names and totals, their own row marked, never an account ID. */
 function boardView(rows: readonly RankedPlayer[], page: number, pageSize: number, players: number, solves: number, you: { rank: number; points: number; tasks: number } | null, userId: string) {
@@ -286,21 +284,33 @@ export const rebuildBoard = internalAction({
   },
 });
 
-/** Staff: one flag task's solves (who, when, points, in order) with each solver's wrong tries, and the task's wrong tries. */
+/**
+ * For `assignments.review`: one page of a flag task's solves in order (who, when, points, place) with each solver's wrong
+ * tries (#685), searchable by name through the profiles' search index; `solved` counts every solve, and `wrong` and
+ * `wrongMembers` the task's wrong tries. Profiles are read for the page only.
+ */
 export const solves = query({
-  args: { id: v.id("assignments") },
-  handler: async (ctx, { id }) => {
-    await requireStaff(ctx);
+  args: { id: v.id("assignments"), search: v.string(), page: v.number(), pageSize: v.number() },
+  handler: async (ctx, { id, search, page, pageSize }) => {
+    await requirePermission(ctx, "assignments.review");
     const assignment = await ctx.db.get(id);
     if (!assignment || assignment.kind !== "flag") return null;
-    const attempts = await ctx.db.query("flagAttempts").withIndex("by_assignment_owner", (q) => q.eq("assignmentId", id)).collect();
+    const [all, attempts] = await Promise.all([
+      solvesOf(ctx, id),
+      ctx.db.query("flagAttempts").withIndex("by_assignment_owner", (q) => q.eq("assignmentId", id)).collect(),
+    ]);
     const wrong = new Map(attempts.map((row) => [row.ownerId, row.wrong]));
+    const term = search.trim().slice(0, 80);
+    const named = term ? new Set((await ctx.db.query("memberProfiles").withSearchIndex("search_name", (q) => q.search("fullName", term)).take(256)).map((profile) => profile.ownerId)) : null;
+    const matching = all.map((solve, index) => ({ solve, order: index + 1 })).filter(({ solve }) => !named || named.has(solve.ownerId));
+    const slice = pageSlice(matching.length, page, pageSize);
     return {
-      solves: await Promise.all((await solvesOf(ctx, id)).map(async (solve, index) => {
+      rows: await Promise.all(matching.slice(slice.start, slice.end).map(async ({ solve, order }) => {
         const profile = await ctx.db.query("memberProfiles").withIndex("by_owner", (q) => q.eq("ownerId", solve.ownerId)).unique();
-        return { order: index + 1, name: profile?.fullName ?? "Member", inactive: Boolean(profile?.deactivatedAt), solvedAt: solve.solvedAt, points: solve.points, wrong: wrong.get(solve.ownerId) ?? 0 };
+        return { order, name: profile?.fullName ?? "Member", inactive: Boolean(profile?.deactivatedAt), solvedAt: solve.solvedAt, points: solve.points, wrong: wrong.get(solve.ownerId) ?? 0 };
       })),
-      wrong: attempts.reduce((sum, row) => sum + row.wrong, 0), wrongMembers: attempts.length,
+      total: matching.length, page: slice.page, pageSize: slice.pageSize, pageCount: slice.pageCount,
+      solved: all.length, wrong: attempts.reduce((sum, row) => sum + row.wrong, 0), wrongMembers: attempts.length,
     };
   },
 });

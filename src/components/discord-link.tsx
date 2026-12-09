@@ -7,8 +7,10 @@ import { api } from "../../convex/_generated/api";
 import { authClient } from "@/lib/auth-client";
 import { readableError } from "@/lib/draft-session";
 import { discordLinkError, discordReturnUrls, linkRetryWait } from "@/lib/discord";
+import { leagueUrl } from "@/lib/league";
 import { Arrow } from "./icons";
 import { PixelIcon, type PixelIconName } from "./pixel-icons";
+import { readOnlyTip, useViewAs } from "./view-as";
 
 export type DiscordLink = NonNullable<NonNullable<FunctionReturnType<typeof api.discord.mine>>["link"]>;
 /** A notice to show. `live` marks one built from the join status, which Profil shows in place of the "Server" row's line. */
@@ -59,15 +61,20 @@ export function useDiscord() {
   const [busy, setBusy] = useState<"connect" | "unlink" | "retry" | null>(null);
   const [error, setError] = useState("");
   const [waiting, setWaiting] = useState(false);
+  const view = useViewAs();
 
   // Better Auth answers with Discord's consent page and the browser leaves; it comes back with `discord=…`. When the site
   // is busy (a 429 or an overloaded server), the button says so and starts again by itself, up to LINK_RETRIES times (#329).
   async function connect() {
+    // Linking goes through Better Auth, not Convex, and would link the viewer's own Discord: never during a view (#804).
+    if (view) { setError(readOnlyTip(view)); return; }
     setBusy("connect"); setError(""); setMoment(null); setWaiting(false);
     for (let attempt = 0; ; attempt++) {
       let result: Awaited<ReturnType<typeof authClient.linkSocial>>;
       try {
-        result = await authClient.linkSocial({ provider: "discord", ...discordReturnUrls(`${window.location.pathname}${window.location.search}`) });
+        // On the league host, Discord sends the participant back there rather than to the main host (#630).
+        const origin = leagueUrl && window.location.origin === leagueUrl ? leagueUrl : "";
+        result = await authClient.linkSocial({ provider: "discord", ...discordReturnUrls(`${window.location.pathname}${window.location.search}`, origin) });
       } catch { setError("Belum bisa membuka Discord. Periksa koneksi, lalu coba lagi."); setWaiting(false); setBusy(null); return; }
       if (!result.error) return;
       const wait = linkRetryWait(result.error.status, (result.error as { retryAfter?: unknown }).retryAfter, attempt);
@@ -129,7 +136,7 @@ export function DiscordOnboardingCard() {
     <div><strong>Server Discord GDGoC IPB</strong><p>Ngobrol, kanal belajar, dan kanal khusus member.{!link && " Hubungkan akunmu supaya kamu langsung masuk ke server."}</p></div>
     {link ? <p className="onboard-discord-linked" data-status={link.joinStatus} role="status"><PixelIcon name={linkIcon[link.joinStatus]} size={18} /><span>Terhubung sebagai <b>{link.username ?? "akun Discord-mu"}</b>. {joinLine(link)}</span></p>
       : state && !state.configured ? <p className="onboard-external-note">Server Discord sedang disiapkan. Kamu bisa menghubungkannya nanti dari Profil.</p>
-      : <button type="button" className="button onboard-external" disabled={state === undefined || busy !== null} onClick={() => void connect()}>{connectLabel} <Arrow /></button>}
+      : <button type="button" data-write className="button onboard-external" disabled={state === undefined || busy !== null} onClick={() => void connect()}>{connectLabel} <Arrow /></button>}
     {link?.joinStatus === "failed" && <button type="button" className="button onboard-external" disabled={busy !== null} onClick={() => void retry()}>{busy === "retry" ? "Mencoba…" : "Coba lagi"}</button>}
     {link?.joinStatus === "joined" && state?.serverUrl && serverLink(state.serverUrl, "text-link onboard-discord-server")}
     {/* The line above already says how the join stands, so only an error of its own needs saying here. */}

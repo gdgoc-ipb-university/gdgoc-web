@@ -34,14 +34,27 @@ export type LeagueVisitor = {
 
 export const guestVisitor: LeagueVisitor = { signedIn: false, profile: false, team: false, registered: false, paid: false, paymentOpen: false };
 
-export type LeagueActionState = "signIn" | "profile" | "teamsUpcoming" | "formTeam" | "register" | "pay" | "teamHome";
+export type LeagueActionState = "opensSoon" | "signIn" | "profile" | "teamsUpcoming" | "formTeam" | "register" | "pay" | "teamHome";
 
-/** The main button: its label and where it goes, with a line about the team when the button alone does not say it. */
-export type LeagueAction = { state: LeagueActionState; label: string; href: string; note?: string };
+/**
+ * The main button: its label and where it goes, with a line about the team when the button alone does not say it.
+ * `href` is null only for "opensSoon", which is text, not a link.
+ */
+export type LeagueAction = { state: LeagueActionState; label: string; href: string | null; note?: string };
+
+/**
+ * Before registration opens nobody signs in or fills in a profile on the league (Aldio, 7 December 2026): the place of
+ * the button says when it opens, as text, and the line over it gives the day.
+ */
+export function opensSoonAction(): LeagueAction {
+  const { opensTime } = techLeague.registration;
+  return { state: "opensSoon", label: `Dibuka ${opensTime.replace(":", ".")} WIB`, href: null, note: `Pendaftaran dibuka ${windowLabels(techLeague.registration).opens}.` };
+}
 
 /**
  * The one next step for this visitor at `now`, or null when there is none: signed out or without a team once team
- * registration has closed. Signing in and the profile open Daftar; every later step opens Dashboard Peserta (#512),
+ * registration has closed. Before it opens, a visitor who would sign in or fill in the profile gets `opensSoonAction`,
+ * which is not a link; staging's `openEarly` opens both early. Signing in and the profile open Daftar; every later step opens Dashboard Peserta (#512),
  * which carries the action itself, and paying opens its Pendaftaran section. States of later milestones (submitting,
  * selection, the final, results) come with them; until then a paid team gets its dashboard.
  */
@@ -49,7 +62,7 @@ export function leagueAction(visitor: LeagueVisitor, now: number): LeagueAction 
   const window = teamRegistrationState(now, visitor.openEarly);
   const { opens, closes } = windowLabels(techLeague.registration);
   const action = (state: LeagueActionState, label: string, note?: string, path = "/peserta"): LeagueAction => ({ state, label, href: leagueHref(path), ...(note ? { note } : {}) });
-  if (!visitor.signedIn) return window === "closed" ? null : action("signIn", "Daftar", undefined, "/daftar");
+  if (!visitor.signedIn) return window === "closed" ? null : window === "upcoming" ? opensSoonAction() : action("signIn", "Daftar", undefined, "/daftar");
   if (visitor.team) {
     const home = (note: string) => action("teamHome", "Buka Dashboard Peserta", note);
     if (visitor.paid) return home("Timmu sudah terdaftar dan lunas.");
@@ -62,18 +75,19 @@ export function leagueAction(visitor: LeagueVisitor, now: number): LeagueAction 
     }
     if (window === "closed") return home(`Pendaftaran tim sudah ditutup ${closes}.`);
     // A member already in a team still confirms their own profile before the captain can register (PRD 8.3).
-    if (!visitor.profile) return action("profile", "Lengkapi profil", undefined, "/daftar");
+    if (!visitor.profile) return window === "upcoming" ? opensSoonAction() : action("profile", "Lengkapi profil", undefined, "/daftar");
     return window === "open" ? action("register", "Selesaikan pendaftaran") : home(`Pendaftaran tim dibuka ${opens}.`);
   }
   if (window === "closed") return null;
-  if (!visitor.profile) return action("profile", "Lengkapi profil", undefined, "/daftar");
+  if (!visitor.profile) return window === "upcoming" ? opensSoonAction() : action("profile", "Lengkapi profil", undefined, "/daftar");
   // "Tim dibentuk mulai 7 Desember": the status above the button gives the year, the weekday and the hour.
   return window === "upcoming" ? action("teamsUpcoming", `Tim dibentuk mulai ${dayLabel(techLeague.registration.opensAt).replace(/ \d{4}$/, "")}`) : action("formTeam", "Bentuk tim");
 }
 
-/** A guest's button now, for the landing, which is revalidated hourly like its registration status. */
-export function currentGuestAction() {
-  return leagueAction(guestVisitor, Date.now());
+/** A guest's button at `now`, with the landing's and the category pages' own label for "Daftar" when it is that. */
+export function guestAction(now: number, signInLabel = "Daftar") {
+  const action = leagueAction(guestVisitor, now);
+  return action?.state === "signIn" ? { ...action, label: signInLabel } : action;
 }
 
 type Mine = FunctionReturnType<typeof api.league.mine>;
@@ -88,8 +102,8 @@ type Mine = FunctionReturnType<typeof api.league.mine>;
  */
 export function visitorFromMine(mine: Mine, now: number): LeagueVisitor | null {
   if (!mine.eligible) {
-    if (mine.reason === "signedOut") return guestVisitor;
-    if (mine.reason === "profile") return { ...guestVisitor, signedIn: true, team: mine.teamName !== null };
+    if (mine.reason === "signedOut") return { ...guestVisitor, openEarly: mine.openEarly };
+    if (mine.reason === "profile") return { ...guestVisitor, signedIn: true, team: mine.teamName !== null, openEarly: mine.openEarly };
     return null;
   }
   const { team } = mine;

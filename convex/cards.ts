@@ -1,12 +1,13 @@
 import { ConvexError, v } from "convex/values";
 import { paginationOptsValidator } from "convex/server";
-import { mutation, query, type MutationCtx, type QueryCtx } from "./_generated/server";
+import { query, type MutationCtx, type QueryCtx } from "./_generated/server";
+import { mutation } from "./functions";
 import type { Doc } from "./_generated/dataModel";
 import { authComponent } from "./auth";
-import { dashboardAccess, isActive, requireMember, requireStaff, roleOf } from "./access";
+import { dashboardAccess, isActive, permissionsOf, requireMember, requireNotProtected, requirePermission, roleOf } from "./access";
 import { logAccess } from "./accessLog";
 import { photoUrl } from "./photos";
-import { filterFacts, filtersValidator, ownerIds } from "./dashboard";
+import { filterContext, filterFacts, filtersValidator } from "./dashboard";
 import { newNonce } from "./bogorRunToken";
 import { chapterPeriod, inChapterPeriod } from "../src/lib/chapter";
 import { runsToday } from "../src/lib/gathering";
@@ -53,7 +54,7 @@ type Holder = { profile: Doc<"memberProfiles"> | null; user: { email: string; em
 /** Valid only for an onboarded, active holder in the chapter year the card was opened in, and not blocked. */
 export function cardStatus(card: Doc<"memberCards"> | null, { profile, user }: Holder, now: number): CardStatus {
   if (!card || !profile?.completedAt || !user) return "unknown";
-  if (!isActive(roleOf(user.email, user.emailVerified, profile), profile)) return "inactive";
+  if (!isActive(roleOf(user.email, user.emailVerified), profile)) return "inactive";
   if (card.revokedAt) return "revoked";
   if (card.period !== chapterPeriod.year || !inChapterPeriod(now)) return "expired";
   return "valid";
@@ -124,7 +125,8 @@ export const verify = query({
     const now = Date.now(), status = cardStatus(card, holder, now);
     const access = await dashboardAccess(ctx);
     const member = access?.profile?.completedAt && access.active ? access : null;
-    const staff = Boolean(member && member.role !== "member");
+    // Holders of `gatherings.manage` check people in at every gathering; door helpers at their own.
+    const staff = Boolean(member && (await permissionsOf(ctx, member)).has("gatherings.manage"));
     const doors = member ? await doorsFor(ctx, { id: member.user._id, staff }, now) : [];
     const gatherings = await Promise.all((card ? doors : []).map(async (gathering) => {
       const checkIn = await ctx.db.query("checkIns").withIndex("by_gathering_owner", (q) => q.eq("gatheringId", gathering._id).eq("ownerId", card!.ownerId)).unique();
@@ -146,20 +148,20 @@ export const verify = query({
 });
 
 /**
- * Staff block a member's card, or lift the block, following the member-management hierarchy: admins act only on
- * members, owners also on admins, and no one on an owner or on themselves. Logged as a `card` access change.
+ * Holders of `cards.manage` block a member's card, or lift the block, under the member-management rule: only owners act
+ * on accounts that change other people's access, and no one on an owner or on themselves. Logged as a `card` access change.
  */
 export const setRevoked = mutation({
   args: { ownerId: v.string(), revoked: v.boolean() },
   handler: async (ctx, { ownerId, revoked }) => {
-    const actor = await requireStaff(ctx);
+    const actor = await requirePermission(ctx, "cards.manage");
     if (ownerId === actor.user._id) throw new ConvexError("Kamu tidak bisa memblokir kartumu sendiri.");
     const profile = await profileOf(ctx, ownerId);
     if (!profile?.completedAt) throw new ConvexError({ code: "NOT_FOUND", message: "Member tidak ditemukan." });
     const user = await authComponent.getAnyUserById(ctx, ownerId);
-    const role = roleOf(user?.email ?? "", Boolean(user?.emailVerified), profile);
+    const role = roleOf(user?.email ?? "", Boolean(user?.emailVerified));
     if (role === "owner") throw new ConvexError("Kartu pemilik tidak bisa diblokir dari dashboard.");
-    if (role === "admin" && actor.role !== "owner") throw new ConvexError("Hanya pemilik yang bisa mengelola akun admin.");
+    await requireNotProtected(ctx, actor, ownerId, profile);
     const card = await cardOf(ctx, ownerId);
     if (!card) throw new ConvexError({ code: "NOT_FOUND", message: "Anggota ini belum pernah membuka kartu anggotanya." });
     if (Boolean(card.revokedAt) === revoked) return;
@@ -190,20 +192,20 @@ export const printSelection = query({
     paginationOpts: paginationOptsValidator,
   },
   handler: async (ctx, { selection, paginationOpts }) => {
-    await requireStaff(ctx);
+    await requirePermission(ctx, "cards.manage");
     const term = selection.kind === "filters" ? selection.search.trim().slice(0, 80) : "";
     const result = await (term
       ? ctx.db.query("memberProfiles").withSearchIndex("search_name", (q) => q.search("fullName", term))
       : ctx.db.query("memberProfiles").withIndex("by_completed", (q) => q.gt("completedAt", 0))).paginate(paginationOpts);
     const picked = selection.kind === "picked" ? new Set(selection.ownerIds) : null;
     const filters = selection.kind === "filters" ? { ...noFilters, ...selection.filters } : noFilters;
-    const owners = !picked && filters.access.length ? await ownerIds(ctx) : new Set<string>();
-    const chosen = result.page.filter((profile) => profile.completedAt && (picked ? picked.has(profile.ownerId) : matchesFilters(filterFacts(profile, owners), filters)));
+    const context = await filterContext(ctx, picked ? noFilters : filters);
+    const chosen = result.page.filter((profile) => profile.completedAt && (picked ? picked.has(profile.ownerId) : matchesFilters(filterFacts(profile, context), filters)));
     return {
       ...result,
       page: await Promise.all(chosen.map(async (profile) => {
         const [user, card] = await Promise.all([authComponent.getAnyUserById(ctx, profile.ownerId), cardOf(ctx, profile.ownerId)]);
-        const role = roleOf(user?.email ?? "", Boolean(user?.emailVerified), profile);
+        const role = roleOf(user?.email ?? "", Boolean(user?.emailVerified));
         return {
           ownerId: profile.ownerId, name: profile.fullName, memberType: profile.memberType ?? null, division: profile.division ?? null,
           active: isActive(role, profile), number: card?.period === chapterPeriod.year ? card.number : null, blocked: Boolean(card?.revokedAt),
@@ -221,7 +223,7 @@ export const printSelection = query({
 export const printCards = query({
   args: { ownerIds: v.array(v.string()) },
   handler: async (ctx, { ownerIds: given }) => {
-    await requireStaff(ctx);
+    await requirePermission(ctx, "cards.manage");
     const now = Date.now();
     const cards = await Promise.all(batch(given).map(async (ownerId) => {
       const [card, profile, user] = await Promise.all([cardOf(ctx, ownerId), profileOf(ctx, ownerId), authComponent.getAnyUserById(ctx, ownerId)]);
@@ -242,14 +244,14 @@ export const printCards = query({
 export const issueFor = mutation({
   args: { ownerIds: v.array(v.string()) },
   handler: async (ctx, { ownerIds: given }) => {
-    const actor = await requireStaff(ctx);
+    const actor = await requirePermission(ctx, "cards.manage");
     const issued: { ownerId: string; number: string }[] = [], skipped: { ownerId: string; reason: "current" | "blocked" | "inactive" | "missing" }[] = [];
     // One at a time: each number reads and writes the year's counter.
     for (const ownerId of batch(given)) {
       const profile = await profileOf(ctx, ownerId);
       const user = profile?.completedAt ? await authComponent.getAnyUserById(ctx, ownerId) : null;
       if (!profile || !user) { skipped.push({ ownerId, reason: "missing" }); continue; }
-      if (!isActive(roleOf(user.email, user.emailVerified, profile), profile)) { skipped.push({ ownerId, reason: "inactive" }); continue; }
+      if (!isActive(roleOf(user.email, user.emailVerified), profile)) { skipped.push({ ownerId, reason: "inactive" }); continue; }
       const card = await cardOf(ctx, ownerId);
       if (card?.revokedAt) { skipped.push({ ownerId, reason: "blocked" }); continue; }
       if (card?.period === chapterPeriod.year) { skipped.push({ ownerId, reason: "current" }); continue; }

@@ -1,4 +1,5 @@
 import { leagueHome } from "./league";
+import { endOfDay, wibAtLabel } from "./league-time";
 import { dayLabel, opensAtTime, startOfDay, windowState } from "./schedule";
 import { organizationId, siteUrl } from "./site";
 import type { TwibbonFrame } from "./twibbon";
@@ -43,7 +44,8 @@ export const techLeague = {
   timeline: [
     // Opens with `registration`, at 14.00 WIB.
     { phase: "Registrasi", label: "Registrasi gelombang awal", start: "2026-12-07", opensTime: "14:00", end: "2026-12-09", note: "Dibuka pukul 14.00 WIB." },
-    { phase: "Registrasi", label: "Registrasi reguler", start: "2026-12-10", end: "2027-01-04" },
+    // Opens at 10.00 WIB on 10 December, not at midnight, with `techLeagueFees`' regular wave (Aldio, 9 December 2026).
+    { phase: "Registrasi", label: "Registrasi reguler", start: "2026-12-10", opensTime: "10:00", end: "2027-01-04", note: "Dibuka pukul 10.00 WIB." },
     { phase: "Karya", label: "Pengerjaan karya", start: "2026-12-07", end: "2027-01-06" },
     { phase: "Karya", label: "Batas pengumpulan karya dan poster", start: "2027-01-06", note: "Pukul 23.59 WIB." },
     { phase: "Seleksi", label: "Seleksi preliminary", start: "2027-01-07", end: "2027-01-10", note: "Tiga cabang dinilai bersamaan." },
@@ -67,9 +69,18 @@ export const techLeague = {
    * The guidebooks (PRD 8.1, #512), each null until Program & Development share it: one per category by track, and
    * `general` for one that covers every category, which a category without its own falls back to. Setting one is one
    * line here. A Google Drive file's sharing link works as it is: "Lihat guidebook" opens it and "Unduh" downloads the
-   * file (`guidebookDownload`). The keys are the tracks (`LeagueTrack`), spelled out since that type reads this file.
+   * file (`guidebookDownload`), and so does a PDF in `public/`. The three categories' guidebooks are PDFs exported from
+   * Program & Development's Figma file (Documents page) on 7 December 2026, in `public/league/guidebook/` by category
+   * slug; a new edition is a new export there. Each is now the edition P&D shared in their guidebook folder later that day
+   * (#656), with its text and links kept and its images made smaller. The keys are the tracks (`LeagueTrack`), spelled out since that type
+   * reads this file.
    */
-  guidebooks: { general: null, software: null, uiux: null, business: null } as Record<"general" | "software" | "uiux" | "business", string | null>,
+  guidebooks: {
+    general: null,
+    software: "/league/guidebook/software-development.pdf",
+    uiux: "/league/guidebook/ui-ux-design.pdf",
+    business: "/league/guidebook/business-plan.pdf",
+  } as Record<"general" | "software" | "uiux" | "business", string | null>,
   /** The judging rubric (PRD 8.1). */
   rubricUrl: null as string | null,
   /** Program & Development's helpdesk form, where participants ask the committee (PRD 8.11). */
@@ -85,9 +96,8 @@ export const techLeague = {
 
 /**
  * Tech League's twibbon (#512), made at /twibbon on the league host: the "I'm ready for Tech League" frame at Instagram's
- * 4:5 portrait size, and the caption the page offers to copy. Dokumen asks every member for a screenshot of this post
- * with @gdgoc.ipb tagged (`leagueDocuments`). The caption is a working text until Program & Development replace it;
- * keep Tech League 2026 and the @gdgoc.ipb tag in it.
+ * 4:5 portrait size. Dokumen asks every member for a screenshot of this post with @gdgoc.ipb tagged (`leagueDocuments`).
+ * The caption the page offers to copy is `leagueTwibbonCaption` (`league-twibbon.ts`), filled in for each participant.
  */
 export const techLeagueTwibbon = {
   path: "/twibbon",
@@ -98,18 +108,7 @@ export const techLeagueTwibbon = {
   minZoom: 0.3,
   maxZoom: 4,
   background: "#ffffff",
-  caption: [
-    "Aku siap bertanding di Tech League 2026!",
-    "",
-    "Tech League 2026 dari GDGoC IPB University adalah kompetisi teknologi nasional untuk siswa SMA/SMK dan mahasiswa, bertema \u201cAgentic Era: Human-AI Collaboration in the Digital Economy\u201d. Ada tiga kategori: Software Development, UI/UX Design, dan Business Plan.",
-    "",
-    "Bentuk timmu dan daftar di league.gdgocipb.com paling lambat 4 Januari 2027.",
-    "",
-    "@gdgoc.ipb",
-    "",
-    "#TechLeague2026 #GDGoCIPB #GoogleDeveloperGroups",
-  ].join("\n"),
-} as const satisfies TwibbonFrame & { path: string; caption: string };
+} as const satisfies TwibbonFrame & { path: string };
 
 /** The registration state right now; the page is revalidated hourly, so this is at most an hour stale. */
 export function currentRegistrationState() {
@@ -153,21 +152,23 @@ export const waveOpensAt = (wave: LeagueWaveFee) => opensAtTime({ opensAt: wave.
  * A wave's price may be null until Program & Development sets it: "Daftar" locks the wave either way, and a team that
  * locked a null price pays that wave's price once it is set here. The extension is kept out (see `techLeague`).
  *
- * WORKING VALUES, not yet Program & Development's (PRD section 13, question 3), chosen by Web Tech on 1 December 2026 so
- * that registration can open: `payment.opensAt`, the day payment opens on the league (M1b, #461), and
- * `payment.windowDays`, how long a team has to pay. The window counts WIB days from the day the team registers, or from
- * the day payment opens for a team that registered before it, and ends at 23.59 WIB on its last day: a team that
- * registers on 7 December pays by 12 December, 23.59 WIB. A team that registers once payment is open keeps the deadline
- * it was given. One that registered before has none stored (`payByOf`): its deadline follows these values as they are
- * now, so if payment opens later than planned, its deadline moves with it.
+ * WORKING VALUES, not yet Program & Development's (PRD section 13, question 3), chosen by Web Tech so that registration
+ * can open: `payment.opensAt`, the day payment opens on the league (M1b, #461), and `payment.windowDays`, how long a team
+ * has to pay. The window counts WIB days from the day the team registers and ends at 23.59 WIB on its last day: a team
+ * that registers on 8 December pays by 10 December, 23.59 WIB, and keeps that deadline, stored with its lock.
+ * Payment was planned for 10 December; Aldio (Web Tech) opened it on 7 December instead. Teams that registered before
+ * that change, from 14.00 WIB on 7 December, have no deadline stored, and keep the one they were shown then,
+ * `payment.payByBeforeOpen` (23.59 WIB on 12 December), instead of a shorter one counted from the new opening day.
  */
 export const techLeagueFees = {
   per: "team" as const,
   waves: [
     { key: "early", label: "Gelombang awal", start: "2026-12-07", opensTime: techLeague.registration.opensTime, end: "2026-12-09", price: 69_000 },
-    { key: "regular", label: "Gelombang reguler", start: "2026-12-10", end: "2027-01-04", price: 79_000 },
+    // Regular opens at 10.00 WIB on 10 December, not at midnight (Aldio, 9 December 2026): from 00.00 to 10.00 no wave is
+    // open, and only "Daftar" waits (`waveBreakAt`).
+    { key: "regular", label: "Gelombang reguler", start: "2026-12-10", opensTime: "10:00", end: "2027-01-04", price: 79_000 },
   ] as LeagueWaveFee[],
-  payment: { opensAt: "2026-12-10", windowDays: 3 },
+  payment: { opensAt: "2026-12-07", windowDays: 3, payByBeforeOpen: "2026-12-12" },
   /**
    * The payment service fee, which the team pays on top of the registration fee (#611). Ngonlenin takes two fees out of
    * every payment before it reaches the chapter: its platform fee, `platformPercent` of the total, and the gateway's,
@@ -198,6 +199,43 @@ export function waveAt(now: number, early = false) {
   return early && now < waveOpensAt(techLeagueFees.waves[0]) ? techLeagueFees.waves[0] : null;
 }
 
+/** A break between waves (#825): the wave that closed, the wave that opens next, and when it opens. */
+export type WaveBreak = { last: LeagueWaveFee; wave: LeagueWaveFee; opensAt: number };
+
+/**
+ * The break between two waves at `now` (#825), or null: inside the registration window, with no wave open and a later
+ * wave ahead, as from 00.00 to 10.00 WIB on 10 December. Only "Daftar" waits in a break; forming and joining teams
+ * (`teamRegistrationState`), profiles and payment carry on. Staging's `LEAGUE_TEAMS_OPEN` changes nothing here: it
+ * only opens the days before the first wave.
+ */
+export function waveBreakAt(now: number): WaveBreak | null {
+  if (registrationState(now) !== "open" || waveAt(now)) return null;
+  const index = techLeagueFees.waves.findIndex((wave) => waveOpensAt(wave) > now);
+  if (index < 1) return null;
+  const wave = techLeagueFees.waves[index];
+  return { last: techLeagueFees.waves[index - 1], wave, opensAt: waveOpensAt(wave) };
+}
+
+/**
+ * What the server and Dashboard Peserta say in a break, naming the next wave as `timeline` does: "Gelombang awal sudah
+ * ditutup. Registrasi reguler dibuka Kamis, 10 Desember 2026, pukul 10.00 WIB."
+ */
+export function waveBreakMessage({ last, wave, opensAt }: WaveBreak) {
+  const item = techLeague.timeline.find((entry) => entry.phase === "Registrasi" && entry.start === wave.start);
+  return `${last.label} sudah ditutup. ${item?.label ?? wave.label} dibuka ${wibAtLabel(opensAt)}.`;
+}
+
+/**
+ * The last day of a wave that another wave follows, at `now` (#825): from 00.00 WIB on the wave's last day to its end,
+ * 23.59.59 WIB, the landing and Dashboard Peserta say when its price ends. Null otherwise, and for a wave with no price.
+ */
+export function waveLastDayAt(now: number) {
+  const wave = waveAt(now);
+  const next = wave && techLeagueFees.waves[techLeagueFees.waves.indexOf(wave) + 1];
+  if (!wave || !next || wave.price === null || now < startOfDay(wave.end)) return null;
+  return { wave, next, endsAt: endOfDay(wave.end) };
+}
+
 /**
  * Whether payment is open on the league at `now`, from 00:00 WIB on `payment.opensAt`. `early` opens it at any time, and
  * is only ever true on staging's development deployment (`LEAGUE_PAYMENT_TEST`, see the README).
@@ -208,17 +246,16 @@ export function paymentOpen(now: number, early = false) {
 
 /** The deadline to pay for a team that registers at `now`: 23.59.59 WIB on the last day of the payment window. */
 export function payByFor(now: number) {
-  const start = Math.max(now, startOfDay(techLeagueFees.payment.opensAt));
-  const day = new Date(start + 7 * 3600000).toISOString().slice(0, 10);
+  const day = new Date(now + 7 * 3600000).toISOString().slice(0, 10);
   return startOfDay(day) + techLeagueFees.payment.windowDays * 86400000 - 1;
 }
 
 /**
- * A registered team's deadline to pay: the one stored when it registered once payment was open, else counted now from
- * when it registered, which is from the day payment opens under the current `techLeagueFees.payment`.
+ * A registered team's deadline to pay: the one stored when it registered, else, for a team that registered before
+ * payment opened, the end of `payment.payByBeforeOpen`, WIB.
  */
-export function payByOf(lock: { lockedAt: number; payBy?: number }) {
-  return lock.payBy ?? payByFor(lock.lockedAt);
+export function payByOf(lock: { payBy?: number }) {
+  return lock.payBy ?? endOfDay(techLeagueFees.payment.payByBeforeOpen);
 }
 
 /** The competition as one `Event`, from registration opening to the awarding, the last timeline item. */

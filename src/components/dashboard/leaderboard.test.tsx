@@ -11,7 +11,7 @@ const week = "2026-09-28";
 const at = Date.UTC(2026, 8, 28, 3, 0); // Monday 10.00 WIB
 type Entry = Board["entries"][number];
 type HiddenEntry = Board["hiddenEntries"][number];
-type Role = "owner" | "admin" | "member";
+type Role = "owner" | "member";
 const entry = (id: string, rank: number, name: string, score: number, extra: Partial<Entry> = {}): Entry =>
   ({ id: id as Id<"gameBests">, rank, name, score, achievedAt: at, hidden: false, you: false, canHide: false, ...extra });
 const hiddenEntry = (id: string, name: string, score: number, extra: Partial<HiddenEntry> = {}): HiddenEntry => ({
@@ -71,7 +71,7 @@ describe("Bogor Run leaderboard page", () => {
     expect(await audit(container)).toEqual([]);
     unmount();
     narrowScreen();
-    const narrow = show({ role: "admin", boards: { week: adminBoard, all: allBoard } });
+    const narrow = show({ role: "member", boards: { week: adminBoard, all: allBoard } });
     expect(await audit(narrow.container)).toEqual([]);
   });
 
@@ -165,7 +165,7 @@ describe("Bogor Run leaderboard page", () => {
   });
 
   it("shows admins which rows only an owner can change instead of offering a control the server refuses", () => {
-    show({ role: "admin", boards: { week: adminBoard, all: allBoard } });
+    show({ role: "member", boards: { week: adminBoard, all: allBoard } });
     expect(screen.getByText(/Sebagai admin/)).toBeTruthy();
     expect(within(rowOf(/Cici L\./)).getByRole("button", { name: "Sembunyikan Cici L." })).toBeTruthy();
     const rania = rowOf(/Rania P\./);
@@ -252,7 +252,7 @@ describe("Bogor Run leaderboard page", () => {
     const message = "Pemain ini disembunyikan pemilik, jadi hanya pemilik yang bisa menampilkannya lagi.";
     const onSetHidden = vi.fn<SetHidden>(async () => { throw Object.assign(new Error("forbidden"), { data: { code: "FORBIDDEN", message } }); });
     const person = userEvent.setup();
-    show({ role: "admin", boards: { week: adminBoard, all: allBoard }, onSetHidden });
+    show({ role: "member", boards: { week: adminBoard, all: allBoard }, onSetHidden });
     await person.click(screen.getByRole("button", { name: "Tampilkan lagi Eko P." }));
     await person.click(screen.getByRole("button", { name: "Ya, tampilkan lagi" }));
     expect(onSetHidden).toHaveBeenCalledWith("k", false);
@@ -264,7 +264,7 @@ describe("Bogor Run leaderboard page", () => {
   it("moves the control under the score on narrow screens so the table needs no sideways scroll", async () => {
     narrowScreen();
     const person = userEvent.setup();
-    show({ role: "admin", boards: { week: adminBoard, all: allBoard } });
+    show({ role: "member", boards: { week: adminBoard, all: allBoard } });
     expect(screen.queryByRole("columnheader", { name: "Moderasi" })).toBeNull();
     for (const table of tables()) expect(within(table).getAllByRole("columnheader").length).toBe(table.classList.contains("dash-board-off") ? 3 : 4);
     const cici = rowOf(/Cici L\./);

@@ -1,11 +1,12 @@
 import { ConvexError, v } from "convex/values";
-import { authComponent } from "./auth";
-import { mutation, query, type MutationCtx } from "./_generated/server";
+import { query, type MutationCtx } from "./_generated/server";
+import { mutation } from "./functions";
 import type { Doc } from "./_generated/dataModel";
 import { institutionKind } from "./schema";
-import { requireMember } from "./access";
+import { requireMember, sessionUser } from "./access";
 import { syncRolesOf } from "./discordRoles";
 import { admitCompletion } from "./memberOprec";
+import { insertProfile, patchProfile } from "./memberCounts";
 import { finalStep, instagramStep, normalizeOnboarding, resumeStep, stepAfter, validateOnboarding, type OnboardingStep } from "../src/lib/onboarding";
 import { changedProfileFields, normalizeProfile, validateProfile, type ProfileValues } from "../src/lib/profile-edit";
 
@@ -15,7 +16,7 @@ const staleProfile = "Profil berubah di tab atau perangkat lain. Muat ulang hala
 export const profile = query({
   args: {},
   handler: async (ctx) => {
-    const user = await authComponent.safeGetAuthUser(ctx);
+    const user = await sessionUser(ctx);
     if (!user?.emailVerified) return null;
     return ctx.db.query("memberProfiles").withIndex("by_owner", (q) => q.eq("ownerId", user._id)).unique();
   },
@@ -33,7 +34,7 @@ export const saveStep = mutation({
     via: v.optional(v.literal("league")),
   },
   handler: async (ctx, { step, revision, values, via }) => {
-    const user = await authComponent.safeGetAuthUser(ctx);
+    const user = await sessionUser(ctx);
     if (!user?.emailVerified) throw new ConvexError("Masuk kembali dengan akun Google untuk melanjutkan.");
     const existing = await ctx.db.query("memberProfiles").withIndex("by_owner", (q) => q.eq("ownerId", user._id)).unique();
     if (existing?.completedAt) return existing;
@@ -66,8 +67,8 @@ export const saveStep = mutation({
       ? { ...(await admitCompletion(ctx, user, via)), completedAt: Date.now(), ...(existing?.memberType ? {} : { memberType: "member" as const }) }
       : {};
     const changes = { ...data, nextStep, revision: revision + 1, updatedAt: Date.now(), ...completion };
-    const id = existing ? existing._id : await ctx.db.insert("memberProfiles", { ownerId: user._id, ...changes });
-    if (existing) await ctx.db.patch(id, changes);
+    const id = existing ? existing._id : await insertProfile(ctx, { ownerId: user._id, ...changes });
+    if (existing) await patchProfile(ctx, id, changes);
     // Discord linked on the community screen: finishing brings the Member role (#243).
     if (step === finalStep) await syncRolesOf(ctx, user._id);
     return (await ctx.db.get(id))!;
@@ -81,11 +82,11 @@ export const saveStep = mutation({
 export const registerAsMember = mutation({
   args: {},
   handler: async (ctx) => {
-    const user = await authComponent.safeGetAuthUser(ctx);
+    const user = await sessionUser(ctx);
     if (!user?.emailVerified) throw new ConvexError("Masuk kembali dengan akun Google untuk melanjutkan.");
     const existing = await ctx.db.query("memberProfiles").withIndex("by_owner", (q) => q.eq("ownerId", user._id)).unique();
     if (!existing?.completedAt) throw new ConvexError("Selesaikan perkenalan terlebih dahulu.");
-    if (!existing.memberType) await ctx.db.patch(existing._id, { memberType: "member", updatedAt: Date.now() });
+    if (!existing.memberType) await patchProfile(ctx, existing._id, { memberType: "member", updatedAt: Date.now() });
   },
 });
 
@@ -106,7 +107,7 @@ export async function editProfile(ctx: MutationCtx, profile: Doc<"memberProfiles
   if (!changed.length) return { profile, changed };
   if (revision !== profile.revision) throw new ConvexError(staleProfile);
   const now = Date.now();
-  await ctx.db.patch(profile._id, { ...clean, revision: revision + 1, updatedAt: now, ...(changed.includes("instagram") ? { instagramChangedAt: now } : {}) });
+  await patchProfile(ctx, profile._id, { ...clean, revision: revision + 1, updatedAt: now, ...(changed.includes("instagram") ? { instagramChangedAt: now } : {}) });
   return { profile: (await ctx.db.get(profile._id))!, changed };
 }
 

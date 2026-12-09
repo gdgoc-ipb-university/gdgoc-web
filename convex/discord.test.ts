@@ -76,10 +76,10 @@ describe("Discord link record", () => {
     expect(await t.query(api.discord.mine)).toBeNull();
     const member = await account(t, "anggota@example.com");
     vi.stubEnv("DISCORD_BOT_TOKEN", "");
-    expect(await member.query(api.discord.mine)).toEqual({ configured: false, serverUrl: null, link: null });
+    expect(await member.query(api.discord.mine)).toEqual({ configured: false, serverUrl: null, leagueRoles: false, link: null });
     expect(await t.query(internal.discord.linkProblem, { userId: member.id })).toMatch(/belum disiapkan/);
     vi.stubEnv("DISCORD_BOT_TOKEN", "bot-token");
-    expect(await member.query(api.discord.mine)).toEqual({ configured: true, serverUrl: `https://discord.com/channels/${guild}`, link: null });
+    expect(await member.query(api.discord.mine)).toEqual({ configured: true, serverUrl: `https://discord.com/channels/${guild}`, leagueRoles: false, link: null });
     expect(await t.query(internal.discord.linkProblem, { userId: member.id })).toBeNull();
   });
 

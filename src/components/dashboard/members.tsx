@@ -13,18 +13,19 @@ import { divisions, memberTagLabel, memberTypeLabels, type MemberType } from "@/
 import { instagramChangedLabel } from "@/lib/profile-edit";
 import { readableError } from "@/lib/draft-session";
 import { membersCsv, membersFileName, type MemberExportRow } from "@/lib/member-export";
-import { activeFilterCount, DEFAULT_PAGE_SIZE as defaultPageSize, DEFAULT_SORT as defaultSort, listQueryString, noFilters, readListState, type MemberFilters, type MemberListState, type MemberSort } from "@/lib/member-table";
+import { activeFilterCount, DEFAULT_PAGE_SIZE as defaultPageSize, DEFAULT_SORT as defaultSort, listQueryString, noFilters, readListState, readsEveryMember, type MemberFilters, type MemberListState, type MemberSort } from "@/lib/member-table";
 import { PixelIcon, type PixelIconName } from "../pixel-icons";
 import { Select } from "../select";
 import { LoadingPanel, dateLabel } from "../appreciation/shared";
-import { StaffOnly } from "./assignments";
+import { NoAccess } from "./no-access";
 import { MemberAvatar } from "../member-avatar";
 import { ConfirmDialog, DashboardDialog, DialogContent, DialogFooter, IconLink, Pagination, SortHeader, useKeptResult } from "./data-table";
 import { ActiveFilters, FilterButton, MemberFilterDialog } from "./member-filters";
 import { usePickedMembers } from "./picked-members";
 import { MemberOprec } from "./member-oprec";
 import { PICKED_PARAM } from "@/lib/card-print";
-import { isStaff, useDashboardViewer, type DashboardViewer } from "./viewer";
+import { can, useDashboardViewer, type DashboardViewer } from "./viewer";
+import { LoadedQueryScope, useLoadedQuery, useReloadLoaded } from "./loaded-query";
 
 type Row = FunctionReturnType<typeof api.dashboard.members>["rows"][number];
 
@@ -41,8 +42,8 @@ export function useMembersListHref() {
 
 export function MembersPage() {
   const viewer = useDashboardViewer();
-  if (!isStaff(viewer)) return <StaffOnly />;
-  return <Members viewer={viewer} />;
+  if (!can(viewer, "members.view")) return <NoAccess permission="members.view" />;
+  return <LoadedQueryScope><Members viewer={viewer} /></LoadedQueryScope>;
 }
 
 function Members({ viewer }: { viewer: DashboardViewer }) {
@@ -72,7 +73,13 @@ function Members({ viewer }: { viewer: DashboardViewer }) {
   }, [searchUrl]);
 
   const stats = useQuery(api.dashboard.stats);
-  const { data, reloading } = useKeptResult(useQuery(api.dashboard.members, { search: state.search, filters: state.filters, sort: state.sort, page: state.page, pageSize: state.pageSize }));
+  // Filtered and name-sorted views read every member, so they load once (and again on return to the tab or after a
+  // change from here) instead of re-reading every member on each profile write (#471).
+  const listArgs = { search: state.search, filters: state.filters, sort: state.sort, page: state.page, pageSize: state.pageSize };
+  const whole = readsEveryMember(state);
+  const live = useQuery(api.dashboard.members, whole ? "skip" : listArgs);
+  const loaded = useLoadedQuery(api.dashboard.members, whole ? listArgs : "skip");
+  const { data, reloading } = useKeptResult(whole ? loaded : live);
   // The server pulls a page past the end back to the last one (e.g. after a deactivation emptied it); the URL follows.
   const pageUrl = data && !reloading && data.page !== state.page ? `${pathname}${listQueryString({ ...state, page: data.page })}` : null;
   useEffect(() => { if (pageUrl) window.history.replaceState(null, "", pageUrl); }, [pageUrl]);
@@ -96,11 +103,11 @@ function Members({ viewer }: { viewer: DashboardViewer }) {
   const direction = (column: "name" | "joined") => state.sort.startsWith(column) ? (state.sort.endsWith("asc") ? "ascending" as const : "descending" as const) : undefined;
 
   return <>
-    <div className="dash-intro dash-intro-action"><div><p className="eyebrow">ADMIN · ANGGOTA</p><h1>Anggota.</h1>
-      <p>Member yang sudah menyelesaikan perkenalan. {viewer.role === "owner" ? "Sebagai pemilik, kamu bisa menjadikan member sebagai admin atau peninjau apresiasi." : "Pemilik dapat mengubah peran admin dan peninjau apresiasi."} Member nonaktif tidak bisa membuka tugas. Pemilik diatur lewat konfigurasi server.</p></div>
-      {viewer.role === "owner" && <OwnerTools />}
+    <div className="dash-intro dash-intro-action"><div><h1>Anggota.</h1>
+      <p>Member yang sudah menyelesaikan perkenalan. {can(viewer, "roles.manage") ? "Atur peran tiap member dari halamannya." : "Pemegang izin Kelola peran mengatur peran tiap member."} Member nonaktif tidak bisa membuka tugas. Pemilik diatur lewat konfigurasi server.</p></div>
+      {(can(viewer, "accessLog.view") || can(viewer, "members.export")) && <OwnerTools log={can(viewer, "accessLog.view")} csv={can(viewer, "members.export")} />}
     </div>
-    <MemberOprec owner={viewer.role === "owner"} />
+    <MemberOprec owner={can(viewer, "members.oprec")} />
     <DiscordRoleHealth />
 
     <div className="dash-toolbar" role="search" aria-label="Cari dan saring anggota">
@@ -110,7 +117,7 @@ function Members({ viewer }: { viewer: DashboardViewer }) {
       <FilterButton active={activeFilterCount(state.filters)} onPress={() => setFiltering(true)} />
       <PrintMenu matching={data?.total} onAll={() => router.push(printHref)} onPick={() => setPicking(true)} />
     </div>
-    <ActiveFilters filters={state.filters} onChange={applyFilters} />
+    <ActiveFilters filters={state.filters} roles={stats?.roles} onChange={applyFilters} />
     <MemberFilterDialog open={filtering} onClose={() => setFiltering(false)} value={state.filters} search={state.search} stats={stats} onApply={applyFilters} />
 
     {!data ? <LoadingPanel label="Memuat anggota…" /> : !data.total ? <div className="app-empty"><h2>Tidak ada anggota di sini.</h2><p>{state.search ? `Tidak ada nama yang cocok dengan “${state.search}”${filtered ? " dengan filter ini" : ""}.` : "Belum ada anggota yang cocok dengan filter ini."}</p>
@@ -118,7 +125,7 @@ function Members({ viewer }: { viewer: DashboardViewer }) {
       : <>
         {selecting && <PickBar picked={picked} rows={data.rows} onChange={setPicked} onDone={() => { setPicked([]); setPicking(false); }} onPrint={() => router.push(`/dashboard/anggota/cetak?${PICKED_PARAM}=1`)} />}
         <div ref={tableRef} className="dash-table-wrap" role="region" aria-labelledby="members-caption" tabIndex={0}>
-          <table className="dash-table" aria-busy={reloading}>
+          <table className="dash-table dash-table-cards" aria-busy={reloading}>
             <caption id="members-caption" className="sr-only">Daftar anggota, halaman {data.page} dari {data.pageCount}</caption>
             <thead><tr>
               <SortHeader label="Anggota" direction={direction("name")} onSort={() => sortBy("name")} />
@@ -148,10 +155,10 @@ function MemberTableRow({ row, viewer, pick }: { row: Row; viewer: DashboardView
       <MemberAvatar name={row.fullName} photo={row.photo} size={34} />
       <span><span><Link href={memberPath(row.ownerId)}>{row.fullName}</Link>{self && <span className="app-small"> (kamu)</span>}</span><small title={row.email}>{row.email}</small><DiscordHandle discord={row.discord} /><InstagramChanged at={row.instagramChangedAt} /></span>
     </div></th>
-    <td><span className="dash-table-stack">{row.campus || "—"}{row.studyProgram && <small>{row.studyProgram}</small>}</span></td>
-    <td><span className="dash-badges"><AccessBadges row={row} />{!row.active && <ActiveBadge active={false} />}</span></td>
-    <td><CommunityBadge row={row} /></td>
-    <td className="dash-table-date"><time dateTime={new Date(row.joinedAt).toISOString()} title={dateLabel(row.joinedAt)}>{dayLabel.format(row.joinedAt)}</time></td>
+    <td data-label={"Sekolah/\u200bkampus"}><span className="dash-table-stack">{row.campus || "—"}{row.studyProgram && <small>{row.studyProgram}</small>}</span></td>
+    <td data-label="Akses & status"><span className="dash-badges"><AccessBadges row={row} />{!row.active && <ActiveBadge active={false} />}</span></td>
+    <td data-label="Komunitas"><CommunityBadge row={row} /></td>
+    <td className="dash-table-date" data-label="Bergabung"><time dateTime={new Date(row.joinedAt).toISOString()} title={dateLabel(row.joinedAt)}>{dayLabel.format(row.joinedAt)}</time></td>
     <td className="dash-table-actions"><div className="dash-row-actions">
       <IconLink icon="eye" label={`Lihat detail ${row.fullName}`} href={memberPath(row.ownerId)} />
       <MemberActions row={row} viewer={viewer} />
@@ -178,13 +185,13 @@ function DiscordRoleHealth() {
   </div>;
 }
 
-export function AccessBadges({ row }: { row: Pick<Row, "role" | "reviewer" | "reviewsByTag" | "techSupportHandler" | "techSupportByTag" | "leagueDocumentReviewer"> }) {
-  return <span className="dash-badges"><span className="dash-role" data-role={row.role}>{roleLabels[row.role]}</span>
-    {(row.reviewer || row.reviewsByTag) && row.role === "member" && <span className="dash-role" data-role="reviewer">Peninjau Apresiasi</span>}
-    {row.techSupportHandler && row.role === "member" && <span className="dash-role" data-role="support">Pengelola Tech Support</span>}
-    {row.leagueDocumentReviewer && row.role === "member" && <span className="dash-role" data-role="reviewer">Pemeriksa dokumen Tech League</span>}
-    {/* Handling it as a confirmed Technical Core Team or BoD member, not by an owner's grant. */}
-    {!row.techSupportHandler && row.techSupportByTag && row.role === "member" && <span className="dash-role" data-role="support">Tech Support · divisi Technical</span>}</span>;
+/** Pemilik, or the roles given by hand (#702), or Member. Tag roles follow from the community tag shown beside it. */
+export function AccessBadges({ row }: { row: Pick<Row, "role" | "roles"> }) {
+  return <span className="dash-badges">
+    {row.role === "owner" ? <span className="dash-role" data-role="owner">{roleLabels.owner}</span>
+      : row.roles.length ? row.roles.map((name) => <span key={name} className="dash-role" data-role="admin">{name}</span>)
+      : <span className="dash-role" data-role="member">{roleLabels.member}</span>}
+  </span>;
 }
 
 /** The community tag, and "via Tech League" for a member who joined through the league's path (#464). */
@@ -239,7 +246,7 @@ function PickBar({ picked, rows, onChange, onDone, onPrint }: { picked: string[]
 }
 
 /** Owners: the members CSV and the access log, beside the page title. */
-function OwnerTools() {
+function OwnerTools({ log, csv }: { log: boolean; csv: boolean }) {
   const convex = useConvex();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -264,9 +271,9 @@ function OwnerTools() {
     finally { setBusy(false); }
   }
   return <div className="dash-owner-tools">
-    <div className="dash-owner-buttons" role="group" aria-label="Alat pemilik">
-      <Link className="dash-tool-button" href="/dashboard/anggota/riwayat"><PixelIcon name="clock" size={18} />Riwayat akses</Link>
-      <button type="button" className="dash-tool-button" disabled={busy} onClick={() => void download()}><PixelIcon name="download" size={18} />{busy ? "Menyiapkan CSV…" : "Unduh CSV"}</button>
+    <div className="dash-owner-buttons" role="group" aria-label="Alat pengelola">
+      {log && <Link className="dash-tool-button" href="/dashboard/anggota/riwayat"><PixelIcon name="clock" size={18} />Riwayat akses</Link>}
+      {csv && <button type="button" className="dash-tool-button" disabled={busy} onClick={() => void download()}><PixelIcon name="download" size={18} />{busy ? "Menyiapkan CSV…" : "Unduh CSV"}</button>}
     </div>
     {error && <small role="alert">{error}</small>}
   </div>;
@@ -276,18 +283,16 @@ type Action = { key: string; group: "access" | "community" | "status"; icon: Pix
 const groupLabels = { access: "Akses", community: "Komunitas", status: "Status" } as const;
 
 /**
- * The actions the viewer may take on one member, grouped in a menu: access (owners), community tag, and status.
+ * The actions the viewer may take on one member, grouped in a menu: access (a way to its roles), community tag, and status.
  * Each change asks first in a dialog. `labelled` shows "Kelola" beside the icon, for the member's own page.
  */
 export function MemberActions({ row, viewer, labelled = false }: { row: Pick<Row, keyof Row>; viewer: DashboardViewer; labelled?: boolean }) {
-  const setRole = useMutation(api.dashboard.setRole);
-  const setReviewer = useMutation(api.dashboard.setReviewer);
-  const setTechSupportHandler = useMutation(api.dashboard.setTechSupportHandler);
-  const setLeagueDocumentReviewer = useMutation(api.dashboard.setLeagueDocumentReviewer);
+  const router = useRouter();
   const setActive = useMutation(api.dashboard.setActive);
   const setMemberType = useMutation(api.dashboard.setMemberType);
   const setCardRevoked = useMutation(api.cards.setRevoked);
   const removePhoto = useMutation(api.photos.removeFor);
+  const changed = useReloadLoaded();
   const [pending, setPending] = useState<Action | null>(null);
   const [editing, setEditing] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -295,20 +300,6 @@ export function MemberActions({ row, viewer, labelled = false }: { row: Pick<Row
   const self = row.ownerId === viewer.id;
   const owner = viewer.role === "owner";
   const actions: Action[] = [];
-  if (!self && owner && row.role === "member" && row.active) actions.push({ key: "promote", group: "access", icon: "shield", label: "Jadikan admin", confirm: `Jadikan ${row.fullName} admin? Admin bisa mengelola tugas, melihat semua kiriman, meninjau apresiasi, dan menonaktifkan member.`, run: () => setRole({ ownerId: row.ownerId, role: "admin" }) });
-  if (!self && owner && row.role === "admin") actions.push({ key: "demote", group: "access", icon: "user-minus", label: "Turunkan jadi member", confirm: `Cabut akses admin ${row.fullName}?`, run: () => setRole({ ownerId: row.ownerId, role: "member" }) });
-  // Admins review by role and confirmed Media & Creative tags by tag, so the grant is offered for other members only.
-  if (!self && owner && row.role === "member" && row.active && (row.reviewer || !row.reviewsByTag)) actions.push(row.reviewer
-    ? { key: "unreview", group: "access", icon: "user-x", label: "Cabut peninjau apresiasi", confirm: `Cabut akses tinjau apresiasi ${row.fullName}? Kiriman pribadinya tetap bisa dibuka.`, run: () => setReviewer({ ownerId: row.ownerId, reviewer: false }) }
-    : { key: "review", group: "access", icon: "user-plus", label: "Jadikan peninjau apresiasi", confirm: `Jadikan ${row.fullName} peninjau apresiasi? Ia bisa membuka antrean tinjauan, memberi catatan, dan mencatat link post.`, run: () => setReviewer({ ownerId: row.ownerId, reviewer: true }) });
-  // The Tech Support queue, granted like Apresiasi review; admins handle it by role and confirmed Technical tags by tag, so the grant is offered for other members only.
-  if (!self && owner && row.role === "member" && (row.techSupportHandler || (row.active && !row.techSupportByTag))) actions.push(row.techSupportHandler
-    ? { key: "unsupport", group: "access", icon: "user-x", label: "Cabut pengelola Tech Support", confirm: `Cabut akses antrean Tech Support dari ${row.fullName}? Catatan yang sudah ia tulis tetap tersimpan.${row.techSupportByTag ? " Ia tetap bisa membukanya lewat divisi Technical." : ""}`, run: () => setTechSupportHandler({ ownerId: row.ownerId, handler: false }) }
-    : { key: "support", group: "access", icon: "user-plus", label: "Jadikan pengelola Tech Support", confirm: `Jadikan ${row.fullName} pengelola Tech Support? Ia bisa membuka antrean permintaan mentoring, melihat email pemohon, mencatat mentor, dan mengubah status.`, run: () => setTechSupportHandler({ ownerId: row.ownerId, handler: true }) });
-  // Review of Tech League registration documents (#520), granted the same way; admins review by role.
-  if (!self && owner && row.role === "member" && (row.leagueDocumentReviewer || row.active)) actions.push(row.leagueDocumentReviewer
-    ? { key: "undocuments", group: "access", icon: "user-x", label: "Cabut pemeriksa dokumen Tech League", confirm: `Cabut akses pemeriksa dokumen Tech League dari ${row.fullName}? Keputusan yang sudah ia buat tetap berlaku.`, run: () => setLeagueDocumentReviewer({ ownerId: row.ownerId, reviewer: false }) }
-    : { key: "documents", group: "access", icon: "user-plus", label: "Jadikan pemeriksa dokumen Tech League", confirm: `Jadikan ${row.fullName} pemeriksa dokumen Tech League? Ia bisa membuka dokumen pendaftaran peserta, yang berisi data pribadi, lalu menerima atau meminta ulang. Setiap unduhan dan keputusannya tercatat.`, run: () => setLeagueDocumentReviewer({ ownerId: row.ownerId, reviewer: true }) });
   const tagAccess = row.division === "Media & Creative" ? " Core Team dan BoD Media & Creative yang terkonfirmasi bisa meninjau apresiasi."
     : row.division === "Technical" ? " Core Team dan BoD Technical yang terkonfirmasi bisa mengelola antrean Tech Support." : "";
   // A Core Team tag a member chose before tags became staff-assigned (#156) counts once staff confirm it; for Media & Creative that also grants Apresiasi review, for Technical the Tech Support queue.
@@ -317,15 +308,17 @@ export function MemberActions({ row, viewer, labelled = false }: { row: Pick<Row
     confirm: `Konfirmasi ${row.fullName} sebagai ${memberTagLabel(row.memberType, row.division)}?${tagAccess}`,
     run: () => setMemberType({ ownerId: row.ownerId, memberType: row.memberType!, division: row.division ?? "" }),
   });
-  if (!self && row.role === "member") actions.push(row.active
+  // Accounts whose roles change other people's access are managed by owners only (requireNotProtected).
+  const manageable = row.role !== "owner" && (owner || !row.protected);
+  if (!self && row.role !== "owner" && !row.protected) actions.push(row.active
     ? { key: "deactivate", group: "status", icon: "lock", label: "Nonaktifkan", danger: true, confirm: `Nonaktifkan ${row.fullName}? Ia tidak bisa membuka tugas sampai diaktifkan kembali. Kirimannya tetap tersimpan.`, run: () => setActive({ ownerId: row.ownerId, active: false }) }
     : { key: "activate", group: "status", icon: "check", label: "Aktifkan kembali", confirm: `Aktifkan kembali ${row.fullName}?`, run: () => setActive({ ownerId: row.ownerId, active: true }) });
-  // A member card someone else is using: admins block members' cards, owners admins' too (cards.setRevoked).
-  if (!self && row.card && (row.role === "member" || (owner && row.role === "admin"))) actions.push(row.card.revoked
+  // A member card someone else is using (cards.setRevoked).
+  if (!self && row.card && manageable) actions.push(row.card.revoked
     ? { key: "unblock-card", group: "status", icon: "id-card", label: "Buka blokir kartu", confirm: `Buka blokir kartu anggota ${row.fullName}? QR-nya kembali berlaku.`, run: () => setCardRevoked({ ownerId: row.ownerId, revoked: false }) }
     : { key: "block-card", group: "status", icon: "id-card", label: "Blokir kartu", danger: true, confirm: `Blokir kartu anggota ${row.fullName}? QR-nya langsung tidak berlaku sampai blokir dibuka. Akunnya tetap aktif.`, run: () => setCardRevoked({ ownerId: row.ownerId, revoked: true }) });
   // An uploaded photo that is not a clear face, along the same hierarchy (photos.removeFor).
-  if (!self && row.photoUploaded && (row.role === "member" || (owner && row.role === "admin"))) actions.push({
+  if (!self && row.photoUploaded && manageable) actions.push({
     key: "remove-photo", group: "status", icon: "image", label: "Hapus foto profil", danger: true,
     confirm: `Hapus foto profil ${row.fullName}? Fotonya dihapus permanen dan kartunya kembali memakai foto Google atau inisial sampai ia mengunggah foto baru.`,
     run: () => removePhoto({ ownerId: row.ownerId }),
@@ -334,11 +327,13 @@ export function MemberActions({ row, viewer, labelled = false }: { row: Pick<Row
   async function confirm() {
     if (!pending) return;
     setBusy(true); setError("");
-    try { await pending.run(); setPending(null); } catch (cause) { setError(readableError(cause)); } finally { setBusy(false); }
+    try { await pending.run(); setPending(null); changed(); } catch (cause) { setError(readableError(cause)); } finally { setBusy(false); }
   }
   function choose(key: string) {
     setError("");
     if (key === "edit-tag") setEditing(true);
+    // Roles are given and taken in the Peran section of the member's page (#701).
+    else if (key === "roles") router.push(`/dashboard/anggota/${row.ownerId}#peran`);
     else setPending(actions.find((action) => action.key === key) ?? null);
   }
   const item = (action: Pick<Action, "key" | "icon" | "label" | "danger">) => <MenuItem key={action.key} id={action.key} className="dash-menu-item" textValue={action.label} data-tone={action.danger ? "danger" : undefined}>
@@ -359,14 +354,14 @@ export function MemberActions({ row, viewer, labelled = false }: { row: Pick<Row
       </Button>
       <Popover className="dash-menu-popover" placement="bottom end" data-lenis-prevent>
         <Menu className="dash-menu" aria-label={menuLabel} onAction={(key) => choose(String(key))}>
-          {section("access")}
+          {can(viewer, "roles.manage") && row.role !== "owner" && section("access", item({ key: "roles", icon: "lock", label: "Atur peran" }))}
           {section("community", item({ key: "edit-tag", icon: "label", label: "Ubah peran komunitas" }))}
           {status && <Separator className="dash-menu-separator" />}
           {status}
         </Menu>
       </Popover>
     </MenuTrigger>
-    <ConfirmDialog open={pending !== null} title={pending ? `${pending.label}?` : ""} message={pending?.confirm} confirmLabel={pending ? `Ya, ${pending.label.toLowerCase()}` : ""}
+    <ConfirmDialog open={pending !== null} title={pending ? `${pending.label}?` : ""} message={pending?.confirm} confirmLabel={pending ? `Ya, ${pending.label.charAt(0).toLowerCase()}${pending.label.slice(1)}` : ""}
       danger={pending?.danger} busy={busy} error={error} onConfirm={() => void confirm()} onClose={() => { setPending(null); setError(""); }} />
     <DashboardDialog open={editing} onClose={() => setEditing(false)} title={`Peran komunitas ${row.fullName}`}>
       <CommunityRoleEditor row={row} onDone={() => setEditing(false)} />
@@ -378,6 +373,7 @@ const NO_DIVISION = "none";
 
 function CommunityRoleEditor({ row, onDone }: { row: Pick<Row, "ownerId" | "fullName" | "memberType" | "division">; onDone: () => void }) {
   const setMemberType = useMutation(api.dashboard.setMemberType);
+  const changed = useReloadLoaded();
   const [memberType, setType] = useState<MemberType>(row.memberType ?? "member");
   const [division, setDivision] = useState(row.division ?? "");
   const [busy, setBusy] = useState(false);
@@ -386,7 +382,7 @@ function CommunityRoleEditor({ row, onDone }: { row: Pick<Row, "ownerId" | "full
     event.preventDefault();
     if (memberType === "core" && !division) { setError("Pilih divisi untuk Core Team."); return; }
     setBusy(true); setError("");
-    try { await setMemberType({ ownerId: row.ownerId, memberType, division: memberType === "member" ? "" : division }); onDone(); }
+    try { await setMemberType({ ownerId: row.ownerId, memberType, division: memberType === "member" ? "" : division }); changed(); onDone(); }
     catch (cause) { setError(readableError(cause)); setBusy(false); }
   }
   const id = `role-${row.ownerId}`;

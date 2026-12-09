@@ -7,7 +7,7 @@ import { useConvexAuth, useMutation, useQuery } from "convex/react";
 import { api } from "../../../convex/_generated/api";
 import { authClient } from "@/lib/auth-client";
 import { forgetNavViewer } from "@/lib/nav-viewer";
-import { roleLabels } from "@/lib/assignment";
+import type { Permission } from "@/lib/permissions";
 import { memberTypeLabels } from "@/lib/onboarding";
 import { AccountBar, AppreciationFooter, GoogleMark, LoadingPanel } from "../appreciation/shared";
 import { BrandLogo } from "../brand-logo";
@@ -16,7 +16,9 @@ import { Arrow, PixelDino } from "../icons";
 import { MemberAvatar } from "../member-avatar";
 import { PixelIcon, type PixelIconName } from "../pixel-icons";
 import { MemberTagNotice } from "./profile";
-import { ViewerContext, isReviewer, isStaff, type DashboardViewer } from "./viewer";
+import { ViewAsDialog } from "./view-as-picker";
+import { useViewAs } from "../view-as";
+import { ViewerContext, accessLabel, can, type DashboardViewer } from "./viewer";
 
 
 function Standalone({ children }: { children: ReactNode }) {
@@ -48,37 +50,55 @@ export function DashboardShell({ children }: { children: ReactNode }) {
 
 type NavItem = { href: string; label: string; icon: PixelIconName; current: boolean };
 
+/** The Kelola items (#700), each shown for the key its page and the server check. Door helpers also run Kehadiran. */
+export const manageItems: { href: string; label: string; icon: PixelIconName; permission: Permission; also?: (viewer: DashboardViewer) => boolean }[] = [
+  { href: "/dashboard/apresiasi/tinjau", label: "Tinjau apresiasi", icon: "shield", permission: "appreciations.review" },
+  { href: "/dashboard/tech-support/antrean", label: "Antrean Tech Support", icon: "clock", permission: "techSupport.handle" },
+  { href: "/dashboard/anggota", label: "Anggota", icon: "users", permission: "members.view" },
+  { href: "/dashboard/program", label: "Program", icon: "teach", permission: "programs.view" },
+  { href: "/dashboard/tech-league", label: "Tech League", icon: "code", permission: "league.view" },
+  { href: "/dashboard/tech-league/dokumen", label: "Dokumen Tech League", icon: "file-text", permission: "league.documents.review" },
+  { href: "/dashboard/kehadiran", label: "Kehadiran", icon: "check-double", permission: "gatherings.manage", also: (viewer) => viewer.doorHelper },
+  { href: "/dashboard/gogo", label: "Gogo", icon: "discord", permission: "gogo.manage" },
+  { href: "/dashboard/peran", label: "Peran", icon: "lock", permission: "roles.manage" },
+];
+
 function AppFrame({ viewer, children }: { viewer: DashboardViewer; children: ReactNode }) {
   const pathname = usePathname();
   const [open, setOpen] = useState(false);
+  const [picking, setPicking] = useState(false);
+  const viewing = useViewAs();
   const toggle = useRef<HTMLButtonElement>(null);
   const firstLink = useRef<HTMLAnchorElement>(null);
+  // On a phone the sidebar is a drawer under the top bar (#686): while it is open the page behind it is inert, so the
+  // focus stays in the top bar and the drawer. Escape or the backdrop closes it and gives the focus back to Menu, and
+  // a window that grows past the drawer's width closes it, since the sidebar is then always shown.
+  const shut = () => { setOpen(false); toggle.current?.focus(); };
   useEffect(() => {
     if (!open) return;
     firstLink.current?.focus();
     const close = (event: KeyboardEvent) => { if (event.key === "Escape") { setOpen(false); toggle.current?.focus(); } };
     window.addEventListener("keydown", close);
-    return () => window.removeEventListener("keydown", close);
+    const wide = typeof window.matchMedia === "function" ? window.matchMedia("(min-width: 961px)") : null;
+    const grown = () => { if (wide?.matches) setOpen(false); };
+    wide?.addEventListener("change", grown);
+    return () => { window.removeEventListener("keydown", close); wide?.removeEventListener("change", grown); };
   }, [open]);
   const at = (path: string) => pathname === path || pathname.startsWith(`${path}/`);
+  // A nested item, such as Dokumen Tech League under Tech League, is current instead of its parent.
+  const currentItem = (href: string) => at(href) && !manageItems.some((item) => item.href.startsWith(`${href}/`) && at(item.href));
+  const manage = manageItems.filter((item) => can(viewer, item.permission) || item.also?.(viewer))
+    .map((item) => ({ href: item.href, label: item.label, icon: item.icon, current: currentItem(item.href) }));
+  const tasks = can(viewer, "assignments.manage") || can(viewer, "assignments.review");
   const groups: { title: string; items: NavItem[] }[] = [
     { title: "Belajar", items: [
       { href: "/dashboard", label: "Ringkasan", icon: "home", current: pathname === "/dashboard" },
-      { href: "/dashboard/tugas", label: isStaff(viewer) ? "Kelola tugas" : "Tugas", icon: "clipboard-note", current: at("/dashboard/tugas") },
+      { href: "/dashboard/tugas", label: tasks ? "Kelola tugas" : "Tugas", icon: "clipboard-note", current: at("/dashboard/tugas") },
       { href: "/dashboard/apresiasi", label: "Apresiasi", icon: "trophy", current: pathname === "/dashboard/apresiasi" },
       { href: "/dashboard/papan-skor", label: "Papan skor", icon: "gamepad", current: at("/dashboard/papan-skor") },
       { href: "/dashboard/tech-support", label: "Tech Support", icon: "message-text", current: pathname === "/dashboard/tech-support" },
     ] },
-    ...(isStaff(viewer) || isReviewer(viewer) || viewer.doorHelper || viewer.techSupportHandler || viewer.leagueDocumentReviewer ? [{ title: "Kelola", items: [
-      ...(isReviewer(viewer) ? [{ href: "/dashboard/apresiasi/tinjau", label: "Tinjau apresiasi", icon: "shield" as const, current: at("/dashboard/apresiasi/tinjau") }] : []),
-      ...(viewer.techSupportHandler ? [{ href: "/dashboard/tech-support/antrean", label: "Antrean Tech Support", icon: "clock" as const, current: at("/dashboard/tech-support/antrean") }] : []),
-      ...(isStaff(viewer) ? [{ href: "/dashboard/anggota", label: "Anggota", icon: "users" as const, current: at("/dashboard/anggota") }] : []),
-      ...(isStaff(viewer) ? [{ href: "/dashboard/program", label: "Program", icon: "teach" as const, current: at("/dashboard/program") }] : []),
-      ...(isStaff(viewer) ? [{ href: "/dashboard/tech-league", label: "Tech League", icon: "code" as const, current: at("/dashboard/tech-league") && !at("/dashboard/tech-league/dokumen") }] : []),
-      ...(viewer.leagueDocumentReviewer ? [{ href: "/dashboard/tech-league/dokumen", label: "Dokumen Tech League", icon: "file-text" as const, current: at("/dashboard/tech-league/dokumen") }] : []),
-      ...(isStaff(viewer) || viewer.doorHelper ? [{ href: "/dashboard/kehadiran", label: "Kehadiran", icon: "check-double" as const, current: at("/dashboard/kehadiran") }] : []),
-      ...(isStaff(viewer) ? [{ href: "/dashboard/gogo", label: "Gogo", icon: "discord" as const, current: at("/dashboard/gogo") }] : []),
-    ] }] : []),
+    ...(manage.length ? [{ title: "Kelola", items: manage }] : []),
     { title: "Akun", items: [
       { href: "/dashboard/kartu", label: "Kartu anggota", icon: "id-card", current: at("/dashboard/kartu") },
       { href: "/dashboard/profil", label: "Profil", icon: "user", current: at("/dashboard/profil") },
@@ -104,13 +124,15 @@ function AppFrame({ viewer, children }: { viewer: DashboardViewer; children: Rea
       </div>)}</nav>
       <div className="dash-account">
         <div className="dash-account-identity"><MemberAvatar name={viewer.name} photo={viewer.photo} /><div><strong>{viewer.name}</strong><span>{viewer.email}</span></div></div>
-        <div className="dash-account-badges"><span className="dash-role" data-role={viewer.role}>{roleLabels[viewer.role]}</span>{viewer.memberType && <span className="dash-role" data-role={viewer.memberType}>{viewer.memberType === "core" && viewer.division ? viewer.division : memberTypeLabels[viewer.memberType]}</span>}</div>
+        <div className="dash-account-badges"><span className="dash-role" data-role={viewer.role === "owner" ? "owner" : viewer.roles.length ? "admin" : "member"}>{accessLabel(viewer)}</span>{viewer.memberType && <span className="dash-role" data-role={viewer.memberType}>{viewer.memberType === "core" && viewer.division ? viewer.division : memberTypeLabels[viewer.memberType]}</span>}</div>
+        {can(viewer, "impersonate.view") && !viewing && <button type="button" className="dash-account-link" onClick={() => { setOpen(false); setPicking(true); }}><PixelIcon name="eye" size={18} />Lihat sebagai…</button>}
         <Link className="dash-account-link" href="/" onClick={() => setOpen(false)}><PixelIcon name="arrow-left" size={18} />Ke beranda situs</Link>
         <SignOutButton />
       </div>
     </aside>
-    {open && <div className="dash-backdrop" aria-hidden="true" onClick={() => setOpen(false)} />}
-    <div className="dash-body">
+    {open && <div className="dash-backdrop" aria-hidden="true" onClick={shut} data-lenis-prevent />}
+    <ViewAsDialog open={picking} onClose={() => setPicking(false)} />
+    <div className="dash-body" inert={open}>
       <main id="main" className="appreciation-page dashboard-page">{children}</main>
       <AppreciationFooter label="Informasi dashboard" />
     </div>

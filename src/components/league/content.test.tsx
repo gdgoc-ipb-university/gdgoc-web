@@ -92,6 +92,14 @@ describe("the league's questions (#548)", () => {
     expect(answer).toContain("Biaya pendaftaran dan biaya layanan pembayaran yang sudah dibayar tidak dapat dikembalikan");
   });
 
+  it("says who may enter without limiting it to Indonesia, in the FAQ and on the home (#799)", () => {
+    const answer = leagueFaq(none).find((item) => item.question === "Siapa yang bisa ikut?")!.answer.join("");
+    expect(answer).toMatch(/^Siswa aktif SMA\/SMK sederajat dan mahasiswa aktif D3, D4, atau S1, dalam tim 2 sampai 4 orang\. Tidak harus member/);
+    const { container } = render(<LeagueLanding />);
+    expect(container.querySelector(".league-story-line")!.textContent).toBe("Terbuka untuk siswa aktif SMA/SMK sederajat dan mahasiswa aktif D3, D4, atau S1, dalam tim 2 sampai 4 orang. Tidak harus member GDGoC IPB.");
+    expect(`${answer} ${container.textContent}`).not.toContain("di Indonesia");
+  });
+
   it("numbers the Tanya jawab page's cards on across its topics, which the header links to", () => {
     const { container } = render(<LeagueQuestions />);
     const nav = screen.getByRole("navigation", { name: "Topik pertanyaan" });

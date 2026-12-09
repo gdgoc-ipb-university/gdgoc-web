@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { assignmentAudience, audienceLabel, byDeadline, cleanFileName, fileProblem, inAudience, isLate, fromJakartaInput, matchesRubric, maxFileBytes, normalizeAssignment, slugify, toJakartaInput, validateAssignment } from "./assignment";
+import { assignmentAudience, audienceLabel, byDeadline, cleanFileName, fileProblem, inAudience, isLate, fromJakartaInput, matchesAssignment, matchesRubric, maxFileBytes, normalizeAssignment, slugify, submissionState, toJakartaInput, validateAssignment } from "./assignment";
 
 describe("assignment rules", () => {
   it("reads and writes deadlines in WIB regardless of the runtime time zone", () => {
@@ -123,5 +123,24 @@ describe("assignment rules", () => {
     expect(normalizeAssignment({ title: "Landing Page", slug: "", description: "x", dueAt: "", maxScore: "100" }).slug).toBe("landing-page");
     expect(normalizeAssignment({ title: "Landing Page", slug: "Tugas Pertama!", description: "x", dueAt: "", maxScore: "100" }).slug).toBe("tugas-pertama");
     expect(normalizeAssignment({ title: "ラベル", slug: "", description: "x", dueAt: "", maxScore: "100" }).slug).toBe("tugas");
+  });
+});
+
+describe("the Kelola tugas search (#685)", () => {
+  it("matches the title or slug, ignoring case and spaces around", () => {
+    const task = { title: "Desain Poster Acara", slug: "poster-devfest" };
+    expect(matchesAssignment(task, " poster ")).toBe(true);
+    expect(matchesAssignment(task, "DEVFEST")).toBe(true);
+    expect(matchesAssignment(task, "landing")).toBe(false);
+    expect(matchesAssignment({ title: "Tanpa slug" }, "")).toBe(true);
+  });
+
+  it("places a submission by its review: waiting, reviewed, or sent back for a revision", () => {
+    expect(submissionState({ submittedAt: 10 })).toBe("waiting");
+    expect(submissionState({ submittedAt: 10, reviewedAt: null, revisionRequestedAt: null })).toBe("waiting");
+    expect(submissionState({ submittedAt: 10, reviewedAt: 20 })).toBe("reviewed");
+    // Changed after its review, it waits for a new one.
+    expect(submissionState({ submittedAt: 30, reviewedAt: 20 })).toBe("waiting");
+    expect(submissionState({ submittedAt: 10, reviewedAt: 20, revisionRequestedAt: 20 })).toBe("revision");
   });
 });

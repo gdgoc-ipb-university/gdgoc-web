@@ -26,6 +26,7 @@ import type * as discordAuth from "../discordAuth.js";
 import type * as discordLinks from "../discordLinks.js";
 import type * as discordRoles from "../discordRoles.js";
 import type * as flags from "../flags.js";
+import type * as functions from "../functions.js";
 import type * as gatherings from "../gatherings.js";
 import type * as gogo from "../gogo.js";
 import type * as gogoMemory from "../gogoMemory.js";
@@ -37,14 +38,19 @@ import type * as incidents from "../incidents.js";
 import type * as league from "../league.js";
 import type * as leagueDocuments from "../leagueDocuments.js";
 import type * as leaguePayments from "../leaguePayments.js";
+import type * as leagueStaff from "../leagueStaff.js";
 import type * as leagueSubmissions from "../leagueSubmissions.js";
 import type * as leagueUploads from "../leagueUploads.js";
 import type * as leagueWithdrawals from "../leagueWithdrawals.js";
+import type * as memberCounts from "../memberCounts.js";
 import type * as memberOprec from "../memberOprec.js";
+import type * as memberOptions from "../memberOptions.js";
 import type * as members from "../members.js";
 import type * as ngonlenin from "../ngonlenin.js";
 import type * as photos from "../photos.js";
+import type * as roles from "../roles.js";
 import type * as techSupport from "../techSupport.js";
+import type * as viewAs from "../viewAs.js";
 
 import type {
   ApiFromModules,
@@ -71,6 +77,7 @@ declare const fullApi: ApiFromModules<{
   discordLinks: typeof discordLinks;
   discordRoles: typeof discordRoles;
   flags: typeof flags;
+  functions: typeof functions;
   gatherings: typeof gatherings;
   gogo: typeof gogo;
   gogoMemory: typeof gogoMemory;
@@ -82,14 +89,19 @@ declare const fullApi: ApiFromModules<{
   league: typeof league;
   leagueDocuments: typeof leagueDocuments;
   leaguePayments: typeof leaguePayments;
+  leagueStaff: typeof leagueStaff;
   leagueSubmissions: typeof leagueSubmissions;
   leagueUploads: typeof leagueUploads;
   leagueWithdrawals: typeof leagueWithdrawals;
+  memberCounts: typeof memberCounts;
   memberOprec: typeof memberOprec;
+  memberOptions: typeof memberOptions;
   members: typeof members;
   ngonlenin: typeof ngonlenin;
   photos: typeof photos;
+  roles: typeof roles;
   techSupport: typeof techSupport;
+  viewAs: typeof viewAs;
 }>;
 
 /**

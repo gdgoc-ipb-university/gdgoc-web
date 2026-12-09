@@ -4,6 +4,10 @@ import { useEffect, useState, type ReactNode } from "react";
 
 type Auth = { isLoading: boolean; isAuthenticated: boolean; fetchAccessToken: () => Promise<string | null> };
 
+/** The "Lihat sebagai" layer has its own tests (view-as.test.tsx); here it passes the page through. */
+vi.mock("./view-as", () => ({ ViewAsLayer: ({ children }: { children: ReactNode }) => children }));
+vi.mock("./view-as-client", () => ({ ViewAwareClient: class {} }));
+
 /** The provider's auth state as Convex's provider would see it, and the token it would be handed once signed in. */
 vi.mock("convex/react", () => ({
   ConvexReactClient: class {},

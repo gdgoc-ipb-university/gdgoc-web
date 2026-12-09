@@ -25,7 +25,7 @@ const categoryOf = (slug: string) => leagueCategories.find((category) => categor
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const category = categoryOf((await params).slug);
   if (!category) return {};
-  return leaguePageMetadata(`/kategori/${category.slug}`, `${category.name} · Tech League`, `${category.description} Yang dikumpulkan: ${leagueWorks[category.track].filter((field) => field.required).map((field) => workLabel(field.label)).join(", ")}. Kategori lomba Tech League GDGoC IPB 2026/27.`);
+  return leaguePageMetadata(`/kategori/${category.slug}`, `${category.name} · Tech League`, `${category.lead} Yang dikumpulkan: ${leagueWorks[category.track].filter((field) => field.required).map((field) => workLabel(field.label)).join(", ")}. Kategori lomba Tech League GDGoC IPB 2026/27.`);
 }
 
 export default async function LeagueCategory({ params }: Props) {

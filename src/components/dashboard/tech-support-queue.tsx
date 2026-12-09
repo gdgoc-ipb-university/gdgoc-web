@@ -1,7 +1,6 @@
 "use client";
 
-import Link from "next/link";
-import { useState, type FormEvent } from "react";
+import { useRef, useState, type FormEvent } from "react";
 import { useMutation, useQuery } from "convex/react";
 import type { FunctionReturnType } from "convex/server";
 import { api } from "../../../convex/_generated/api";
@@ -9,24 +8,29 @@ import { whatsappLabel, whatsappLink } from "@/lib/contact";
 import { readableError } from "@/lib/draft-session";
 import { memberTagLabel } from "@/lib/onboarding";
 import {
-  isOverdue, needsMentor, participationLabels, techSupportLimits, techSupportResponseDays, techSupportStatusLabels, techSupportStatuses,
-  techSupportTransitions, workingDaysLabel, workingTime, type TechSupportStatus,
+  isOverdue, needsMentor, participationLabels, techSupportLimits, techSupportQueueFilterLabels, techSupportQueueFilters, techSupportResponseDays,
+  techSupportStatusLabels, techSupportTransitions, workingDaysLabel, workingTime, type TechSupportQueueFilter, type TechSupportStatus,
 } from "@/lib/tech-support-request";
 import { Select } from "../select";
 import { PixelIcon } from "../pixel-icons";
 import { dateLabel, LoadingPanel } from "../appreciation/shared";
-import { CopyIconButton, DashboardDialog, DialogContent, DialogFooter } from "./data-table";
+import { CopyIconButton, DashboardDialog, DialogContent, DialogFooter, Pagination, useKeptResult } from "./data-table";
+import { ListEmpty, ListSearch, StateTabs, useListParams, useServerPage } from "./list-tools";
 import { useNow } from "./shared";
 import { deadlineLabel, TechSupportStatusBadge } from "./tech-support";
-import { useDashboardViewer } from "./viewer";
+import { can, useDashboardViewer } from "./viewer";
+import { NoAccess } from "./no-access";
 import { RichTextView } from "../rich-text-view";
 
-type Request = FunctionReturnType<typeof api.techSupport.queue>["requests"][number];
-type Filter = "open" | "all" | TechSupportStatus;
-const filters: { value: Filter; label: string }[] = [
-  { value: "open", label: "Belum selesai" }, { value: "all", label: "Semua" },
-  ...techSupportStatuses.map((status) => ({ value: status as Filter, label: techSupportStatusLabels[status] })),
-];
+type Request = FunctionReturnType<typeof api.techSupport.queue>["rows"][number];
+const listSpec = { status: techSupportQueueFilters };
+const emptyTabs: Record<Exclude<TechSupportQueueFilter, "all">, [string, string]> = {
+  open: ["Semua permintaan sudah selesai.", "Permintaan baru muncul di sini begitu member mengirimnya."],
+  new: ["Tidak ada permintaan baru.", "Semua permintaan sudah dicocokkan dengan mentor atau ditutup."],
+  matched: ["Tidak ada permintaan yang menunggu pendampingan.", "Permintaan pindah ke sini setelah dicocokkan dengan mentor."],
+  inProgress: ["Tidak ada pendampingan yang berjalan.", "Permintaan pindah ke sini saat mentor mulai mendampingi."],
+  closed: ["Belum ada permintaan yang selesai.", "Permintaan pindah ke sini setelah ditutup."],
+};
 
 /** Time since the request arrived, in working days against the target; once matched, how long the match took. */
 function ResponseClock({ request, now }: { request: Request; now: number }) {
@@ -84,42 +88,59 @@ function HandleDialog({ request, onClose }: { request: Request; onClose: () => v
   </form>;
 }
 
-/** The handlers' queue: KPI counts, then every request with its response clock and a dialog to move it on. */
+/**
+ * The handlers' queue: the program's counts, then a page of requests by tab (#685), each with its response clock and a
+ * dialog to move it on. The search, tab and page are in the URL.
+ */
 export function TechSupportQueue() {
   const viewer = useDashboardViewer();
-  const data = useQuery(api.techSupport.queue, viewer.techSupportHandler ? {} : "skip");
+  const allowed = can(viewer, "techSupport.handle");
+  const list = useListParams(listSpec);
+  const { search, filters: { status }, page, pageSize } = list.state;
+  const { data, reloading } = useKeptResult(useQuery(api.techSupport.queue, allowed ? { search, status, page, pageSize } : "skip"));
+  useServerPage(list, data && !reloading ? data.page : undefined);
   const now = useNow();
-  const [filter, setFilter] = useState<Filter>("open");
   const [handling, setHandling] = useState<Request | null>(null);
-  if (!viewer.techSupportHandler) {
-    return <div className="app-panel"><h2>Khusus pengelola Tech Support.</h2><p>Antrean ini dibuka untuk admin, Core Team dan BoD divisi Technical yang perannya sudah dikonfirmasi pengurus, serta anggota yang ditunjuk pemilik sebagai pengelola Tech Support.</p><Link className="button button-blue" href="/dashboard/tech-support">Ke Tech Support</Link></div>;
-  }
+  const top = useRef<HTMLDivElement>(null);
+  if (!allowed) return <NoAccess permission="techSupport.handle" />;
   if (data === undefined) return <LoadingPanel label="Memuat antrean…" />;
-  const overdue = data.requests.filter((request) => isOverdue(request, now)).length;
-  const rows = data.requests.filter((request) => filter === "all" || (filter === "open" ? request.status !== "closed" : request.status === filter));
+  const overdue = data.waiting.filter((submittedAt) => isOverdue({ status: "new", submittedAt }, now)).length;
+  const none = !data.counts.all && !search;
   return <>
-    <div className="dash-intro"><p className="eyebrow">KELOLA · TECH SUPPORT</p><h1>Antrean Tech Support.</h1>
+    <div className="dash-intro"><h1>Antrean Tech Support.</h1>
       <p>Cocokkan setiap permintaan baru dengan mentor dalam {techSupportResponseDays} hari kerja (Senin sampai Jumat, WIB). Hubungi mentor dan member di luar dashboard, lalu catat statusnya di sini.</p></div>
     <dl className="dash-stats" aria-label="Capaian Tech Support">
       <div><dt>Permintaan difasilitasi</dt><dd>{data.kpis.facilitated}</dd></div>
       <div><dt>Tim didampingi</dt><dd>{data.kpis.teams}</dd></div>
       <div><dt>Baru, lewat target</dt><dd>{overdue}<small className="app-small"> dari {data.kpis.byStatus.new}</small></dd></div>
     </dl>
-    <Select className="dash-support-filter" label="Tampilkan" value={filter} onChange={setFilter} options={filters.map((option) => ({ ...option, label: option.value in data.kpis.byStatus ? `${option.label} (${data.kpis.byStatus[option.value as TechSupportStatus]})` : option.label }))} />
-    {!rows.length ? <div className="app-empty"><h2>{data.requests.length ? "Tidak ada permintaan dengan status ini." : "Belum ada permintaan."}</h2><p>Permintaan dari form Tech Support di dashboard member muncul di sini.</p></div>
-      : <div className="dash-table-wrap" tabIndex={0} role="region" aria-label="Antrean permintaan"><table className="dash-table">
-        <thead><tr><th scope="col">Kompetisi</th><th scope="col">Pemohon</th><th scope="col">Kontak</th><th scope="col">Masuk</th><th scope="col">Status</th><th scope="col"><span className="sr-only">Aksi</span></th></tr></thead>
-        <tbody>{rows.map((request) => <tr key={request._id} data-overdue={isOverdue(request, now) || undefined}>
-          <td><a className="dash-support-competition" href={request.competitionUrl} target="_blank" rel="noreferrer"><strong>{request.competition}</strong><PixelIcon name="external-link" size={14} /></a>
-            <small className="app-small dash-support-clock">Tenggat {deadlineLabel(request.deadline)} · {request.participation === "team" ? `Tim: ${request.teamName}` : "Sendiri"} · {request.helpKinds.join(", ")}</small></td>
-          <td>{request.member.name}<small className="app-small dash-support-clock">{request.member.campus}</small></td>
-          <td>{request.whatsapp ? <a className="dash-support-competition dash-support-whatsapp" href={whatsappLink(request.whatsapp)} target="_blank" rel="noreferrer" aria-label={`Chat WhatsApp ${request.member.name}, ${whatsappLabel(request.whatsapp)}`}>{whatsappLabel(request.whatsapp)}<PixelIcon name="external-link" size={14} /></a> : "—"}
-            {request.discord && <small className="app-small dash-support-clock">Discord: {request.discord}</small>}</td>
-          <td>{dateLabel(request.submittedAt)}<ResponseClock request={request} now={now} /></td>
-          <td><TechSupportStatusBadge status={request.status} />{request.mentorName && <small className="app-small dash-support-clock">Mentor: {request.mentorName}</small>}</td>
-          <td><button type="button" className="text-button" onClick={() => setHandling(request)} aria-label={`Kelola permintaan ${request.member.name} untuk ${request.competition}`}>Kelola</button></td>
-        </tr>)}</tbody>
-      </table></div>}
+    {none ? <ListEmpty title="Belum ada permintaan.">Permintaan dari form Tech Support di dashboard member muncul di sini.</ListEmpty> : <>
+      <div className="dash-toolbar dash-review-toolbar" role="search" aria-label="Cari permintaan">
+        <ListSearch id="support-search" label="Cari kompetisi, tim, pemohon atau mentor" value={list.input} onChange={list.setInput} />
+      </div>
+      <StateTabs label="Status permintaan" value={status} onChange={(value) => list.filter("status", value)}
+        tabs={techSupportQueueFilters.map((value) => ({ value, label: techSupportQueueFilterLabels[value], count: data.counts[value] }))} />
+      {!data.total ? (search || status === "all"
+        ? <ListEmpty title="Tidak ada permintaan yang cocok." onReset={list.reset}>Tidak ada kompetisi, tim, pemohon atau mentor yang cocok dengan “{search}”{status !== "all" && ` di tab “${techSupportQueueFilterLabels[status]}”`}.</ListEmpty>
+        : <ListEmpty title={emptyTabs[status][0]}>{emptyTabs[status][1]}</ListEmpty>)
+        : <>
+          <div ref={top} className="dash-table-wrap" tabIndex={0} role="region" aria-label="Antrean permintaan"><table className="dash-table dash-table-cards dash-support-table" aria-busy={reloading}>
+            <thead><tr><th scope="col">Kompetisi</th><th scope="col">Pemohon</th><th scope="col">Kontak</th><th scope="col">Masuk</th><th scope="col">Status</th><th scope="col"><span className="sr-only">Aksi</span></th></tr></thead>
+            <tbody>{data.rows.map((request) => <tr key={request._id} data-overdue={isOverdue(request, now) || undefined}>
+              <th scope="row" className="dash-table-member"><a className="dash-support-competition" href={request.competitionUrl} target="_blank" rel="noreferrer"><strong>{request.competition}</strong><PixelIcon name="external-link" size={14} /></a>
+                <small className="app-small dash-support-clock">Tenggat {deadlineLabel(request.deadline)} · {request.participation === "team" ? `Tim: ${request.teamName}` : "Sendiri"} · {request.helpKinds.join(", ")}</small></th>
+              <td data-label="Pemohon"><span className="dash-table-stack">{request.member.name}<small className="app-small dash-support-clock">{request.member.campus}</small></span></td>
+              <td data-label="Kontak"><span className="dash-table-stack">{request.whatsapp ? <a className="dash-support-competition dash-support-whatsapp" href={whatsappLink(request.whatsapp)} target="_blank" rel="noreferrer" aria-label={`Chat WhatsApp ${request.member.name}, ${whatsappLabel(request.whatsapp)}`}>{whatsappLabel(request.whatsapp)}<PixelIcon name="external-link" size={14} /></a> : "—"}
+                {request.discord && <small className="app-small dash-support-clock">Discord: {request.discord}</small>}</span></td>
+              <td data-label="Masuk"><span className="dash-table-stack">{dateLabel(request.submittedAt)}<ResponseClock request={request} now={now} /></span></td>
+              <td data-label="Status"><span className="dash-table-stack"><TechSupportStatusBadge status={request.status} />{request.mentorName && <small className="app-small dash-support-clock">Mentor: {request.mentorName}</small>}</span></td>
+              <td><button type="button" className="text-button" onClick={() => setHandling(request)} aria-label={`Kelola permintaan ${request.member.name} untuk ${request.competition}`}>Kelola</button></td>
+            </tr>)}</tbody>
+          </table></div>
+          <Pagination label="Halaman antrean" noun="permintaan" page={data.page} pageCount={data.pageCount} pageSize={data.pageSize} total={data.total}
+            onPage={(next) => list.turnPage(next, top)} onPageSize={(size) => list.go({ pageSize: size, page: 1 })} />
+        </>}
+    </>}
     <DashboardDialog open={Boolean(handling)} onClose={() => setHandling(null)} title="Kelola permintaan" wide>
       {handling && <HandleDialog key={handling._id} request={handling} onClose={() => setHandling(null)} />}
     </DashboardDialog>

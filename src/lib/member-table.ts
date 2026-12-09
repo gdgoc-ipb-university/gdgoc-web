@@ -5,44 +5,54 @@ import { divisions } from "./onboarding";
 
 /**
  * The members filter: AND across facets, OR within one. An empty list or "all" leaves that facet open.
- * Access is the dashboard role; community is the tag (staff-set, or self-declared before #156); tag is whether staff confirmed it;
+ * Roles are `owner`, `none` (no role given by hand) or a role's ID given by hand (#702); tag roles follow from community,
+ * divisions and tag. Community is the tag (staff-set, or self-declared before #156); tag is whether staff confirmed it;
  * league keeps only members who joined through Tech League's path (`joinedVia`, #464).
  */
 export type MemberFilters = {
-  access: MemberAccess[]; community: MemberCommunity[]; divisions: string[];
-  status: "all" | "active" | "deactivated"; tag: "all" | "confirmed" | "unconfirmed"; reviewer: boolean; league: boolean;
+  roles: string[]; community: MemberCommunity[]; divisions: string[];
+  status: "all" | "active" | "deactivated"; tag: "all" | "confirmed" | "unconfirmed"; league: boolean;
 };
-export const memberAccess = ["owner", "admin", "member"] as const;
-export type MemberAccess = (typeof memberAccess)[number];
+export const OWNER_ROLE = "owner", NO_ROLE = "none";
+/** `owner`, `none`, or what a Convex ID looks like: anything else in the URL is ignored. */
+const roleValue = (value: string) => value === OWNER_ROLE || value === NO_ROLE || /^[a-z0-9]{16,64}$/.test(value);
 export const memberCommunity = ["member", "core", "bod"] as const;
 export type MemberCommunity = (typeof memberCommunity)[number];
-export const accessLabels: Record<MemberAccess, string> = { owner: "Pemilik", admin: "Admin", member: "Member" };
 export const communityLabels: Record<MemberCommunity, string> = { member: "Member", core: "Core Team", bod: "BoD" };
 export const statusLabels: Record<MemberFilters["status"], string> = { all: "Semua", active: "Aktif", deactivated: "Nonaktif" };
 export const tagLabels: Record<MemberFilters["tag"], string> = { all: "Semua", confirmed: "Terkonfirmasi", unconfirmed: "Belum dikonfirmasi" };
-export const noFilters: MemberFilters = { access: [], community: [], divisions: [], status: "all", tag: "all", reviewer: false, league: false };
+export const noFilters: MemberFilters = { roles: [], community: [], divisions: [], status: "all", tag: "all", league: false };
 
 /** How many facets narrow the list, for the badge on the Filter button. */
 export function activeFilterCount(filters: MemberFilters) {
-  return [filters.access.length, filters.community.length, filters.divisions.length, filters.status !== "all", filters.tag !== "all", filters.reviewer, filters.league].filter(Boolean).length;
+  return [filters.roles.length, filters.community.length, filters.divisions.length, filters.status !== "all", filters.tag !== "all", filters.league].filter(Boolean).length;
 }
 
-type Filterable = { access: MemberAccess; memberType?: string | null; division?: string | null; active: boolean; tagConfirmed: boolean; reviewer: boolean; league: boolean };
-/** Whether one member passes the filter. `reviewer` is the granted or tag-based permission, not review by role. */
+type Filterable = { owner: boolean; roles: readonly string[]; memberType?: string | null; division?: string | null; active: boolean; tagConfirmed: boolean; league: boolean };
+/** Whether one member passes the filter. `roles` are the IDs of the roles given by hand; an owner counts only as `owner`. */
 export function matchesFilters(member: Filterable, filters: MemberFilters) {
   const tagged = member.memberType === "core" || member.memberType === "bod";
-  return (!filters.access.length || filters.access.includes(member.access))
+  const roles = member.owner ? [OWNER_ROLE] : member.roles.length ? member.roles : [NO_ROLE];
+  return (!filters.roles.length || filters.roles.some((value) => roles.includes(value)))
     && (!filters.community.length || filters.community.includes((member.memberType ?? "member") as MemberCommunity))
     && (!filters.divisions.length || filters.divisions.includes(member.division ?? ""))
     && (filters.status === "all" || (filters.status === "active") === member.active)
     && (filters.tag === "all" || (tagged && (filters.tag === "confirmed") === member.tagConfirmed))
-    && (!filters.reviewer || member.reviewer)
     && (!filters.league || member.league);
 }
 
 export const memberSorts = ["joined-desc", "joined-asc", "name-asc", "name-desc"] as const;
 export type MemberSort = (typeof memberSorts)[number];
 export const DEFAULT_SORT: MemberSort = "joined-desc";
+
+/**
+ * Whether a view of the list needs every onboarded profile: a filter or a name sort without a search (#471). The plain
+ * list, sorted by join date, pages through an index and a search uses the search index, so those stay live; the rest
+ * read about 4,500 profiles, so the page loads them once instead of re-reading them on every profile write.
+ */
+export function readsEveryMember({ search, filters, sort }: { search: string; filters: MemberFilters; sort: MemberSort }) {
+  return !search.trim() && (activeFilterCount(filters) > 0 || sort === "name-asc" || sort === "name-desc");
+}
 
 export const pageSizes = [10, 25, 50, 100] as const;
 export const DEFAULT_PAGE_SIZE = 25;
@@ -95,18 +105,17 @@ export const defaultListState: MemberListState = { search: "", filters: noFilter
 const pick = <T extends string>(values: readonly string[], allowed: readonly T[]) => [...new Set(values)].filter((value): value is T => allowed.includes(value as T));
 const oneOf = <T extends string>(value: string | null, allowed: readonly T[], fallback: T) => allowed.includes(value as T) ? value as T : fallback;
 
-/** Reads the list state from `?q=&access=&community=&division=&status=&tag=&reviewer=1&league=1&sort=&page=&size=`, ignoring anything unknown. Multi-value facets repeat their key. */
+/** Reads the list state from `?q=&role=&community=&division=&status=&tag=&league=1&sort=&page=&size=`, ignoring anything unknown. Multi-value facets repeat their key. */
 export function readListState(params: Pick<URLSearchParams, "get" | "getAll">): MemberListState {
   const page = Number(params.get("page")), size = Number(params.get("size"));
   return {
     search: (params.get("q") ?? "").slice(0, 80),
     filters: {
-      access: pick(params.getAll("access"), memberAccess),
+      roles: [...new Set(params.getAll("role"))].filter(roleValue).slice(0, 52),
       community: pick(params.getAll("community"), memberCommunity),
       divisions: pick(params.getAll("division"), divisions),
       status: oneOf(params.get("status"), ["all", "active", "deactivated"] as const, "all"),
       tag: oneOf(params.get("tag"), ["all", "confirmed", "unconfirmed"] as const, "all"),
-      reviewer: params.get("reviewer") === "1",
       league: params.get("league") === "1",
     },
     sort: oneOf(params.get("sort"), memberSorts, DEFAULT_SORT),
@@ -120,12 +129,11 @@ export function listQueryString(state: MemberListState) {
   const params = new URLSearchParams();
   const { filters } = state;
   if (state.search.trim()) params.set("q", state.search.trim());
-  for (const value of filters.access) params.append("access", value);
+  for (const value of filters.roles) params.append("role", value);
   for (const value of filters.community) params.append("community", value);
   for (const value of filters.divisions) params.append("division", value);
   if (filters.status !== "all") params.set("status", filters.status);
   if (filters.tag !== "all") params.set("tag", filters.tag);
-  if (filters.reviewer) params.set("reviewer", "1");
   if (filters.league) params.set("league", "1");
   if (state.sort !== DEFAULT_SORT) params.set("sort", state.sort);
   if (state.page > 1) params.set("page", String(state.page));

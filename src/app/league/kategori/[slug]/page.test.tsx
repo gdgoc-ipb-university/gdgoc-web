@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { cleanup, render, screen, within } from "@testing-library/react";
-import { categoryHref, leagueCategories, whatsapp } from "@/lib/league-categories";
+import { categoryHref, leagueCategories, whatsapp, type LeagueJudging } from "@/lib/league-categories";
+import { guidebookFor } from "@/lib/league-guidebook";
 import { techLeague } from "@/lib/tech-league";
 import CategoryPage, { generateMetadata } from "./page";
 
@@ -20,6 +21,19 @@ describe("a category's page (#549)", () => {
     await expect(CategoryPage(params("data-ai"))).rejects.toThrow("NEXT_NOT_FOUND");
   });
 
+  // Each guidebook's "Tautan Penting", in its order, at Program & Development's short links (#656).
+  it.each([
+    { slug: "software-development", templates: [["Template Surat Pernyataan Orisinalitas", "https://ipb.link/orisinalitas-tech-league"], ["Template Cover Proposal", "https://ipb.link/cover-proposal-tech-league"]] },
+    { slug: "ui-ux-design", templates: [["Template Surat Pernyataan Orisinalitas", "https://ipb.link/orisinalitas-tech-league"], ["Template Cover Proposal", "https://ipb.link/cover-proposal-tech-league"], ["Template Proposal UIUX", "https://ipb.link/proposal-uiux-tech-league"]] },
+    { slug: "business-plan", templates: [["Template Surat Pernyataan Orisinalitas", "https://ipb.link/orisinalitas-tech-league"], ["Template Cover Proposal", "https://ipb.link/cover-proposal-tech-league"], ["Template Proposal BPC", "https://ipb.link/proposal-bpc-tech-league"], ["Template Business Model Canvas", "https://ipb.link/bmc-tech-league"], ["Template Model Keuangan", "https://ipb.link/modeluang-tech-league"]] },
+  ])("lists $slug's templates under Narahubung dan template, each opening in a new tab", async ({ slug, templates }) => {
+    const { container } = render(await CategoryPage(params(slug)));
+    const help = container.querySelector<HTMLElement>("[aria-labelledby='league-category-help']")!;
+    const links = within(help.querySelector("ul")!).getAllByRole("link");
+    expect(links.map((link) => [link.textContent?.trim(), link.getAttribute("href")])).toEqual(templates);
+    for (const link of links) expect(link.getAttribute("target")).toBe("_blank");
+  });
+
   it.each(leagueCategories)("weighs $name's judging to 100 in each part (#559)", (category) => {
     for (const part of [...category.criteria.preliminary.parts, ...category.criteria.final.parts]) expect(part.items.reduce((sum, item) => sum + item.weight, 0)).toBe(100);
   });
@@ -34,5 +48,23 @@ describe("a category's page (#549)", () => {
     expect(event.superEvent).toEqual({ "@id": `${techLeague.url}#event` });
     expect(event.url).toMatch(new RegExp(`/kategori/${category.slug}$`));
     expect((await generateMetadata(params(category.slug))).alternates?.canonical).toBe(event.url);
+  });
+
+  it.each(leagueCategories)("gives $name's theme and AI-agent criteria as its guidebook does, and its guidebook to open and download", async (category) => {
+    const { container } = render(await CategoryPage(params(category.slug)));
+    const theme = container.querySelector<HTMLElement>("[aria-labelledby='league-category-themes']")!;
+    expect(theme.textContent).toContain(category.theme);
+    expect(within(theme).getAllByRole("listitem").map((item) => item.querySelector("strong")?.textContent)).toEqual(category.agentRules.map((rule) => rule.title));
+    const book = guidebookFor(category.track);
+    if (book) expect(screen.getByRole("link", { name: `Unduh guidebook ${category.name}` }).getAttribute("href")).toBe(book);
+  });
+
+  it.each(leagueCategories)("gives $name's final and each judging note as its guidebook words them (#656)", async (category) => {
+    const { container } = render(await CategoryPage(params(category.slug)));
+    const text = (id: string) => container.querySelector<HTMLElement>(`[aria-labelledby='${id}']`)!.textContent;
+    expect(text("league-category-work")).toContain(category.final);
+    const stages: LeagueJudging[] = [category.criteria.preliminary, category.criteria.final];
+    const notes = [...stages.map((stage) => stage.note), "note" in category.criteria ? category.criteria.note : undefined].filter(Boolean);
+    for (const note of notes) expect(text("league-category-judging")).toContain(note);
   });
 });

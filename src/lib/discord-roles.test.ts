@@ -29,19 +29,29 @@ describe("DISCORD_ROLE_IDS", () => {
 describe("the roles a member should hold", () => {
   const member = { onboarded: true, active: true, memberType: "member" as const, division: null, tagConfirmed: false };
 
-  it("gives every active, onboarded member the Member role, and none before onboarding or while deactivated", () => {
-    expect(wantedRoleKeys(member)).toEqual(["member"]);
+  it("gives every active, onboarded member Member and Verified, and none before onboarding or while deactivated", () => {
+    expect(wantedRoleKeys(member)).toEqual(["member", "verified"]);
     expect(wantedRoleKeys({ ...member, onboarded: false })).toEqual([]);
     expect(wantedRoleKeys({ ...member, memberType: "core", division: "Technical", tagConfirmed: true, active: false })).toEqual([]);
   });
 
   it("adds Core Team or BoD and the division only for a tag staff confirmed", () => {
-    expect(wantedRoleKeys({ ...member, memberType: "core", division: "Technical", tagConfirmed: true })).toEqual(["member", "core", "technical"]);
-    expect(wantedRoleKeys({ ...member, memberType: "bod", division: "Media & Creative", tagConfirmed: true })).toEqual(["member", "bod", "media-creative"]);
-    expect(wantedRoleKeys({ ...member, memberType: "bod", division: null, tagConfirmed: true })).toEqual(["member", "bod"]);
+    expect(wantedRoleKeys({ ...member, memberType: "core", division: "Technical", tagConfirmed: true })).toEqual(["member", "core", "technical", "verified"]);
+    expect(wantedRoleKeys({ ...member, memberType: "bod", division: "Media & Creative", tagConfirmed: true })).toEqual(["member", "bod", "media-creative", "verified"]);
+    expect(wantedRoleKeys({ ...member, memberType: "bod", division: null, tagConfirmed: true })).toEqual(["member", "bod", "verified"]);
     // A tag chosen before #156 and never confirmed counts for nothing.
-    expect(wantedRoleKeys({ ...member, memberType: "core", division: "Technical", tagConfirmed: false })).toEqual(["member"]);
-    expect(wantedRoleKeys({ ...member, memberType: "core", division: "Nonexistent", tagConfirmed: true })).toEqual(["member", "core"]);
+    expect(wantedRoleKeys({ ...member, memberType: "core", division: "Technical", tagConfirmed: false })).toEqual(["member", "verified"]);
+    expect(wantedRoleKeys({ ...member, memberType: "core", division: "Nonexistent", tagConfirmed: true })).toEqual(["member", "core", "verified"]);
+  });
+
+  it("gives anyone in a team this season Tech League and the category's role, member or not (#630)", () => {
+    const participant = { onboarded: false, active: true, tagConfirmed: false };
+    expect(wantedRoleKeys({ ...participant, leagueTrack: "software" })).toEqual(["league", "league-software"]);
+    expect(wantedRoleKeys({ ...participant, leagueTrack: "uiux" })).toEqual(["league", "league-uiux"]);
+    expect(wantedRoleKeys({ ...member, leagueTrack: "business" })).toEqual(["member", "verified", "league", "league-business"]);
+    expect(wantedRoleKeys({ ...participant, leagueTrack: null })).toEqual([]);
+    // A deactivated member account in a team holds nothing.
+    expect(wantedRoleKeys({ ...member, active: false, leagueTrack: "software" })).toEqual([]);
   });
 });
 

@@ -45,6 +45,8 @@ const rowsOf = (t: Test, teamId: Id<"leagueTeams">) => t.run((ctx) => ctx.db.que
 
 // Teams form only while registration is open (#455), so every test runs on a fixed clock inside the window unless it moves it.
 const at = (iso: string) => vi.setSystemTime(Date.parse(iso));
+/** Every team on one page of the staff list (`leagueStaff.teams`, #684). */
+const allTeams = { search: "", track: "all", standing: "all" as const, registration: "all" as const, page: 1, pageSize: 100 };
 beforeEach(() => {
   vi.stubEnv("APPRECIATION_ADMIN_EMAILS", "owner@example.com");
   vi.useFakeTimers({ toFake: ["Date"] });
@@ -92,11 +94,11 @@ describe("league teams", () => {
     const off = await account(t, "nonaktif@example.com", { deactivated: true });
     const refused = (code: string) => ({ data: { code } });
 
-    expect(await t.query(api.league.mine, {})).toEqual({ eligible: false, reason: "signedOut" });
+    expect(await t.query(api.league.mine, {})).toEqual({ eligible: false, reason: "signedOut", openEarly: false });
     await expect(t.mutation(api.league.join, { code })).rejects.toMatchObject(refused("UNAUTHENTICATED"));
     await expect(t.mutation(api.league.saveProfile, profileValues)).rejects.toMatchObject(refused("UNAUTHENTICATED"));
 
-    expect(await fresh.query(api.league.mine, {})).toEqual({ eligible: false, reason: "profile", prefill: { fromMember: false, values: { fullName: "baru", campus: "", studyProgram: "" } }, teamName: null });
+    expect(await fresh.query(api.league.mine, {})).toEqual({ eligible: false, reason: "profile", openEarly: false, prefill: { fromMember: false, values: { fullName: "baru", campus: "", studyProgram: "" } }, teamName: null });
     for (const call of [fresh.mutation(api.league.create, { name: "Tim Lain", track: "uiux" }), fresh.mutation(api.league.join, { code }), fresh.query(api.league.invite, { code }), fresh.mutation(api.league.leave, {})]) {
       await expect(call).rejects.toMatchObject(refused("PROFILE"));
     }
@@ -112,8 +114,8 @@ describe("league teams", () => {
     expect(await member.query(api.league.mine, {})).toMatchObject({ eligible: true, member: true });
   });
 
-  it("saves a participant profile before teams open, without making the account a member", async () => {
-    at("2026-12-03T10:00:00+07:00");
+  it("saves a participant profile from the minute registration opens, without making the account a member", async () => {
+    at("2026-12-07T14:00:00+07:00");
     const t = setup();
     const fresh = await account(t, "baru@example.com", { member: false, participant: false });
     await expect(fresh.mutation(api.league.saveProfile, { fullName: " ", institutionKind: "school", campus: "", studyProgram: "IPA" }))
@@ -121,16 +123,13 @@ describe("league teams", () => {
     await fresh.mutation(api.league.saveProfile, { fullName: "  Rania   Putri ", institutionKind: "school", campus: "SMAN 1 Bogor", studyProgram: "IPA" });
     const profile = { fullName: "Rania Putri", institutionKind: "school", campus: "SMAN 1 Bogor", studyProgram: "IPA" } as const;
     expect(await fresh.query(api.league.mine, {})).toMatchObject({ eligible: true, member: false, profile, team: null });
-    // Teams still form only from 7 December (#456).
-    await expect(fresh.mutation(api.league.create, { name: "Tim Baru", track: "uiux" })).rejects.toMatchObject({ data: { code: "CLOSED" } });
-
-    at("2026-12-07T14:00:00+07:00");
     await fresh.mutation(api.league.create, { name: "Tim Baru", track: "uiux" });
     const [saved] = await t.run((ctx) => ctx.db.query("leagueParticipants").collect());
-    expect(saved).toMatchObject({ ...profile, ownerId: fresh.id, season: leagueSeason, completedAt: Date.parse("2026-12-03T10:00:00+07:00") });
+    expect(saved).toMatchObject({ ...profile, ownerId: fresh.id, season: leagueSeason, completedAt: Date.parse("2026-12-07T14:00:00+07:00") });
     // Editing keeps when it was completed.
+    at("2026-12-08T09:00:00+07:00");
     await fresh.mutation(api.league.saveProfile, { ...profile, studyProgram: "IPS" });
-    expect(await t.run((ctx) => ctx.db.get(saved._id))).toMatchObject({ studyProgram: "IPS", completedAt: saved.completedAt, updatedAt: Date.parse("2026-12-07T14:00:00+07:00") });
+    expect(await t.run((ctx) => ctx.db.get(saved._id))).toMatchObject({ studyProgram: "IPS", completedAt: saved.completedAt, updatedAt: Date.parse("2026-12-08T09:00:00+07:00") });
     // Nothing a member has: no member profile (so no roster entry or member count), no member card, no Discord link.
     for (const table of ["memberProfiles", "memberCards", "discordLinks"] as const) expect(await t.run((ctx) => ctx.db.query(table).collect())).toEqual([]);
   });
@@ -142,7 +141,7 @@ describe("league teams", () => {
     const before = await memberProfile();
     await expect(member.mutation(api.league.join, { code })).rejects.toMatchObject({ data: { code: "PROFILE" } });
     const prefill = { fullName: "Nama anggota", institutionKind: "campus", campus: "IPB University", studyProgram: "Ilmu Komputer" } as const;
-    expect(await member.query(api.league.mine, {})).toEqual({ eligible: false, reason: "profile", prefill: { fromMember: true, values: prefill }, teamName: null });
+    expect(await member.query(api.league.mine, {})).toEqual({ eligible: false, reason: "profile", openEarly: false, prefill: { fromMember: true, values: prefill }, teamName: null });
     await member.mutation(api.league.saveProfile, { ...prefill, fullName: "Anggota Lengkap" });
     expect(await memberProfile()).toEqual(before);
     await member.mutation(api.league.join, { code });
@@ -255,8 +254,10 @@ describe("league teams", () => {
     await captain.mutation(api.league.removeMember, { memberId: rowOf(third.id) });
     expect(await third.query(api.league.mine, {})).toMatchObject({ eligible: true, openEarly: false, team: null });
 
+    // Removing a member replaced the invite code (#672); handing over passes the new one on.
+    const { inviteCode: replaced } = await teamOf(captain);
     await captain.mutation(api.league.handOver, { memberId: rowOf(member.id) });
-    expect(await teamOf(member)).toMatchObject({ captain: true, inviteCode: code });
+    expect(await teamOf(member)).toMatchObject({ captain: true, inviteCode: replaced });
     expect(await teamOf(captain)).toMatchObject({ captain: false, inviteCode: null });
 
     await t.run((ctx) => ctx.db.patch(teamId, { submittedAt: Date.now() }));
@@ -284,9 +285,9 @@ describe("league teams", () => {
     const owner = await account(t, "owner@example.com");
     const member = await account(t, "anggota@example.com");
     await member.mutation(api.league.join, { code });
-    const [team] = await owner.query(api.league.staffTeams, {});
+    const [team] = (await owner.query(api.leagueStaff.teams, allTeams)).rows;
     expect(team).toMatchObject({
-      name: "Tim Hujan", standing: "complete", registration: null,
+      name: "Tim Hujan", standing: "complete", registration: "none",
       captain: { name: "Nama kapten", email: "kapten@example.com" },
       members: [{ ownerId: captain.id, name: "Nama kapten", captain: true }, { ownerId: member.id, name: "Nama anggota", captain: false }],
     });
@@ -301,7 +302,7 @@ describe("league teams", () => {
     expect((await t.run((ctx) => ctx.db.get(teamId)))!.registration).toMatchObject({ paid: false, importedBy: owner.id });
     expect(await owner.mutation(api.league.importRegistrations, { rows: [{ email: "kapten@example.com" }] })).toMatchObject({ unchanged: 1 });
     expect(await owner.mutation(api.league.importRegistrations, { rows: [{ email: "kapten@example.com", paid: true }] })).toMatchObject({ updated: 1 });
-    expect((await owner.query(api.league.staffTeams, {}))[0].registration).toMatchObject({ paid: true });
+    expect((await owner.query(api.leagueStaff.teams, allTeams)).rows[0].registration).toBe("paid");
   });
 
   it("takes a deleted member out of their team: a deleted captain's team gets a new captain, a registered empty team is flagged", async () => {
@@ -316,8 +317,8 @@ describe("league teams", () => {
 
     await owner.mutation(api.league.importRegistrations, { rows: [{ email: "anggota@example.com", paid: true }] });
     await owner.mutation(api.dashboard.deleteAccount, { ownerId: member.id, confirmName: "Nama anggota" });
-    const [flagged] = await owner.query(api.league.staffTeams, {});
-    expect(flagged).toMatchObject({ captain: null, members: [], standing: "flagged", registration: { paid: true } });
+    const [flagged] = (await owner.query(api.leagueStaff.teams, allTeams)).rows;
+    expect(flagged).toMatchObject({ captain: null, members: [], standing: "flagged", registration: "paid" });
 
     // Whoever joins a flagged team with its link becomes its captain.
     const back = await account(t, "kembali@example.com");
@@ -329,6 +330,77 @@ describe("league teams", () => {
     const soloTeam = await solo.mutation(api.league.create, { name: "Tim Sendiri", track: "business" });
     await owner.mutation(api.dashboard.deleteAccount, { ownerId: solo.id, confirmName: "Nama sendiri" });
     expect(await t.run((ctx) => ctx.db.get(soloTeam))).toBeNull();
+  });
+});
+
+describe("a captain removes a member (#672)", () => {
+  /** A captain with two teammates, all with participant profiles. */
+  async function three() {
+    const { t, captain, teamId, code } = await world();
+    const [member, third] = [await account(t, "anggota@example.com"), await account(t, "ketiga@example.com")];
+    for (const caller of [member, third]) await caller.mutation(api.league.join, { code });
+    const rowOf = async (id: string) => (await rowsOf(t, teamId)).find((row) => row.ownerId === id)!._id;
+    return { t, captain, member, third, teamId, code, rowOf };
+  }
+  const participantOf = (t: Test, ownerId: string) => t.run((ctx) => ctx.db.query("leagueParticipants").withIndex("by_owner", (q) => q.eq("ownerId", ownerId).eq("season", leagueSeason)).unique());
+
+  it("takes the member out before Daftar, replaces the invite code, and tells the member who removed them", async () => {
+    const { t, captain, third, teamId, code, rowOf } = await three();
+    await captain.mutation(api.league.removeMember, { memberId: await rowOf(third.id) });
+
+    expect((await rowsOf(t, teamId)).map((row) => row.ownerId)).not.toContain(third.id);
+    expect(await teamOf(captain)).toMatchObject({ members: [{ name: "Nama kapten" }, { name: "Nama anggota" }] });
+    expect(await third.query(api.league.mine, {})).toMatchObject({ eligible: true, team: null, removal: { teamName: "Tim Hujan", captainName: "Nama kapten", at: Date.now() } });
+    // The code they joined with no longer opens the team, so the removal is not one click from undone.
+    const { inviteCode } = await teamOf(captain);
+    expect(inviteCode).toMatch(inviteCodePattern);
+    expect(inviteCode).not.toBe(code);
+    expect(await third.query(api.league.invite, { code })).toBeNull();
+    await expect(third.mutation(api.league.join, { code })).rejects.toThrow("tidak berlaku");
+  });
+
+  it("lets the removed member form a team or join one while registration is open, and the note goes once they do", async () => {
+    const { t, captain, member, third, rowOf } = await three();
+    await captain.mutation(api.league.removeMember, { memberId: await rowOf(third.id) });
+    await captain.mutation(api.league.removeMember, { memberId: await rowOf(member.id) });
+
+    await third.mutation(api.league.create, { name: "Tim Baru", track: "uiux" });
+    expect(await third.query(api.league.mine, {})).toMatchObject({ removal: null, team: { name: "Tim Baru", captain: true } });
+    expect(await participantOf(t, third.id)).not.toHaveProperty("removal");
+    // The captain may still invite someone back, with the new code.
+    await member.mutation(api.league.join, { code: (await teamOf(captain)).inviteCode! });
+    expect(await member.query(api.league.mine, {})).toMatchObject({ removal: null, team: { name: "Tim Hujan" } });
+    expect(await participantOf(t, member.id)).not.toHaveProperty("removal");
+  });
+
+  it("refuses once the team is registered, where the captain asks the committee instead (D28), and changes nothing", async () => {
+    const { t, captain, third, teamId, code, rowOf } = await three();
+    await captain.mutation(api.league.register, { accepted: true });
+    const refused = captain.mutation(api.league.removeMember, { memberId: await rowOf(third.id) });
+    await expect(refused).rejects.toMatchObject({ data: { code: "LOCKED", message: expect.stringContaining("surat pernyataan yang dikonfirmasi panitia") } });
+    expect(await rowsOf(t, teamId)).toHaveLength(3);
+    expect(await teamOf(captain)).toMatchObject({ inviteCode: code });
+    expect(await participantOf(t, third.id)).not.toHaveProperty("removal");
+
+    // A team that staff imported as paid is registered too.
+    await t.run((ctx) => ctx.db.patch(teamId, { registrationLock: undefined, registration: { paid: true, importedAt: Date.now(), importedBy: captain.id } }));
+    await expect(captain.mutation(api.league.removeMember, { memberId: await rowOf(third.id) })).rejects.toMatchObject({ data: { code: "LOCKED" } });
+  });
+
+  it("is the captain's alone, and no one can remove the captain", async () => {
+    const { t, captain, member, third, teamId, rowOf } = await three();
+    const other = await account(t, "lain@example.com");
+    await other.mutation(api.league.create, { name: "Tim Lain", track: "business" });
+    const otherRow = (await t.run((ctx) => ctx.db.query("leagueTeamMembers").withIndex("by_owner", (q) => q.eq("ownerId", other.id).eq("season", leagueSeason)).first()))!._id;
+
+    for (const target of [third.id, captain.id]) {
+      await expect(member.mutation(api.league.removeMember, { memberId: await rowOf(target) })).rejects.toMatchObject({ data: { code: "FORBIDDEN" } });
+    }
+    await expect(captain.mutation(api.league.removeMember, { memberId: await rowOf(captain.id) })).rejects.toThrow("Pilih anggota lain");
+    await expect(captain.mutation(api.league.removeMember, { memberId: otherRow })).rejects.toMatchObject({ data: { code: "NOT_FOUND" } });
+    await expect(other.mutation(api.league.removeMember, { memberId: await rowOf(captain.id) })).rejects.toMatchObject({ data: { code: "NOT_FOUND" } });
+    expect(await rowsOf(t, teamId)).toHaveLength(3);
+    expect(await t.run((ctx) => ctx.db.get(teamId))).toMatchObject({ captainId: captain.id });
   });
 });
 
@@ -347,6 +419,28 @@ describe("league team registration window", () => {
     expect(await teamOf(early)).toMatchObject({ name: "Tim Hujan", standing: "complete" });
   });
 
+  it("refuses to save a participant profile before registration opens at 14.00 WIB, except where staging opens it early", async () => {
+    const t = setup();
+    const early = await account(t, "awal@example.com", { participant: false });
+    at("2026-12-07T13:59:59+07:00");
+    const refusal = { data: { code: "PROFILE_CLOSED", message: "Pendaftaran Tech League dibuka Senin, 7 Desember 2026, 14.00 WIB. Profil peserta bisa diisi mulai saat itu." } };
+    await expect(early.mutation(api.league.saveProfile, profileValues)).rejects.toMatchObject(refusal);
+    expect(await t.query(api.league.opensEarly, {})).toBe(false);
+    expect(await early.query(api.league.mine, {})).toMatchObject({ eligible: false, reason: "profile", openEarly: false });
+    vi.stubEnv("LEAGUE_TEAMS_OPEN", "true");
+    expect(await t.query(api.league.opensEarly, {})).toBe(true);
+    expect(await t.query(api.league.mine, {})).toEqual({ eligible: false, reason: "signedOut", openEarly: true });
+    await early.mutation(api.league.saveProfile, profileValues);
+    expect(await early.query(api.league.mine, {})).toMatchObject({ eligible: true, openEarly: true });
+    vi.unstubAllEnvs();
+    // At 14.00.00 anyone can.
+    const later = await account(t, "nanti@example.com", { participant: false });
+    await expect(later.mutation(api.league.saveProfile, profileValues)).rejects.toMatchObject(refusal);
+    at("2026-12-07T14:00:00+07:00");
+    await later.mutation(api.league.saveProfile, profileValues);
+    expect(await later.query(api.league.mine, {})).toMatchObject({ eligible: true, team: null });
+  });
+
   it("refuses to form or join a team once registration closes at the end of 4 January, WIB", async () => {
     at("2027-01-04T23:00:00+07:00");
     const { t, code } = await world();
@@ -355,6 +449,19 @@ describe("league team registration window", () => {
     await expect(late.mutation(api.league.create, { name: "Tim Telat", track: "business" })).rejects.toMatchObject(closed(/ditutup/));
     await expect(late.mutation(api.league.join, { code })).rejects.toMatchObject(closed(/ditutup/));
     expect(await late.query(api.league.mine, {})).toMatchObject({ eligible: true, openEarly: false, team: null });
+  });
+
+  it("refuses to form, join or register a team while LEAGUE_MAINTENANCE pauses registration", async () => {
+    at("2026-12-10T12:00:00+07:00");
+    const { t, code } = await world();
+    const late = await account(t, "telat@example.com");
+    vi.stubEnv("LEAGUE_MAINTENANCE", "registration");
+    const paused = { data: { code: "MAINTENANCE", message: "Pendaftaran tim Tech League sedang dalam pemeliharaan. Coba lagi nanti." } };
+    await expect(late.mutation(api.league.create, { name: "Tim Jeda", track: "business" })).rejects.toMatchObject(paused);
+    await expect(late.mutation(api.league.join, { code })).rejects.toMatchObject(paused);
+    await expect(late.mutation(api.league.saveProfile, profileValues)).rejects.toMatchObject(paused);
+    vi.stubEnv("LEAGUE_MAINTENANCE", "payment");
+    await late.mutation(api.league.join, { code });
   });
 
   it("keeps teams that exist manageable while registration is closed", async () => {
@@ -413,17 +520,15 @@ describe("league registration, Daftar (#459)", () => {
     return { t, captain, member, teamId };
   }
 
-  it("locks the early wave on 7 December at its price, Rp69.000, and the deadline from the day payment opens", async () => {
+  it("locks the early wave on 7 December at its price, Rp69.000, and stores the deadline, three WIB days counting that day", async () => {
     const { t, captain, member, teamId } = await team("2026-12-07T14:30:00+07:00");
-    const lock = { wave: "early", price: 69000, payBy: payByOn("2026-12-12"), lockedAt: Date.now() };
+    const lock = { wave: "early", price: 69000, payBy: payByOn("2026-12-09"), lockedAt: Date.now() };
     expect(await captain.mutation(api.league.register, { accepted: true })).toEqual(lock);
-    // Payment is not open yet, so no deadline is stored: it is counted from the day payment opens.
     const stored = (await t.run((ctx) => ctx.db.get(teamId)))!.registrationLock;
-    expect(stored).toMatchObject({ wave: "early", price: 69000, lockedAt: Date.now(), lockedBy: captain.id, termsAcceptedAt: Date.now() });
-    expect(stored).not.toHaveProperty("payBy");
+    expect(stored).toMatchObject({ wave: "early", price: 69000, payBy: payByOn("2026-12-09"), lockedAt: Date.now(), lockedBy: captain.id, termsAcceptedAt: Date.now() });
     expect(await teamOf(member)).toMatchObject({ lock, registration: null, members: [{ profile: true }, { profile: true }] });
     const owner = await account(t, "owner@example.com");
-    expect((await owner.query(api.league.staffTeams, {}))[0].lock).toMatchObject(lock);
+    expect((await owner.query(api.leagueStaff.teams, allTeams)).rows[0].lock).toMatchObject(lock);
   });
 
   it("asks the captain to accept their category's guidebook too once its link is set, and keeps whether it was part of it", async () => {
@@ -443,37 +548,68 @@ describe("league registration, Daftar (#459)", () => {
     }
     expect(await t.run((ctx) => ctx.db.get(teamId))).toMatchObject({ registrationLock: { guidebookAccepted: true } });
     const owner = await account(t, "owner@example.com");
-    expect((await owner.query(api.league.staffTeams, {}))[0].lock).toMatchObject({ guidebookAccepted: true });
+    expect((await owner.query(api.leagueStaff.teams, allTeams)).rows[0].lock).toMatchObject({ guidebookAccepted: true });
     // A lock from before this was kept reads as unknown.
     await t.run(async (ctx) => {
       const older = { ...(await ctx.db.get(teamId))!.registrationLock! };
       delete older.guidebookAccepted;
       await ctx.db.patch(teamId, { registrationLock: older });
     });
-    expect((await owner.query(api.league.staffTeams, {}))[0].lock).toMatchObject({ guidebookAccepted: null });
+    expect((await owner.query(api.leagueStaff.teams, allTeams)).rows[0].lock).toMatchObject({ guidebookAccepted: null });
   });
 
   it.each([
-    ["2026-12-09T23:59:59+07:00", "early", 69000, "2026-12-12"],
-    ["2026-12-10T00:00:00+07:00", "regular", 79000, "2026-12-12"],
+    ["2026-12-09T23:59:59+07:00", "early", 69000, "2026-12-11"],
+    ["2026-12-10T10:00:00+07:00", "regular", 79000, "2026-12-12"],
     ["2027-01-04T23:59:59+07:00", "regular", 79000, "2027-01-06"],
   ])("at %s WIB locks the %s wave at %i, to pay by the end of %s", async (iso, wave, price, day) => {
     const { captain } = await team(iso);
     expect(await captain.mutation(api.league.register, { accepted: true })).toMatchObject({ wave, price, payBy: payByOn(day) });
   });
 
-  it("moves the deadline of a team that registered before payment opened when payment opens later", async () => {
-    const { t, captain, member } = await team("2026-12-08T10:00:00+07:00");
+  it("waits in the break between waves, from 00.00 to 10.00 WIB on 10 December, naming the opening (#825)", async () => {
+    const { t, captain, member, teamId } = await team("2026-12-09T20:00:00+07:00");
+    const message = "Gelombang awal sudah ditutup. Registrasi reguler dibuka Kamis, 10 Desember 2026, pukul 10.00 WIB.";
+    for (const iso of ["2026-12-10T00:00:00+07:00", "2026-12-10T09:59:59+07:00"]) {
+      at(iso);
+      await expect(captain.mutation(api.league.register, { accepted: true })).rejects.toMatchObject({ data: { code: "CLOSED", message } });
+    }
+    // Forming, joining and profiles carry on in the break; only Daftar waits.
+    const other = await account(t, "lain@example.com");
+    await other.mutation(api.league.create, { name: "Tim Lain", track: "uiux" });
+    await member.mutation(api.league.saveProfile, profileValues);
+    expect(await t.run((ctx) => ctx.db.get(teamId))).not.toHaveProperty("registrationLock");
+    at("2026-12-10T10:00:00+07:00");
+    expect(await captain.mutation(api.league.register, { accepted: true })).toEqual({ wave: "regular", price: 79000, payBy: payByOn("2026-12-12"), lockedAt: Date.now() });
+  });
+
+  it("keeps an early lock's price and deadline through the break (#825)", async () => {
+    const { captain, member } = await team("2026-12-09T23:00:00+07:00");
     const first = await captain.mutation(api.league.register, { accepted: true });
-    expect(first).toMatchObject({ wave: "early", payBy: payByOn("2026-12-12") });
-    payment({ opensAt: "2026-12-15" });
-    const moved = { ...first, payBy: payByOn("2026-12-17") };
-    expect((await teamOf(member)).lock).toEqual(moved);
+    expect(first).toMatchObject({ wave: "early", price: 69000, payBy: payByOn("2026-12-11") });
+    for (const iso of ["2026-12-10T00:00:00+07:00", "2026-12-10T10:00:00+07:00", "2026-12-11T23:59:59+07:00"]) {
+      at(iso);
+      expect(await captain.mutation(api.league.register, { accepted: true })).toEqual(first);
+      expect((await teamOf(member)).lock).toEqual(first);
+    }
+  });
+
+  it("keeps 12 December for a team that registered before payment opened, which has no deadline stored", async () => {
+    const { t, captain, member, teamId } = await team("2026-12-07T14:30:00+07:00");
+    const first = await captain.mutation(api.league.register, { accepted: true });
+    // A lock made before payment opened on 7 December stored no deadline.
+    await t.run(async (ctx) => {
+      const older = { ...(await ctx.db.get(teamId))!.registrationLock! };
+      delete older.payBy;
+      await ctx.db.patch(teamId, { registrationLock: older });
+    });
+    const kept = { ...first, payBy: payByOn("2026-12-12") };
+    expect((await teamOf(member)).lock).toEqual(kept);
     const owner = await account(t, "owner@example.com");
-    expect((await owner.query(api.league.staffTeams, {}))[0]).toMatchObject({ lock: moved });
-    // On 13 December the team still waits for payment instead of lapsing, so Daftar changes nothing.
-    at("2026-12-13T08:00:00+07:00");
-    expect(await captain.mutation(api.league.register, { accepted: true })).toEqual(moved);
+    expect((await owner.query(api.leagueStaff.teams, allTeams)).rows[0]).toMatchObject({ lock: kept });
+    // On 11 December the team still waits for payment instead of lapsing, so Daftar changes nothing.
+    at("2026-12-11T08:00:00+07:00");
+    expect(await captain.mutation(api.league.register, { accepted: true })).toEqual(kept);
   });
 
   it("keeps the deadline of a team that registered once payment was open", async () => {
@@ -496,11 +632,11 @@ describe("league registration, Daftar (#459)", () => {
   it("changes nothing when pressed again while the lock holds, and locks the day's wave once it lapsed unpaid", async () => {
     const { captain, member } = await team("2026-12-08T10:00:00+07:00");
     const first = await captain.mutation(api.league.register, { accepted: true });
-    at("2026-12-12T23:00:00+07:00");
+    at("2026-12-10T23:00:00+07:00");
     expect(await captain.mutation(api.league.register, { accepted: true })).toEqual(first);
     expect((await teamOf(member)).lock).toEqual(first);
-    at("2026-12-13T08:00:00+07:00");
-    expect(await captain.mutation(api.league.register, { accepted: true })).toEqual({ wave: "regular", price: 79000, payBy: payByOn("2026-12-15"), lockedAt: Date.now() });
+    at("2026-12-11T08:00:00+07:00");
+    expect(await captain.mutation(api.league.register, { accepted: true })).toEqual({ wave: "regular", price: 79000, payBy: payByOn("2026-12-13"), lockedAt: Date.now() });
   });
 
   it("is the captain's, with the terms accepted, and needs every teammate's profile and the minimum size", async () => {

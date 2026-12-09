@@ -12,6 +12,6 @@ export const communityLinks = {
   instagram: "https://www.instagram.com/gdgoc.ipb/",
   /** The support email Google's sign-in screen shows, for questions and data requests (#435). */
   email: "gdgocipbuniversity@gmail.com",
-  /** The server's permanent invite: it never expires and opens the general channel. Member roles come from connecting Discord on Profil. */
-  discord: "https://discord.gg/afBAmDXHd3",
+  /** The server's permanent invite: it never expires and opens the welcome channel (#822). Member roles come from connecting Discord on Profil. */
+  discord: "https://discord.gg/a3K5Yj8aKz",
 } as const;

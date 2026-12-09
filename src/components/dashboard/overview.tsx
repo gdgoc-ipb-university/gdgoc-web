@@ -9,17 +9,19 @@ import { LoadingPanel } from "../appreciation/shared";
 import { Arrow, PixelSpark } from "../icons";
 import { PixelIcon } from "../pixel-icons";
 import { AssignmentStatusBadge, DueLabel, SubmissionBadge, useNow } from "./shared";
-import { isStaff, useDashboardViewer } from "./viewer";
+import { can, useDashboardViewer } from "./viewer";
 import { SolveBadge } from "./flag-task";
 
 export function DashboardOverview() {
   const viewer = useDashboardViewer();
   const firstName = viewer.name.trim().split(/\s+/)[0];
+  // The staff overview counts members and lists the latest tasks, so it needs both keys (#700).
+  const staff = can(viewer, "members.view") && can(viewer, "assignments.manage");
   return <>
     <div className="dash-intro"><p className="eyebrow"><span className="status-dot" /> DASHBOARD GDGOC IPB</p><h1>Halo, {firstName}.</h1>
-      <p>{isStaff(viewer) ? "Pantau tugas yang sedang berjalan, kiriman member, dan akses komunitas dari satu tempat." : "Tugas yang sedang dibuka dan kirimanmu ada di sini. Kerjakan pelan-pelan, kumpulkan sebelum tenggat."}</p></div>
+      <p>{staff ? "Pantau tugas yang sedang berjalan, kiriman member, dan akses komunitas dari satu tempat." : "Tugas yang sedang dibuka dan kirimanmu ada di sini. Kerjakan pelan-pelan, kumpulkan sebelum tenggat."}</p></div>
     <ProgramOverview />
-    {isStaff(viewer) ? <StaffOverview /> : <MemberOverview />}
+    {staff ? <StaffOverview /> : <MemberOverview />}
   </>;
 }
 
@@ -89,7 +91,7 @@ function StaffOverview() {
   return <>
     <dl className="dash-stats">
       <div><dt>Member aktif</dt><dd>{stats ? stats.members - stats.deactivated : "…"}</dd></div>
-      <div><dt>Admin</dt><dd>{stats ? stats.admins : "…"}</dd></div>
+      <div><dt>Pemegang peran</dt><dd>{stats ? stats.withRoles : "…"}</dd></div>
       <div><dt>Nonaktif</dt><dd>{stats ? stats.deactivated : "…"}</dd></div>
     </dl>
     <div className="dash-actions"><Link className="button button-blue" href="/dashboard/tugas/baru">Buat tugas <PixelIcon name="plus" size={18} /></Link><Link className="button button-quiet" href="/dashboard/anggota">Kelola anggota</Link></div>

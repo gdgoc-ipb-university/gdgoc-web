@@ -122,6 +122,36 @@ describe("Dokumen", () => {
     expect(calls).toEqual([]);
   });
 
+  it("lets the captain delete a stored document after asking once more, and says where to ask about an accepted one (#827)", async () => {
+    const { container } = show([["accepted", "waiting", null], ["again", null, null]]);
+    answers["leagueDocuments:remove"] = () => null;
+    const delete_ = (name: string) => within(section()).getByRole("button", { name: `Hapus unggahan ${name}` });
+    // The accepted one is locked and says where to ask; only a stored one that is not accepted can be deleted or replaced.
+    expect(within(section()).getByRole("region", { name: "Rania Putri (kamu) · kapten" }).textContent).toContain("Sudah diterima panitia, jadi tidak bisa diganti atau dihapus. Salah berkas? Hubungi panitia lewat menu Bantuan");
+    expect(within(section()).getAllByRole("button", { name: /^Hapus unggahan / }).map((button) => button.getAttribute("aria-label"))).toEqual([
+      "Hapus unggahan Bukti mengikuti Instagram @gdgoc.ipb untuk Rania Putri", "Hapus unggahan Bukti pelajar atau mahasiswa aktif untuk Bima Sakti",
+    ]);
+    expect(within(section()).getAllByText("Ganti berkas")).toHaveLength(2);
+    await accessible(container);
+    // Asking once more sends nothing, and "Batal" leaves the document as it is.
+    const target = "Bukti mengikuti Instagram @gdgoc.ipb untuk Rania Putri";
+    fireEvent.click(delete_(target));
+    expect(section().textContent).toContain("Hapus Bukti mengikuti Instagram @gdgoc.ipb untuk Rania Putri? Berkasnya dihapus dan bisa diunggah lagi.");
+    fireEvent.click(within(section()).getByRole("button", { name: "Batal" }));
+    expect(calls).toEqual([]);
+    fireEvent.click(delete_(target));
+    fireEvent.click(within(section()).getByRole("button", { name: "Ya, hapus" }));
+    await waitFor(() => expect(calls).toEqual([["leagueDocuments:remove", { documentId: "d-m1-instagram" }]]));
+  });
+
+  it("shows what the server said when a deletion is refused (#827)", async () => {
+    show([["waiting", null, null], none]);
+    answers["leagueDocuments:remove"] = () => { throw Object.assign(new Error("refused"), { data: { code: "CLOSED", message: "Unggahan dokumen sudah ditutup pada Senin, 4 Januari 2027, 23.59 WIB." } }); };
+    fireEvent.click(within(section()).getByRole("button", { name: "Hapus unggahan Bukti pelajar atau mahasiswa aktif untuk Rania Putri" }));
+    fireEvent.click(within(section()).getByRole("button", { name: "Ya, hapus" }));
+    await waitFor(() => expect(screen.getByRole("alert").textContent).toBe("Unggahan dokumen sudah ditutup pada Senin, 4 Januari 2027, 23.59 WIB."));
+  });
+
   it("shows a teammate every status but no file field, and only their own files", () => {
     show([["waiting", "waiting", "accepted"], ["waiting", null, null]], { captain: false });
     expect(section().querySelector('input[type="file"]')).toBeNull();

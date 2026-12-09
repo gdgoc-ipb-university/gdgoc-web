@@ -44,6 +44,11 @@ const accessible = async (container: HTMLElement) => {
 beforeEach(() => { vi.useFakeTimers({ toFake: ["Date"] }); vi.setSystemTime(Date.parse("2026-12-07T14:30:00+07:00")); });
 afterEach(() => { cleanup(); vi.useRealTimers(); register.mockClear(); });
 
+// The tests set the guidebooks they need; each starts from none set, whatever the season's are.
+const seasonBooks = { ...techLeague.guidebooks };
+beforeEach(() => { Object.assign(techLeague.guidebooks, { general: null, software: null, uiux: null, business: null }); });
+afterEach(() => { Object.assign(techLeague.guidebooks, seasonBooks); });
+
 describe("league team home", () => {
   it("on 7 December asks the captain of a ready team to register in the early wave, and registers once the terms are ticked", async () => {
     const user = userEvent.setup();
@@ -70,10 +75,55 @@ describe("league team home", () => {
     await accessible(container);
   });
 
+  it("in the break between waves names the regular opening at 10.00 WIB with a countdown, not a closed registration (#825)", async () => {
+    vi.setSystemTime(Date.parse("2026-12-10T07:30:00+07:00"));
+    const { container, unmount } = show(mine());
+    expect(next().querySelector("h2")?.textContent).toBe("Daftarkan timmu mulai 10.00 WIB");
+    expect(next().textContent).toContain("Gelombang awal sudah ditutup. Daftar lalu mengunci gelombang reguler dan harganya untuk timmu: Rp79.000 per tim, belum termasuk biaya layanan pembayaran.");
+    expect(next().textContent).toContain("Dibuka Kamis, 10 Desember 2026, 10.00 WIB");
+    expect(next().textContent).toContain("2 jam 30 menit lagi");
+    expect(container.textContent).not.toContain("sudah ditutup pada");
+    const registration = step("Pendaftaran");
+    expect(registration.textContent).toContain("Gelombang awal sudah ditutup. Registrasi reguler dibuka Kamis, 10 Desember 2026, pukul 10.00 WIB. Tombol Daftar muncul di sini saat itu.");
+    expect(within(registration).queryByRole("button", { name: "Daftar" })).toBeNull();
+    // The last-hours banner is over by then.
+    expect(screen.queryByRole("complementary")).toBeNull();
+    await accessible(container);
+    unmount();
+    // A teammate is told the captain registers; at 10.00 the captain can.
+    show(mine({ team: { ...team, captain: false } }));
+    expect(next().querySelector("h2")?.textContent).toBe("Kaptenmu mendaftarkan tim mulai 10.00 WIB");
+    cleanup();
+    vi.setSystemTime(Date.parse("2026-12-10T10:00:00+07:00"));
+    show(mine());
+    expect(next().querySelector("h2")?.textContent).toBe("Daftarkan timmu");
+    expect(step("Pendaftaran").textContent).toContain("Sekarang Gelombang reguler");
+  });
+
+  it("counts the early wave's last hours down for a team that has not registered, until 23.59 WIB on 9 December (#825)", () => {
+    vi.setSystemTime(Date.parse("2026-12-09T20:15:00+07:00"));
+    show(mine());
+    const [banner] = screen.getAllByRole("complementary", { name: "Batas gelombang awal" });
+    expect(banner.textContent).toContain("Gelombang awal berakhir 23.59 WIB");
+    expect(banner.textContent).toContain("Rp69.000 per tim");
+    expect(banner.textContent).toContain("3 jam 44 menit lagi");
+    expect(within(banner).getByRole("link", { name: /^Daftarkan tim/ }).getAttribute("href")).toBe("/league/peserta/pendaftaran");
+    cleanup();
+    // Not for a team whose lock holds, nor the day before.
+    show(mine({ team: { ...team, lock: early } }));
+    expect(screen.queryByRole("complementary")).toBeNull();
+    cleanup();
+    vi.setSystemTime(Date.parse("2026-12-08T23:59:00+07:00"));
+    show(mine());
+    expect(screen.queryByRole("complementary")).toBeNull();
+  });
+
   it("shows a registered team its locked wave, price and deadline, and when payment opens", () => {
+    // Registered where the deployment opens teams early, before payment opened on 7 December.
+    vi.setSystemTime(Date.parse("2026-12-06T10:00:00+07:00"));
     show(mine({ team: { ...team, captain: false, lock: early } }));
     expect(next().textContent).toContain("Bayar pendaftaran");
-    expect(next().textContent).toContain("Pembayaran dibuka 10 Desember 2026 di menu Pendaftaran. Kapten timmu yang membayar.");
+    expect(next().textContent).toContain("Pembayaran dibuka 7 Desember 2026 di menu Pendaftaran. Kapten timmu yang membayar.");
     expect(next().textContent).toContain("Sebelum Sabtu, 12 Desember 2026, 23.59 WIB");
     const registration = step("Pendaftaran");
     expect(registration.textContent).toContain("Menunggu pembayaran");
@@ -87,6 +137,23 @@ describe("league team home", () => {
     expect(document.getElementById("league-next-title")).toBeNull();
     expect(document.querySelector(".league-team-state")?.textContent).toContain("Mengundurkan diri");
     expect(document.querySelector(".league-team-state")?.textContent).toContain("Panitia mengonfirmasi pengunduran diri tim Minggu, 20 Desember 2026, 10.00 WIB.");
+  });
+
+  it("tells a member a captain removed who did it and when, and leads to another team while teams form (#672)", async () => {
+    const removal = { teamName: "Tim Hujan", captainName: "Rania Putri", at: Date.parse("2026-12-07T14:10:00+07:00") };
+    const { container } = show(mine({ team: null, removal }));
+    expect(within(next()).getByRole("heading").textContent).toBe("Kamu dikeluarkan dari Tim Hujan");
+    expect(next().textContent).toContain("Rania Putri, kapten Tim Hujan, mengeluarkanmu dari tim Senin, 7 Desember 2026, 14.10 WIB. Dokumen pendaftaranmu di tim itu ikut terhapus.");
+    expect(within(next()).getByRole("link", { name: /^Bentuk tim/ }).getAttribute("href")).toBe("#league-step-tim");
+    // The forms are right there, in the open Tim step.
+    expect(within(step("Tim")).getByRole("heading", { name: "Bentuk timmu." })).toBeTruthy();
+    expect(within(step("Tim")).getByLabelText("Kode undangan")).toBeTruthy();
+    await accessible(container);
+    cleanup();
+
+    show(mine({ team: null, removal }), "closed");
+    expect(next().textContent).toContain("Pendaftaran tim sudah ditutup, jadi kamu tidak bisa bergabung ke tim lain musim ini.");
+    expect(within(next()).queryByRole("link")).toBeNull();
   });
 
   it("lets the captain register again at the day's wave once the deadline passed unpaid", () => {

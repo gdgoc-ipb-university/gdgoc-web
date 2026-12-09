@@ -18,7 +18,7 @@ import { registrationBatch } from "../src/lib/league-import";
 import { submissionClosesAt } from "../src/lib/league-submission";
 import { closeOverride, wibLabel } from "../src/lib/league-time";
 import { opensAtTime } from "../src/lib/schedule";
-import { payByFor, payByOf, paymentOpen, teamRegistrationClosed, teamRegistrationState, techLeague, waveAt } from "../src/lib/tech-league";
+import { payByFor, payByOf, paymentOpen, teamRegistrationClosed, teamRegistrationState, techLeague, waveAt, waveBreakAt, waveBreakMessage } from "../src/lib/tech-league";
 import { chargeOf } from "../src/lib/league-payment";
 import { ngonleninConfig } from "../src/lib/ngonlenin";
 import { teamLocked } from "../src/lib/league-withdrawal";
@@ -525,9 +525,13 @@ export const register = mutation({
     const now = Date.now();
     if (team.registration?.paid || (team.registrationLock && now <= payByOf(team.registrationLock)) || await paidAttempt(ctx, team._id)) return lockOf(team);
     requireTeamRegistration();
-    // Inside the window there is always a wave; staging's early opening has none after the last one.
+    // Inside the window there is a wave, except in a break between two (#825), which names when the next one opens;
+    // staging's early opening has none after the last one.
     const wave = waveAt(now, openEarly());
-    if (!wave) fail("CLOSED", teamRegistrationClosed.closed);
+    if (!wave) {
+      const gap = waveBreakAt(now);
+      fail("CLOSED", gap ? waveBreakMessage(gap) : teamRegistrationClosed.closed);
+    }
     const rows = await membersOf(ctx, team._id);
     if (rows.length < leagueTeamSize.min || rows.length > leagueTeamSize.max) fail("INCOMPLETE", `Tim perlu ${leagueTeamSize.min} sampai ${leagueTeamSize.max} anggota untuk mendaftar.`);
     const missing: string[] = [];

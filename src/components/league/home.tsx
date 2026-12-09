@@ -17,9 +17,9 @@ import { pesertaHref } from "@/lib/league-peserta";
 import { paymentReady } from "@/lib/league-registration";
 import { submissionOpensAt, submissionWindow } from "@/lib/league-submission";
 import { leagueTeamSize, priceLabel, registrationLabels, registrationState } from "@/lib/league-team";
-import { countdownLabel, deviceLabel, endOfDay, wibLabel } from "@/lib/league-time";
+import { countdownLabel, deviceLabel, endOfDay, wibLabel, wibTimeLabel } from "@/lib/league-time";
 import { dayLabel, opensAtTime, startOfDay } from "@/lib/schedule";
-import { teamRegistrationClosed, techLeague, techLeagueFees, waveAt, waveOf, type teamRegistrationState } from "@/lib/tech-league";
+import { teamRegistrationClosed, techLeague, techLeagueFees, waveAt, waveBreakAt, waveBreakMessage, waveOf, type teamRegistrationState } from "@/lib/tech-league";
 import { PixelIcon } from "../pixel-icons";
 import { leagueArt, type LeagueArt } from "@/lib/league-art";
 import { LeagueLinkRow } from "./links";
@@ -27,6 +27,7 @@ import { amountLabel, LeaguePaid, LeaguePayment } from "./payment";
 import { gogoMoods, PesertaArt, type GogoMood } from "./peserta-art";
 import { ParticipantProfileForm } from "./profile";
 import { LeagueTeamArea } from "./team";
+import { LeagueWaveEnds } from "./wave-break";
 
 type Mine = Extract<FunctionReturnType<typeof api.league.mine>, { eligible: true }>;
 type Team = NonNullable<Mine["team"]>;
@@ -65,7 +66,13 @@ export function teamHome(mine: Mine, forming: Forming, now: number) {
       ? { step: "tim", title: team.captain ? "Ajak anggota timmu" : "Tunggu anggota lain bergabung", text: `Tim perlu minimal ${leagueTeamSize.min} orang untuk mendaftar.${team.captain ? " Bagikan kode atau tautan undangan di langkah Tim." : " Kaptenmu bisa membagikan kode undangan."}`, at: registrationCloses }
       : { step: "tim", title: "Tunggu profil anggota timmu", text: `${missing.join(", ")} belum melengkapi profil peserta. Tim bisa didaftarkan setelah semua profil lengkap.`, at: registrationCloses };
   } else if (registration === "none" || registration === "lapsed") {
-    next = !wave ? { step: "pendaftaran", title: "Pendaftaran sudah ditutup", text: teamRegistrationClosed.closed }
+    // In the break between waves (#825) Daftar waits for the next one, counted down; everything else carries on.
+    const gap = wave ? null : waveBreakAt(now);
+    const price = gap && `${priceLabel(gap.wave.price)} per tim${gap.wave.price === null ? "" : ", belum termasuk biaya layanan pembayaran"}`;
+    next = gap ? { step: "pendaftaran", opens: true, at: gap.opensAt,
+      ...(team.captain ? { title: `Daftarkan timmu mulai ${wibTimeLabel(gap.opensAt, now)}`, text: `${gap.last.label} sudah ditutup. Daftar lalu mengunci ${gap.wave.label.toLowerCase()} dan harganya untuk timmu: ${price}.` }
+        : { title: `Kaptenmu mendaftarkan tim mulai ${wibTimeLabel(gap.opensAt, now)}`, text: `${gap.last.label} sudah ditutup. Ingatkan kaptenmu menekan Daftar saat ${gap.wave.label.toLowerCase()} dibuka: ${price}.` }) }
+      : !wave ? { step: "pendaftaran", title: "Pendaftaran sudah ditutup", text: teamRegistrationClosed.closed }
       : team.captain ? { step: "pendaftaran", title: registration === "lapsed" ? "Daftarkan timmu lagi" : "Daftarkan timmu", text: `Daftar mengunci ${wave.label.toLowerCase()} dan harganya untuk timmu. Pembayaran menyusul.`, at: endOfDay(wave.end), action: "Daftarkan tim" }
         : { step: "pendaftaran", title: "Kapten timmu yang mendaftarkan tim", text: `Timmu sudah siap. Ingatkan kaptenmu menekan Daftar sebelum ${wave.label.toLowerCase()} berakhir.`, at: endOfDay(wave.end) };
   } else if (registration === "pending" && team.lock) {
@@ -120,13 +127,17 @@ export function LeagueTeamHome({ mine, forming, onInvite, section }: { mine: Min
   const registrationSummary = team?.paid ? `${lock ? `${waveOf(lock.wave).label} · ` : ""}${priceLabel(team.paid.amount)} · lunas ${wibLabel(team.paid.paidAt)}`
     : lock && registration !== "none" ? `${waveOf(lock.wave).label} · ${amountLabel(lock, mine.paymentTest)} · bayar sebelum ${wibLabel(lock.payBy)}`
       : !home.ready ? `Kapten mendaftarkan tim setelah tim berisi minimal ${leagueTeamSize.min} orang dan semua profil peserta lengkap.` : undefined;
-  if (section === "pendaftaran") return <ol className="league-steps" aria-label="Langkah pendaftaran">
+  // The last hours of a wave (#825), for a team that has not registered yet, or whose lock lapsed unpaid.
+  const lastDay = team && !team.withdrawnAt && (registration === "none" || registration === "lapsed")
+    ? <LeagueWaveEnds renderedAt={now} {...(section === "status" && { href: pendaftaranHref, action: team.captain ? "Daftarkan tim" : "Lihat pendaftaran" })} /> : null;
+  if (section === "pendaftaran") return <>{lastDay}<ol className="league-steps" aria-label="Langkah pendaftaran">
     <Step id="pendaftaran" index={3} title="Pendaftaran" done={registration === "paid"} open={next.step === "pendaftaran" || next.step === "karya" || registration === "paid"} status={registrationLabels[registration]} summary={registrationSummary}
       link={home.ready ? undefined : { href: leagueHref("/peserta"), label: "Buka Status Tim" }} art={registration === "paid" ? gogoMoods.done : home.ready ? undefined : leagueArt.objectTicket}>
       {team && <Registration team={team} registration={registration} wave={home.wave} canPay={home.canPay} test={mine.paymentTest} now={now} />}
     </Step>
-  </ol>;
+  </ol></>;
   return <>
+    {lastDay}
     {/* A withdrawn team has nothing left to do (#589); the line below says where it stands. */}
     {!team?.withdrawnAt && <NextStep next={next} now={now} mood={home.mood} />}
     {team && <p className="league-team-state">
@@ -235,7 +246,16 @@ function Registration({ team, registration, wave, canPay, test, now }: {
             {now < paymentOpens ? `Pembayaran dibuka ${dayLabel(techLeagueFees.payment.opensAt)} di halaman ini.` : "Tombol bayar muncul di sini begitu pembayaran dibuka."}</p>}
     </>;
   }
-  if (!wave) return <p>{teamRegistrationClosed.closed}</p>;
+  if (!wave) {
+    // The break between waves (#825): Daftar comes back when the next wave opens.
+    const gap = waveBreakAt(now);
+    if (!gap) return <p>{teamRegistrationClosed.closed}</p>;
+    const countdown = countdownLabel(gap.opensAt, now);
+    return <div className="league-register">
+      <p>{waveBreakMessage(gap)} {team.captain ? "Tombol Daftar muncul di sini saat itu." : "Setelah itu kapten timmu yang mendaftarkan tim."}</p>
+      <p className="league-deadline"><span>Dibuka <strong>{wibLabel(gap.opensAt)}</strong></span>{countdown && <span className="league-countdown">{countdown}</span>}</p>
+    </div>;
+  }
   const lapsed = registration === "lapsed" && team.lock;
   const intro = lapsed ? <p className="app-notice" role="status">Batas bayar {wibLabel(team.lock!.payBy)} sudah lewat tanpa pembayaran, jadi gelombang lamanya tidak terkunci lagi.</p> : null;
   const book = guidebookFor(team.track);

@@ -560,11 +560,38 @@ describe("league registration, Daftar (#459)", () => {
 
   it.each([
     ["2026-12-09T23:59:59+07:00", "early", 69000, "2026-12-11"],
-    ["2026-12-10T00:00:00+07:00", "regular", 79000, "2026-12-12"],
+    ["2026-12-10T10:00:00+07:00", "regular", 79000, "2026-12-12"],
     ["2027-01-04T23:59:59+07:00", "regular", 79000, "2027-01-06"],
   ])("at %s WIB locks the %s wave at %i, to pay by the end of %s", async (iso, wave, price, day) => {
     const { captain } = await team(iso);
     expect(await captain.mutation(api.league.register, { accepted: true })).toMatchObject({ wave, price, payBy: payByOn(day) });
+  });
+
+  it("waits in the break between waves, from 00.00 to 10.00 WIB on 10 December, naming the opening (#825)", async () => {
+    const { t, captain, member, teamId } = await team("2026-12-09T20:00:00+07:00");
+    const message = "Gelombang awal sudah ditutup. Registrasi reguler dibuka Kamis, 10 Desember 2026, pukul 10.00 WIB.";
+    for (const iso of ["2026-12-10T00:00:00+07:00", "2026-12-10T09:59:59+07:00"]) {
+      at(iso);
+      await expect(captain.mutation(api.league.register, { accepted: true })).rejects.toMatchObject({ data: { code: "CLOSED", message } });
+    }
+    // Forming, joining and profiles carry on in the break; only Daftar waits.
+    const other = await account(t, "lain@example.com");
+    await other.mutation(api.league.create, { name: "Tim Lain", track: "uiux" });
+    await member.mutation(api.league.saveProfile, profileValues);
+    expect(await t.run((ctx) => ctx.db.get(teamId))).not.toHaveProperty("registrationLock");
+    at("2026-12-10T10:00:00+07:00");
+    expect(await captain.mutation(api.league.register, { accepted: true })).toEqual({ wave: "regular", price: 79000, payBy: payByOn("2026-12-12"), lockedAt: Date.now() });
+  });
+
+  it("keeps an early lock's price and deadline through the break (#825)", async () => {
+    const { captain, member } = await team("2026-12-09T23:00:00+07:00");
+    const first = await captain.mutation(api.league.register, { accepted: true });
+    expect(first).toMatchObject({ wave: "early", price: 69000, payBy: payByOn("2026-12-11") });
+    for (const iso of ["2026-12-10T00:00:00+07:00", "2026-12-10T10:00:00+07:00", "2026-12-11T23:59:59+07:00"]) {
+      at(iso);
+      expect(await captain.mutation(api.league.register, { accepted: true })).toEqual(first);
+      expect((await teamOf(member)).lock).toEqual(first);
+    }
   });
 
   it("keeps 12 December for a team that registered before payment opened, which has no deadline stored", async () => {

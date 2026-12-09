@@ -75,6 +75,49 @@ describe("league team home", () => {
     await accessible(container);
   });
 
+  it("in the break between waves names the regular opening at 10.00 WIB with a countdown, not a closed registration (#825)", async () => {
+    vi.setSystemTime(Date.parse("2026-12-10T07:30:00+07:00"));
+    const { container, unmount } = show(mine());
+    expect(next().querySelector("h2")?.textContent).toBe("Daftarkan timmu mulai 10.00 WIB");
+    expect(next().textContent).toContain("Gelombang awal sudah ditutup. Daftar lalu mengunci gelombang reguler dan harganya untuk timmu: Rp79.000 per tim, belum termasuk biaya layanan pembayaran.");
+    expect(next().textContent).toContain("Dibuka Kamis, 10 Desember 2026, 10.00 WIB");
+    expect(next().textContent).toContain("2 jam 30 menit lagi");
+    expect(container.textContent).not.toContain("sudah ditutup pada");
+    const registration = step("Pendaftaran");
+    expect(registration.textContent).toContain("Gelombang awal sudah ditutup. Registrasi reguler dibuka Kamis, 10 Desember 2026, pukul 10.00 WIB. Tombol Daftar muncul di sini saat itu.");
+    expect(within(registration).queryByRole("button", { name: "Daftar" })).toBeNull();
+    // The last-hours banner is over by then.
+    expect(screen.queryByRole("complementary")).toBeNull();
+    await accessible(container);
+    unmount();
+    // A teammate is told the captain registers; at 10.00 the captain can.
+    show(mine({ team: { ...team, captain: false } }));
+    expect(next().querySelector("h2")?.textContent).toBe("Kaptenmu mendaftarkan tim mulai 10.00 WIB");
+    cleanup();
+    vi.setSystemTime(Date.parse("2026-12-10T10:00:00+07:00"));
+    show(mine());
+    expect(next().querySelector("h2")?.textContent).toBe("Daftarkan timmu");
+    expect(step("Pendaftaran").textContent).toContain("Sekarang Gelombang reguler");
+  });
+
+  it("counts the early wave's last hours down for a team that has not registered, until 23.59 WIB on 9 December (#825)", () => {
+    vi.setSystemTime(Date.parse("2026-12-09T20:15:00+07:00"));
+    show(mine());
+    const [banner] = screen.getAllByRole("complementary", { name: "Batas gelombang awal" });
+    expect(banner.textContent).toContain("Gelombang awal berakhir 23.59 WIB");
+    expect(banner.textContent).toContain("Rp69.000 per tim");
+    expect(banner.textContent).toContain("3 jam 44 menit lagi");
+    expect(within(banner).getByRole("link", { name: /^Daftarkan tim/ }).getAttribute("href")).toBe("/league/peserta/pendaftaran");
+    cleanup();
+    // Not for a team whose lock holds, nor the day before.
+    show(mine({ team: { ...team, lock: early } }));
+    expect(screen.queryByRole("complementary")).toBeNull();
+    cleanup();
+    vi.setSystemTime(Date.parse("2026-12-08T23:59:00+07:00"));
+    show(mine());
+    expect(screen.queryByRole("complementary")).toBeNull();
+  });
+
   it("shows a registered team its locked wave, price and deadline, and when payment opens", () => {
     // Registered where the deployment opens teams early, before payment opened on 7 December.
     vi.setSystemTime(Date.parse("2026-12-06T10:00:00+07:00"));

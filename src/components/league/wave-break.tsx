@@ -32,7 +32,7 @@ export function LeagueWaveBreak() {
 }
 
 /**
- * The last day of a wave a dearer one follows (#825): a banner, not a popup, from 00.00 WIB on the wave's last day to
+ * The last day of a wave that another wave follows (#825): a banner, not a popup, from 00.00 WIB on the wave's last day to
  * its end at 23.59 WIB, with its price, a countdown and `href` to where a team registers. `renderedAt` is when the
  * server rendered the page, or null where it does not say; the browser's clock takes over after.
  */

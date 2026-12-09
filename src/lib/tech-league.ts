@@ -226,7 +226,7 @@ export function waveBreakMessage({ last, wave, opensAt }: WaveBreak) {
 }
 
 /**
- * The last day of a wave that a dearer one follows, at `now` (#825): from 00.00 WIB on the wave's last day to its end,
+ * The last day of a wave that another wave follows, at `now` (#825): from 00.00 WIB on the wave's last day to its end,
  * 23.59.59 WIB, the landing and Dashboard Peserta say when its price ends. Null otherwise, and for a wave with no price.
  */
 export function waveLastDayAt(now: number) {

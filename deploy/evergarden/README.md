@@ -123,7 +123,11 @@ Run every step as `durin` on Tsukuru, from a login shell with nvm loaded. The ol
    systemctl --user cat gdgoc-web.service                  # the unit that serves ~/dev/gdgoc-web today, and any drop-ins
    cat ~/dev/gdgoc-web-refresh.sh                          # anything it sets for the build goes in web.env (step 3)
    crontab -l; systemctl --user list-timers --all          # anything that runs the refresh script
+   grep nameserver /etc/resolv.conf                        # every one must answer; a dead first one delays each lookup 5 s
+   time getent hosts proficient-bandicoot-256.convex.site  # well under a second
    ```
+
+   A nameserver that does not answer makes every new connection to Convex wait 5 s, and a burst of auth requests then answers 500 (#490). On Tsukuru it came from the WireGuard tunnel `wg0`, whose `DNS =` line put an unreachable cluster resolver first; that line is commented out in `/etc/wireguard/wg0.conf` since 4 December 2026, with the original beside it as `wg0.conf.bak-2026-12-04`.
 
 2. **A deploy key of Tsukuru's own.**
 

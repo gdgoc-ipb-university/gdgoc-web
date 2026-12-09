@@ -27,7 +27,9 @@ export function feeBlock(now: number, waves: LeagueWaveFee[] = techLeagueFees.wa
   if (!wave || wave.price === null) return null;
   const open = now >= waveOpensAt(wave);
   const until = wibDay.format(endOfDay(wave.end));
-  const line = open ? `Harga ${lower(wave.label)} berlaku sampai ${until}.` : `Harga ${lower(wave.label)} berlaku mulai ${wibDay.format(startOfDay(wave.start))} sampai ${until}.`;
+  // A wave that opens at its own time says so, as regular's 10.00 WIB on 10 December after the break (#825).
+  const from = `${wibDay.format(startOfDay(wave.start))}${wave.opensTime ? ` pukul ${wave.opensTime.replace(":", ".")} WIB` : ""}`;
+  const line = open ? `Harga ${lower(wave.label)} berlaku sampai ${until}.` : `Harga ${lower(wave.label)} berlaku mulai ${from} sampai ${until}.`;
   const rows: FeeRow[] = waves.map((item, at) => ({
     key: item.key, label: item.label, start: item.start, dates: rangeLabel(item.start, item.end),
     amount: item.price === null ? null : rupiah(item.price),

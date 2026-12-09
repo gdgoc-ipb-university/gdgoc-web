@@ -1,5 +1,5 @@
 import { leagueHome } from "./league";
-import { endOfDay } from "./league-time";
+import { endOfDay, wibAtLabel } from "./league-time";
 import { dayLabel, opensAtTime, startOfDay, windowState } from "./schedule";
 import { organizationId, siteUrl } from "./site";
 import type { TwibbonFrame } from "./twibbon";
@@ -44,7 +44,8 @@ export const techLeague = {
   timeline: [
     // Opens with `registration`, at 14.00 WIB.
     { phase: "Registrasi", label: "Registrasi gelombang awal", start: "2026-12-07", opensTime: "14:00", end: "2026-12-09", note: "Dibuka pukul 14.00 WIB." },
-    { phase: "Registrasi", label: "Registrasi reguler", start: "2026-12-10", end: "2027-01-04" },
+    // Opens at 10.00 WIB on 10 December, not at midnight, with `techLeagueFees`' regular wave (Aldio, 9 December 2026).
+    { phase: "Registrasi", label: "Registrasi reguler", start: "2026-12-10", opensTime: "10:00", end: "2027-01-04", note: "Dibuka pukul 10.00 WIB." },
     { phase: "Karya", label: "Pengerjaan karya", start: "2026-12-07", end: "2027-01-06" },
     { phase: "Karya", label: "Batas pengumpulan karya dan poster", start: "2027-01-06", note: "Pukul 23.59 WIB." },
     { phase: "Seleksi", label: "Seleksi preliminary", start: "2027-01-07", end: "2027-01-10", note: "Tiga cabang dinilai bersamaan." },
@@ -163,7 +164,9 @@ export const techLeagueFees = {
   per: "team" as const,
   waves: [
     { key: "early", label: "Gelombang awal", start: "2026-12-07", opensTime: techLeague.registration.opensTime, end: "2026-12-09", price: 69_000 },
-    { key: "regular", label: "Gelombang reguler", start: "2026-12-10", end: "2027-01-04", price: 79_000 },
+    // Regular opens at 10.00 WIB on 10 December, not at midnight (Aldio, 9 December 2026): from 00.00 to 10.00 no wave is
+    // open, and only "Daftar" waits (`waveBreakAt`).
+    { key: "regular", label: "Gelombang reguler", start: "2026-12-10", opensTime: "10:00", end: "2027-01-04", price: 79_000 },
   ] as LeagueWaveFee[],
   payment: { opensAt: "2026-12-07", windowDays: 3, payByBeforeOpen: "2026-12-12" },
   /**
@@ -194,6 +197,43 @@ export function waveAt(now: number, early = false) {
   const wave = techLeagueFees.waves.find((item) => windowState(now, { opensAt: item.start, opensTime: item.opensTime, closesAt: item.end }) === "open");
   if (wave) return wave;
   return early && now < waveOpensAt(techLeagueFees.waves[0]) ? techLeagueFees.waves[0] : null;
+}
+
+/** A break between waves (#825): the wave that closed, the wave that opens next, and when it opens. */
+export type WaveBreak = { last: LeagueWaveFee; wave: LeagueWaveFee; opensAt: number };
+
+/**
+ * The break between two waves at `now` (#825), or null: inside the registration window, with no wave open and a later
+ * wave ahead, as from 00.00 to 10.00 WIB on 10 December. Only "Daftar" waits in a break; forming and joining teams
+ * (`teamRegistrationState`), profiles and payment carry on. Staging's `LEAGUE_TEAMS_OPEN` changes nothing here: it
+ * only opens the days before the first wave.
+ */
+export function waveBreakAt(now: number): WaveBreak | null {
+  if (registrationState(now) !== "open" || waveAt(now)) return null;
+  const index = techLeagueFees.waves.findIndex((wave) => waveOpensAt(wave) > now);
+  if (index < 1) return null;
+  const wave = techLeagueFees.waves[index];
+  return { last: techLeagueFees.waves[index - 1], wave, opensAt: waveOpensAt(wave) };
+}
+
+/**
+ * What the server and Dashboard Peserta say in a break, naming the next wave as `timeline` does: "Gelombang awal sudah
+ * ditutup. Registrasi reguler dibuka Kamis, 10 Desember 2026, pukul 10.00 WIB."
+ */
+export function waveBreakMessage({ last, wave, opensAt }: WaveBreak) {
+  const item = techLeague.timeline.find((entry) => entry.phase === "Registrasi" && entry.start === wave.start);
+  return `${last.label} sudah ditutup. ${item?.label ?? wave.label} dibuka ${wibAtLabel(opensAt)}.`;
+}
+
+/**
+ * The last day of a wave that another wave follows, at `now` (#825): from 00.00 WIB on the wave's last day to its end,
+ * 23.59.59 WIB, the landing and Dashboard Peserta say when its price ends. Null otherwise, and for a wave with no price.
+ */
+export function waveLastDayAt(now: number) {
+  const wave = waveAt(now);
+  const next = wave && techLeagueFees.waves[techLeagueFees.waves.indexOf(wave) + 1];
+  if (!wave || !next || wave.price === null || now < startOfDay(wave.end)) return null;
+  return { wave, next, endsAt: endOfDay(wave.end) };
 }
 
 /**

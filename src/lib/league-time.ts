@@ -30,6 +30,11 @@ export function wibLabel(time: number) {
   return `${wibDay.format(time)}, ${clockIn("Asia/Jakarta").format(time)} WIB`;
 }
 
+/** "Kamis, 10 Desember 2026, pukul 10.00 WIB": `wibLabel` inside a sentence. */
+export function wibAtLabel(time: number) {
+  return `${wibDay.format(time)}, pukul ${clockIn("Asia/Jakarta").format(time)} WIB`;
+}
+
 /** "00.44 WIB" when `time` falls on the same WIB day as `now`, as a payment code's expiry mostly does; else `wibLabel`. */
 export function wibTimeLabel(time: number, now: number) {
   const day = dayIn("Asia/Jakarta");

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { indexablePaths, siteUrl } from "./site";
-import { payByFor, payByOf, paymentOpen, registrationState, teamRegistrationState, techLeague, techLeagueFees, techLeagueJsonLd, waveAt } from "./tech-league";
+import { payByFor, payByOf, paymentOpen, registrationState, teamRegistrationState, techLeague, techLeagueFees, techLeagueJsonLd, waveAt, waveBreakAt, waveBreakMessage, waveLastDayAt, waveOf, waveOpensAt } from "./tech-league";
 
 const at = (iso: string) => Date.parse(iso);
 const end = (step: { start: string; end?: string }) => step.end ?? step.start;
@@ -83,9 +83,9 @@ describe("Tech League schedule", () => {
 
 describe("registration waves and the payment window (#459)", () => {
   const at = (iso: string) => Date.parse(iso);
-  it("follow the timeline's Registrasi items and cover the registration window without gaps", () => {
+  it("follow the timeline's Registrasi items, opening times included, and cover the registration window's days", () => {
     const items = techLeague.timeline.filter((item) => item.phase === "Registrasi");
-    expect(techLeagueFees.waves.map(({ start, end }) => ({ start, end }))).toEqual(items.map((item) => ({ start: item.start, end: (item as { end?: string }).end })));
+    expect(techLeagueFees.waves.map(({ start, opensTime, end }) => ({ start, opensTime, end }))).toEqual(items.map((item) => ({ start: item.start, opensTime: (item as { opensTime?: string }).opensTime, end: (item as { end?: string }).end })));
     expect(techLeagueFees.waves[0].start).toBe(techLeague.registration.opensAt);
     expect(techLeagueFees.waves.at(-1)!.end).toBe(techLeague.registration.closesAt);
   });
@@ -96,15 +96,53 @@ describe("registration waves and the payment window (#459)", () => {
     { time: "2026-12-07T13:59:59.999+07:00", early: false, wave: null },
     { time: "2026-12-07T14:00:00+07:00", early: false, wave: "early" },
     { time: "2026-12-09T23:59:59.999+07:00", early: false, wave: "early" },
-    { time: "2026-12-09T17:00:00Z", early: false, wave: "regular" },
+    // The break (#825): regular opens at 10.00 WIB on 10 December.
+    { time: "2026-12-09T17:00:00Z", early: false, wave: null },
+    { time: "2026-12-10T09:59:59.999+07:00", early: false, wave: null },
+    { time: "2026-12-10T09:59:59.999+07:00", early: true, wave: null },
+    { time: "2026-12-10T10:00:00+07:00", early: false, wave: "regular" },
     { time: "2027-01-04T23:59:59.999+07:00", early: false, wave: "regular" },
     { time: "2027-01-05T00:00:00+07:00", early: false, wave: null },
     { time: "2027-01-06T12:00:00+07:00", early: false, wave: null },
     // Staging's early opening reads the days before the first wave as it, and nothing after the last.
     { time: "2026-12-01T12:00:00+07:00", early: true, wave: "early" },
     { time: "2027-01-05T00:00:00+07:00", early: true, wave: null },
-  ])("open the early wave at 14.00 WIB on 7 December, change wave at 00:00 WIB on 10 December, and end with registration on 4 January: $wave at $time, early $early", ({ time, early, wave }) => {
+  ])("open the early wave at 14.00 WIB on 7 December, open regular at 10.00 WIB on 10 December, and end with registration on 4 January: $wave at $time, early $early", ({ time, early, wave }) => {
     expect(waveAt(at(time), early)?.key ?? null).toBe(wave);
+  });
+
+  it.each([
+    { time: "2026-12-09T00:00:00+07:00", gap: null },
+    { time: "2026-12-09T23:59:59.999+07:00", gap: null },
+    { time: "2026-12-10T00:00:00+07:00", gap: "regular" },
+    { time: "2026-12-10T09:59:59+07:00", gap: "regular" },
+    { time: "2026-12-10T10:00:00+07:00", gap: null },
+    // Before registration opens and after it closes there is no break, only "upcoming" or "closed".
+    { time: "2026-12-07T13:59:59+07:00", gap: null },
+    { time: "2027-01-05T00:00:00+07:00", gap: null },
+  ])("have a break from 00.00 to 10.00 WIB on 10 December, before regular opens (#825): $gap at $time", ({ time, gap }) => {
+    const found = waveBreakAt(at(time));
+    expect(found?.wave.key ?? null).toBe(gap);
+    if (found) {
+      expect(found).toMatchObject({ last: { key: "early" }, opensAt: at("2026-12-10T10:00:00+07:00") });
+      expect(found.opensAt).toBe(waveOpensAt(waveOf("regular")));
+      expect(waveBreakMessage(found)).toBe("Gelombang awal sudah ditutup. Registrasi reguler dibuka Kamis, 10 Desember 2026, pukul 10.00 WIB.");
+    }
+    // Forming and joining teams stay open in the break.
+    if (found) expect(teamRegistrationState(at(time))).toBe("open");
+  });
+
+  it.each([
+    { time: "2026-12-08T23:59:59.999+07:00", last: false },
+    { time: "2026-12-09T00:00:00+07:00", last: true },
+    { time: "2026-12-09T23:59:59.999+07:00", last: true },
+    { time: "2026-12-10T00:00:00+07:00", last: false },
+    // The regular wave's last day has no dearer wave after it.
+    { time: "2027-01-04T12:00:00+07:00", last: false },
+  ])("count the early wave's last day down, from 00.00 to 23.59 WIB on 9 December: $last at $time", ({ time, last }) => {
+    const found = waveLastDayAt(at(time));
+    expect(found ? { wave: found.wave.key, next: found.next.key, endsAt: found.endsAt } : null)
+      .toEqual(last ? { wave: "early", next: "regular", endsAt: at("2026-12-09T23:59:59.999+07:00") } : null);
   });
 
   it.each([

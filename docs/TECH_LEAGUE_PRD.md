@@ -99,7 +99,7 @@ Changed 5 Dec 2026: per P&D's guidebook draft. Dates and the 23.59 deadlines are
 | --- | --- | --- |
 | Now to Sun 6 Dec 2026 | Landing, rules and rubric; from 6 December, sign-in and the participant profile (M1a). Teams cannot form yet (D6, #456) | Daftar / Lengkapi profil, then "Tim dibentuk mulai 7 Desember" |
 | Mon 7 to Wed 9 Dec | Teams form; registration opens at the early wave, Rp69.000 per team, and "Daftar" locks the wave and its price (D22); payment is open on the league from 7 December (M1b; planned for 10 December until Aldio opened it early) | Daftar / Bentuk tim, then Selesaikan pendaftaran, then Bayar pendaftaran |
-| Thu 10 Dec to Mon 4 Jan 2027 | Regular wave, Rp79.000 per team; teams registered earlier pay at their locked price | Same, then Bayar pendaftaran |
+| Thu 10 Dec, 10.00 WIB, to Mon 4 Jan 2027 | Regular wave, Rp79.000 per team; teams registered earlier pay at their locked price. From 00.00 to 10.00 WIB on 10 December only "Daftar" waits (#825) | Same, then Bayar pendaftaran |
 | Mon 21 Dec | Submission uploads open; the list of what to submit shows from 7 Dec | Kumpulkan karya |
 | **Mon 4 Jan, 23.59** | Registration closes; the roster locks (8.3) | |
 | **Wed 6 Jan, 23.59** | Works and poster deadline, with no grace (D9) | Lihat tanda terima |

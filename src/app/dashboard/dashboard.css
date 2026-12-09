@@ -958,6 +958,22 @@ th[aria-sort="ascending"] .dash-sort, th[aria-sort="descending"] .dash-sort { co
 .dash-league-check p { margin: 0; }
 .dash-league-id { font-size: 12px; letter-spacing: 0; overflow-wrap: anywhere; }
 .dash-league-twice { color: #9b3024; }
+/* "Tandai lunas" and "Perpanjang batas bayar" under a team's lock (#835). */
+.dash-league-row-actions { display: flex; flex-wrap: wrap; gap: 2px 16px; margin-top: 4px; }
+/* "Perpanjang batas bayar" (#835): the deadline now and the one it becomes, then every team when extending all. */
+.dash-payby-days input { max-width: 9rem; font-variant-numeric: tabular-nums; }
+.dash-payby-dates { display: grid; gap: 0; margin: -4px 0 18px; border: 1px solid var(--line); background: #fffefa; }
+.dash-payby-dates > div { display: grid; gap: 2px; padding: 10px 14px; }
+.dash-payby-dates > div + div { border-top: 1px solid var(--line); }
+.dash-payby-dates dt { font-size: 12px; line-height: 1.5; color: var(--muted); }
+.dash-payby-dates dd { margin: 0; font-size: 14px; line-height: 1.5; font-variant-numeric: tabular-nums; }
+.dash-payby-dates strong { font-weight: 600; }
+.dash-payby-late, .dash-payby-change [data-late] { color: #9b3024; }
+.dash-payby-hint { margin: -10px 0 18px; font-size: 12px; color: #9b3024; }
+.dash-payby-list { margin: -4px 0 18px; }
+.dash-payby-list li { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 2px 16px; }
+.dash-payby-change { color: var(--muted); font-variant-numeric: tabular-nums; }
+.dash-payby-change strong { font-weight: 600; color: var(--ink); }
 .dash-league-docs { list-style: none; padding: 0; margin: 0; display: grid; gap: 12px; }
 .dash-league-doc { min-width: 0; }
 .dash-league-doc-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 12px; }

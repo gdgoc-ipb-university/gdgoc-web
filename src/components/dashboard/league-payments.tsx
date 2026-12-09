@@ -1,23 +1,24 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useConvex, useMutation } from "convex/react";
 import type { FunctionReturnType } from "convex/server";
 import { api } from "../../../convex/_generated/api";
 import { readableError } from "@/lib/draft-session";
-import { amountDue, statusLabels, type PaymentStatus } from "@/lib/league-payment";
+import { amountDue, payByExtension, statusLabels, type PaymentStatus } from "@/lib/league-payment";
 import { confirmedText, paymentMethodText, paymentsCsv, paymentsFileName } from "@/lib/league-payment-csv";
 import { paymentFilterLabels, paymentFilters, staffTabs, type PaymentFilter, type StaffTab } from "@/lib/league-staff";
 import { priceLabel } from "@/lib/league-team";
+import { wibLabel } from "@/lib/league-time";
 import type { ListSpec } from "@/lib/list-params";
 import { waveOf } from "@/lib/tech-league";
 import { LoadingPanel, dateLabel } from "../appreciation/shared";
 import { PixelIcon } from "../pixel-icons";
-import { DialogContent, DialogFooter, Pagination, useKeptResult } from "./data-table";
+import { DashboardDialog, DialogContent, DialogFooter, Pagination, useKeptResult } from "./data-table";
 import { ListEmpty, ListSearch, StateTabs, useListParams, useServerPage } from "./list-tools";
 import { STAFF_RELOAD_MS, useLoadedQuery } from "./loaded-query";
 
-/** The team "Tandai lunas" marks, from the Tim tab. */
+/** The team "Tandai lunas" marks, or "Perpanjang batas bayar" extends, from the Tim tab. */
 type Team = Pick<FunctionReturnType<typeof api.leagueStaff.teams>["rows"][number], "_id" | "name" | "lock">;
 const statusTone: Record<PaymentStatus, string> = { claimed: "missing", pending: "missing", paid: "done", expired: "closed", failed: "late" };
 // The page's `?tab=` is in the spec so the list's own links keep the Pembayaran tab open.
@@ -140,6 +141,158 @@ export function MarkPaid({ team, onDone }: { team: Team; onDone: () => void }) {
     <DialogFooter>
       <button className="dash-dialog-button" type="button" disabled={busy} onClick={onDone}>Batal</button>
       <button className="dash-dialog-button" data-primary type="button" disabled={busy} onClick={() => void submit()}>{busy ? "Menyimpan…" : "Tandai lunas"}</button>
+    </DialogFooter>
+  </>;
+}
+
+const day = 86_400_000;
+const extendDaysProblem = `Isi 1 sampai ${payByExtension.maxDays} hari.`;
+const extendReasonProblem = "Tulis alasannya, misalnya permintaan tim atau kendala pembayaran.";
+
+/** "Tambah berapa hari" as whole days from 1 to `payByExtension.maxDays`, or null. */
+function extendDays(value: string) {
+  const days = Number(value);
+  return value.trim() && Number.isInteger(days) && days >= 1 && days <= payByExtension.maxDays ? days : null;
+}
+
+/** The days and reason "Perpanjang batas bayar" asks for, one team or all. */
+function ExtendFields({ id, days, reason, busy, onDays, onReason, children }: {
+  id: string; days: string; reason: string; busy: boolean; onDays: (value: string) => void; onReason: (value: string) => void; children: ReactNode;
+}) {
+  return <>
+    <div className="app-field dash-payby-days"><label htmlFor={`${id}-days`}>Tambah berapa hari</label>
+      <input id={`${id}-days`} type="number" inputMode="numeric" min={1} max={payByExtension.maxDays} step={1} autoComplete="off" value={days} disabled={busy}
+        aria-describedby={`${id}-dates`} onChange={(event) => onDays(event.target.value)} /></div>
+    <div id={`${id}-dates`}>{children}</div>
+    <div className="app-field"><label htmlFor={`${id}-reason`}>Alasan</label>
+      <textarea id={`${id}-reason`} data-lenis-prevent rows={3} maxLength={500} required value={reason} disabled={busy} onChange={(event) => onReason(event.target.value)}
+        placeholder="Misalnya: kapten minta lewat email 10 Des, pembayaran bank gagal." /></div>
+  </>;
+}
+
+/**
+ * "Perpanjang batas bayar" (#835) for one team with a lock that is neither paid nor withdrawn: the deadline now and the
+ * one it becomes, whole days later, with a required reason. A lapsed deadline can be extended; the dialog says when the
+ * new one would still be past.
+ */
+export function ExtendPayBy({ team, onDone }: { team: Team; onDone: () => void }) {
+  const extend = useMutation(api.leaguePayments.extendPayBy);
+  const [now] = useState(() => Date.now());
+  const [days, setDays] = useState("1");
+  const [reason, setReason] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const payBy = team.lock?.payBy ?? now;
+  const count = extendDays(days);
+  const next = count === null ? null : payBy + count * day;
+  async function submit() {
+    if (count === null) { setError(extendDaysProblem); return; }
+    if (!reason.trim()) { setError(extendReasonProblem); return; }
+    setBusy(true); setError("");
+    try { await extend({ teamId: team._id, days: count, reason }); onDone(); } catch (cause) { setError(readableError(cause)); setBusy(false); }
+  }
+  return <>
+    <DialogContent>
+      <p className="dash-dialog-body">Gelombang dan harga {team.name} tetap. Alasannya tercatat di riwayat akses.</p>
+      <ExtendFields id="league-payby" days={days} reason={reason} busy={busy} onDays={setDays} onReason={setReason}>
+        <dl className="dash-payby-dates">
+          <div><dt>Batas sekarang</dt><dd>{wibLabel(payBy)}{payBy < now && <span className="dash-payby-late"> · sudah lewat</span>}</dd></div>
+          <div><dt>Batas baru</dt><dd>{next === null ? <span className="dash-payby-late">{extendDaysProblem}</span> : <strong>{wibLabel(next)}</strong>}</dd></div>
+        </dl>
+        {next !== null && next < now && <p className="field-hint dash-payby-hint">Batas baru ini pun sudah lewat. Tambah harinya supaya tim bisa membayar.</p>}
+      </ExtendFields>
+      {error && <p className="field-error" role="alert">{error}</p>}
+    </DialogContent>
+    <DialogFooter>
+      <button className="dash-dialog-button" type="button" disabled={busy} onClick={onDone}>Batal</button>
+      <button className="dash-dialog-button" data-primary type="button" disabled={busy} onClick={() => void submit()}>{busy ? "Menyimpan…" : "Perpanjang"}</button>
+    </DialogFooter>
+  </>;
+}
+
+type Extendable = FunctionReturnType<typeof api.leaguePayments.payByExtendable>;
+
+/**
+ * "Perpanjang semua batas bayar" (#835): reads the teams that qualify when opened, names their count on the button that
+ * confirms it, and sends them `payByExtension.batch` at a time. A team that paid or withdrew since is skipped and counted.
+ */
+export function ExtendAllPayBy({ open, onClose, onDone }: { open: boolean; onClose: () => void; onDone: () => void }) {
+  const [busy, setBusy] = useState(false);
+  return <DashboardDialog open={open} onClose={onClose} busy={busy} title="Perpanjang semua batas bayar">
+    {open && <ExtendAll busy={busy} onBusy={setBusy} onClose={onClose} onDone={onDone} />}
+  </DashboardDialog>;
+}
+
+function ExtendAll({ busy, onBusy, onClose, onDone }: { busy: boolean; onBusy: (busy: boolean) => void; onClose: () => void; onDone: () => void }) {
+  const convex = useConvex();
+  const extendAll = useMutation(api.leaguePayments.extendPayByAll);
+  const [now] = useState(() => Date.now());
+  const [teams, setTeams] = useState<Extendable | null>(null);
+  const [days, setDays] = useState("1");
+  const [reason, setReason] = useState("");
+  const [saved, setSaved] = useState(0);
+  // What earlier saves extended, should one batch fail and staff save the rest again.
+  const [carried, setCarried] = useState({ extended: 0, skipped: 0 });
+  const [result, setResult] = useState<{ extended: number; skipped: number; days: number } | null>(null);
+  const [error, setError] = useState("");
+  useEffect(() => {
+    let live = true;
+    convex.query(api.leaguePayments.payByExtendable, {}).then((rows) => { if (live) setTeams(rows); }, (cause) => { if (live) setError(readableError(cause)); });
+    return () => { live = false; };
+  }, [convex]);
+  const count = extendDays(days);
+  async function submit() {
+    if (!teams?.length) return;
+    if (count === null) { setError(extendDaysProblem); return; }
+    if (!reason.trim()) { setError(extendReasonProblem); return; }
+    onBusy(true); setError(""); setSaved(0);
+    const done = { ...carried };
+    let rest = teams;
+    try {
+      while (rest.length) {
+        const batch = rest.slice(0, payByExtension.batch);
+        const answer = await extendAll({ teamIds: batch.map((team) => team._id), days: count, reason });
+        done.extended += answer.extended; done.skipped += answer.skipped;
+        rest = rest.slice(batch.length);
+        setSaved(teams.length - rest.length);
+      }
+      setResult({ ...done, days: count });
+    } catch (cause) {
+      // The teams already extended leave the list, so saving again extends only the rest.
+      setCarried(done); setTeams(rest);
+      setError(done.extended ? `${readableError(cause)} ${done.extended} tim sudah diperpanjang; ${rest.length} tim di daftar ini belum. Simpan lagi untuk sisanya.` : readableError(cause));
+    } finally { onBusy(false); }
+  }
+
+  if (result) return <>
+    <DialogContent>
+      <p className="dash-dialog-body" role="status">Batas bayar {result.extended} tim diperpanjang {result.days} hari.{result.skipped > 0 && ` ${result.skipped} tim dilewati karena sudah lunas atau mengundurkan diri sejak daftarnya dibaca.`}</p>
+    </DialogContent>
+    <DialogFooter><button className="dash-dialog-button" data-primary type="button" onClick={onDone}>Selesai</button></DialogFooter>
+  </>;
+  if (!teams) return <>
+    <DialogContent>{error ? <p className="field-error" role="alert">{error}</p> : <LoadingPanel label="Membaca tim yang belum lunas…" />}</DialogContent>
+    <DialogFooter><button className="dash-dialog-button" type="button" onClick={onClose}>Tutup</button></DialogFooter>
+  </>;
+  if (!teams.length) return <>
+    <DialogContent><p className="dash-dialog-body">Tidak ada tim yang bisa diperpanjang. Setiap tim yang sudah menekan Daftar sudah lunas atau mengundurkan diri.</p></DialogContent>
+    <DialogFooter><button className="dash-dialog-button" type="button" onClick={onClose}>Tutup</button></DialogFooter>
+  </>;
+  const lapsed = teams.filter((team) => team.payBy < now).length;
+  return <>
+    <DialogContent>
+      <p className="dash-dialog-body">{teams.length} tim sudah menekan Daftar, belum lunas, dan belum mengundurkan diri{lapsed > 0 && `; ${lapsed} di antaranya sudah lewat batas`}. Batas bayar masing-masing diundur sebanyak hari yang sama, gelombang dan harganya tetap, dan setiap tim tercatat di riwayat akses dengan alasan ini.</p>
+      <ExtendFields id="league-payby-all" days={days} reason={reason} busy={busy} onDays={setDays} onReason={setReason}>
+        <ul className="dash-league-preview dash-payby-list" aria-label={`${teams.length} tim yang diperpanjang`}>
+          {teams.map((team) => <li key={team._id}><span>{team.name}</span>
+            <span className="dash-payby-change"><span data-late={team.payBy < now || undefined}>{dateLabel(team.payBy)}</span> → {count === null ? "…" : <strong>{dateLabel(team.payBy + count * day)}</strong>}</span></li>)}
+        </ul>
+      </ExtendFields>
+      {error && <p className="field-error" role="alert">{error}</p>}
+    </DialogContent>
+    <DialogFooter>
+      <button className="dash-dialog-button" type="button" disabled={busy} onClick={onClose}>Batal</button>
+      <button className="dash-dialog-button" data-primary type="button" disabled={busy} onClick={() => void submit()}>{busy ? `Menyimpan ${saved} dari ${teams.length}…` : `Perpanjang ${teams.length} tim`}</button>
     </DialogFooter>
   </>;
 }

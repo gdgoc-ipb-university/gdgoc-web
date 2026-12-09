@@ -17,6 +17,7 @@ import { LoadingPanel, dateLabel } from "../appreciation/shared";
 import { PixelIcon } from "../pixel-icons";
 import { Select } from "../select";
 import { DashboardDialog, DialogContent, DialogFooter, Pagination, useKeptResult } from "./data-table";
+import { LeaguePaymentLog } from "./league-payment-log";
 import { ExtendAllPayBy, ExtendPayBy, LeaguePayments, MarkPaid, downloadCsv } from "./league-payments";
 import { LeagueWithdrawals } from "./league-withdrawals";
 import { LeagueWorks } from "./league-works";
@@ -48,8 +49,8 @@ const emptyTabs: Record<RegistrationFilter, [string, string]> = {
 };
 
 /**
- * Staff (#684): Tech League in four tabs, each with its count and its own link (`?tab=`): the teams a page at a time,
- * the payments (#461), the works (#180) and the withdrawals (#589), the last for those who decide them. Above the tabs,
+ * Staff (#684): Tech League in five tabs, each with its count and its own link (`?tab=`): the teams a page at a time,
+ * the payments (#461), the payment log (#838), the works (#180) and the withdrawals (#589), the last for those who decide them. Above the tabs,
  * what needs a person: paid payments to check and withdrawals waiting.
  */
 export function TechLeagueTeams() {
@@ -68,7 +69,7 @@ function TechLeague() {
   const decides = can(viewer, "league.withdrawals.review");
   // A tab opens on its plain list: the teams' search and filters stay with the Tim tab.
   const tabHref = (next: StaffTab) => list.href({ search: "", filters: { tab: next, registration: "all", track: "all", standing: "all" }, page: 1 });
-  const counts: Record<StaffTab, number | undefined> = { tim: summary?.teams, pembayaran: summary?.payments.attempts, karya: summary?.works, pengunduran: summary?.withdrawals?.all };
+  const counts: Record<StaffTab, number | undefined> = { tim: summary?.teams, pembayaran: summary?.payments.attempts, log: summary?.payments.log, karya: summary?.works, pengunduran: summary?.withdrawals?.all };
   return <>
     <div className="dash-intro"><h1>Tech League.</h1>
       <p>Tim dibentuk peserta di halaman Tech League; ukuran tim {leagueTeamSize.min}–{leagueTeamSize.max} orang. Kapten satu-satunya kontak tim untuk panitia.</p>
@@ -81,6 +82,7 @@ function TechLeague() {
     <div className="dash-league-panel">
       {tab === "tim" ? <Teams list={list} removalsHref={decides ? tabHref("pengunduran") : null} manages={can(viewer, "league.manage")} />
         : tab === "pembayaran" ? <LeaguePayments />
+        : tab === "log" ? <LeaguePaymentLog />
         : tab === "karya" ? <LeagueWorks />
         : decides ? <LeagueWithdrawals /> : <NoAccess permission="league.withdrawals.review" />}
     </div>

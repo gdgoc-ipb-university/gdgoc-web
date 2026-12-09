@@ -19,7 +19,8 @@ import { submissionClosesAt } from "../src/lib/league-submission";
 import { closeOverride, wibLabel } from "../src/lib/league-time";
 import { opensAtTime } from "../src/lib/schedule";
 import { payByFor, payByOf, paymentOpen, teamRegistrationClosed, teamRegistrationState, techLeague, waveAt, waveBreakAt, waveBreakMessage } from "../src/lib/tech-league";
-import { chargeOf } from "../src/lib/league-payment";
+import { amountDue, chargeOf } from "../src/lib/league-payment";
+import { logPayment } from "./leaguePaymentLog";
 import { ngonleninConfig } from "../src/lib/ngonlenin";
 import { teamLocked } from "../src/lib/league-withdrawal";
 import { maintenanceFrom, maintenanceMessage, pausedAt, type MaintenancePart } from "../src/lib/league-maintenance";
@@ -546,6 +547,11 @@ export const register = mutation({
     if (!accepted) fail("VALIDATION", `Centang persetujuan ${guidebookAccepted ? "guidebook dan " : ""}Syarat Penggunaan untuk mendaftar.`);
     const registrationLock = { wave: wave.key, price: wave.price, ...(paymentOpen(now) && { payBy: payByFor(now) }), lockedAt: now, lockedBy: user._id, termsAcceptedAt: now, guidebookAccepted };
     await ctx.db.patch(team._id, { registrationLock, updatedAt: now });
+    // The payment log's first event for the team (#838): the wave, its price and the deadline to pay.
+    await logPayment(ctx, {
+      teamId: team._id, season: team.season, kind: "locked", actor: "captain", actorId: user._id, source: "captain", wave: wave.key,
+      price: amountDue(registrationLock, leaguePaymentTest()) ?? undefined, payBy: payByOf(registrationLock), key: `lock:${team._id}:${now}`,
+    });
     return lockOf({ ...team, registrationLock });
   },
 });

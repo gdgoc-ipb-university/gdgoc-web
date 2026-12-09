@@ -6,6 +6,8 @@ import { reply } from "./botApi";
 import { ngonlenin } from "./leaguePayments";
 import { lateReadsMs } from "../src/lib/league-payment";
 import { paidAttempt } from "./league";
+import { logPayment } from "./leaguePaymentLog";
+import { leagueSeason } from "../src/lib/league-team";
 import { checkSignature, paymentState, readPayment, webhookEvent, webhookHeaders } from "../src/lib/ngonlenin";
 
 // How a Tech League payment becomes paid (#461, PRD 8.4): Ngonlenin's `payment.paid` webhook makes it fast, and a cron
@@ -32,6 +34,8 @@ const rupiah = (amount: number) => `Rp${amount.toLocaleString("id-ID")}`;
  * A team is settled once (#675): its paid state is its earliest paid attempt (`paidAttempt`). Should a second code of
  * the same team be paid too, as when an old QR is paid while a new one is made, that attempt is still recorded paid,
  * with a reason telling staff to return it, and changes nothing for the team.
+ *
+ * Each change of status is one event in the payment log (#838); a read that changes nothing is not logged.
  */
 async function settleAttempt(ctx: MutationCtx, row: Doc<"leaguePayments">, result: Read, via: "webhook" | "poll", final: boolean, paidAt?: number) {
   if (row.status === "paid") return "paid" as const;
@@ -39,20 +43,28 @@ async function settleAttempt(ctx: MutationCtx, row: Doc<"leaguePayments">, resul
   if (!result) return "unconfirmed" as const;
   const checked = { checkedAt: now, updatedAt: now };
   const state = paymentState(result.status);
+  const log = { attempt: row, actor: "ngonlenin" as const, source: via, statusBefore: row.status, amountRead: result.amount, readStatus: result.status };
   if (state === "paid") {
     if (result.amount !== row.amount) {
-      await ctx.db.patch(row._id, { ...checked, status: "failed", error: `Ngonlenin mencatat lunas ${rupiah(result.amount)}, bukan ${rupiah(row.amount)}.` });
+      const error = `Ngonlenin mencatat lunas ${rupiah(result.amount)}, bukan ${rupiah(row.amount)}.`;
+      await ctx.db.patch(row._id, { ...checked, status: "failed", error });
+      if (row.status !== "failed" || row.error !== error) await logPayment(ctx, { ...log, kind: "failed", statusAfter: "failed", reason: error, problem: "mismatch", key: `fail:${row._id}` });
       return "mismatch" as const;
     }
     const earlier = await paidAttempt(ctx, row.teamId);
     const reason = earlier ? `Pembayaran kedua: tim ini sudah lunas lewat ${earlier.reference}. Kembalikan ${rupiah(row.amount)} ke kapten.` : undefined;
     await ctx.db.patch(row._id, { ...checked, status: "paid", paidAt: result.paidAt ?? paidAt ?? now, confirmedVia: via, error: undefined, ...(reason ? { reason } : {}) });
+    await logPayment(ctx, { ...log, kind: "paid", statusAfter: "paid", reason, ...(earlier ? { problem: "twice" as const } : {}), key: `paid:${row._id}` });
     return "paid" as const;
   }
   if (row.status === "pending" && state === "failed") {
-    await ctx.db.patch(row._id, { ...checked, status: "failed", error: `Ngonlenin: ${result.status}.` });
+    const error = `Ngonlenin: ${result.status}.`;
+    await ctx.db.patch(row._id, { ...checked, status: "failed", error });
+    await logPayment(ctx, { ...log, kind: "failed", statusAfter: "failed", reason: error, problem: "failed", key: `fail:${row._id}` });
   } else if (row.status === "pending" && (state === "expired" || final)) {
     await ctx.db.patch(row._id, { ...checked, status: "expired" });
+    // Ngonlenin says expired, or our last read after the expiry still found it unpaid.
+    await logPayment(ctx, { ...log, kind: "expired", actor: state === "expired" ? "ngonlenin" : "system", statusAfter: "expired", key: `expired:${row._id}` });
   } else {
     await ctx.db.patch(row._id, checked);
   }
@@ -63,12 +75,20 @@ async function settleAttempt(ctx: MutationCtx, row: Doc<"leaguePayments">, resul
  * Records a `payment.paid` webhook once per `paymentTransactionId`, so a delivery the merchant API retries is answered
  * as a duplicate. Returns null for a replay, else the event and the attempt it names, by Ngonlenin's id or, on the
  * merchant API, by our reference (which also gives the id to an attempt whose create answer was lost). A store sale
- * (`orderId`) that names no attempt is recorded as ignored and needs no read.
+ * (`orderId`) that names no attempt is recorded as ignored and needs no read. A replay of a league payment is one
+ * event in the payment log (#838).
  */
 export const receive = internalMutation({
   args: { paymentTransactionId: v.string(), orderReference: v.optional(v.string()), amount: v.optional(v.number()), paidAt: v.optional(v.number()), orderId: v.optional(v.string()) },
   handler: async (ctx, { orderReference, ...args }) => {
-    if (await ctx.db.query("leaguePaymentEvents").withIndex("by_transaction", (q) => q.eq("paymentTransactionId", args.paymentTransactionId)).first()) return null;
+    const seen = await ctx.db.query("leaguePaymentEvents").withIndex("by_transaction", (q) => q.eq("paymentTransactionId", args.paymentTransactionId)).first();
+    if (seen) {
+      const attempt = seen.paymentId && await ctx.db.get(seen.paymentId);
+      if (seen.outcome !== "ignored") {
+        await logPayment(ctx, { ...(attempt ? { attempt } : {}), kind: "webhook", actor: "ngonlenin", source: "webhook", transactionId: args.paymentTransactionId, webhookOutcome: "duplicate", amountRead: args.amount });
+      }
+      return null;
+    }
     const attempt = await ctx.db.query("leaguePayments").withIndex("by_transaction", (q) => q.eq("paymentTransactionId", args.paymentTransactionId)).first()
       ?? (orderReference ? await ctx.db.query("leaguePayments").withIndex("by_reference", (q) => q.eq("reference", orderReference)).first() : null);
     if (attempt && !attempt.paymentTransactionId) await ctx.db.patch(attempt._id, { paymentTransactionId: args.paymentTransactionId });
@@ -78,7 +98,10 @@ export const receive = internalMutation({
   },
 });
 
-/** Settles a webhook's attempt with Ngonlenin's read, or keeps an id no attempt has as unmatched, for staff. */
+/**
+ * Settles a webhook's attempt with Ngonlenin's read, or keeps an id no attempt has as unmatched, for staff. The webhook
+ * is one event in the payment log (#838), at the time it came, before any change it made.
+ */
 export const resolve = internalMutation({
   args: { eventId: v.id("leaguePaymentEvents"), read },
   handler: async (ctx, { eventId, read: result }) => {
@@ -88,6 +111,11 @@ export const resolve = internalMutation({
     const attempt = event.paymentId && await ctx.db.get(event.paymentId);
     const outcome = attempt ? await settleAttempt(ctx, attempt, result, "webhook", false, event.paidAt) : "unmatched";
     await ctx.db.patch(eventId, { outcome, ...readFields });
+    await logPayment(ctx, {
+      ...(attempt ? { attempt } : { season: leagueSeason }), kind: "webhook", at: event.receivedAt, actor: "ngonlenin", source: "webhook", transactionId: event.paymentTransactionId,
+      webhookOutcome: outcome, amountRead: result?.amount ?? event.amount, readStatus: result?.status,
+      ...(outcome === "mismatch" || outcome === "unmatched" ? { problem: outcome } : {}), key: `webhook:${eventId}`,
+    });
   },
 });
 

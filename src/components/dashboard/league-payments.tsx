@@ -285,7 +285,7 @@ function ExtendAll({ busy, onBusy, onClose, onDone }: { busy: boolean; onBusy: (
       <ExtendFields id="league-payby-all" days={days} reason={reason} busy={busy} onDays={setDays} onReason={setReason}>
         <ul className="dash-league-preview dash-payby-list" aria-label={`${teams.length} tim yang diperpanjang`}>
           {teams.map((team) => <li key={team._id}><span>{team.name}</span>
-            <span className="dash-payby-change"><span data-late={team.payBy < now || undefined}>{dateLabel(team.payBy)}</span> → {count === null ? "…" : <strong>{dateLabel(team.payBy + count * day)}</strong>}</span></li>)}
+            <span className="dash-payby-change"><span data-late={team.payBy < now || undefined}>{dateLabel(team.payBy)}</span><PixelIcon name="arrow-right" size={14} className="dash-payby-arrow" /><span className="sr-only"> menjadi </span>{count === null ? "…" : <strong>{dateLabel(team.payBy + count * day)}</strong>}</span></li>)}
         </ul>
       </ExtendFields>
       {error && <p className="field-error" role="alert">{error}</p>}

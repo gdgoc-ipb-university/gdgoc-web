@@ -216,6 +216,57 @@ describe("Tech League registration documents", () => {
     await settle(t);
   });
 
+  it("lets the captain delete a document the committee has not accepted, deleting its file, and refuses everyone else (#827)", async () => {
+    const t = setup();
+    const store = fakeBucket();
+    const { captain, bima, rows } = await team(t);
+    const other = await team(t, "b");
+    const mine = await upload(store, captain, card(rows[1]));
+    const theirs = await upload(store, other.captain, card(other.rows[1]));
+    const remove = (who: { mutation: typeof captain.mutation }, documentId: typeof mine.documentId) => code(who.mutation(api.leagueDocuments.remove, { documentId }));
+    // Only the captain of the team that owns the document.
+    expect(await remove(bima, mine.documentId)).toBe("FORBIDDEN");
+    expect(await remove(other.captain, mine.documentId)).toBe("NOT_FOUND");
+    expect(await remove(captain, theirs.documentId)).toBe("NOT_FOUND");
+    expect(store.deleted).toEqual([]);
+    // A waiting one goes back to "Belum diunggah", its file is deleted, and the team's numbers follow.
+    expect(await remove(captain, mine.documentId)).toBe("OK");
+    await settle(t);
+    expect(store.deleted).toEqual([new URL(mine.url).pathname]);
+    const after = (await captain.query(api.leagueDocuments.current, {}))!;
+    expect(after.members[1].documents[0]).toMatchObject({ review: null, file: null, uploadedAt: null });
+    expect(after.progress).toMatchObject({ needed: 9, waiting: 0, missing: 9 });
+    // The same again changes nothing, and the other team's document is as it was.
+    expect(await remove(captain, mine.documentId)).toBe("OK");
+    expect(await t.run((ctx) => ctx.db.get(theirs.documentId))).toMatchObject({ status: "stored", review: "waiting" });
+    // It can be uploaded again, and one asked again can be deleted too.
+    const again = await upload(store, captain, card(rows[1], { name: "ktm-benar.jpg" }));
+    await t.run((ctx) => ctx.db.patch(again.documentId, { review: "again", reason: "Fotonya buram." }));
+    expect(await remove(captain, again.documentId)).toBe("OK");
+    await settle(t);
+    expect((await captain.query(api.leagueDocuments.current, {}))!.members[1].documents[0]).toMatchObject({ review: null, reason: null, file: null });
+  });
+
+  it("keeps an accepted document, and refuses a deletion once the window has closed (#827)", async () => {
+    const t = setup();
+    const store = fakeBucket();
+    const { captain, rows } = await team(t);
+    const first = await upload(store, captain, card(rows[1]));
+    await t.run((ctx) => ctx.db.patch(first.documentId, { review: "accepted" }));
+    const remove = () => code(captain.mutation(api.leagueDocuments.remove, { documentId: first.documentId }));
+    expect(await remove()).toBe("LOCKED");
+    expect(await t.run((ctx) => ctx.db.get(first.documentId))).toMatchObject({ status: "stored", review: "accepted" });
+    // Asked again by the committee, it can go; after the window closes, nothing can.
+    await t.run((ctx) => ctx.db.patch(first.documentId, { review: "again", reason: "Salah berkas." }));
+    vi.setSystemTime(Date.parse("2027-01-05T00:00:00+07:00"));
+    expect(await remove()).toBe("CLOSED");
+    expect(await t.run((ctx) => ctx.db.get(first.documentId))).toMatchObject({ status: "stored", review: "again" });
+    vi.setSystemTime(Date.parse("2027-01-04T23:59:00+07:00"));
+    expect(await remove()).toBe("OK");
+    await settle(t);
+    expect(store.deleted).toEqual([new URL(first.url).pathname]);
+  });
+
   it("deletes a member's documents and files when they leave the team, and stops counting them", async () => {
     const t = setup();
     const store = fakeBucket();

@@ -42,7 +42,7 @@ describe("the wave break popup (#825)", () => {
     expect(dialog.textContent).toContain("Gelombang reguler dibuka");
     expect(dialog.textContent).toContain("Kamis, 10 Desember 2026, 10.00 WIB");
     expect(dialog.textContent).toContain("2 jam 45 menit lagi");
-    expect(dialog.textContent).toContain("Rp79.000 per tim untuk gelombang reguler, belum termasuk biaya layanan pembayaran.");
+    expect(dialog.textContent).toContain("Rp79.000 per tim, belum termasuk biaya layanan pembayaran.");
     expect(dialog.textContent).toContain("tetap membayar Rp69.000 sampai batas bayarnya");
     await user.click(screen.getByRole("button", { name: "Mengerti" }));
     expect(dialog.hasAttribute("open")).toBe(false);

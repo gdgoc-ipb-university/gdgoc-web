@@ -70,8 +70,8 @@ export function teamHome(mine: Mine, forming: Forming, now: number) {
     const gap = wave ? null : waveBreakAt(now);
     const price = gap && `${priceLabel(gap.wave.price)} per tim${gap.wave.price === null ? "" : ", belum termasuk biaya layanan pembayaran"}`;
     next = gap ? { step: "pendaftaran", opens: true, at: gap.opensAt,
-      ...(team.captain ? { title: `Daftarkan timmu mulai ${wibTimeLabel(gap.opensAt, now)}`, text: `${waveBreakMessage(gap)} Daftar lalu mengunci ${gap.wave.label.toLowerCase()} dan harganya untuk timmu: ${price}.` }
-        : { title: "Kapten timmu mendaftarkan tim nanti", text: `${waveBreakMessage(gap)} Ingatkan kaptenmu menekan Daftar setelah itu: ${price}.` }) }
+      ...(team.captain ? { title: `Daftarkan timmu mulai ${wibTimeLabel(gap.opensAt, now)}`, text: `${gap.last.label} sudah ditutup. Daftar lalu mengunci ${gap.wave.label.toLowerCase()} dan harganya untuk timmu: ${price}.` }
+        : { title: `Kaptenmu mendaftarkan tim mulai ${wibTimeLabel(gap.opensAt, now)}`, text: `${gap.last.label} sudah ditutup. Ingatkan kaptenmu menekan Daftar saat ${gap.wave.label.toLowerCase()} dibuka: ${price}.` }) }
       : !wave ? { step: "pendaftaran", title: "Pendaftaran sudah ditutup", text: teamRegistrationClosed.closed }
       : team.captain ? { step: "pendaftaran", title: registration === "lapsed" ? "Daftarkan timmu lagi" : "Daftarkan timmu", text: `Daftar mengunci ${wave.label.toLowerCase()} dan harganya untuk timmu. Pembayaran menyusul.`, at: endOfDay(wave.end), action: "Daftarkan tim" }
         : { step: "pendaftaran", title: "Kapten timmu yang mendaftarkan tim", text: `Timmu sudah siap. Ingatkan kaptenmu menekan Daftar sebelum ${wave.label.toLowerCase()} berakhir.`, at: endOfDay(wave.end) };

@@ -2380,14 +2380,15 @@ body:has(.osd) .footer-bottom {
 .league-maintenance-until strong { font-weight: 600; font-variant-numeric: tabular-nums; }
 .league-maintenance-until small { color: var(--blue); font: 400 13px/1 var(--font-vcr), var(--font-pixel), monospace; text-transform: uppercase; }
 .league-maintenance .button { width: 100%; justify-content: center; }
-.league-maintenance .league-maintenance-price { margin: -8px auto 22px; font-size: 14px; }
+.league-maintenance .league-maintenance-price { margin: -6px auto 22px; font-size: 13px; line-height: 1.5; }
 .league-maintenance-price strong { color: var(--ink); font-weight: 600; white-space: nowrap; }
 /*
  * A wave's last day (#825): a yellow strip over the league's home, and a panel on Dashboard Peserta, with the wave's
  * end, its price, the time left in VCR capitals and the way to register.
  */
 .league-wave-ends { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 6px 20px; padding: 10px var(--gutter, 16px); border-bottom: 2px solid var(--ink); background: var(--yellow); color: var(--ink); font-size: 14px; line-height: 1.45; text-align: center; }
-.league-wave-ends p { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: center; gap: 2px 14px; margin: 0; }
+.league-wave-ends p { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 2px 14px; margin: 0; }
+@media (max-width: 599px) { .league-wave-ends { gap: 6px; padding-block: 8px; font-size: 13px; } .league-wave-ends strong { font-size: 14px; } }
 .league-wave-ends strong { font: 400 15px/1.2 var(--font-vcr), var(--font-pixel), monospace; letter-spacing: .02em; text-transform: uppercase; }
 .league-wave-ends-time { padding: 2px 6px; background: var(--ink); color: var(--yellow); font: 400 12px/1.2 var(--font-vcr), var(--font-pixel), monospace; letter-spacing: .04em; text-transform: uppercase; font-variant-numeric: tabular-nums; }
 .league-wave-ends a { display: inline-flex; align-items: center; gap: 6px; color: var(--ink); font-weight: 600; text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 4px; }

@@ -23,10 +23,10 @@ export function LeagueWaveBreak() {
   const lastPrice = gap?.last.price ?? null;
   return <LeagueNoticeDialog storageKey={gap && `league-wave-break:${gap.opensAt}`} icon="calendar" now={now} until={gap?.opensAt ?? null}
     title={gap ? `${gap.last.label} ditutup` : ""} label={gap ? `${gap.wave.label} dibuka` : ""}
-    body={gap && `Kapten bisa mendaftarkan tim lagi saat ${lower(gap.wave.label)} dibuka. Sambil menunggu, membentuk atau bergabung ke tim, melengkapi profil, dan membayar tim yang sudah terdaftar tetap bisa seperti biasa.`}>
+    body={gap && `Mendaftarkan tim dibuka lagi bersama ${lower(gap.wave.label)}. Membentuk dan bergabung ke tim, profil, dan pembayaran tetap berjalan.`}>
     {gap && price !== null && <p className="league-maintenance-price">
-      <strong>{rupiah(price)} per tim</strong> untuk {lower(gap.wave.label)}, belum termasuk biaya layanan pembayaran.
-      {lastPrice !== null && ` Tim yang sudah terdaftar di ${lower(gap.last.label)} tetap membayar ${rupiah(lastPrice)} sampai batas bayarnya.`}
+      <strong>{rupiah(price)} per tim</strong>, belum termasuk biaya layanan pembayaran.
+      {lastPrice !== null && ` Tim yang terdaftar di ${lower(gap.last.label)} tetap membayar ${rupiah(lastPrice)} sampai batas bayarnya.`}
     </p>}
   </LeagueNoticeDialog>;
 }
@@ -45,8 +45,10 @@ export function LeagueWaveEnds({ renderedAt, href, action }: { renderedAt: numbe
     <p>
       <strong>{ends.wave.label} berakhir {wibTimeLabel(ends.endsAt, now)}</strong>
       <span>{rupiah(ends.wave.price!)} per tim, belum termasuk biaya layanan</span>
-      {countdown && <span className="league-wave-ends-time">{countdown}</span>}
     </p>
-    {href && action && <Link href={href}>{action} <Arrow /></Link>}
+    <p>
+      {countdown && <span className="league-wave-ends-time">{countdown}</span>}
+      {href && action && <Link href={href}>{action} <Arrow /></Link>}
+    </p>
   </aside>;
 }

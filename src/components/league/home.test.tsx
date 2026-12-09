@@ -79,13 +79,12 @@ describe("league team home", () => {
     vi.setSystemTime(Date.parse("2026-12-10T07:30:00+07:00"));
     const { container, unmount } = show(mine());
     expect(next().querySelector("h2")?.textContent).toBe("Daftarkan timmu mulai 10.00 WIB");
-    expect(next().textContent).toContain("Gelombang awal sudah ditutup. Registrasi reguler dibuka Kamis, 10 Desember 2026, pukul 10.00 WIB.");
-    expect(next().textContent).toContain("Rp79.000 per tim, belum termasuk biaya layanan pembayaran");
+    expect(next().textContent).toContain("Gelombang awal sudah ditutup. Daftar lalu mengunci gelombang reguler dan harganya untuk timmu: Rp79.000 per tim, belum termasuk biaya layanan pembayaran.");
     expect(next().textContent).toContain("Dibuka Kamis, 10 Desember 2026, 10.00 WIB");
     expect(next().textContent).toContain("2 jam 30 menit lagi");
     expect(container.textContent).not.toContain("sudah ditutup pada");
     const registration = step("Pendaftaran");
-    expect(registration.textContent).toContain("Tombol Daftar muncul di sini saat itu.");
+    expect(registration.textContent).toContain("Gelombang awal sudah ditutup. Registrasi reguler dibuka Kamis, 10 Desember 2026, pukul 10.00 WIB. Tombol Daftar muncul di sini saat itu.");
     expect(within(registration).queryByRole("button", { name: "Daftar" })).toBeNull();
     // The last-hours banner is over by then.
     expect(screen.queryByRole("complementary")).toBeNull();
@@ -93,7 +92,7 @@ describe("league team home", () => {
     unmount();
     // A teammate is told the captain registers; at 10.00 the captain can.
     show(mine({ team: { ...team, captain: false } }));
-    expect(next().querySelector("h2")?.textContent).toBe("Kapten timmu mendaftarkan tim nanti");
+    expect(next().querySelector("h2")?.textContent).toBe("Kaptenmu mendaftarkan tim mulai 10.00 WIB");
     cleanup();
     vi.setSystemTime(Date.parse("2026-12-10T10:00:00+07:00"));
     show(mine());

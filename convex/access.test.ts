@@ -14,6 +14,7 @@ import schema from "./schema";
 import { giveRole, withSeededRoles } from "./roles.testing";
 import { toJakartaInput } from "../src/lib/assignment";
 import { leagueSeason } from "../src/lib/league-team";
+import { noLogFilters } from "../src/lib/league-payment-log";
 import { normalizePermissions, permissions, type Permission } from "../src/lib/permissions";
 
 const modules = import.meta.glob("./**/*.ts");
@@ -177,6 +178,9 @@ const queries: [string, Any, Role[], (ids: Ids) => object][] = [
   ["leaguePayments.staffPayments", api.leaguePayments.staffPayments, STAFF, () => ({ search: "", status: "all" as const, page: 1, pageSize: 25 })],
   ["leaguePayments.exportAttempts", api.leaguePayments.exportAttempts, STAFF, () => ({})],
   ["leaguePayments.payByExtendable", api.leaguePayments.payByExtendable, STAFF, () => ({})],
+  ["leaguePaymentLog.teams", api.leaguePaymentLog.teams, STAFF, () => ({ ...noLogFilters, page: 1, pageSize: 25 })],
+  ["leaguePaymentLog.events", api.leaguePaymentLog.events, STAFF, () => ({ ...noLogFilters, page: 1, pageSize: 25 })],
+  ["leaguePaymentLog.timeline", api.leaguePaymentLog.timeline, STAFF, (ids) => ({ teamId: ids.leagueTeam, page: 1, pageSize: 25 })],
   ["leagueSubmissions.staffSubmissions", api.leagueSubmissions.staffSubmissions, STAFF, () => ({ search: "", track: "all", page: 1, pageSize: 25 })],
   ["leagueDocuments.reviewTeams", api.leagueDocuments.reviewTeams, STAFF, () => ({ search: "", state: "all", track: "all", page: 1, pageSize: 25 })],
   ["leagueDocuments.reviewTeam", api.leagueDocuments.reviewTeam, STAFF, () => ({ code: "K7M2Q9XA" })],
@@ -309,7 +313,8 @@ const KEYS: Record<string, [Permission, ...Permission[]]> = {
   ...Object.fromEntries(["get", "exportCheckIns", "create", "update", "setStatus", "remove", "setHelper", "helperOptions", "removeCheckIn"].map((name) => [`gatherings.${name}`, ["gatherings.manage"]])),
   "bogorRun.setHidden": ["games.moderate"],
   "leagueStaff.teams": ["league.view"], "leagueStaff.summary": ["league.view"], "leagueStaff.exportTeams": ["league.view"],
-  "leaguePayments.staffPayments": ["league.view"], "leaguePayments.exportAttempts": ["league.view"], "leagueSubmissions.staffSubmissions": ["league.view"],
+  "leaguePayments.staffPayments": ["league.view"], "leaguePayments.exportAttempts": ["league.view"],
+  "leaguePaymentLog.teams": ["league.view"], "leaguePaymentLog.events": ["league.view"], "leaguePaymentLog.timeline": ["league.view"], "leagueSubmissions.staffSubmissions": ["league.view"],
   "league.importRegistrations": ["league.manage"], "leaguePayments.markPaid": ["league.manage"], "leaguePayments.exportPayments": ["league.manage"],
   "leaguePayments.extendPayBy": ["league.manage"], "leaguePayments.extendPayByAll": ["league.manage"], "leaguePayments.payByExtendable": ["league.manage"],
   ...Object.fromEntries(["reviewTeams", "reviewTeam", "decide", "acceptMember"].map((name) => [`leagueDocuments.${name}`, ["league.documents.review"]])),

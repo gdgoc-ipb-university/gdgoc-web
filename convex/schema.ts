@@ -455,7 +455,9 @@ export default defineSchema({
     .index("by_season", ["season", "at"])
     .index("by_kind", ["season", "kind", "at"])
     .index("by_payment", ["paymentId", "at"])
-    .index("by_key", ["key"]),
+    .index("by_key", ["key"])
+    // A staff search for Ngonlenin's id finds the webhooks no attempt knows (#838).
+    .index("by_transaction", ["transactionId"]),
   // Each team's payment log in one row (#838), rebuilt from its events whenever one is written, so the grouped log reads
   // a row per team instead of the log: how many events of each kind, how many attempts and paid ones, the team's
   // status (paid once an attempt is, else its latest attempt's, `none` before the first), the paid or latest total,

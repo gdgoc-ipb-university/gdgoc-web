@@ -49,7 +49,7 @@ describe("the league maintenance popup", () => {
     queries["league:maintenance"] = { parts: ["payment"], from, until, kind: "jeda" };
     const notice = render(<LeagueMaintenanceNotice />);
     const aside = screen.getByRole("complementary", { name: "Jeda terjadwal" });
-    expect(aside.textContent).toContain("Pembayaran akan dijeda mulai Selasa, 8 Desember 2026, pukul 01.00 WIB sampai Selasa, 8 Desember 2026, pukul 03.00 WIB.");
+    expect(aside.textContent).toContain("Pembayaran akan dijeda mulai Selasa, 8 Desember 2026, pukul 01.00 WIB sampai pukul 03.00 WIB.");
     expect(aside.textContent).toContain("30 menit lagi");
     notice.unmount();
     expect(render(<LeagueMaintenance />).container.querySelector("dialog")).toBeNull();

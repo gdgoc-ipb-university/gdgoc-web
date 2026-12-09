@@ -35,8 +35,9 @@ describe("the league maintenance switch", () => {
     // No start, or an end before it, announces nothing.
     expect(upcomingAt({ ...maintenance, from: null }, from - 1)).toEqual([]);
     expect(upcomingAt({ ...maintenance, until: from }, from - 1)).toEqual([]);
-    expect(upcomingMessage(maintenance)).toBe("Pembayaran akan dijeda untuk pemeliharaan mulai Selasa, 8 Desember 2026, pukul 01.00 WIB sampai Selasa, 8 Desember 2026, pukul 03.00 WIB.");
+    expect(upcomingMessage(maintenance)).toBe("Pembayaran akan dijeda untuk pemeliharaan mulai Selasa, 8 Desember 2026, pukul 01.00 WIB sampai pukul 03.00 WIB.");
     expect(upcomingMessage({ ...maintenance, until: null, kind: "jeda" })).toBe("Pembayaran akan dijeda mulai Selasa, 8 Desember 2026, pukul 01.00 WIB.");
+    expect(upcomingMessage({ ...maintenance, until: until + 86400000, kind: "jeda" })).toBe("Pembayaran akan dijeda mulai Selasa, 8 Desember 2026, pukul 01.00 WIB sampai Rabu, 9 Desember 2026, pukul 03.00 WIB.");
   });
 
   it("ends by itself at the end", () => {

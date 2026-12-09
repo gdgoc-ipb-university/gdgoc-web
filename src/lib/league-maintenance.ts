@@ -1,4 +1,4 @@
-import { closeOverride, wibAtLabel, wibLabel } from "./league-time";
+import { closeOverride, wibAtLabel, wibLabel, wibTimeLabel } from "./league-time";
 
 // Tech League maintenance: a switch on the Convex deployment that pauses team registration, payment, or both, for a
 // while, without a release. `convex/league.ts` reads it and refuses the paused mutations; the league pages show it in
@@ -67,10 +67,15 @@ export function maintenanceMessage(parts: MaintenancePart[], until: number | nul
   return until !== null ? `${state} sampai ${wibLabel(until)}. Coba lagi setelah itu.` : `${state}. Coba lagi nanti.`;
 }
 
-/** The notice before a pause starts (#826): "Pembayaran akan dijeda mulai Kamis, 10 Desember 2026, pukul 01.00 WIB …". */
+/**
+ * The notice before a pause starts (#826): "Pembayaran akan dijeda mulai Kamis, 10 Desember 2026, pukul 01.00 WIB
+ * sampai pukul 03.00 WIB.", naming the end's day only when it is another.
+ */
 export function upcomingMessage(maintenance: LeagueMaintenance) {
   const what = capital(pausedLabel(maintenance.parts));
   const why = maintenance.kind === "jeda" ? "" : " untuk pemeliharaan";
-  const end = maintenance.until !== null ? ` sampai ${wibAtLabel(maintenance.until)}` : "";
+  const { from, until } = maintenance;
+  const sameDay = until !== null && wibTimeLabel(until, from!) !== wibLabel(until);
+  const end = until === null ? "" : ` sampai ${sameDay ? `pukul ${wibTimeLabel(until, from!)}` : wibAtLabel(until)}`;
   return `${what} akan dijeda${why} mulai ${wibAtLabel(maintenance.from!)}${end}.`;
 }

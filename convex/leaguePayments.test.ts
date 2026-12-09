@@ -963,3 +963,108 @@ describe("a new code once the last one expired (#675)", () => {
     expect(await captain.query(api.leaguePayments.current, {})).toMatchObject({ status: "pending", expiresAt: Date.now() + qrisLifetimeMs });
   });
 });
+
+describe("the payment log (#838)", () => {
+  beforeEach(() => { vi.stubEnv("NGONLENIN_WEBHOOK_SECRET", secret); });
+  const log = (t: Test) => t.run((ctx) => ctx.db.query("leaguePaymentLog").collect());
+  const tally = async (t: Test) => (await log(t)).reduce<Record<string, number>>((sum, event) => ({ ...sum, [event.kind]: (sum[event.kind] ?? 0) + 1 }), {});
+  const summary = (t: Test, teamId: string) => t.run((ctx) => ctx.db.query("leaguePaymentLogTeams").withIndex("by_team", (q) => q.eq("teamId", teamId as Id<"leagueTeams">)).unique());
+
+  it("writes one event per change from Daftar to paid, and nothing for a read that changes nothing", async () => {
+    const { t, ngonlenin, captain, teamId, attempts } = await world();
+    expect(await log(t)).toMatchObject([{ kind: "locked", teamId, actor: "captain", actorId: captain.id, source: "captain", wave: "regular", price: 150000, rebuilt: false }]);
+    await captain.mutation(api.leaguePayments.pay, { method: "va", bank: "bca" });
+    await runDue(t);
+    const [row] = await attempts();
+    const [, claimed, created] = await log(t);
+    expect(claimed).toMatchObject({ kind: "claimed", paymentId: row._id, statusAfter: "claimed", method: "va", bank: "bca", amount: row.amount, price: 150000, fee: row.fee, reference: row.reference });
+    // Ngonlenin's answer, its VA number only partly.
+    expect(created).toMatchObject({ kind: "created", actor: "ngonlenin", source: "api", statusBefore: "claimed", statusAfter: "pending", transactionId: row.paymentTransactionId, expiresAt: row.expiresAt, vaNumber: "8808••••••••0000" });
+    // A read that finds it still waiting only stamps the attempt.
+    vi.advanceTimersByTime(minute);
+    await t.action(internal.ngonlenin.poll, {});
+    expect(await log(t)).toHaveLength(3);
+    ngonlenin.pay(row.paymentTransactionId!);
+    await webhook(t, paidEvent(row.paymentTransactionId!, row.amount));
+    await webhook(t, paidEvent(row.paymentTransactionId!, row.amount));
+    await t.action(internal.ngonlenin.poll, {});
+    expect(await tally(t)).toEqual({ locked: 1, claimed: 1, created: 1, webhook: 2, paid: 1 });
+    const events = await log(t);
+    expect(events.find((event) => event.kind === "paid")).toMatchObject({ source: "webhook", statusBefore: "pending", statusAfter: "paid", amountRead: row.amount, readStatus: "paid" });
+    expect(events.filter((event) => event.kind === "webhook").map((event) => event.webhookOutcome)).toEqual(["paid", "duplicate"]);
+    expect(await summary(t, teamId)).toMatchObject({ events: 6, attempts: 1, paid: 1, status: "paid", amount: row.amount, failures: 0, lastKind: "webhook" });
+  });
+
+  it("logs a failed create, a claim that timed out and an expiry once each", async () => {
+    const { t, ngonlenin, captain, teamId } = await world();
+    ngonlenin.fail = () => Response.json({ code: "INTERNAL_ERROR", message: "AsteriPay checkout ditolak" }, { status: 500 });
+    await captain.mutation(api.leaguePayments.pay, { method: "qris" });
+    await runDue(t);
+    ngonlenin.fail = null;
+    // A claim whose action never answers, then a new one replaces it.
+    await captain.mutation(api.leaguePayments.pay, { method: "qris" });
+    vi.advanceTimersByTime(claimTimeoutMs);
+    await captain.mutation(api.leaguePayments.pay, { method: "qris" });
+    await runDue(t);
+    vi.advanceTimersByTime(qrisLifetimeMs + lateReadsMs);
+    await t.action(internal.ngonlenin.poll, {});
+    vi.advanceTimersByTime(minute);
+    await t.action(internal.ngonlenin.poll, {});
+    expect(await tally(t)).toEqual({ locked: 1, claimed: 3, failed: 1, timedOut: 1, created: 1, expired: 1 });
+    const events = await log(t);
+    expect(events.find((event) => event.kind === "failed")).toMatchObject({ actor: "ngonlenin", source: "api", statusBefore: "claimed", statusAfter: "failed", reason: "AsteriPay checkout ditolak (HTTP 500)", problem: "failed" });
+    expect(events.find((event) => event.kind === "timedOut")).toMatchObject({ actor: "system", source: "captain", statusAfter: "failed", problem: "failed" });
+    expect(events.find((event) => event.kind === "expired")).toMatchObject({ actor: "system", source: "poll", statusBefore: "pending", statusAfter: "expired" });
+    expect(await summary(t, teamId)).toMatchObject({ attempts: 3, paid: 0, status: "expired", failures: 2 });
+  });
+
+  it("logs a mismatch and a webhook no attempt knows as problems", async () => {
+    const { t, ngonlenin, id, teamId } = await pending();
+    ngonlenin.payments.set("tx-lost", { id: "tx-lost", status: "paid", amount: 150000, method: "qris", expiresAt: Date.now() + 60 * minute, paidAt: Date.now() });
+    await webhook(t, paidEvent("tx-lost"));
+    expect((await log(t)).at(-1)).toMatchObject({ kind: "webhook", webhookOutcome: "unmatched", transactionId: "tx-lost", amountRead: 150000, problem: "unmatched" });
+    expect((await log(t)).at(-1)).not.toHaveProperty("teamId");
+    // Paid at the gateway for the registration fee alone.
+    ngonlenin.pay(id, 150000);
+    await webhook(t, paidEvent(id));
+    expect((await log(t)).filter((event) => event.problem).map((event) => [event.kind, event.problem])).toEqual([["webhook", "unmatched"], ["failed", "mismatch"], ["webhook", "mismatch"]]);
+    expect((await log(t)).find((event) => event.kind === "failed")).toMatchObject({ source: "webhook", amountRead: 150000, reason: "Ngonlenin mencatat lunas Rp150.000, bukan Rp154.959." });
+    expect(await summary(t, teamId)).toMatchObject({ mismatches: 2, paid: 0, status: "failed" });
+  });
+
+  it("logs a second payment of a settled team as a problem, with the refund note", async () => {
+    const { t, ngonlenin, captain, id, row, teamId, attempts } = await pending();
+    vi.advanceTimersByTime(qrisLifetimeMs);
+    await captain.mutation(api.leaguePayments.pay, { method: "qris" });
+    await runDue(t);
+    const [, next] = await attempts();
+    ngonlenin.pay(id);
+    vi.advanceTimersByTime(minute);
+    await t.action(internal.ngonlenin.poll, {});
+    vi.advanceTimersByTime(minute);
+    ngonlenin.pay(next.paymentTransactionId!);
+    await webhook(t, paidEvent(next.paymentTransactionId!));
+    const paid = (await log(t)).filter((event) => event.kind === "paid");
+    expect(paid).toMatchObject([{ paymentId: row._id, source: "poll" }, { paymentId: next._id, source: "webhook", problem: "twice", reason: expect.stringContaining(`sudah lunas lewat ${row.reference}`) }]);
+    expect(paid[0]).not.toHaveProperty("problem");
+    expect(await summary(t, teamId)).toMatchObject({ attempts: 2, paid: 2, status: "paid", amount: row.amount });
+  });
+
+  it("logs Tandai lunas, Perpanjang batas bayar and a confirmed team withdrawal with who did it and why", async () => {
+    const { t, captain, teamId } = await world();
+    const other = await world();
+    const owner = await staff(t);
+    const lock = (await t.run((ctx) => ctx.db.get(teamId)))!.registrationLock!;
+    await owner.mutation(api.leaguePayments.extendPayBy, { teamId, days: 2, reason: "Kendala bank kapten" });
+    await owner.mutation(api.leaguePayments.markPaid, { teamId, amount: 150000, reason: "Transfer BCA" });
+    const [extension] = await accessLog(t);
+    const withdrawalId = await t.run((ctx) => ctx.db.insert("leagueWithdrawals", { teamId, season: leagueSeason, ownerId: captain.id, kind: "team", key: "w/1", name: "mundur.pdf", size: 2048, state: "waiting", createdAt: Date.now() }));
+    await owner.mutation(api.leagueWithdrawals.decide, { withdrawalId, decision: "confirmed" });
+    const [, extended, marked, withdrawn] = await log(t);
+    expect(extended).toMatchObject({ kind: "payByExtended", actor: "staff", actorId: owner.id, source: "staff", payByBefore: lock.payBy, payBy: lock.payBy! + 2 * 86_400_000, reason: "Kendala bank kapten", key: `access:${extension._id}` });
+    expect(marked).toMatchObject({ kind: "markedPaid", actorId: owner.id, method: "transfer", amount: 150000, statusAfter: "paid", reason: "Transfer BCA" });
+    expect(withdrawn).toMatchObject({ kind: "withdrawn", teamId, actorId: owner.id, key: `withdrawal:${withdrawalId}` });
+    expect(await summary(t, teamId)).toMatchObject({ events: 4, status: "paid", paid: 1 });
+    expect(await log(other.t)).toHaveLength(1);
+  });
+});

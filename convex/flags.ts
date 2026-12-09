@@ -314,8 +314,10 @@ export const removeTaskStats = internalMutation({
 /**
  * Rebuilds the stored Challenge board (#624): every solve and each solver's name, read in pages so no single function
  * nears its limits, ranked by `rankSolves`, then only the rows that changed are written, members no longer ranked are
- * removed, and the counts are saved. The same pass stores each task's solve count and first blood (#626). Runs BOARD_REFRESH_MS after a solve, an account deletion or a deactivation, and from a cron as a backstop that
- * also picks up renamed members.
+ * removed, and the counts are saved. The same pass stores each task's solve count and first blood (#626). Runs
+ * BOARD_REFRESH_MS after a solve, an account deletion or a deactivation, and from a daily cron (03:00 WIB) as a backstop
+ * that also picks up renamed members. Not more often: each run reads every solve and solver, and on Convex Cloud those
+ * reads are billed database I/O.
  */
 export const rebuildBoard = internalAction({
   args: {},

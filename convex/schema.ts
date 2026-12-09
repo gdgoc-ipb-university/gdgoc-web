@@ -92,6 +92,15 @@ const leagueWorkFiles = v.array(v.object({ field: v.string(), uploadId: v.id("le
 export const leaguePaymentOutcome = v.union(
   v.literal("received"), v.literal("paid"), v.literal("unconfirmed"), v.literal("mismatch"), v.literal("unmatched"), v.literal("ignored"),
 );
+// The Tech League payment log (#838, leaguePaymentLog.ts): what happened, who did it, the way we learnt of it, and why an
+// event needs a person.
+export const leaguePaymentLogKind = v.union(
+  v.literal("locked"), v.literal("claimed"), v.literal("created"), v.literal("failed"), v.literal("timedOut"), v.literal("webhook"),
+  v.literal("paid"), v.literal("expired"), v.literal("markedPaid"), v.literal("payByExtended"), v.literal("withdrawn"),
+);
+export const leaguePaymentLogActor = v.union(v.literal("captain"), v.literal("staff"), v.literal("ngonlenin"), v.literal("system"));
+export const leaguePaymentLogSource = v.union(v.literal("captain"), v.literal("staff"), v.literal("api"), v.literal("webhook"), v.literal("poll"), v.literal("backfill"));
+export const leaguePaymentProblem = v.union(v.literal("failed"), v.literal("mismatch"), v.literal("unmatched"), v.literal("twice"));
 export const discordJoinStatus = v.union(v.literal("pending"), v.literal("joined"), v.literal("failed"));
 export const gogoSource = v.union(v.literal("staff"), v.literal("trusted"), v.literal("member"));
 export const gogoKind = v.union(v.literal("fact"), v.literal("rule"));
@@ -421,6 +430,45 @@ export default defineSchema({
   })
     .index("by_transaction", ["paymentTransactionId"])
     .index("by_outcome", ["outcome", "receivedAt"]),
+  // The payment log (#838), append-only: one row per thing that happened to a team's payment, written by `logPayment`
+  // (leaguePaymentLog.ts) in the same transaction as the change. `kind` is what happened, `actor` who did it (`actorId`
+  // the captain or staff member), `source` how we learnt of it: the captain's or staff's own call, Ngonlenin's answer
+  // to a create (`api`), a webhook, a status read (`poll`), or the backfill when the way is not stored. The attempt's
+  // facts are copied as they stood (`statusBefore` and `statusAfter`, the amounts, method, bank, our reference and
+  // Ngonlenin's ids); `amountRead` and `readStatus` are what a read of Ngonlenin said, `webhookOutcome` what came of a
+  // webhook. A VA number is kept only partly and a QR string never. `payBy` is a deadline Daftar set or staff moved
+  // (`payByBefore` the old one); `reason` is staff's reason, Ngonlenin's error or the refund note. `problem` marks what
+  // needs a person. `rebuilt` events were rebuilt from stored rows by `leaguePaymentLog:backfill`, which finds each one by
+  // its `key`. A webhook that names no attempt has no team.
+  leaguePaymentLog: defineTable({
+    season: v.string(), teamId: v.optional(v.id("leagueTeams")), paymentId: v.optional(v.id("leaguePayments")), kind: leaguePaymentLogKind, at: v.number(),
+    actor: leaguePaymentLogActor, actorId: v.optional(v.string()), source: leaguePaymentLogSource,
+    statusBefore: v.optional(leaguePaymentStatus), statusAfter: v.optional(leaguePaymentStatus),
+    amount: v.optional(v.number()), price: v.optional(v.number()), fee: v.optional(v.number()), amountRead: v.optional(v.number()), readStatus: v.optional(v.string()),
+    method: v.optional(leaguePaymentMethod), bank: v.optional(v.string()), wave: v.optional(leagueWave), reference: v.optional(v.string()),
+    transactionId: v.optional(v.string()), requestId: v.optional(v.string()), vaNumber: v.optional(v.string()), expiresAt: v.optional(v.number()),
+    payBy: v.optional(v.number()), payByBefore: v.optional(v.number()), reason: v.optional(v.string()),
+    webhookOutcome: v.optional(v.union(leaguePaymentOutcome, v.literal("duplicate"))), problem: v.optional(leaguePaymentProblem),
+    rebuilt: v.boolean(), key: v.optional(v.string()),
+  })
+    .index("by_team", ["teamId", "at"])
+    .index("by_season", ["season", "at"])
+    .index("by_kind", ["season", "kind", "at"])
+    .index("by_payment", ["paymentId", "at"])
+    .index("by_key", ["key"])
+    // A staff search for Ngonlenin's id finds the webhooks no attempt knows (#838).
+    .index("by_transaction", ["transactionId"]),
+  // Each team's payment log in one row (#838), rebuilt from its events whenever one is written, so the grouped log reads
+  // a row per team instead of the log: how many events of each kind, how many attempts and paid ones, the team's
+  // status (paid once an attempt is, else its latest attempt's, `none` before the first), the paid or latest total,
+  // failures and mismatches, and its first and last event.
+  leaguePaymentLogTeams: defineTable({
+    teamId: v.id("leagueTeams"), season: v.string(), events: v.number(), kinds: v.record(v.string(), v.number()),
+    attempts: v.number(), paid: v.number(), paidAt: v.optional(v.number()), status: v.union(leaguePaymentStatus, v.literal("none")), amount: v.optional(v.number()),
+    failures: v.number(), mismatches: v.number(), firstAt: v.number(), lastAt: v.number(), lastKind: leaguePaymentLogKind,
+  })
+    .index("by_team", ["teamId"])
+    .index("by_season", ["season", "lastAt"]),
   // What a Tech League team hands in (#180, PRD 8.6). `leagueSubmissions` was the team's draft while items were saved
   // one by one. Nothing writes it any more: a row left from then fills the team's first form once, and the table stays
   // so that data keeps validating.

@@ -5,9 +5,9 @@ import { registrationLabels, standingLabels, type RegistrationState, type TeamSt
 // `convex/leagueStaff.ts`.
 
 /** The page's tabs, as `?tab=` holds them; the first is the default. */
-export const staffTabs = ["tim", "pembayaran", "karya", "pengunduran"] as const;
+export const staffTabs = ["tim", "pembayaran", "log", "karya", "pengunduran"] as const;
 export type StaffTab = (typeof staffTabs)[number];
-export const staffTabLabels: Record<StaffTab, string> = { tim: "Tim", pembayaran: "Pembayaran", karya: "Karya", pengunduran: "Pengunduran diri" };
+export const staffTabLabels: Record<StaffTab, string> = { tim: "Tim", pembayaran: "Pembayaran", log: "Log pembayaran", karya: "Karya", pengunduran: "Pengunduran diri" };
 
 /** The Tim tab's registration filter, every team first, then the states in the order a team moves through them. */
 export const registrationFilters = ["all", "pending", "lapsed", "paid", "none"] as const satisfies readonly ("all" | RegistrationState)[];

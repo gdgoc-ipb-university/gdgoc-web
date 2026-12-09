@@ -33,7 +33,7 @@ const rows = [
 ];
 const season = { teams: 360, people: 1080, tracks: [{ track: "software", name: "Software Development", teams: 120, paid: 96, forming: 2 }, { track: "uiux", name: "UI/UX Design", teams: 120, paid: 96, forming: 0 }, { track: "business", name: "Business Plan", teams: 120, paid: 0, forming: 1 }] };
 const page = (shown: object[], extra: object = {}) => ({ rows: shown, counts: { none: 72, pending: 96, lapsed: 0, paid: 192 }, all: 360, total: 360, page: 1, pageSize: 25, pageCount: 15, season, ...extra });
-const summary = { teams: 360, payments: { attempts: 192, check: 1 }, works: 12, withdrawals: { all: 5, waiting: 2, removals: 1 } };
+const summary = { teams: 360, payments: { attempts: 192, check: 1, log: 640 }, works: 12, withdrawals: { all: 5, waiting: 2, removals: 1 } };
 // What the CSV and the import read: every team with its captain's email.
 const everyTeam = [
   { code: "ABC234", name: "Tim Hujan", trackName: "Software Development", standing: "complete", createdAt: 1, registration: null, lock: null, paid: null, captain: { name: "Rania Putri", email: "rania@example.com" }, members: [{ name: "Rania Putri", captain: true }], documents: { needed: 3, accepted: 0 }, accepted: false, withdrawnAt: null },
@@ -86,7 +86,7 @@ describe("Tech League for staff", () => {
     const tabs = within(screen.getByRole("navigation", { name: "Bagian Tech League" })).getAllByRole("link");
     expect(tabs.map((tab) => [tab.textContent, tab.getAttribute("href"), tab.getAttribute("aria-current")])).toEqual([
       ["Tim 360", "/dashboard/tech-league", "page"], ["Pembayaran 192", "/dashboard/tech-league?tab=pembayaran", null],
-      ["Karya 12", "/dashboard/tech-league?tab=karya", null], ["Pengunduran diri 5", "/dashboard/tech-league?tab=pengunduran", null],
+      ["Log pembayaran 640", "/dashboard/tech-league?tab=log", null], ["Karya 12", "/dashboard/tech-league?tab=karya", null], ["Pengunduran diri 5", "/dashboard/tech-league?tab=pengunduran", null],
     ]);
     const needs = screen.getByText(/^Perlu ditangani/).closest("p")!;
     expect(needs.textContent).toBe("Perlu ditangani: 1 pembayaran perlu dicek · 2 pengunduran diri menunggu keputusan, termasuk 1 pengeluaran anggota.");
@@ -162,7 +162,7 @@ describe("Tech League for staff", () => {
     window.history.replaceState(null, "", "/dashboard/tech-league?tab=pengunduran");
     answer = (name) => name === "leagueStaff:summary" ? { ...summary, withdrawals: null } : page([rows[0]]);
     show(["league.view"]);
-    expect(within(screen.getByRole("navigation", { name: "Bagian Tech League" })).getAllByRole("link").map((tab) => tab.textContent)).toEqual(["Tim 360", "Pembayaran 192", "Karya 12"]);
+    expect(within(screen.getByRole("navigation", { name: "Bagian Tech League" })).getAllByRole("link").map((tab) => tab.textContent)).toEqual(["Tim 360", "Pembayaran 192", "Log pembayaran 640", "Karya 12"]);
     expect(screen.getByRole("heading", { name: "Belum ada akses ke halaman ini." })).toBeTruthy();
     expect(screen.getByText(/^Perlu ditangani/).closest("p")!.textContent).toBe("Perlu ditangani: 1 pembayaran perlu dicek.");
     cleanup();

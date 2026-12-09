@@ -5,6 +5,7 @@ import { internal } from "./_generated/api";
 import type { Doc, Id } from "./_generated/dataModel";
 import { participantAccess, requirePermission } from "./access";
 import { logAccess } from "./accessLog";
+import { logPayment } from "./leaguePaymentLog";
 import { authComponent } from "./auth";
 import { leaguePaymentTest, myTeam, profileName, requireNoMaintenance } from "./league";
 import { amountDue, chargeFor, chargeOf, defaultExpiryMs, isLive, isVaBank, maxAttemptsPerHour, newPaymentReference, payByExtension, qrisLifetimeMs, vaBanksFor } from "../src/lib/league-payment";
@@ -69,14 +70,17 @@ export const pay = mutation({
     const price = amountDue(lock, test);
     if (price === null) fail("NO_PRICE", "Harga gelombang timmu belum ditetapkan panitia.");
     if (method === "va" ? !bank || !isVaBank(bank, config.api) : bank !== undefined) fail("VALIDATION", "Pilih bank untuk virtual account.");
-    for (const attempt of attempts) {
-      if (attempt.status === "claimed") await ctx.db.patch(attempt._id, { status: "failed", error: "Tidak ada jawaban dari Ngonlenin; hasilnya tidak diketahui.", updatedAt: now });
+    for (const attempt of attempts.filter((row) => row.status === "claimed")) {
+      const error = "Tidak ada jawaban dari Ngonlenin; hasilnya tidak diketahui.";
+      await ctx.db.patch(attempt._id, { status: "failed", error, updatedAt: now });
+      await logPayment(ctx, { attempt, kind: "timedOut", actor: "system", source: "captain", statusBefore: "claimed", statusAfter: "failed", reason: error, problem: "failed", key: `fail:${attempt._id}` });
     }
     const { fee, total } = chargeFor(price, method);
     const paymentId = await ctx.db.insert("leaguePayments", {
       teamId: team._id, season: leagueSeason, reference: newPaymentReference(), status: "claimed", method, ...(bank ? { bank } : {}), amount: total, price, fee, wave: lock.wave,
       startedBy: user._id, createdAt: now, updatedAt: now,
     });
+    await logPayment(ctx, { attempt: (await ctx.db.get(paymentId))!, kind: "claimed", actor: "captain", actorId: user._id, source: "captain", statusAfter: "claimed", key: `claim:${paymentId}` });
     await ctx.scheduler.runAfter(0, internal.leaguePayments.create, { paymentId });
     return paymentId;
   },
@@ -168,7 +172,7 @@ export const create = internalAction({
       return;
     }
     if (!result.ok) {
-      await ctx.runMutation(internal.leaguePayments.release, { paymentId, error: failureText(result) });
+      await ctx.runMutation(internal.leaguePayments.release, { paymentId, error: failureText(result), by: "ngonlenin" });
       return;
     }
     const { paymentTransactionId, status, requestId, qrCode, vaNumber, paymentUrl, expiresAt } = result.data;
@@ -182,7 +186,7 @@ const optionalText = v.union(v.string(), v.null());
  * Stores Ngonlenin's payment on its claim, which becomes pending until `expiresAt`: when Ngonlenin leaves it out, as it
  * does for every QRIS code, 5 minutes for QRIS (`qrisLifetimeMs`, #675, #834) and 60 minutes for a virtual account. An answer with no QR string or VA number to show, or that Ngonlenin already calls failed, is failed with
  * Ngonlenin's status and request id as the reason. A claim already marked failed for taking too long keeps that status
- * but gets the transaction id, so a payment on it is still found.
+ * but gets the transaction id, so a payment on it is still found. Each answer is one event in the payment log (#838).
  */
 export const store = internalMutation({
   args: {
@@ -199,19 +203,27 @@ export const store = internalMutation({
       expiresAt: expiresAt ?? now + (row.method === "qris" ? qrisLifetimeMs : defaultExpiryMs), updatedAt: now,
     };
     const why = `status ${status}${requestId ? `, request ${requestId}` : ""}`;
-    if (row.status !== "claimed") await ctx.db.patch(paymentId, details);
-    else if (paymentState(status) === "failed") await ctx.db.patch(paymentId, { ...details, status: "failed", error: `Ngonlenin gagal membuat pembayaran (${why}).` });
-    else if (!shown) await ctx.db.patch(paymentId, { ...details, status: "failed", error: `Ngonlenin tidak mengirim kode pembayaran (${why}).` });
-    else await ctx.db.patch(paymentId, { ...details, status: "pending" });
+    const error = row.status !== "claimed" ? undefined
+      : paymentState(status) === "failed" ? `Ngonlenin gagal membuat pembayaran (${why}).` : !shown ? `Ngonlenin tidak mengirim kode pembayaran (${why}).` : undefined;
+    const next = row.status !== "claimed" ? row.status : error ? "failed" : "pending";
+    await ctx.db.patch(paymentId, { ...details, ...(row.status === "claimed" ? { status: next } : {}), ...(error ? { error } : {}) });
+    await logPayment(ctx, {
+      attempt: { ...row, ...details }, kind: error ? "failed" : "created", actor: "ngonlenin", source: "api", statusBefore: row.status, statusAfter: next,
+      requestId: requestId ?? undefined, reason: error ?? (row.status === "claimed" ? undefined : "Jawaban datang setelah percobaan ditandai gagal."),
+      ...(error ? { problem: "failed" as const, key: `fail:${paymentId}` } : { key: `create:${paymentId}` }),
+    });
   },
 });
 
-/** A failed call releases its claim, so the captain can try again at once. */
+/** A failed call releases its claim, so the captain can try again at once. `by` says Ngonlenin refused, not our side. */
 export const release = internalMutation({
-  args: { paymentId: v.id("leaguePayments"), error: v.string() },
-  handler: async (ctx, { paymentId, error }) => {
+  args: { paymentId: v.id("leaguePayments"), error: v.string(), by: v.optional(v.literal("ngonlenin")) },
+  handler: async (ctx, { paymentId, error, by }) => {
     const row = await ctx.db.get(paymentId);
-    if (row?.status === "claimed") await ctx.db.patch(paymentId, { status: "failed", error: error.slice(0, 500), updatedAt: Date.now() });
+    if (row?.status !== "claimed") return;
+    const reason = error.slice(0, 500);
+    await ctx.db.patch(paymentId, { status: "failed", error: reason, updatedAt: Date.now() });
+    await logPayment(ctx, { attempt: row, kind: "failed", actor: by ?? "system", source: "api", statusBefore: "claimed", statusAfter: "failed", reason, problem: "failed", key: `fail:${paymentId}` });
   },
 });
 
@@ -359,6 +371,7 @@ export const markPaid = mutation({
       startedBy: user._id, createdAt: now, updatedAt: now, paidAt: now, confirmedVia: "staff", confirmedBy: user._id, reason: why,
     });
     await logAccess(ctx, { actorId: user._id, targetId: team.captainId ?? "", change: "leaguePaid", from: team.name, to: why });
+    await logPayment(ctx, { attempt: (await ctx.db.get(paymentId))!, kind: "markedPaid", actor: "staff", actorId: user._id, source: "staff", statusAfter: "paid", reason: why, key: `paid:${paymentId}` });
     return paymentId;
   },
 });
@@ -399,7 +412,8 @@ async function extendPayByOf(ctx: MutationCtx, actorId: string, team: Doc<"leagu
   const from = payByOf(lock);
   const payBy = from + days * day;
   await ctx.db.patch(team._id, { registrationLock: { ...lock, payBy }, updatedAt: Date.now() });
-  await logAccess(ctx, { actorId, targetId: team.captainId ?? "", change: "leaguePayBy", from: team.name, to: why, detail: `${from},${payBy}` });
+  const accessId = await logAccess(ctx, { actorId, targetId: team.captainId ?? "", change: "leaguePayBy", from: team.name, to: why, detail: `${from},${payBy}` });
+  await logPayment(ctx, { teamId: team._id, season: team.season, kind: "payByExtended", actor: "staff", actorId, source: "staff", wave: lock.wave, payByBefore: from, payBy, reason: why, key: `access:${accessId}` });
   return payBy;
 }
 

@@ -169,7 +169,7 @@ describe("the tab counts", () => {
     await t.run((ctx) => ctx.db.insert("leagueWithdrawals", { teamId: twice.teamId, season: leagueSeason, ownerId: twice.people[1].id, kind: "member", key: "m", name: "surat.pdf", size: 100, state: "refused", createdAt: 1, checkedAt: 1 }));
 
     expect(await owner.query(api.leagueStaff.summary, {})).toEqual({
-      teams: 2, payments: { attempts: 3, check: 2 }, works: 1, withdrawals: { all: 2, waiting: 1, removals: 1 },
+      teams: 2, payments: { attempts: 3, check: 2, log: 0 }, works: 1, withdrawals: { all: 2, waiting: 1, removals: 1 },
     });
     // Without league.withdrawals.review, no withdrawal counts.
     const viewer = await account(t, "lihat@example.com", { participant: false, member: true });

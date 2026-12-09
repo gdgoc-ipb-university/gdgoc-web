@@ -54,12 +54,13 @@ describe("the price block (#463)", () => {
   });
 
   it("renders the server's wave, then re-reads the clock in the browser past a boundary", () => {
-    // Rendered at 23.00 WIB on the early wave's last day; read at 01.00 WIB the next day.
+    // Rendered at 23.00 WIB on the early wave's last day; read at 01.00 WIB the next day, in the break before regular
+    // opens at 10.00 WIB (#825).
     const rendered = at("2026-12-09T23:00:00");
     clock(at("2026-12-10T01:00:00"));
     expect(renderToString(<LeaguePrices renderedAt={rendered} waves={priced} />)).toContain("Harga gelombang awal berlaku sampai Rabu, 9 Desember.");
     const { container } = render(<LeaguePrices renderedAt={rendered} waves={priced} />);
-    expect(container.querySelector(".league-fees-now")?.textContent).toBe("Harga gelombang reguler berlaku sampai Senin, 4 Januari.");
+    expect(container.querySelector(".league-fees-now")?.textContent).toBe("Harga gelombang reguler berlaku mulai Kamis, 10 Desember pukul 10.00 WIB sampai Senin, 4 Januari.");
     expect(container.querySelector('[data-state="past"]')?.textContent).toContain("Berakhir");
   });
 });

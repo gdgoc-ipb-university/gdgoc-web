@@ -144,7 +144,7 @@ describe("paying a team's registration", () => {
       amount: qris.total, method: "qris", customerName: "Nama kapten", customerEmail: "kapten@example.com", externalId: row.reference,
       returnUrl: "https://league.example.com/daftar", gatewayFeePaidByMerchant: true,
     }]);
-    // Ngonlenin sends no expiry for QRIS: the code lives 150 seconds from its answer (#675).
+    // Ngonlenin sends no expiry for QRIS: the code lives 5 minutes from its answer (#675, #834).
     expect(row).toMatchObject({ status: "pending", paymentTransactionId: "0193a1b2-0000-7000-8000-000000000001", expiresAt: Date.now() + qrisLifetimeMs });
     expect(await captain.query(api.leaguePayments.current, {})).toMatchObject({ status: "pending", method: "qris", amount: qris.total, price: 150000, fee: qris.fee, reference: row.reference, qrCode: row.qrCode });
     // Teammates see that the captain pays, never the QR.
@@ -687,6 +687,109 @@ describe("payments for staff", () => {
     const owner = await staff(t);
     expect(await owner.mutation(api.leaguePayments.exportPayments, {})).toBe(1);
     expect(await accessLog(t)).toMatchObject([{ actorId: owner.id, targetId: "", change: "leaguePaymentsExport", from: "", to: "1" }]);
+  });
+});
+
+describe("extending a team's deadline to pay (#835)", () => {
+  const day = 86_400_000;
+  const extend = (owner: Awaited<ReturnType<typeof staff>>, teamId: string, days = 1, reason = "Kendala bank kapten") =>
+    owner.mutation(api.leaguePayments.extendPayBy, { teamId: teamId as Id<"leagueTeams">, days, reason });
+  const lockOf = async (t: Test, teamId: string) => (await t.run((ctx) => ctx.db.get(teamId as Id<"leagueTeams">)))!.registrationLock!;
+
+  it("moves the stored deadline by whole days from where it stands, keeps the wave and price, and logs it", async () => {
+    const { t, captain, teamId } = await world();
+    const owner = await staff(t);
+    const before = await lockOf(t, teamId);
+    expect(before.payBy).toBeDefined();
+    const payBy = await extend(owner, teamId, 2, "  Kendala bank kapten  ");
+    expect(payBy).toBe(before.payBy! + 2 * day);
+    expect(await lockOf(t, teamId)).toEqual({ ...before, payBy });
+    expect(await accessLog(t)).toMatchObject([{ actorId: owner.id, targetId: captain.id, change: "leaguePayBy", from: "Tim Hujan", to: "Kendala bank kapten", detail: `${before.payBy},${payBy}` }]);
+    // A second extension counts from the new deadline.
+    expect(await extend(owner, teamId)).toBe(payBy + day);
+  });
+
+  it("counts from payByBeforeOpen for a team that registered before payment opened", async () => {
+    const { t, teamId } = await world();
+    const owner = await staff(t);
+    const early = { ...(await lockOf(t, teamId)) };
+    delete early.payBy;
+    await t.run((ctx) => ctx.db.patch(teamId as Id<"leagueTeams">, { registrationLock: early }));
+    expect(await extend(owner, teamId)).toBe(Date.parse("2026-12-13T23:59:59.999+07:00"));
+    expect(await accessLog(t)).toMatchObject([{ detail: `${Date.parse("2026-12-12T23:59:59.999+07:00")},${Date.parse("2026-12-13T23:59:59.999+07:00")}` }]);
+  });
+
+  it("makes a lapsed team payable again, and Daftar keeps the wave and price while the extension holds", async () => {
+    const { t, captain, teamId, attempts } = await world();
+    const owner = await staff(t);
+    const before = await lockOf(t, teamId);
+    vi.setSystemTime(before.payBy! + minute);
+    await expect(captain.mutation(api.leaguePayments.pay, { method: "qris" })).rejects.toMatchObject(refused("NOT_REGISTERED"));
+    const page = { search: "", track: "all" as const, standing: "all" as const, registration: "all" as const, page: 1, pageSize: 25 };
+    expect((await owner.query(api.leagueStaff.teams, page)).rows[0]).toMatchObject({ registration: "lapsed" });
+    const payBy = await extend(owner, teamId);
+    expect((await owner.query(api.leagueStaff.teams, page)).rows[0]).toMatchObject({ registration: "pending", lock: { payBy } });
+    // A Daftar now would lock today's price; the extended lock holds instead.
+    wave.price = 160000;
+    await captain.mutation(api.league.register, { accepted: true });
+    expect(await lockOf(t, teamId)).toEqual({ ...before, payBy });
+    await captain.mutation(api.leaguePayments.pay, { method: "qris" });
+    expect(await attempts()).toMatchObject([{ status: "claimed", price: 150000, wave: "regular" }]);
+  });
+
+  it("refuses a paid team, a withdrawn team, a team that has not pressed Daftar, bad days or no reason, and anyone without league.manage", async () => {
+    const { t, captain, member, teamId } = await world();
+    const owner = await staff(t);
+    const before = await lockOf(t, teamId);
+    for (const days of [0, 1.5, 15]) await expect(extend(owner, teamId, days)).rejects.toMatchObject(refused("VALIDATION"));
+    await expect(extend(owner, teamId, 1, "   ")).rejects.toMatchObject(refused("VALIDATION"));
+    await expect(extend(owner, teamId, 1, "x".repeat(501))).rejects.toMatchObject(refused("VALIDATION"));
+    for (const caller of [captain, member]) await expect(caller.mutation(api.leaguePayments.extendPayBy, { teamId: teamId as Id<"leagueTeams">, days: 1, reason: "Minta" })).rejects.toThrow();
+    await expect(captain.query(api.leaguePayments.payByExtendable, {})).rejects.toThrow();
+    await t.run((ctx) => ctx.db.patch(teamId as Id<"leagueTeams">, { withdrawnAt: Date.now() }));
+    await expect(extend(owner, teamId)).rejects.toMatchObject(refused("WITHDRAWN"));
+    await t.run((ctx) => ctx.db.patch(teamId as Id<"leagueTeams">, { withdrawnAt: undefined }));
+    await t.run((ctx) => ctx.db.insert("leaguePayments", {
+      teamId: teamId as Id<"leagueTeams">, season: leagueSeason, reference: "TL23456789ABCDEFGHJK", status: "paid", method: "transfer", amount: 150000, wave: "regular",
+      startedBy: "staff", createdAt: Date.now(), updatedAt: Date.now(), paidAt: Date.now(), confirmedVia: "staff", confirmedBy: "staff", reason: "Transfer BCA",
+    }));
+    await expect(extend(owner, teamId)).rejects.toMatchObject(refused("PAID"));
+    const other = await account(t, "lain@example.com");
+    const unregistered = await other.mutation(api.league.create, { name: "Tim Angin", track: "software" });
+    await expect(extend(owner, unregistered)).rejects.toMatchObject(refused("NOT_REGISTERED"));
+    expect(await lockOf(t, teamId)).toEqual(before);
+    expect(await accessLog(t)).toEqual([]);
+  });
+
+  it("extends all at once only the teams that qualify, at most 100 a call", async () => {
+    const { t, teamId } = await world();
+    const owner = await staff(t);
+    const lock = await lockOf(t, teamId);
+    const now = Date.now();
+    const team = (name: string, extra: object) => t.run((ctx) => ctx.db.insert("leagueTeams", {
+      season: leagueSeason, name, track: "software", code: name.slice(4, 10).toUpperCase().padEnd(6, "X"), inviteToken: name, createdBy: "staff", createdAt: now, updatedAt: now, ...extra,
+    }));
+    const lapsed = await team("Tim Lewat", { registrationLock: { ...lock, payBy: now - minute } });
+    const imported = await team("Tim Impor", { registrationLock: lock, registration: { paid: true, importedAt: now, importedBy: "staff" } });
+    const transferred = await team("Tim Transfer", { registrationLock: lock });
+    await t.run((ctx) => ctx.db.insert("leaguePayments", {
+      teamId: transferred, season: leagueSeason, reference: "TL23456789ABCDEFGHJK", status: "paid", method: "transfer", amount: 150000, wave: "regular",
+      startedBy: "staff", createdAt: now, updatedAt: now, paidAt: now, confirmedVia: "staff", confirmedBy: "staff", reason: "Transfer BCA",
+    }));
+    const withdrawn = await team("Tim Mundur", { registrationLock: lock, withdrawnAt: now });
+    const unregistered = await team("Tim Angin", {});
+    expect(await owner.query(api.leaguePayments.payByExtendable, {})).toEqual([
+      { _id: lapsed, name: "Tim Lewat", payBy: now - minute }, { _id: teamId, name: "Tim Hujan", payBy: lock.payBy },
+    ]);
+    const all = [teamId as Id<"leagueTeams">, lapsed, imported, transferred, withdrawn, unregistered];
+    const extendAll = (teamIds: Id<"leagueTeams">[]) => owner.mutation(api.leaguePayments.extendPayByAll, { teamIds, days: 3, reason: "Ngonlenin gangguan" });
+    await expect(extendAll(Array(101).fill(lapsed))).rejects.toMatchObject(refused("VALIDATION"));
+    expect(await extendAll(all)).toEqual({ extended: 2, skipped: 4 });
+    expect((await lockOf(t, teamId)).payBy).toBe(lock.payBy! + 3 * day);
+    expect((await lockOf(t, lapsed)).payBy).toBe(now - minute + 3 * day);
+    for (const id of [imported, transferred, withdrawn]) expect(await lockOf(t, id)).toEqual(lock);
+    expect((await t.run((ctx) => ctx.db.get(unregistered)))!.registrationLock).toBeUndefined();
+    expect((await accessLog(t)).map((row) => [row.change, row.from])).toEqual([["leaguePayBy", "Tim Hujan"], ["leaguePayBy", "Tim Lewat"]]);
   });
 });
 

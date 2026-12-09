@@ -19,7 +19,7 @@ const emptyAreas: Record<AccessArea, string | null> = {
   access: "Peran yang dibuat, diubah, diberikan atau dicabut, dan akses seperti peninjau, penilai tugas, atau penjaga pintu tercatat di sini.",
   members: "Status akun, peran komunitas, koreksi profil, foto, kartu anggota, dan buka-tutup oprec member tercatat di sini.",
   programs: "Peran dan status peserta program, email pendaftaran yang diperbaiki, dan mentor tercatat di sini.",
-  league: "Tandai lunas lewat transfer, unduhan berkas dan CSV, serta keputusan dokumen dan pengunduran diri Tech League tercatat di sini.",
+  league: "Tandai lunas lewat transfer, batas bayar yang diperpanjang, unduhan berkas dan CSV, serta keputusan dokumen dan pengunduran diri Tech League tercatat di sini.",
 };
 
 /**

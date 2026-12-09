@@ -7,7 +7,7 @@ import { participantAccess, requirePermission } from "./access";
 import { logAccess } from "./accessLog";
 import { authComponent } from "./auth";
 import { leaguePaymentTest, myTeam, profileName, requireNoMaintenance } from "./league";
-import { amountDue, chargeFor, chargeOf, defaultExpiryMs, isLive, isVaBank, maxAttemptsPerHour, newPaymentReference, qrisLifetimeMs, vaBanksFor } from "../src/lib/league-payment";
+import { amountDue, chargeFor, chargeOf, defaultExpiryMs, isLive, isVaBank, maxAttemptsPerHour, newPaymentReference, payByExtension, qrisLifetimeMs, vaBanksFor } from "../src/lib/league-payment";
 import { jakartaStamp, leagueSeason } from "../src/lib/league-team";
 import { inPaymentFilter, paymentFilters, type PaymentFilter } from "../src/lib/league-staff";
 import { matchesSearch } from "../src/lib/list-params";
@@ -360,6 +360,101 @@ export const markPaid = mutation({
     });
     await logAccess(ctx, { actorId: user._id, targetId: team.captainId ?? "", change: "leaguePaid", from: team.name, to: why });
     return paymentId;
+  },
+});
+
+const day = 86_400_000;
+
+/**
+ * Why "Perpanjang batas bayar" (#835) cannot extend a team's deadline, or null when it can: the team must have pressed
+ * "Daftar" and be neither paid nor withdrawn. A lapsed deadline can be extended; that makes the team payable again.
+ */
+function payByRefusal(team: Doc<"leagueTeams">, paid: boolean): [string, string] | null {
+  if (!team.registrationLock) return ["NOT_REGISTERED", "Tim ini belum menekan Daftar, jadi belum punya batas bayar."];
+  if (paid) return ["PAID", "Tim ini sudah lunas."];
+  if (team.withdrawnAt) return ["WITHDRAWN", "Tim ini sudah mengundurkan diri."];
+  return null;
+}
+
+/** The days and reason of an extension, checked; the reason trimmed. */
+function extensionOf(days: number, reason: string) {
+  if (!Number.isInteger(days) || days < 1 || days > payByExtension.maxDays) fail("VALIDATION", `Perpanjang 1 sampai ${payByExtension.maxDays} hari.`);
+  const why = reason.trim();
+  if (!why) fail("VALIDATION", "Tulis alasannya, misalnya permintaan tim atau kendala pembayaran.");
+  if (why.length > 500) fail("VALIDATION", "Alasan maksimal 500 karakter.");
+  return why;
+}
+
+/** Whether a team has paid: imported as paid, or an attempt paid. */
+async function hasPaid(ctx: QueryCtx | MutationCtx, team: Doc<"leagueTeams">) {
+  return Boolean(team.registration?.paid) || (await attemptsOf(ctx, team._id)).some((attempt) => attempt.status === "paid");
+}
+
+/**
+ * Moves a team's deadline `days` later than it stands, open or lapsed, keeping the wave and price "Daftar" locked, and
+ * logs the team, the old and new deadline and why. Returns the new deadline.
+ */
+async function extendPayByOf(ctx: MutationCtx, actorId: string, team: Doc<"leagueTeams">, days: number, why: string) {
+  const lock = team.registrationLock!;
+  const from = payByOf(lock);
+  const payBy = from + days * day;
+  await ctx.db.patch(team._id, { registrationLock: { ...lock, payBy }, updatedAt: Date.now() });
+  await logAccess(ctx, { actorId, targetId: team.captainId ?? "", change: "leaguePayBy", from: team.name, to: why, detail: `${from},${payBy}` });
+  return payBy;
+}
+
+/**
+ * "Perpanjang batas bayar" (#835): staff give one registered, unpaid team that has not withdrawn `days` more whole days
+ * to pay, from its deadline as it stands, with why. A lapsed deadline becomes payable again, so "Daftar" keeps the
+ * wave and price it locked. Returns the new deadline.
+ */
+export const extendPayBy = mutation({
+  args: { teamId: v.id("leagueTeams"), days: v.number(), reason: v.string() },
+  handler: async (ctx, { teamId, days, reason }) => {
+    const { user } = await requirePermission(ctx, "league.manage");
+    const team = await ctx.db.get(teamId);
+    if (!team || team.season !== leagueSeason) fail("NOT_FOUND", "Tim tidak ditemukan.");
+    const why = extensionOf(days, reason);
+    const refused = payByRefusal(team, await hasPaid(ctx, team));
+    if (refused) fail(...refused);
+    return extendPayByOf(ctx, user._id, team, days, why);
+  },
+});
+
+/** The teams "Perpanjang semua" would extend (#835), with each deadline as it stands, soonest first. */
+export const payByExtendable = query({
+  args: {},
+  handler: async (ctx) => {
+    await requirePermission(ctx, "league.manage");
+    const [teams, payments] = await Promise.all([
+      ctx.db.query("leagueTeams").withIndex("by_season", (q) => q.eq("season", leagueSeason)).collect(),
+      ctx.db.query("leaguePayments").withIndex("by_season", (q) => q.eq("season", leagueSeason)).collect(),
+    ]);
+    const paid = new Set(payments.filter((row) => row.status === "paid").map((row) => row.teamId));
+    return teams.filter((team) => !payByRefusal(team, Boolean(team.registration?.paid) || paid.has(team._id)))
+      .map((team) => ({ _id: team._id, name: team.name, payBy: payByOf(team.registrationLock!) }))
+      .sort((a, b) => a.payBy - b.payBy);
+  },
+});
+
+/**
+ * "Perpanjang semua" (#835): `extendPayBy` for the teams staff confirmed, at most `payByExtension.batch` a call. A team
+ * that no longer qualifies (paid or withdrawn since) is skipped. Returns how many were extended and skipped.
+ */
+export const extendPayByAll = mutation({
+  args: { teamIds: v.array(v.id("leagueTeams")), days: v.number(), reason: v.string() },
+  handler: async (ctx, { teamIds, days, reason }) => {
+    const { user } = await requirePermission(ctx, "league.manage");
+    if (teamIds.length > payByExtension.batch) fail("VALIDATION", `Paling banyak ${payByExtension.batch} tim sekali simpan.`);
+    const why = extensionOf(days, reason);
+    let extended = 0;
+    for (const teamId of new Set(teamIds)) {
+      const team = await ctx.db.get(teamId);
+      if (!team || team.season !== leagueSeason || payByRefusal(team, await hasPaid(ctx, team))) continue;
+      await extendPayByOf(ctx, user._id, team, days, why);
+      extended++;
+    }
+    return { extended, skipped: teamIds.length - extended };
   },
 });
 

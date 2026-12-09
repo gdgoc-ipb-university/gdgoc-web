@@ -49,6 +49,12 @@ export const defaultExpiryMs = 60 * 60_000;
  * Ngonlenin's answer; an expiry Ngonlenin does send wins.
  */
 export const qrisLifetimeMs = 300_000;
+
+/**
+ * "Perpanjang batas bayar" (#835): staff move a team's deadline to pay by whole days, at most `maxDays` at a time, and
+ * "Perpanjang semua" sends the teams it extends `batch` at a time.
+ */
+export const payByExtension = { maxDays: 14, batch: 100 } as const;
 /**
  * After a payment expires it is still read each minute for this long, then marked expired, so a payment the gateway
  * confirms late, after the captain already has a new code, still counts (#675).

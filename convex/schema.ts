@@ -38,6 +38,9 @@ export const accessChange = v.union(
   // Staff marked a Tech League team paid by a backup bank transfer (#461): the team's name in `from`, the reason in `to`,
   // and its captain as the target. Or downloaded the payments CSV: the row count in `to`, about no one.
   v.literal("leaguePaid"), v.literal("leaguePaymentsExport"),
+  // Staff extended a Tech League team's deadline to pay (#835): the team's name in `from`, the reason in `to`, the old
+  // and new deadline in `detail` ("<ms>,<ms>"), and its captain as the target.
+  v.literal("leaguePayBy"),
   // Staff fetched a file a Tech League team handed in (#180): the team's name in `from`, the stored file name in `to`,
   // and its captain as the target.
   v.literal("leagueFileDownload"),
@@ -334,7 +337,8 @@ export default defineSchema({
   // part of it (`guidebookAccepted`: it joins once the guidebook of the team's category is set, `guidebookFor`; absent on locks from before), and
   // `payBy`, the deadline to pay, stored only when payment was already open. A team that registered before payment opened
   // on 7 December has none: it keeps the deadline it was shown, `techLeagueFees.payment.payByBeforeOpen` (`payByOf`). The
-  // lock lapses unpaid after the deadline, and Daftar then locks the wave of that day.
+  // lock lapses unpaid after the deadline, and Daftar then locks the wave of that day. Staff can move `payBy` later by
+  // whole days, open or lapsed ("Perpanjang batas bayar", #835).
   leagueTeams: defineTable({
     season: v.string(), name: v.string(), track: leagueTrack, code: v.string(), inviteToken: v.string(), captainId: v.optional(v.string()),
     submittedAt: v.optional(v.number()), createdBy: v.string(), createdAt: v.number(), updatedAt: v.number(),

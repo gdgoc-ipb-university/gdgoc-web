@@ -1,9 +1,10 @@
+import { wibLabel } from "./league-time";
 import { memberTagLabel, type MemberType } from "./onboarding";
 import { isPermission, permissionCatalog } from "./permissions";
 import { profileFieldsLabel } from "./profile-edit";
 
 export type AccessEntry = {
-  change: "role" | "reviewer" | "active" | "memberType" | "assignmentReviewer" | "deleted" | "tagConfirmed" | "tagSelfChanged" | "enrolmentRole" | "enrolmentStatus" | "enrolmentEmail" | "card" | "gatheringHelper" | "techSupportHandler" | "photo" | "cohortMentor" | "cardIssued" | "profile" | "memberOprec" | "memberOprecMessage" | "leaguePaid" | "leaguePaymentsExport" | "leagueFileDownload" | "leagueDocumentReviewer" | "leagueDocumentReview" | "leagueDocumentDownload" | "leagueWithdrawalDecision" | "leagueWithdrawalDownload" | "gogoModerator"
+  change: "role" | "reviewer" | "active" | "memberType" | "assignmentReviewer" | "deleted" | "tagConfirmed" | "tagSelfChanged" | "enrolmentRole" | "enrolmentStatus" | "enrolmentEmail" | "card" | "gatheringHelper" | "techSupportHandler" | "photo" | "cohortMentor" | "cardIssued" | "profile" | "memberOprec" | "memberOprecMessage" | "leaguePaid" | "leaguePaymentsExport" | "leaguePayBy" | "leagueFileDownload" | "leagueDocumentReviewer" | "leagueDocumentReview" | "leagueDocumentDownload" | "leagueWithdrawalDecision" | "leagueWithdrawalDownload" | "gogoModerator"
     | "roleCreated" | "roleUpdated" | "roleDeleted" | "roleAssigned" | "roleRemoved" | "viewAsStarted" | "viewAsEnded";
   from: string; to: string; detail?: string | null; actor: string | null; target: string | null; assignment: { title: string | null } | null;
   cohort?: { name: string | null; roles: { key: string; name: string }[] } | null;
@@ -61,7 +62,7 @@ export const accessAreaChanges: Record<Exclude<AccessArea, "all">, readonly Acce
   access: ["role", "reviewer", "assignmentReviewer", "techSupportHandler", "leagueDocumentReviewer", "gogoModerator", "gatheringHelper", "roleCreated", "roleUpdated", "roleDeleted", "roleAssigned", "roleRemoved", "viewAsStarted", "viewAsEnded"],
   members: ["active", "deleted", "memberType", "tagConfirmed", "tagSelfChanged", "profile", "photo", "card", "cardIssued", "memberOprec", "memberOprecMessage"],
   programs: ["enrolmentRole", "enrolmentStatus", "enrolmentEmail", "cohortMentor"],
-  league: ["leaguePaid", "leaguePaymentsExport", "leagueFileDownload", "leagueDocumentReview", "leagueDocumentDownload", "leagueWithdrawalDecision", "leagueWithdrawalDownload"],
+  league: ["leaguePaid", "leaguePayBy", "leaguePaymentsExport", "leagueFileDownload", "leagueDocumentReview", "leagueDocumentDownload", "leagueWithdrawalDecision", "leagueWithdrawalDownload"],
 };
 
 /** One log row as a sentence, e.g. "Aldio Lisafron menjadikan Rania Putri admin." Deleted accounts have no name left. */
@@ -104,6 +105,11 @@ function changeSentence(entry: AccessEntry) {
     case "memberOprec": return entry.to === "open" ? `${actor} membuka oprec member.` : `${actor} menutup oprec member.`;
     case "memberOprecMessage": return entry.to ? `${actor} mengubah pesan oprec member menjadi “${entry.to}”.` : `${actor} menghapus pesan oprec member.`;
     case "leaguePaid": return `${actor} menandai tim Tech League “${entry.from}” lunas lewat transfer bank, dengan alasan “${entry.to}”.`;
+    case "leaguePayBy": {
+      const [from, to] = (entry.detail ?? "").split(",").map(Number);
+      const moved = from && to ? ` dari ${wibLabel(from)} menjadi ${wibLabel(to)}` : "";
+      return `${actor} memperpanjang batas bayar tim Tech League “${entry.from}”${moved}, dengan alasan “${entry.to}”.`;
+    }
     case "leaguePaymentsExport": return `${actor} mengunduh CSV pembayaran Tech League (${entry.to} baris).`;
     case "leagueFileDownload": return `${actor} mengunduh berkas karya tim Tech League “${entry.from}” (${entry.to}).`;
     case "leagueDocumentReviewer": return entry.to === "on" ? `${actor} memberi ${target} akses pemeriksa dokumen Tech League.` : `${actor} mencabut akses pemeriksa dokumen Tech League dari ${target}.`;

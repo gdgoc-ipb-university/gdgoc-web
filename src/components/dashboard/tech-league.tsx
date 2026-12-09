@@ -17,7 +17,7 @@ import { LoadingPanel, dateLabel } from "../appreciation/shared";
 import { PixelIcon } from "../pixel-icons";
 import { Select } from "../select";
 import { DashboardDialog, DialogContent, DialogFooter, Pagination, useKeptResult } from "./data-table";
-import { LeaguePayments, MarkPaid, downloadCsv } from "./league-payments";
+import { ExtendAllPayBy, ExtendPayBy, LeaguePayments, MarkPaid, downloadCsv } from "./league-payments";
 import { LeagueWithdrawals } from "./league-withdrawals";
 import { LeagueWorks } from "./league-works";
 import { ListEmpty, ListSearch, StateTabs, useListParams, useServerPage } from "./list-tools";
@@ -79,7 +79,7 @@ function TechLeague() {
       </Link>)}
     </nav>
     <div className="dash-league-panel">
-      {tab === "tim" ? <Teams list={list} removalsHref={decides ? tabHref("pengunduran") : null} />
+      {tab === "tim" ? <Teams list={list} removalsHref={decides ? tabHref("pengunduran") : null} manages={can(viewer, "league.manage")} />
         : tab === "pembayaran" ? <LeaguePayments />
         : tab === "karya" ? <LeagueWorks />
         : decides ? <LeagueWithdrawals /> : <NoAccess permission="league.withdrawals.review" />}
@@ -105,7 +105,7 @@ function NeedsAction({ summary, href }: { summary: Summary | undefined; href: (t
  * found by name, code, member or the captain's email. A team whose captain asked to remove a member comes first.
  * The CSV and the import read every team when asked.
  */
-function Teams({ list, removalsHref }: { list: List; removalsHref: string | null }) {
+function Teams({ list, removalsHref, manages }: { list: List; removalsHref: string | null; manages: boolean }) {
   const { search, filters, page, pageSize } = list.state;
   const result = useLoadedQuery(api.leagueStaff.teams, { search, track: filters.track, standing: filters.standing, registration: filters.registration, page, pageSize }, { everyMs: STAFF_RELOAD_MS });
   const { data, reloading } = useKeptResult(result);
@@ -113,6 +113,8 @@ function Teams({ list, removalsHref }: { list: List; removalsHref: string | null
   const reload = useReloadLoaded();
   const [importing, setImporting] = useState(false);
   const [marking, setMarking] = useState<Row | null>(null);
+  const [extending, setExtending] = useState<Row | null>(null);
+  const [extendingAll, setExtendingAll] = useState(false);
   const top = useRef<HTMLDivElement>(null);
   const narrowed = Boolean(search) || filters.track !== "all" || filters.standing !== "all";
   const tabs = registrationFilters.map((value) => ({ value, label: registrationFilterLabels[value], count: data && (value === "all" ? data.all : data.counts[value]) }));
@@ -123,6 +125,8 @@ function Teams({ list, removalsHref }: { list: List; removalsHref: string | null
       {data && <p className="app-small">{count.format(data.season.teams)} tim, {count.format(data.season.people)} peserta.</p>}</div>
       <div className="dash-roster-actions">
         <ExportTeams disabled={!data?.season.teams} />
+        {/* "Perpanjang batas bayar" for every team that qualifies (#835), for those who manage the league. */}
+        {manages && <button type="button" className="button button-quiet" disabled={!data?.season.teams} onClick={() => setExtendingAll(true)}><PixelIcon name="calendar" size={18} />Perpanjang semua batas bayar</button>}
         <button type="button" className="button button-blue" disabled={!data?.season.teams} onClick={() => setImporting(true)}><PixelIcon name="upload" size={18} />Impor pendaftaran</button>
       </div>
     </div>
@@ -147,7 +151,7 @@ function Teams({ list, removalsHref }: { list: List; removalsHref: string | null
           <table className="dash-table dash-table-cards dash-league-table" aria-busy={reloading}>
             <caption id="league-caption" className="sr-only">Tim Tech League, {registrationFilterLabels[filters.registration]}, halaman {data.page} dari {data.pageCount}</caption>
             <thead><tr><th scope="col">Tim</th><th scope="col">Kategori</th><th scope="col">Anggota</th><th scope="col">Kapten</th><th scope="col">Status</th></tr></thead>
-            <tbody>{data.rows.map((row) => <TeamRow key={row._id} row={row} removalsHref={removalsHref} onMarkPaid={() => setMarking(row)} />)}</tbody>
+            <tbody>{data.rows.map((row) => <TeamRow key={row._id} row={row} removalsHref={removalsHref} onMarkPaid={() => setMarking(row)} onExtend={manages ? () => setExtending(row) : null} />)}</tbody>
           </table>
         </div>
         <Pagination label="Halaman tim" noun="tim" page={data.page} pageCount={data.pageCount} pageSize={data.pageSize} total={data.total}
@@ -157,6 +161,10 @@ function Teams({ list, removalsHref }: { list: List; removalsHref: string | null
     <DashboardDialog open={Boolean(marking)} onClose={() => setMarking(null)} title={`Tandai ${marking?.name ?? "tim"} lunas`}>
       {marking && <MarkPaid team={marking} onDone={() => { setMarking(null); reload(); }} />}
     </DashboardDialog>
+    <DashboardDialog open={Boolean(extending)} onClose={() => setExtending(null)} title={`Perpanjang batas bayar ${extending?.name ?? "tim"}`}>
+      {extending && <ExtendPayBy team={extending} onDone={() => { setExtending(null); reload(); }} />}
+    </DashboardDialog>
+    <ExtendAllPayBy open={extendingAll} onClose={() => setExtendingAll(false)} onDone={() => { setExtendingAll(false); reload(); }} />
     <DashboardDialog open={importing} onClose={() => setImporting(false)} title="Impor pendaftaran Tech League" wide>
       {importing && <ImportRegistrations onDone={() => { setImporting(false); reload(); }} />}
     </DashboardDialog>
@@ -182,7 +190,7 @@ function ExportTeams({ disabled }: { disabled: boolean }) {
   </>;
 }
 
-function TeamRow({ row, removalsHref, onMarkPaid }: { row: Row; removalsHref: string | null; onMarkPaid: () => void }) {
+function TeamRow({ row, removalsHref, onMarkPaid, onExtend }: { row: Row; removalsHref: string | null; onMarkPaid: () => void; onExtend: (() => void) | null }) {
   return <tr>
     <th scope="row" className="dash-table-member"><span className="dash-table-stack">{row.name}<small className="dash-league-code">{row.code}</small></span>
       {/* A captain's request to remove a member (#672) waits for staff, so the team comes first. */}
@@ -204,7 +212,11 @@ function TeamRow({ row, removalsHref, onMarkPaid }: { row: Row; removalsHref: st
     </span>
     {/* "Daftar"'s lock (#459): the wave and price it locked, when (and whether before the guidebook), and the deadline to pay. */}
     {row.lock && <small className="dash-league-lock">{waveOf(row.lock.wave).label} · {priceLabel(row.lock.price)} · didaftarkan {dateLabel(row.lock.lockedAt)}{row.lock.guidebookAccepted === false && ", sebelum guidebook terbit"} · bayar sebelum {dateLabel(row.lock.payBy)}</small>}
-    {row.lock && row.registration !== "paid" && <button type="button" className="text-button" aria-label={`Tandai ${row.name} lunas`} onClick={onMarkPaid}>Tandai lunas</button>}</div></td>
+    {row.lock && row.registration !== "paid" && <span className="dash-league-row-actions">
+      <button type="button" className="text-button" aria-label={`Tandai ${row.name} lunas`} onClick={onMarkPaid}>Tandai lunas</button>
+      {/* A team that withdrew keeps its record, but its deadline stays (#835). */}
+      {onExtend && !row.withdrawnAt && <button type="button" className="text-button" aria-label={`Perpanjang batas bayar ${row.name}`} onClick={onExtend}>Perpanjang batas bayar</button>}
+    </span>}</div></td>
   </tr>;
 }
 

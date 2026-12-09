@@ -58,6 +58,12 @@ describe("access log sentences", () => {
     ]);
   });
 
+  it("describes staff extending a Tech League team's deadline to pay, from and to when (#835)", () => {
+    const detail = `${Date.parse("2026-12-12T23:59:59.999+07:00")},${Date.parse("2026-12-13T23:59:59.999+07:00")}`;
+    expect(accessSentence(entry("leaguePayBy", "LDR bos", "Kendala bank kapten", { detail })))
+      .toBe("Aldio Lisafron memperpanjang batas bayar tim Tech League “LDR bos” dari Sabtu, 12 Desember 2026, 23.59 WIB menjadi Minggu, 13 Desember 2026, 23.59 WIB, dengan alasan “Kendala bank kapten”.");
+  });
+
   it("describes staff fetching a file a Tech League team handed in (#180)", () => {
     expect(accessSentence(entry("leagueFileDownload", "Tim Hujan", "K7M2Q9XA_SOFTWARE_PROPOSAL.pdf")))
       .toBe("Aldio Lisafron mengunduh berkas karya tim Tech League “Tim Hujan” (K7M2Q9XA_SOFTWARE_PROPOSAL.pdf).");

@@ -6,6 +6,7 @@ import type { Doc, Id } from "./_generated/dataModel";
 import { dashboardAccess, openedBy, participantAccess, permissionsOf, requirePermission } from "./access";
 import { logAccess } from "./accessLog";
 import { syncTeamRoles } from "./discordRoles";
+import { logPayment } from "./leaguePaymentLog";
 import { isLocked, myTeam, profileName, removeByCaptain, removeRow } from "./league";
 import { bucket, isRegistered } from "./leagueSubmissions";
 import { readBack } from "./leagueUploads";
@@ -335,6 +336,8 @@ export const decide = mutation({
       for (const other of await requestsOf(ctx, team._id)) if (other._id !== row._id && other.state === "waiting") await ctx.db.patch(other._id, { state: "cancelled", decidedAt: now });
       // A withdrawn team's members lose the league roles in Discord (#630).
       await syncTeamRoles(ctx, team._id);
+      // It can no longer have its deadline extended, and nothing it paid is returned here: the payment log says so (#838).
+      await logPayment(ctx, { teamId: team._id, season: team.season, kind: "withdrawn", actor: "staff", actorId: user._id, source: "staff", key: `withdrawal:${withdrawalId}` });
     }
     await ctx.db.patch(withdrawalId, { state: decision, reason: why, decidedBy: user._id, decidedAt: now });
     await logAccess(ctx, { actorId: user._id, targetId: leaverOf(row) ?? row.ownerId, change: "leagueWithdrawalDecision", from: label, to: why ? `refused: ${why}` : "confirmed" });

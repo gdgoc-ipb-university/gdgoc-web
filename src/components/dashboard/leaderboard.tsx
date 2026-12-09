@@ -13,6 +13,7 @@ import { LoadingPanel } from "../appreciation/shared";
 import { Arrow, PixelDino, PixelSpark } from "../icons";
 import { useNow } from "./shared";
 import { useDashboardViewer, type DashboardViewer } from "./viewer";
+import { Pagination, useKeptResult } from "./data-table";
 import { PixelIcon } from "../pixel-icons";
 
 export type Board = FunctionReturnType<typeof api.bogorRun.board>;
@@ -62,13 +63,19 @@ export function LeaderboardPage() {
   const week = weekKey(useNow());
   // Both periods stay subscribed so switching tabs is instant.
   const boards = { week: useQuery(api.bogorRun.board, { period: "week", week }), all: useQuery(api.bogorRun.board, { period: "all" }) };
-  const challenge = useQuery(api.flags.board);
+  // One page of the Challenge board at a time (#624); the page on screen stays while the next one loads.
+  const [challengePage, setChallengePage] = useState({ page: 1, pageSize: 25 });
+  const { data: challenge } = useKeptResult(useQuery(api.flags.board, challengePage));
   const setHidden = useMutation(api.bogorRun.setHidden);
-  return <Leaderboard week={week} role={viewer.role} boards={boards} challenge={challenge} onSetHidden={(entryId, hidden) => setHidden({ entryId, hidden })} />;
+  return <Leaderboard week={week} role={viewer.role} boards={boards} challenge={challenge}
+    onChallengePage={(page, pageSize) => setChallengePage({ page, pageSize })} onSetHidden={(entryId, hidden) => setHidden({ entryId, hidden })} />;
 }
 
 /** The page body, driven by props so it can be tested and previewed without Convex. */
-export function Leaderboard({ week, role, boards, challenge, onSetHidden }: { week: string; role: Role; boards: Record<BoardPeriod, Board | undefined>; challenge?: ChallengeBoardData; onSetHidden: SetHidden }) {
+export function Leaderboard({ week, role, boards, challenge, onChallengePage = () => {}, onSetHidden }: {
+  week: string; role: Role; boards: Record<BoardPeriod, Board | undefined>; challenge?: ChallengeBoardData;
+  onChallengePage?: (page: number, pageSize: number) => void; onSetHidden: SetHidden;
+}) {
   const game = useSyncExternalStore(watchHash, hashGame, () => "run" as const);
   const gameRefs = useRef<Partial<Record<Game, HTMLButtonElement | null>>>({});
   const [period, setPeriod] = useState<BoardPeriod>("week");
@@ -97,14 +104,14 @@ export function Leaderboard({ week, role, boards, challenge, onSetHidden }: { we
   return <div className="dash-board-area">
     <div className="dash-intro dash-intro-action"><div><p className="eyebrow">{game === "run" ? "BOGOR RUN" : "CHALLENGE"} · PAPAN SKOR</p><h1>Papan skor.</h1>
       {game === "run" ? <p>Skor terbaik Bogor Run, game lari di beranda GDGoC IPB. Papan mingguan dimulai lagi tiap Senin pukul 00.00 WIB.{staffNote(role, Boolean(boards.week?.canModerate ?? boards.all?.canModerate))}</p>
-        : <p>Total poin dari tugas flag. Poin dikunci saat kamu memecahkan tugas, dan kalau totalnya sama, yang lebih dulu mencapainya ada di atas.</p>}</div>
+        : <p>Total poin dari tugas flag. Poin dikunci saat kamu memecahkan tugas, dan kalau totalnya sama, yang lebih dulu mencapainya ada di atas. Papan ini menyusul beberapa detik setelah ada yang memecahkan tugas.</p>}</div>
       {game === "run" ? <Link className="button button-quiet" href="/#join">Main Bogor Run <Arrow /></Link> : <Link className="button button-quiet" href="/dashboard/tugas">Lihat tugas <Arrow /></Link>}</div>
     <div className="dash-tabs dash-game-tabs" role="tablist" aria-label="Papan skor" onKeyDown={moveGame}>
       {games.map((item) => <button key={item.value} ref={(element) => { gameRefs.current[item.value] = element; }} id={`game-tab-${item.value}`} type="button" role="tab" className="dash-tab"
         aria-selected={game === item.value} aria-controls={item.value === "run" ? "board-panel" : "game-panel-challenge"} tabIndex={game === item.value ? 0 : -1} onClick={() => showGame(item.value)}>{item.label}</button>)}
     </div>
     {game === "challenge" ? <div id="game-panel-challenge" className="dash-board-panel" role="tabpanel" aria-labelledby="game-tab-challenge" tabIndex={0}>
-      {challenge ? <ChallengeBoard board={challenge} /> : <LoadingPanel label="Memuat papan Challenge…" />}
+      {challenge ? <ChallengeBoard board={challenge} onPage={onChallengePage} /> : <LoadingPanel label="Memuat papan Challenge…" />}
     </div> : <div>
     <div className="dash-tabs" role="tablist" aria-label="Periode papan skor" onKeyDown={move}>
       {tabs.map((tab) => <button key={tab.value} ref={(element) => { tabRefs.current[tab.value] = element; }} id={`board-tab-${tab.value}`} type="button" role="tab" className="dash-tab"
@@ -278,18 +285,20 @@ function BoardRow({ entry, mod }: { entry: Entry | HiddenEntry; mod: Moderation 
 }
 
 /** The Challenge board (#240): total locked points from flag tasks, the solved tasks and first bloods, and when the total was reached. */
-function ChallengeBoard({ board }: { board: ChallengeBoardData }) {
-  const { entries, you, stats } = board;
+function ChallengeBoard({ board, onPage }: { board: ChallengeBoardData; onPage: (page: number, pageSize: number) => void }) {
+  const { entries, you, stats, page, pageSize, pages } = board;
   const mine = entries.find((entry) => entry.you);
   return <>
     <dl className="dash-stats dash-board-stats">
       <div><dt>Peringkatmu</dt><dd>{you ? rankText(you.rank) : "—"}</dd>
-        <dd className="dash-board-note">{you ? `${number.format(you.points)} poin dari ${number.format(you.tasks)} tugas${mine ? "" : ` · di luar ${BOARD_SIZE} besar`}` : "Pecahkan tugas flag untuk masuk papan ini."}{mine && mine.rank > 10 && <> · <a href="#challenge-you">Lihat barismu</a></>}</dd></div>
+        <dd className="dash-board-note">{you ? `${number.format(you.points)} poin dari ${number.format(you.tasks)} tugas` : "Pecahkan tugas flag untuk masuk papan ini."}
+          {mine && mine.rank > (page - 1) * pageSize + 10 && <> · <a href="#challenge-you">Lihat barismu</a></>}
+          {you && !mine && <> · <button type="button" className="text-button dash-inline-button" onClick={() => onPage(you.page, pageSize)}>Lihat barismu di halaman {number.format(you.page)}</button></>}</dd></div>
       <div><dt>Member</dt><dd>{number.format(stats.players)}</dd></div>
       <div><dt>Solve</dt><dd>{number.format(stats.solves)}</dd></div>
     </dl>
     {entries.length ? <div className="dash-board-wrap"><table className="dash-board">
-      <caption className="sr-only">{BOARD_SIZE} besar Challenge, menurut total poin tugas flag</caption>
+      <caption className="sr-only">Papan Challenge menurut total poin tugas flag, halaman {number.format(page)} dari {number.format(pages)}</caption>
       <thead><tr><th scope="col" className="dash-board-rank"><span>Peringkat</span></th><th scope="col">Member</th><th scope="col" className="dash-board-score">Poin</th><th scope="col" className="dash-board-when">Dicapai (WIB)</th></tr></thead>
       <tbody>{entries.map((entry) => <tr key={entry.rank} id={entry.you ? "challenge-you" : undefined} data-you={entry.you || undefined}>
         <td className="dash-board-rank"><span className="dash-rank" data-top={entry.rank <= 3 ? entry.rank : undefined}>{entry.rank}</span></td>
@@ -302,5 +311,7 @@ function ChallengeBoard({ board }: { board: ChallengeBoardData }) {
     </table></div>
       : <div className="app-empty"><PixelSpark /><h2>Belum ada yang memecahkan tugas flag.</h2><p>Tugas flag ada di halaman Tugas. Yang pertama memecahkannya mendapat poin terbanyak dan first blood.</p>
         <Link className="button button-blue" href="/dashboard/tugas">Lihat tugas <Arrow /></Link></div>}
+    {stats.players > 0 && <Pagination label="Halaman papan Challenge" noun="member" page={page} pageCount={pages} pageSize={pageSize} total={stats.players}
+      onPage={(next) => onPage(next, pageSize)} onPageSize={(size) => onPage(1, size)} />}
   </>;
 }

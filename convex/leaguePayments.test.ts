@@ -170,8 +170,23 @@ describe("paying a team's registration", () => {
     vi.stubEnv("LEAGUE_MAINTENANCE_UNTIL", "2026-12-10T11:00:00+07:00");
     await expect(captain.mutation(api.leaguePayments.pay, { method: "qris" })).rejects.toMatchObject({ data: { code: "MAINTENANCE", message: expect.stringMatching(/^Pembayaran Tech League sedang dalam pemeliharaan sampai .*11\.00 WIB/) } });
     expect(await attempts()).toEqual([]);
-    expect(await captain.query(api.league.maintenance, {})).toEqual({ parts: ["payment"], until: Date.parse("2026-12-10T11:00:00+07:00") });
+    expect(await captain.query(api.league.maintenance, {})).toEqual({ parts: ["payment"], from: null, until: Date.parse("2026-12-10T11:00:00+07:00"), kind: "pemeliharaan" });
     at("2026-12-10T11:00:00+07:00");
+    await captain.mutation(api.leaguePayments.pay, { method: "qris" });
+    expect(await attempts()).toHaveLength(1);
+  });
+
+  it("pauses payment only from LEAGUE_MAINTENANCE_FROM, in the wording LEAGUE_MAINTENANCE_KIND chooses (#826)", async () => {
+    const { captain, attempts } = await world();
+    const from = Date.now() + 3600000;
+    vi.stubEnv("LEAGUE_MAINTENANCE", "payment");
+    vi.stubEnv("LEAGUE_MAINTENANCE_FROM", new Date(from).toISOString().replace(".000Z", "Z"));
+    vi.stubEnv("LEAGUE_MAINTENANCE_KIND", "jeda");
+    expect(await captain.query(api.league.maintenance, {})).toEqual({ parts: ["payment"], from, until: null, kind: "jeda" });
+    vi.setSystemTime(from);
+    await expect(captain.mutation(api.leaguePayments.pay, { method: "qris" })).rejects.toMatchObject({ data: { code: "MAINTENANCE", message: "Pembayaran Tech League sedang dijeda. Coba lagi nanti." } });
+    expect(await attempts()).toEqual([]);
+    vi.setSystemTime(from - 1);
     await captain.mutation(api.leaguePayments.pay, { method: "qris" });
     expect(await attempts()).toHaveLength(1);
   });

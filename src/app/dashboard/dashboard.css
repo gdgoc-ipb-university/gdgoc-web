@@ -1109,15 +1109,85 @@ th[aria-sort="ascending"] .dash-sort, th[aria-sort="descending"] .dash-sort { co
 .dash-league-pending { max-width: 34ch; margin: 8px 0 0; font-size: 12px; font-weight: 400; line-height: 1.5; color: #7a4f05; }
 .dash-table-member .dash-league-pending a { font-size: inherit; font-weight: 600; color: inherit; text-decoration-color: currentColor; }
 @media (max-width: 640px) {
-  /* Four tabs in two rows of two, so none hides past the edge. */
+  /* The tabs in rows of two, so none hides past the edge; an odd last one takes the whole row. */
   .dash-league-tabs { display: grid; grid-template-columns: 1fr 1fr; gap: 0; }
   .dash-league-tabs .dash-tab { justify-content: center; min-height: 48px; padding-inline: 8px; }
+  .dash-league-tabs .dash-tab:last-child:nth-child(odd) { grid-column: 1 / -1; }
   /* A track per line: its name and what is paid on the left, the count on the right. */
   .dash-league-tracks { gap: 8px; }
   .dash-league-tracks li { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 2px 12px; padding: 12px 16px; }
   .dash-league-tracks li strong { grid-column: 2; grid-row: 1 / span 2; font-size: 26px; }
   .dash-league-table .dash-league-pending { max-width: none; }
   .dash-league-table .dash-league-lock { max-width: none; }
+}
+
+/* The payment log (#838): the view switch, team rows that open their timeline, and each event's line, reason and ids. */
+.dash-log-intro { max-width: 72ch; margin: -14px 0 20px; line-height: 1.6; }
+.dash-log-views { display: inline-flex; margin: 0 0 16px; border: 1px solid var(--line); background: #fffefa; }
+.dash-log-views button { min-height: 44px; padding: 0 20px; font: 600 13px/1 var(--font-body), sans-serif; color: var(--muted); background: none; border: 0; cursor: pointer; }
+.dash-log-views button:hover { color: var(--ink); }
+.dash-log-views button[aria-pressed="true"] { color: white; background: var(--ink); }
+.dash-log-views button:focus-visible { outline: 3px solid #2563eb; outline-offset: -3px; }
+.dash-filter-button .dash-state-count { margin-right: -6px; }
+.dash-filter-button[data-active="true"] .dash-state-count { color: white; background: var(--blue); }
+.dash-log-capped { margin-block: 0 14px; }
+.dash-log-badges { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.dash-log-badges small { flex-basis: 100%; font-size: 11px; color: var(--muted); }
+.dash-log-table th small { font-weight: 400; }
+.dash-log-toggle-cell { width: 1%; text-align: right; }
+.dash-log-toggle { min-height: 36px; padding: 0 10px 0 14px; gap: 4px; }
+/* An open team and its timeline read as one block. */
+.dash-log-table tbody tr[data-open] > *, .dash-log-table tbody tr.dash-log-detail > *, .dash-log-table tbody tr.dash-log-detail:hover > * { background: #f7f6ee; }
+.dash-log-table tbody tr[data-open] > * { border-bottom-color: transparent; }
+.dash-log-detail > td { padding: 0 16px 16px; }
+.dash-log-timeline-wrap { padding: 4px 18px; background: white; border: 1px solid #e3e7df; }
+.dash-log-timeline-wrap .dash-pagination { margin-block: 6px 10px; }
+.dash-log-timeline { list-style: none; margin: 0; padding: 0; }
+.dash-log-timeline li { position: relative; display: grid; grid-template-columns: 148px minmax(0, 1fr); gap: 2px 18px; padding: 12px 0 12px 18px; }
+.dash-log-timeline li + li { border-top: 1px solid #edf0ea; }
+/* A rail down the left with a square stop per event. */
+.dash-log-timeline li::before { content: ""; position: absolute; left: 3px; top: 0; bottom: 0; width: 1px; background: #d4dacf; }
+.dash-log-timeline li:first-child::before { top: 18px; }
+.dash-log-timeline li:last-child::before { bottom: calc(100% - 18px); }
+.dash-log-timeline li::after { content: ""; position: absolute; left: 0; top: 15px; width: 7px; height: 7px; background: #8c9a92; }
+.dash-log-timeline li:first-child::after { background: var(--blue); }
+.dash-log-timeline time, .dash-log-when { font: 500 12px/1.6 var(--font-mono), monospace; font-variant-numeric: tabular-nums; color: var(--muted); white-space: nowrap; }
+.dash-log-event { display: grid; gap: 4px; min-width: 0; }
+.dash-log-text { margin: 0; font-size: 13px; line-height: 1.55; color: var(--ink); overflow-wrap: anywhere; }
+.dash-log-reason { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; margin: 0; font-size: 12px; line-height: 1.5; color: var(--muted); overflow-wrap: anywhere; }
+.dash-log-meta { margin: 4px 0 0; font-size: 12px; line-height: 1.5; color: var(--muted); }
+.dash-log-rebuilt { display: inline-block; margin-left: 8px; padding: 0 6px; font: 500 11px/1.6 var(--font-mono), monospace; color: #5b2d8a; background: #f3e8fb; }
+.dash-table-stack .dash-log-rebuilt { justify-self: start; margin: 4px 0 0; }
+.dash-log-ids { display: flex; flex-wrap: wrap; gap: 0 18px; margin: 0; }
+.dash-log-ids > div { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.dash-log-ids dt { flex: none; font-size: 11px; color: var(--muted); }
+.dash-log-ids dd { display: flex; align-items: center; min-width: 0; margin: 0; }
+.dash-log-ids .icon-button { width: 32px; height: 32px; }
+.dash-log-dates { min-width: 0; margin: 0; padding: 0; border: 0; }
+.dash-log-dates legend { margin-bottom: 10px; padding: 0; }
+.dash-log-dates .app-field { margin-bottom: 0; }
+@media (max-width: 640px) {
+  .dash-log-intro { margin-top: -8px; }
+  .dash-log-views { display: flex; }
+  .dash-log-views button { flex: 1; padding-inline: 8px; }
+  .dash-table-cards .dash-log-toggle-cell { width: auto; padding-top: 8px; }
+  .dash-log-toggle { width: 100%; }
+  .dash-table-cards tbody tr[data-open] { border-bottom: 0; background: #f7f6ee; }
+  .dash-table-cards tbody tr.dash-log-detail { padding: 0 10px 12px; background: #f7f6ee; }
+  .dash-table-cards tbody tr.dash-log-detail > td { display: block; padding: 0; }
+  .dash-log-timeline-wrap { padding: 2px 12px; }
+  .dash-log-timeline li { grid-template-columns: minmax(0, 1fr); }
+  .dash-table-cards .dash-log-when { white-space: normal; }
+  /* What happened takes the card's width, its label above it; each id on a line of its own, its copy button at the end. */
+  .dash-table-cards td.dash-log-wide { display: block; }
+  .dash-table-cards td.dash-log-wide::before { display: block; width: auto; margin-bottom: 2px; }
+  .dash-log-ids { display: grid; gap: 4px; margin-top: 2px; }
+  .dash-log-ids > div { display: grid; gap: 0; }
+  .dash-log-ids dd { justify-content: space-between; gap: 8px; }
+}
+@media (forced-colors: active) {
+  .dash-log-views button[aria-pressed="true"] { outline: 2px solid Highlight; outline-offset: -2px; }
+  .dash-log-timeline li::before, .dash-log-timeline li::after { background: CanvasText; }
 }
 
 /* Gogo (#405): route tabs styled as the board tabs, the sync line, and the memory table. */

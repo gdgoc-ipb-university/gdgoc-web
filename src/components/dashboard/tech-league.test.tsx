@@ -86,7 +86,7 @@ describe("Tech League for staff", () => {
     const tabs = within(screen.getByRole("navigation", { name: "Bagian Tech League" })).getAllByRole("link");
     expect(tabs.map((tab) => [tab.textContent, tab.getAttribute("href"), tab.getAttribute("aria-current")])).toEqual([
       ["Tim 360", "/dashboard/tech-league", "page"], ["Pembayaran 192", "/dashboard/tech-league?tab=pembayaran", null],
-      ["Karya 12", "/dashboard/tech-league?tab=karya", null], ["Pengunduran diri 5", "/dashboard/tech-league?tab=pengunduran", null],
+      ["Log pembayaran 640", "/dashboard/tech-league?tab=log", null], ["Karya 12", "/dashboard/tech-league?tab=karya", null], ["Pengunduran diri 5", "/dashboard/tech-league?tab=pengunduran", null],
     ]);
     const needs = screen.getByText(/^Perlu ditangani/).closest("p")!;
     expect(needs.textContent).toBe("Perlu ditangani: 1 pembayaran perlu dicek · 2 pengunduran diri menunggu keputusan, termasuk 1 pengeluaran anggota.");
@@ -162,7 +162,7 @@ describe("Tech League for staff", () => {
     window.history.replaceState(null, "", "/dashboard/tech-league?tab=pengunduran");
     answer = (name) => name === "leagueStaff:summary" ? { ...summary, withdrawals: null } : page([rows[0]]);
     show(["league.view"]);
-    expect(within(screen.getByRole("navigation", { name: "Bagian Tech League" })).getAllByRole("link").map((tab) => tab.textContent)).toEqual(["Tim 360", "Pembayaran 192", "Karya 12"]);
+    expect(within(screen.getByRole("navigation", { name: "Bagian Tech League" })).getAllByRole("link").map((tab) => tab.textContent)).toEqual(["Tim 360", "Pembayaran 192", "Log pembayaran 640", "Karya 12"]);
     expect(screen.getByRole("heading", { name: "Belum ada akses ke halaman ini." })).toBeTruthy();
     expect(screen.getByText(/^Perlu ditangani/).closest("p")!.textContent).toBe("Perlu ditangani: 1 pembayaran perlu dicek.");
     cleanup();

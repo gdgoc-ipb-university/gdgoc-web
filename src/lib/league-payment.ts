@@ -43,11 +43,18 @@ export const claimTimeoutMs = 2 * 60_000;
 /** Ngonlenin's default expiry, for a virtual account whose answer leaves `expiresAt` out. */
 export const defaultExpiryMs = 60 * 60_000;
 /**
- * How long a QRIS code can be paid (#675). Neither of Ngonlenin's APIs says: both read AsteriPay's
- * `TransactionExpiryDate`, which QRIS lacks. AsteriPay's QRIS code lives 2.5 minutes (Aldio, 7 December 2026), so the
- * team home counts down from Ngonlenin's answer; an expiry Ngonlenin does send wins.
+ * How long a QRIS code can be paid (#675, #834). Neither of Ngonlenin's APIs says: both read AsteriPay's
+ * `TransactionExpiryDate`, which QRIS lacks. AsteriPay's QRIS code lives 5 minutes, as Ngonlenin (Kirana) confirmed on
+ * 9 December 2026 (2.5 minutes before, from Aldio's reading on 7 December), so the team home counts down from
+ * Ngonlenin's answer; an expiry Ngonlenin does send wins.
  */
-export const qrisLifetimeMs = 150_000;
+export const qrisLifetimeMs = 300_000;
+
+/**
+ * "Perpanjang batas bayar" (#835): staff move a team's deadline to pay by whole days, at most `maxDays` at a time, and
+ * "Perpanjang semua" sends the teams it extends `batch` at a time.
+ */
+export const payByExtension = { maxDays: 14, batch: 100 } as const;
 /**
  * After a payment expires it is still read each minute for this long, then marked expired, so a payment the gateway
  * confirms late, after the captain already has a new code, still counts (#675).

@@ -75,11 +75,21 @@ function staffPayments(args: Args) {
 const exportAttempts = vi.fn(async () => attempts);
 const markPaid = vi.fn(async () => "p9");
 const exportPayments = vi.fn(async () => 3);
+// "Perpanjang batas bayar" (#835): 150 teams qualify, two of them lapsed; the server skips Tim 7, paid since.
+const extendable = Array.from({ length: 150 }, (_, index) => ({ _id: `e${index}`, name: `Tim ${index}`, payBy: index < 2 ? at("2000-12-12T23:59:59.999+07:00") : at("2099-12-12T23:59:59.999+07:00") }));
+const payByExtendable = vi.fn(async () => extendable);
+const extendPayBy = vi.fn(async () => at("2099-12-16T23:59:59.999+07:00"));
+const extendPayByAll = vi.fn(async ({ teamIds }: { teamIds: string[]; days: number; reason: string }) => ({ extended: teamIds.filter((id) => id !== "e7").length, skipped: teamIds.includes("e7") ? 1 : 0 }));
+const client = { query: async (ref: FunctionReference<"query">) => getFunctionName(ref) === "leaguePayments:exportAttempts" ? exportAttempts()
+  : getFunctionName(ref) === "leaguePayments:payByExtendable" ? payByExtendable() : [] };
 vi.mock("convex/react", () => ({
-  useConvex: () => ({ query: async (ref: FunctionReference<"query">) => getFunctionName(ref) === "leaguePayments:exportAttempts" ? exportAttempts() : [] }),
+  // One client for every render, as Convex's provider gives.
+  useConvex: () => client,
   useQuery: (ref: FunctionReference<"query">, args: Args) => getFunctionName(ref) === "leaguePayments:staffPayments" ? staffPayments(args)
     : ({ "leagueStaff:summary": summary, "leagueStaff:teams": teams } as Record<string, unknown>)[getFunctionName(ref)],
-  useMutation: (ref: FunctionReference<"mutation">) => ({ "leaguePayments:markPaid": markPaid, "leaguePayments:exportPayments": exportPayments } as Record<string, unknown>)[getFunctionName(ref)] ?? vi.fn(async () => null),
+  useMutation: (ref: FunctionReference<"mutation">) => ({
+    "leaguePayments:markPaid": markPaid, "leaguePayments:exportPayments": exportPayments, "leaguePayments:extendPayBy": extendPayBy, "leaguePayments:extendPayByAll": extendPayByAll,
+  } as Record<string, unknown>)[getFunctionName(ref)] ?? vi.fn(async () => null),
 }));
 // The page's lists load once (#471); here they read the same fake as `useQuery`, and `reloaded` records each reload.
 const { reloaded } = vi.hoisted(() => ({ reloaded: vi.fn() }));
@@ -89,9 +99,9 @@ vi.mock("./loaded-query", async (importOriginal) => {
 });
 
 const viewer = { id: "me", name: "Saya", email: "me@example.com", role: "member", active: true, onboarded: true, permissions: keysFor("admin"), roles: ["Admin"], memberType: null, division: null, tagConfirmed: false, campus: "", studyProgram: "", instagram: "", doorHelper: false, photo: null, photoUploaded: false } as unknown as DashboardViewer;
-const show = (path = "/dashboard/tech-league?tab=pembayaran") => {
+const show = (path = "/dashboard/tech-league?tab=pembayaran", as = viewer) => {
   window.history.replaceState(null, "", path);
-  return render(<ViewerContext.Provider value={viewer}><TechLeagueTeams /></ViewerContext.Provider>);
+  return render(<ViewerContext.Provider value={as}><TechLeagueTeams /></ViewerContext.Provider>);
 };
 
 beforeEach(() => {
@@ -101,7 +111,7 @@ beforeEach(() => {
   }
   vi.stubGlobal("ResizeObserver", class { observe() {} unobserve() {} disconnect() {} });
 });
-afterEach(() => { cleanup(); vi.restoreAllMocks(); vi.unstubAllGlobals(); reloaded.mockClear(); markPaid.mockClear(); exportPayments.mockClear(); exportAttempts.mockClear(); attempts = payments.attempts; asked.length = 0; });
+afterEach(() => { cleanup(); vi.restoreAllMocks(); vi.unstubAllGlobals(); reloaded.mockClear(); markPaid.mockClear(); extendPayBy.mockClear(); extendPayByAll.mockClear(); payByExtendable.mockClear(); exportPayments.mockClear(); exportAttempts.mockClear(); attempts = payments.attempts; asked.length = 0; });
 
 describe("Tech League payments for staff", () => {
   it("lists every attempt with its team, method, status and how it was confirmed, and the payments to check", async () => {
@@ -146,6 +156,59 @@ describe("Tech League payments for staff", () => {
     expect(markPaid).toHaveBeenCalledWith({ teamId: "t1", amount: 150000, reason: "Transfer BCA 10 Des" });
     expect(screen.queryByRole("dialog")).toBeNull();
     expect(reloaded).toHaveBeenCalledTimes(1);
+  });
+
+  it("extends one team's deadline from the Tim tab by whole days with a required reason, showing the new deadline (#835)", async () => {
+    const user = userEvent.setup();
+    const { container } = show("/dashboard/tech-league");
+    // Only an unpaid team with a lock offers it.
+    expect(screen.queryByRole("button", { name: "Perpanjang batas bayar Tim Pelangi" })).toBeNull();
+    await user.click(screen.getByRole("button", { name: "Perpanjang batas bayar Tim Hujan" }));
+    const dialog = screen.getByRole("dialog", { name: "Perpanjang batas bayar Tim Hujan" });
+    const days = within(dialog).getByRole("spinbutton", { name: "Tambah berapa hari" }) as HTMLInputElement;
+    expect(days.value).toBe("1");
+    const dates = dialog.querySelector(".dash-payby-dates")!;
+    expect(dates.textContent).toMatch(/^Batas sekarang.*13 Desember 2099, 23\.59 WIBBatas baru.*14 Desember 2099, 23\.59 WIB$/);
+    await user.clear(days);
+    await user.type(days, "15");
+    expect(dates.textContent).toContain("Isi 1 sampai 14 hari.");
+    await user.clear(days);
+    await user.type(days, "3");
+    expect(dates.textContent).toContain("16 Desember 2099, 23.59 WIB");
+    await user.click(within(dialog).getByRole("button", { name: "Perpanjang" }));
+    expect(within(dialog).getByRole("alert").textContent).toBe("Tulis alasannya, misalnya permintaan tim atau kendala pembayaran.");
+    expect(extendPayBy).not.toHaveBeenCalled();
+    await user.type(within(dialog).getByRole("textbox", { name: "Alasan" }), "Bank kapten gangguan");
+    const result = await axe.run(container.ownerDocument.body, { runOnly: { type: "tag", values: ["wcag2a", "wcag2aa"] }, rules: { "color-contrast": { enabled: false } } });
+    expect(result.violations.map((violation) => violation.id)).toEqual([]);
+    await user.click(within(dialog).getByRole("button", { name: "Perpanjang" }));
+    expect(extendPayBy).toHaveBeenCalledWith({ teamId: "t1", days: 3, reason: "Bank kapten gangguan" });
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(reloaded).toHaveBeenCalledTimes(1);
+  });
+
+  it("extends every team that qualifies at once, naming the count, 100 teams a call (#835)", async () => {
+    const user = userEvent.setup();
+    show("/dashboard/tech-league");
+    await user.click(screen.getByRole("button", { name: "Perpanjang semua batas bayar" }));
+    const dialog = screen.getByRole("dialog", { name: "Perpanjang semua batas bayar" });
+    const confirm = await within(dialog).findByRole("button", { name: "Perpanjang 150 tim" });
+    expect(payByExtendable).toHaveBeenCalledTimes(1);
+    expect(dialog.textContent).toContain("150 tim sudah menekan Daftar, belum lunas, dan belum mengundurkan diri; 2 di antaranya sudah lewat batas.");
+    expect(within(dialog).getByRole("list", { name: "150 tim yang diperpanjang" }).children).toHaveLength(150);
+    await user.type(within(dialog).getByRole("textbox", { name: "Alasan" }), "Ngonlenin gangguan 10 Des");
+    await user.click(confirm);
+    expect(extendPayByAll.mock.calls.map(([args]) => [args.teamIds.length, args.days, args.reason])).toEqual([[100, 1, "Ngonlenin gangguan 10 Des"], [50, 1, "Ngonlenin gangguan 10 Des"]]);
+    expect(within(dialog).getByRole("status").textContent).toBe("Batas bayar 149 tim diperpanjang 1 hari. 1 tim dilewati karena sudah lunas atau mengundurkan diri sejak daftarnya dibaca.");
+    await user.click(within(dialog).getByRole("button", { name: "Selesai" }));
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(reloaded).toHaveBeenCalledTimes(1);
+  });
+
+  it("offers no deadline extension to staff who only view the league (#835)", async () => {
+    show("/dashboard/tech-league", { ...viewer, permissions: ["league.view"] } as DashboardViewer);
+    expect(screen.getByRole("button", { name: "Tandai Tim Hujan lunas" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /Perpanjang/ })).toBeNull();
   });
 
   it("logs the CSV download, then reads and saves every attempt, not just the page", async () => {

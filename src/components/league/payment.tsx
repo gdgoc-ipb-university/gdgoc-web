@@ -111,7 +111,7 @@ function heads(state: PaymentState, current: Attempt | null, price: number, now:
   const code = current ? codeName(current) : "";
   const total = priceLabel(current?.amount ?? price);
   switch (state) {
-    case "unpaid": return { icon: "id-card", title: "Bayar pendaftaran", text: "Kapten membayar sekali, untuk seluruh tim: biaya pendaftaran ditambah biaya layanan pembayaran, yang besarnya tergantung cara bayar. Kode QRIS berlaku 2,5 menit, nomor virtual account 60 menit." };
+    case "unpaid": return { icon: "id-card", title: "Bayar pendaftaran", text: "Kapten membayar sekali, untuk seluruh tim: biaya pendaftaran ditambah biaya layanan pembayaran, yang besarnya tergantung cara bayar. Kode QRIS berlaku 5 menit, nomor virtual account 60 menit." };
     case "preparing": return { icon: "clock", title: "Menyiapkan kode pembayaran", text: `Ngonlenin sedang membuat ${code} untuk ${total}. Biasanya hanya beberapa detik.` };
     case "waiting": return { icon: "clock", title: "Menunggu pembayaran", text: current?.method === "va"
       ? `Transfer tepat ${total} ke nomor ini dari aplikasi atau ATM ${bankLabel(current.bank)}.`

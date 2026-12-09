@@ -4,8 +4,11 @@ import type { techLeague } from "./tech-league";
 
 export type LeagueCategoryName = (typeof techLeague.categories)[number];
 
-/** Who may enter, the guidebooks' rule (Program & Development); chapter membership is not part of it. */
-export const leagueEntrants = "siswa aktif SMA/SMK sederajat dan mahasiswa aktif D3, D4, atau S1 di Indonesia";
+/**
+ * Who may enter, the guidebooks' rule (Program & Development); chapter membership is not part of it. "di Indonesia" was
+ * dropped on 8 December 2026 (P&D, #799), so it no longer limits entrants to schools and campuses in Indonesia.
+ */
+export const leagueEntrants = "siswa aktif SMA/SMK sederajat dan mahasiswa aktif D3, D4, atau S1";
 
 type Criterion = { aspect: string; weight: number; detail?: string };
 /** A stage's judging: its aspects by weight, in parts where the guidebook splits it, and how the parts combine. */

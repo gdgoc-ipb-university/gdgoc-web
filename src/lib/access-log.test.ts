@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { accessSentence, tagLabel, type AccessEntry } from "./access-log";
+import { accessChange } from "../../convex/schema";
+import { accessAreaChanges, accessSentence, tagLabel, type AccessEntry } from "./access-log";
 
 const entry = (change: AccessEntry["change"], from: string, to: string, extra: Partial<AccessEntry> = {}): AccessEntry =>
   ({ change, from, to, actor: "Aldio Lisafron", target: "Rania Putri", assignment: null, ...extra });
@@ -110,6 +111,33 @@ describe("access log sentences", () => {
     ]);
   });
 
+  it("describes granting and revoking Moderator Discord (#673)", () => {
+    expect([entry("gogoModerator", "off", "on"), entry("gogoModerator", "on", "off")].map(accessSentence)).toEqual([
+      "Aldio Lisafron menjadikan Rania Putri moderator Discord, yang mengelola Gogo.",
+      "Aldio Lisafron mencabut akses moderator Discord dari Rania Putri.",
+    ]);
+  });
+
+  it("describes roles: created, updated, deleted, given and taken (#696)", () => {
+    expect([
+      entry("roleCreated", "", "Humas"),
+      entry("roleUpdated", "Humas", "Humas Tech League", { detail: "+league.view,+league.manage,-members.view,description,tag:Technical" }),
+      entry("roleUpdated", "Humas", "Humas", { detail: "tag:" }),
+      entry("roleUpdated", "Humas", "Humas", { detail: "" }),
+      entry("roleDeleted", "Humas", "3"), entry("roleDeleted", "Humas", "0"),
+      entry("roleAssigned", "", "Humas"), entry("roleRemoved", "Humas", ""),
+    ].map(accessSentence)).toEqual([
+      "Aldio Lisafron membuat peran “Humas”.",
+      "Aldio Lisafron mengubah peran “Humas”: mengganti namanya menjadi “Humas Tech League”, menambah izin Lihat Tech League dan Kelola Tech League, mencabut izin Lihat anggota, mengubah deskripsinya, dan membuatnya otomatis untuk Core Team dan BoD Technical.",
+      "Aldio Lisafron mengubah peran “Humas”: membuatnya tidak lagi otomatis untuk tag.",
+      "Aldio Lisafron menyimpan peran “Humas” tanpa perubahan.",
+      "Aldio Lisafron menghapus peran “Humas”, yang dipegang 3 anggota.",
+      "Aldio Lisafron menghapus peran “Humas”.",
+      "Aldio Lisafron memberi Rania Putri peran “Humas”.",
+      "Aldio Lisafron mencabut peran “Humas” dari Rania Putri.",
+    ]);
+  });
+
   it("describes staff removing a profile photo", () => {
     expect(accessSentence(entry("photo", "uploaded", "removed"))).toBe("Aldio Lisafron menghapus foto profil Rania Putri.");
   });
@@ -144,5 +172,50 @@ describe("access log sentences", () => {
       "Aldio Lisafron memperbaiki email pendaftaran peserta yang datanya sudah dihapus di GDGoC Catalyst 2026/27.",
       "Aldio Lisafron mengubah peran Rania Putri di program yang sudah dihapus dari hacker menjadi hustler.",
     ]);
+  });
+});
+
+describe("Lihat sebagai in the log (#801)", () => {
+  it("says whom the site was viewed as, for how long, why, and how the view ended", () => {
+    const role = { target: null, detail: "role:Admin" };
+    expect([
+      entry("viewAsStarted", "30", "Tiket #12: pembayaran gagal", { detail: "user" }),
+      entry("viewAsStarted", "60", "Cek menu staf", role),
+      entry("viewAsStarted", "15", "Cek halaman member", { target: null, detail: "role:" }),
+      entry("viewAsEnded", "", "stopped", { detail: "user" }),
+      entry("viewAsEnded", "", "expired", role),
+      entry("viewAsEnded", "", "revoked", { target: null, detail: "user" }),
+    ].map(accessSentence)).toEqual([
+      "Aldio Lisafron melihat situs sebagai Rania Putri selama 30 menit, dengan alasan “Tiket #12: pembayaran gagal”.",
+      "Aldio Lisafron melihat situs sebagai peran “Admin” selama 60 menit, dengan alasan “Cek menu staf”.",
+      "Aldio Lisafron melihat situs sebagai member tanpa peran selama 15 menit, dengan alasan “Cek halaman member”.",
+      "Aldio Lisafron selesai melihat situs sebagai Rania Putri.",
+      "Aldio Lisafron selesai melihat situs sebagai peran “Admin” karena waktunya habis.",
+      "Aldio Lisafron selesai melihat situs sebagai anggota yang akunnya sudah dihapus karena aksesnya berubah.",
+    ]);
+  });
+});
+
+describe("files opened during a view (#810)", () => {
+  it("say whom the site was viewed as, after the open itself", () => {
+    expect([
+      entry("leagueDocumentDownload", "Bukti pelajar · Bima Siswa, tim “Tim A”", "ktm.jpg", { target: "Bima Siswa", viewing: { detail: "user", target: "Bima Siswa" } }),
+      entry("leagueFileDownload", "Tim A", "K7M2Q9XA_SOFTWARE_PROPOSAL.pdf", { viewing: { detail: "role:Humas Tech League", target: null } }),
+      entry("leagueWithdrawalDownload", "Pengunduran diri tim · Rania Putri, tim “Tim A”", "surat.pdf", { viewing: { detail: "user", target: null } }),
+      entry("leagueDocumentDownload", "Bukti pelajar · Bima Siswa, tim “Tim A”", "ktm.jpg", { viewing: null }),
+    ].map(accessSentence)).toEqual([
+      "Aldio Lisafron membuka dokumen Tech League: Bukti pelajar · Bima Siswa, tim “Tim A” (ktm.jpg), saat melihat sebagai Bima Siswa.",
+      "Aldio Lisafron mengunduh berkas karya tim Tech League “Tim A” (K7M2Q9XA_SOFTWARE_PROPOSAL.pdf), saat melihat sebagai peran “Humas Tech League”.",
+      "Aldio Lisafron membuka surat pengunduran diri Tech League: Pengunduran diri tim · Rania Putri, tim “Tim A” (surat.pdf), saat melihat sebagai anggota yang akunnya sudah dihapus.",
+      "Aldio Lisafron membuka dokumen Tech League: Bukti pelajar · Bima Siswa, tim “Tim A” (ktm.jpg).",
+    ]);
+  });
+});
+
+describe("Riwayat akses areas (#685)", () => {
+  it("puts every change the log can hold in exactly one area", () => {
+    const inAreas = Object.values(accessAreaChanges).flat();
+    expect(new Set(inAreas).size).toBe(inAreas.length);
+    expect([...inAreas].sort()).toEqual(accessChange.members.map((member) => member.value).sort());
   });
 });

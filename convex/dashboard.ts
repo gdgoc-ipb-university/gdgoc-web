@@ -1,36 +1,46 @@
 import { paginationOptsValidator } from "convex/server";
 import { ConvexError, v } from "convex/values";
-import { mutation, query, type MutationCtx, type QueryCtx } from "./_generated/server";
+import { query, type MutationCtx, type QueryCtx } from "./_generated/server";
+import { mutation } from "./functions";
 import { components } from "./_generated/api";
 import type { Doc } from "./_generated/dataModel";
-import { authComponent, isOwner, isReviewer, reviewsByTag } from "./auth";
+import { authComponent, isOwner } from "./auth";
 import { logAccess, tagValue } from "./accessLog";
-import { dashboardAccess, handlesLeagueDocuments, handlesTechSupport, handlesTechSupportByTag, isActive, requireMember, requireStaff, roleOf } from "./access";
+import {
+  combinePermissions, dashboardAccess, heldRoles, isActive, ownerIds, requireHolds, requireNotProtected, requirePermission,
+  roleBook, tagDivisionOf, tagRolesOf,
+} from "./access";
+import { permissions as everyPermission, protectedPermissions } from "../src/lib/permissions";
+
+export { ownerIds };
 import { memberType } from "./schema";
 import { syncBoardVisibility } from "./bogorRun";
 import { clearPhoto, photoUrl } from "./photos";
-import { removeRow } from "./league";
+import { membershipOf, removeRow } from "./league";
 import { deleteFlagRows, requestBoardRebuild } from "./flags";
 import { linkOf, removeLink } from "./discordLinks";
 import { roleSetup, syncRolesOf } from "./discordRoles";
 import { editProfile, profileValues } from "./members";
+import { countedStats, deleteProfile, memberTotal, patchProfile, type MemberStats } from "./memberCounts";
 import { divisions, validateStaffRole } from "../src/lib/onboarding";
 import { normalizeEmail } from "../src/lib/cohort";
+import { accessAreaChanges, accessAreas } from "../src/lib/access-log";
 import { assignmentMaxScore, isLate, isStaleReview } from "../src/lib/assignment";
-import { compareMembers, DEFAULT_SORT, matchesFilters, noFilters, pageSlice } from "../src/lib/member-table";
+import { activeFilterCount, compareMembers, DEFAULT_SORT, matchesFilters, noFilters, pageSlice, type MemberFilters } from "../src/lib/member-table";
 
 export const viewer = query({
   args: {},
   handler: async (ctx) => {
     const access = await dashboardAccess(ctx);
     if (!access) return null;
+    // The roles behind the account's keys (#700): owners hold every key without one, and inactive accounts hold none.
+    const held = await heldRoles(ctx, access);
+    const keys = combinePermissions(access, held);
     return {
       id: access.user._id, name: access.profile?.fullName || access.user.name, email: access.user.email,
       role: access.role, active: access.active, onboarded: Boolean(access.profile?.completedAt),
-      reviewer: isReviewer(access.user.email, access.user.emailVerified, access.profile),
-      techSupportHandler: handlesTechSupport(access.role, access.profile),
-      // Reviews Tech League registration documents (#520): owners, admins, and members an owner granted it.
-      leagueDocumentReviewer: handlesLeagueDocuments(access.role, access.profile),
+      // What the sidebar and each page offer; the server checks the same keys (`requirePermission`).
+      permissions: everyPermission.filter((key) => keys.has(key)), roles: held.map((role) => role.name).sort((a, b) => a.localeCompare(b, "id")),
       memberType: access.profile?.memberType ?? null, division: access.profile?.division ?? null,
       tagConfirmed: Boolean(access.profile?.tagConfirmedAt),
       campus: access.profile?.campus ?? "", studyProgram: access.profile?.studyProgram ?? "", instagram: access.profile?.instagram ?? "",
@@ -43,31 +53,35 @@ export const viewer = query({
   },
 });
 
-async function memberRow(ctx: QueryCtx | MutationCtx, profile: Doc<"memberProfiles">) {
-  const user = await authComponent.getAnyUserById(ctx, profile.ownerId);
-  const card = await ctx.db.query("memberCards").withIndex("by_owner", (q) => q.eq("ownerId", profile.ownerId)).unique();
-  const discord = await linkOf(ctx, profile.ownerId);
-  const role = roleOf(user?.email ?? "", Boolean(user?.emailVerified), profile);
+type RoleBook = Awaited<ReturnType<typeof roleBook>>;
+
+async function memberRow(ctx: QueryCtx | MutationCtx, profile: Doc<"memberProfiles">, book: RoleBook) {
+  const [user, card, discord, held] = await Promise.all([
+    authComponent.getAnyUserById(ctx, profile.ownerId),
+    ctx.db.query("memberCards").withIndex("by_owner", (q) => q.eq("ownerId", profile.ownerId)).unique(),
+    linkOf(ctx, profile.ownerId), book(profile.ownerId, profile),
+  ]);
+  // Owners come from the server's allowlist; everyone else's access is their roles (#702).
+  const role = isOwner(user?.email ?? "", Boolean(user?.emailVerified)) ? "owner" as const : "member" as const;
+  const active = isActive(role, profile), roles = [...held.byHand, ...held.byTag], keys = combinePermissions({ role, active, profile }, roles);
   return {
     ownerId: profile.ownerId, fullName: profile.fullName, campus: profile.campus, studyProgram: profile.studyProgram,
     // For core team to check the intake's follow and twibbon (#212); empty for members who onboarded before it was asked.
     instagram: profile.instagram ?? "",
     // When the username last changed after onboarding (#235), so staff know to check the follow and twibbon again.
     instagramChangedAt: profile.instagramChangedAt ?? null,
-    email: user?.email ?? "", role, active: isActive(role, profile), joinedAt: profile.completedAt ?? profile._creationTime,
+    email: user?.email ?? "", role, active, joinedAt: profile.completedAt ?? profile._creationTime,
     memberType: profile.memberType ?? null, division: profile.division ?? null,
-    // The granted permission only; owners and admins review by role and are not flagged here.
-    reviewer: Boolean(profile.appreciationReviewer),
-    // The granted Tech Support queue only; owners and admins handle it by role, and Technical tags below.
-    techSupportHandler: Boolean(profile.techSupportHandler),
-    // The granted review of Tech League registration documents only (#520); owners and admins review by role.
-    leagueDocumentReviewer: Boolean(profile.leagueDocumentReviewer),
+    // The roles given by hand, by name; tag roles follow from the community tag beside them.
+    roles: held.byHand.map((held) => held.name).sort((a, b) => a.localeCompare(b, "id")),
+    // The keys held now, from every role: none while deactivated, all for an owner. Pickers leave out who holds one already.
+    permissions: everyPermission.filter((key) => keys.has(key)),
+    // Roles carrying a key that changes other people's access, active or not: only owners manage the account (requireNotProtected).
+    protected: role !== "owner" && roles.some((held) => held.permissions.some((key) => (protectedPermissions as readonly string[]).includes(key))),
     // "league" for a member who finished the kenalan through Tech League's path (#464), which the closed member oprec lets in.
     joinedVia: profile.joinedVia ?? null,
-    // Staff set or confirmed the community tag; a confirmed Media & Creative Core Team or BoD tag reviews Apresiasi too.
-    tagConfirmed: Boolean(profile.tagConfirmedAt), reviewsByTag: !isActive(role, profile) ? false : reviewsByTag(profile),
-    // A confirmed Technical Core Team or BoD tag handles the Tech Support queue, while the account is active.
-    techSupportByTag: !isActive(role, profile) ? false : handlesTechSupportByTag(profile),
+    // Staff set or confirmed the community tag; a confirmed Core Team or BoD tag brings its division's tag roles.
+    tagConfirmed: Boolean(profile.tagConfirmedAt),
     // The member card, once they have opened it, and whether staff blocked it (cards.setRevoked).
     card: card ? { number: card.number, revoked: Boolean(card.revokedAt) } : null,
     // Their photo, and whether they uploaded it, which staff can remove (photos.removeFor).
@@ -81,41 +95,47 @@ async function memberRow(ctx: QueryCtx | MutationCtx, profile: Doc<"memberProfil
   };
 }
 
+type FilterContext = { owners: Set<string>; assigned: Map<string, string[]> };
+
 /**
- * Account IDs of the owners, from the APPRECIATION_ADMIN_EMAILS allowlist (one or two addresses), so filtering by
- * access does not look up every member's sign-in account.
+ * What the filter needs beside the profiles, read only while the Peran facet is in use (#702): the owners, and the roles
+ * given by hand to whom, from every assignment (one row per member and role, a small table).
  */
-export async function ownerIds(ctx: QueryCtx) {
-  // Better Auth stores emails lowercased.
-  const emails = (process.env.APPRECIATION_ADMIN_EMAILS ?? "").split(",").map((email) => email.trim().toLowerCase()).filter(Boolean);
-  const users = await Promise.all(emails.map((email) => ctx.runQuery(components.betterAuth.adapter.findOne, { model: "user", where: [{ field: "email", operator: "eq", value: email }] })));
-  return new Set(users.filter((user) => user && isOwner(String(user.email), Boolean(user.emailVerified))).map((user) => String(user!._id)));
+export async function filterContext(ctx: QueryCtx, filters: Pick<MemberFilters, "roles">): Promise<FilterContext> {
+  if (!filters.roles.length) return { owners: new Set(), assigned: new Map() };
+  const [owners, rows] = await Promise.all([ownerIds(ctx), ctx.db.query("roleAssignments").collect()]);
+  const assigned = new Map<string, string[]>();
+  for (const row of rows) assigned.set(row.ownerId, [...assigned.get(row.ownerId) ?? [], row.roleId]);
+  return { owners, assigned };
 }
 
-/** The filter facts of one onboarded profile; `access` treats an owner's profile as owner whatever its stored role. */
-export function filterFacts(profile: Doc<"memberProfiles">, owners: Set<string>) {
-  const access = owners.has(profile.ownerId) ? "owner" as const : profile.role === "admin" ? "admin" as const : "member" as const;
+/** The filter facts of one onboarded profile; an owner's profile counts as an owner's whatever roles it holds. */
+export function filterFacts(profile: Doc<"memberProfiles">, { owners, assigned }: FilterContext) {
+  const owner = owners.has(profile.ownerId);
   return {
-    access, memberType: profile.memberType, division: profile.division, active: access === "owner" || !profile.deactivatedAt,
-    tagConfirmed: Boolean(profile.tagConfirmedAt), reviewer: Boolean(profile.appreciationReviewer) || reviewsByTag(profile),
-    league: profile.joinedVia === "league",
+    owner, roles: assigned.get(profile.ownerId) ?? [], memberType: profile.memberType, division: profile.division,
+    active: owner || !profile.deactivatedAt, tagConfirmed: Boolean(profile.tagConfirmedAt), league: profile.joinedVia === "league",
   };
 }
 
 export const filtersValidator = v.object({
-  access: v.optional(v.array(v.union(v.literal("owner"), v.literal("admin"), v.literal("member")))),
+  // `owner`, `none` or a role's ID (#702).
+  roles: v.optional(v.array(v.string())),
+  // From pages loaded before #702, which still send the Akses and Peninjau apresiasi facets: accepted and ignored.
+  access: v.optional(v.array(v.string())), reviewer: v.optional(v.boolean()),
   community: v.optional(v.array(v.union(v.literal("member"), v.literal("core"), v.literal("bod")))),
   divisions: v.optional(v.array(v.string())),
   status: v.optional(v.union(v.literal("all"), v.literal("active"), v.literal("deactivated"))),
   tag: v.optional(v.union(v.literal("all"), v.literal("confirmed"), v.literal("unconfirmed"))),
-  reviewer: v.optional(v.boolean()),
   league: v.optional(v.boolean()),
 });
 
 /**
- * One numbered page of onboarded members, with the total so the page can show "1–25 dari 312". A name search uses the
- * search index (best match first unless `sort` is given); otherwise every onboarded profile is read and sorted, as
- * `stats` already does. Only the rows on the page are joined with their sign-in account.
+ * One numbered page of onboarded members, with the total so the page can show "1–25 dari 312". The plain list sorted by
+ * join date reads only its page from the `by_completed` index, with the total from the stored counts (#471). A name
+ * search uses the search index (best match first unless `sort` is given). Filters and name sorting read every onboarded
+ * profile, so the members page loads those views once rather than subscribing (`readsEveryMember`). Only the rows on
+ * the page are joined with their sign-in account.
  */
 export const members = query({
   args: {
@@ -124,44 +144,59 @@ export const members = query({
     page: v.number(), pageSize: v.number(),
   },
   handler: async (ctx, { search, filters: given, sort, page, pageSize }) => {
-    await requireStaff(ctx);
+    await requirePermission(ctx, "members.view");
     const filters = { ...noFilters, ...given };
     const term = search.trim().slice(0, 80);
-    const [profiles, owners] = await Promise.all([
+    const order = sort ?? (term ? null : DEFAULT_SORT);
+    if (!term && !activeFilterCount(filters) && (order === "joined-desc" || order === "joined-asc")) {
+      const total = await memberTotal(ctx);
+      if (total !== null) {
+        const slice = pageSlice(total, page, pageSize);
+        const book = await roleBook(ctx);
+        const rows = await Promise.all((await joinedPage(ctx, order, total, slice)).map((profile) => memberRow(ctx, profile, book)));
+        return { rows, total, page: slice.page, pageSize: slice.pageSize, pageCount: slice.pageCount };
+      }
+    }
+    const [profiles, context] = await Promise.all([
       term
         ? ctx.db.query("memberProfiles").withSearchIndex("search_name", (q) => q.search("fullName", term)).take(1024)
         : ctx.db.query("memberProfiles").withIndex("by_completed", (q) => q.gt("completedAt", 0)).collect(),
-      filters.access.length ? ownerIds(ctx) : new Set<string>(),
+      filterContext(ctx, filters),
     ]);
-    const matching = profiles.filter((profile) => profile.completedAt && matchesFilters(filterFacts(profile, owners), filters));
-    const order = sort ?? (term ? null : DEFAULT_SORT);
+    const matching = profiles.filter((profile) => profile.completedAt && matchesFilters(filterFacts(profile, context), filters));
     if (order) {
       const compare = compareMembers(order);
       matching.sort((a, b) => compare({ fullName: a.fullName, joinedAt: a.completedAt! }, { fullName: b.fullName, joinedAt: b.completedAt! }));
     }
     const slice = pageSlice(matching.length, page, pageSize);
+    const book = await roleBook(ctx);
     return {
-      rows: await Promise.all(matching.slice(slice.start, slice.end).map((profile) => memberRow(ctx, profile))),
+      rows: await Promise.all(matching.slice(slice.start, slice.end).map((profile) => memberRow(ctx, profile, book))),
       total: matching.length, page: slice.page, pageSize: slice.pageSize, pageCount: slice.pageCount,
     };
   },
 });
 
-/** One page of the members CSV. Owners only: it carries every member's email and leaves the dashboard. */
+/**
+ * Rows `start` to `end` of the onboarded members in join order, read from whichever end of `by_completed` is nearer, so
+ * page 1 reads one page of profiles and the last page no more than half the list.
+ */
+async function joinedPage(ctx: QueryCtx, order: "joined-desc" | "joined-asc", total: number, { start, end }: { start: number; end: number }) {
+  const joined = (direction: "asc" | "desc") => ctx.db.query("memberProfiles").withIndex("by_completed", (q) => q.gt("completedAt", 0)).order(direction);
+  const forward = order === "joined-desc" ? "desc" : "asc";
+  if (end <= total - start) return (await joined(forward).take(end)).slice(start);
+  return (await joined(forward === "desc" ? "asc" : "desc").take(total - start)).slice(total - end).reverse();
+}
+
+/** One page of the members CSV, for `members.export`: it carries every member's email and leaves the dashboard. */
 export const exportMembers = query({
   args: { paginationOpts: paginationOptsValidator },
   handler: async (ctx, { paginationOpts }) => {
-    const actor = await requireMember(ctx);
-    if (actor.role !== "owner") throw new ConvexError({ code: "FORBIDDEN", message: "Hanya pemilik yang bisa mengunduh data anggota." });
-    const result = await ctx.db.query("memberProfiles").withIndex("by_completed", (q) => q.gt("completedAt", 0)).paginate(paginationOpts);
-    return {
-      ...result,
-      page: await Promise.all(result.page.map(async (profile) => {
-        const row = await memberRow(ctx, profile);
-        // Owners and admins review Apresiasi by role; others only with the grant.
-        return { ...row, reviewer: row.role !== "member" || row.reviewer || row.reviewsByTag };
-      })),
-    };
+    await requirePermission(ctx, "members.export");
+    const [result, book] = await Promise.all([
+      ctx.db.query("memberProfiles").withIndex("by_completed", (q) => q.gt("completedAt", 0)).paginate(paginationOpts), roleBook(ctx),
+    ]);
+    return { ...result, page: await Promise.all(result.page.map((profile) => memberRow(ctx, profile, book))) };
   },
 });
 
@@ -169,11 +204,11 @@ export const exportMembers = query({
 export const member = query({
   args: { ownerId: v.string() },
   handler: async (ctx, { ownerId }) => {
-    await requireStaff(ctx);
+    await requirePermission(ctx, "members.view");
     const profile = await ctx.db.query("memberProfiles").withIndex("by_owner", (q) => q.eq("ownerId", ownerId)).unique();
     if (!profile?.completedAt) return null;
     const [row, submissions, appreciations, recent] = await Promise.all([
-      memberRow(ctx, profile),
+      roleBook(ctx).then((book) => memberRow(ctx, profile, book)),
       ctx.db.query("assignmentSubmissions").withIndex("by_owner", (q) => q.eq("ownerId", ownerId)).collect(),
       ctx.db.query("appreciations").withIndex("by_owner_updated", (q) => q.eq("ownerId", ownerId)).order("desc").collect(),
       ctx.db.query("assignments").withIndex("by_updated").order("desc").take(200),
@@ -208,25 +243,32 @@ export const member = query({
 });
 
 /**
- * The access log for owners, newest first: everyone's, or one member's. Names come from the profile, then the sign-in
- * account; a deleted account has neither and comes back as null.
+ * The access log for `accessLog.view`, newest first: everyone's, or one member's. Names come from the profile, then the sign-in
+ * account; a deleted account has neither and comes back as null. Each row also says where staff see its target (#818): the
+ * member page for a member (a finished member profile, as `member` needs), or else the code of the Tech League team they are
+ * on this season, whose page shows a participant.
  */
 export const accessLog = query({
-  args: { ownerId: v.optional(v.string()), paginationOpts: paginationOptsValidator },
-  handler: async (ctx, { ownerId, paginationOpts }) => {
-    const actor = await requireMember(ctx);
-    if (actor.role !== "owner") throw new ConvexError({ code: "FORBIDDEN", message: "Hanya pemilik yang bisa melihat riwayat akses." });
-    const rows = ownerId
+  args: { ownerId: v.optional(v.string()), area: v.optional(v.union(...accessAreas.map((value) => v.literal(value)))), paginationOpts: paginationOptsValidator },
+  handler: async (ctx, { ownerId, area = "all", paginationOpts }) => {
+    await requirePermission(ctx, "accessLog.view");
+    const rows = (ownerId
       ? ctx.db.query("accessLog").withIndex("by_target", (q) => q.eq("targetId", ownerId))
-      : ctx.db.query("accessLog").withIndex("by_at");
-    const result = await rows.order("desc").paginate(paginationOpts);
-    const names = new Map<string, Promise<string | null>>();
-    const nameOf = (id: string) => {
-      if (!names.has(id)) names.set(id, (async () => {
+      : ctx.db.query("accessLog").withIndex("by_at")).order("desc");
+    // An area (#685) keeps reading newest first and filters inside the page, as Gogo's Riwayat does: a page that has to
+    // read far for a rare area is split by Convex, and `usePaginatedQuery` continues it.
+    const changes = area === "all" ? null : accessAreaChanges[area];
+    const result = await (changes ? rows.filter((q) => q.or(...changes.map((change) => q.eq(q.field("change"), change)))) : rows).paginate(paginationOpts);
+    const people = new Map<string, Promise<{ name: string | null; member: boolean; teamCode: string | null }>>();
+    const personOf = (id: string) => {
+      if (!people.has(id)) people.set(id, (async () => {
         const profile = await ctx.db.query("memberProfiles").withIndex("by_owner", (q) => q.eq("ownerId", id)).unique();
-        return profile?.fullName || (await authComponent.getAnyUserById(ctx, id))?.name || null;
+        const name = profile?.fullName || (await authComponent.getAnyUserById(ctx, id))?.name || null;
+        if (profile?.completedAt) return { name, member: true, teamCode: null };
+        const seat = await membershipOf(ctx, id);
+        return { name, member: false, teamCode: seat ? (await ctx.db.get(seat.teamId))?.code ?? null : null };
       })());
-      return names.get(id)!;
+      return people.get(id)!;
     };
     return {
       ...result,
@@ -236,11 +278,15 @@ export const accessLog = query({
         const gathering = row.gatheringId ? await ctx.db.get(row.gatheringId) : null;
         // An enrolment change for someone who has not signed in yet has no account: the oprec name stands in while the row exists.
         const enrolment = !row.targetId && row.enrolmentId ? await ctx.db.get(row.enrolmentId) : null;
+        const target = row.targetId ? await personOf(row.targetId) : null;
         return {
-          _id: row._id, at: row.at, change: row.change, from: row.from, to: row.to, actorId: row.actorId, targetId: row.targetId,
-          actor: await nameOf(row.actorId), target: row.targetId ? await nameOf(row.targetId) : enrolment?.name ?? null,
+          _id: row._id, at: row.at, change: row.change, from: row.from, to: row.to, detail: row.detail ?? null, actorId: row.actorId, targetId: row.targetId,
+          actor: (await personOf(row.actorId)).name, target: target ? target.name : enrolment?.name ?? null,
+          targetMember: target?.member ?? false, targetTeamCode: target?.teamCode ?? null,
           cohort: row.cohortId ? { name: cohort?.name ?? null, slug: cohort?.slug ?? null, roles: cohort?.roles ?? [] } : null,
           gathering: row.gatheringId ? { _id: row.gatheringId, title: gathering?.title ?? null } : null,
+          // A file opened while viewing the site as someone (#810): whom the view showed.
+          viewing: row.viewAs ? { detail: row.viewAs.detail, target: row.viewAs.targetId ? (await personOf(row.viewAs.targetId)).name : null } : null,
           assignment: row.assignmentId ? (assignment ? { _id: assignment._id, slug: assignment.slug, title: assignment.title } : { _id: row.assignmentId, slug: undefined, title: null }) : null,
         };
       })),
@@ -264,8 +310,8 @@ async function deleteAuthRows(ctx: MutationCtx, model: "session" | "account", us
 }
 
 /**
- * Owners delete a member's account on request (`/privasi`): profile, Apresiasi, assignment submissions with their files
- * and review rows, pending uploads, Bogor Run rows, reviewer grants, the member card, check-ins and door helper grants,
+ * Holders of `members.delete` (owners) delete a member's account on request (`/privasi`): profile, Apresiasi, assignment submissions with their files
+ * and review rows, pending uploads, Bogor Run rows, reviewer grants, role assignments, the member card, check-ins and door helper grants,
  * Tech Support requests, Tech League teams and participant profiles (#458), the uploaded photo and its file, flag task
  * solves and wrong-try counts, the Discord link (#242), and the sign-in accounts (Google's and Discord's) and sessions.
  * Other people's records keep the bare account ID they referenced (who reviewed, who changed access), which then
@@ -275,14 +321,14 @@ async function deleteAuthRows(ctx: MutationCtx, model: "session" | "account", us
 export const deleteAccount = mutation({
   args: { ownerId: v.string(), confirmName: v.string() },
   handler: async (ctx, { ownerId, confirmName }) => {
-    const actor = await requireMember(ctx);
-    if (actor.role !== "owner") throw new ConvexError({ code: "FORBIDDEN", message: "Hanya pemilik yang bisa menghapus akun." });
+    const actor = await requirePermission(ctx, "members.delete");
     if (ownerId === actor.user._id) throw new ConvexError("Kamu tidak bisa menghapus akunmu sendiri dari sini.");
     const { profile, row } = await target(ctx, ownerId);
     if (row.role === "owner") throw new ConvexError("Akun pemilik diatur lewat konfigurasi server dan tidak bisa dihapus dari sini.");
+    await requireNotProtected(ctx, actor, ownerId, profile);
     if (confirmName.trim() !== profile.fullName.trim()) throw new ConvexError({ code: "VALIDATION", message: "Ketik nama anggota persis seperti tertulis untuk konfirmasi." });
 
-    const counts = { appreciations: 0, appreciationReviews: 0, submissions: 0, submissionReviews: 0, files: 0, gameRuns: 0, gameBests: 0, reviewerGrants: 0, sessions: 0, accounts: 0, enrolments: 0, mentorGrants: 0, cards: 0, checkIns: 0, helperGrants: 0, techSupportRequests: 0, photos: 0, leagueTeams: 0, flagSolves: 0, flagAttempts: 0, discordLinks: 0, leagueParticipants: 0 };
+    const counts = { appreciations: 0, appreciationReviews: 0, submissions: 0, submissionReviews: 0, files: 0, gameRuns: 0, gameBests: 0, reviewerGrants: 0, sessions: 0, accounts: 0, enrolments: 0, mentorGrants: 0, cards: 0, checkIns: 0, helperGrants: 0, techSupportRequests: 0, photos: 0, leagueTeams: 0, flagSolves: 0, flagAttempts: 0, discordLinks: 0, leagueParticipants: 0, roleAssignments: 0 };
     for (const doc of await ctx.db.query("appreciations").withIndex("by_owner_updated", (q) => q.eq("ownerId", ownerId)).collect()) {
       for (const review of await ctx.db.query("appreciationReviews").withIndex("by_appreciation", (q) => q.eq("appreciationId", doc._id)).collect()) { await ctx.db.delete(review._id); counts.appreciationReviews++; }
       await ctx.db.delete(doc._id); counts.appreciations++;
@@ -325,126 +371,86 @@ export const deleteAccount = mutation({
     }
     for (const participant of await ctx.db.query("leagueParticipants").withIndex("by_owner", (q) => q.eq("ownerId", ownerId)).collect()) { await ctx.db.delete(participant._id); counts.leagueParticipants++; }
     if (await clearPhoto(ctx, profile)) counts.photos++;
+    for (const assignment of await ctx.db.query("roleAssignments").withIndex("by_owner", (q) => q.eq("ownerId", ownerId)).collect()) { await ctx.db.delete(assignment._id); counts.roleAssignments++; }
     Object.assign(counts, await deleteFlagRows(ctx, ownerId));
     // The member stays in the Discord server without the roles the site manages; the site's link goes, and the Discord
     // account row with the others below.
     counts.discordLinks = await removeLink(ctx, ownerId);
     for (const tries of await ctx.db.query("discordLinkTries").withIndex("by_owner", (q) => q.eq("ownerId", ownerId)).collect()) await ctx.db.delete(tries._id);
-    await ctx.db.delete(profile._id);
+    await deleteProfile(ctx, profile._id);
     counts.sessions = await deleteAuthRows(ctx, "session", ownerId);
     counts.accounts = await deleteAuthRows(ctx, "account", ownerId);
     await ctx.runMutation(components.betterAuth.adapter.deleteOne, { input: { model: "user", where: [{ field: "_id", operator: "eq", value: ownerId }] } });
     await ctx.db.insert("accountDeletions", { deletedAt: Date.now(), deletedBy: actor.user._id, counts });
-    await logAccess(ctx, { actorId: actor.user._id, targetId: ownerId, change: "deleted", from: row.role, to: "deleted" });
+    await logAccess(ctx, { actorId: actor.user._id, targetId: ownerId, change: "deleted", from: row.protected ? "admin" : "member", to: "deleted" });
     return counts;
   },
 });
 
-/** Member counts for the overview and for every option of the members filter. */
+/**
+ * Member counts for the overview and for every option of the members filter, from the stored counts (#471): a profile
+ * write costs each open staff page one document, not every profile. Counts every profile only until the first
+ * `memberCounts:rebuild`.
+ */
 export const stats = query({
   args: {},
   handler: async (ctx) => {
-    await requireStaff(ctx);
-    const [profiles, owners] = await Promise.all([ctx.db.query("memberProfiles").withIndex("by_completed", (q) => q.gt("completedAt", 0)).collect(), ownerIds(ctx)]);
-    const facts = profiles.map((profile) => filterFacts(profile, owners));
-    const count = (test: (fact: (typeof facts)[number]) => boolean) => facts.filter(test).length;
-    return {
-      members: profiles.length,
-      admins: count((fact) => fact.access === "admin"),
-      reviewers: count((fact) => fact.reviewer),
-      core: count((fact) => fact.memberType === "core"),
-      bod: count((fact) => fact.memberType === "bod"),
-      deactivated: count((fact) => !fact.active),
-      owners: count((fact) => fact.access === "owner"),
-      unconfirmed: count((fact) => (fact.memberType === "core" || fact.memberType === "bod") && !fact.tagConfirmed),
-      league: count((fact) => fact.league),
-      divisions: Object.fromEntries(divisions.map((division) => [division, count((fact) => fact.division === division)])) as Record<string, number>,
-    };
+    await requirePermission(ctx, "members.view");
+    const owners = await ownerIds(ctx);
+    const [counted, roles] = await Promise.all([countedStats(ctx, owners), roleStats(ctx, owners)]);
+    return { ...counted ?? await scanStats(ctx, owners), ...roles };
   },
 });
+
+/**
+ * The Peran facet's counts (#702): each role that is given by hand (tag roles are not), by name, with how many members
+ * hold it, and how many hold any. Owners hold every key without a role, so their rows don't count. Reads the roles (at
+ * most 50) and every assignment.
+ */
+async function roleStats(ctx: QueryCtx, owners: Set<string>) {
+  const [roles, rows] = await Promise.all([ctx.db.query("roles").collect(), ctx.db.query("roleAssignments").collect()]);
+  const held = rows.filter((row) => !owners.has(row.ownerId));
+  return {
+    roles: roles.filter((role) => !role.tagDivision).map((role) => ({ id: role._id, name: role.name, members: new Set(held.filter((row) => row.roleId === role._id).map((row) => row.ownerId)).size }))
+      .sort((a, b) => a.name.localeCompare(b.name, "id")),
+    withRoles: new Set(held.map((row) => row.ownerId)).size,
+  };
+}
+
+/** The counts from every onboarded profile: what `stats` did before #471, and the reference `memberCounts` is tested against. */
+export async function scanStats(ctx: QueryCtx, owners: Set<string>): Promise<MemberStats> {
+  const profiles = await ctx.db.query("memberProfiles").withIndex("by_completed", (q) => q.gt("completedAt", 0)).collect();
+  const facts = profiles.map((profile) => filterFacts(profile, { owners, assigned: new Map() }));
+  const count = (test: (fact: (typeof facts)[number]) => boolean) => facts.filter(test).length;
+  return {
+    members: profiles.length,
+    core: count((fact) => fact.memberType === "core"),
+    bod: count((fact) => fact.memberType === "bod"),
+    deactivated: count((fact) => !fact.active),
+    owners: count((fact) => fact.owner),
+    unconfirmed: count((fact) => (fact.memberType === "core" || fact.memberType === "bod") && !fact.tagConfirmed),
+    league: count((fact) => fact.league),
+    divisions: Object.fromEntries(divisions.map((division) => [division, count((fact) => fact.division === division)])),
+  };
+}
 
 async function target(ctx: MutationCtx, ownerId: string) {
   const profile = await ctx.db.query("memberProfiles").withIndex("by_owner", (q) => q.eq("ownerId", ownerId)).unique();
   if (!profile?.completedAt) throw new ConvexError({ code: "NOT_FOUND", message: "Member tidak ditemukan." });
-  return { profile, row: await memberRow(ctx, profile) };
+  return { profile, row: await memberRow(ctx, profile, await roleBook(ctx)) };
 }
-
-export const setRole = mutation({
-  args: { ownerId: v.string(), role: v.union(v.literal("admin"), v.literal("member")) },
-  handler: async (ctx, args) => {
-    const actor = await requireMember(ctx);
-    if (actor.role !== "owner") throw new ConvexError({ code: "FORBIDDEN", message: "Hanya pemilik yang bisa mengubah peran admin." });
-    const { profile, row } = await target(ctx, args.ownerId);
-    if (row.role === "owner") throw new ConvexError("Peran pemilik diatur lewat konfigurasi server.");
-    if (row.role === args.role) return;
-    if (args.role === "admin" && !row.active) throw new ConvexError("Aktifkan kembali akun ini sebelum menjadikannya admin.");
-    await ctx.db.patch(profile._id, { role: args.role === "admin" ? "admin" : undefined, accessUpdatedBy: actor.user._id });
-    await logAccess(ctx, { actorId: actor.user._id, targetId: args.ownerId, change: "role", from: row.role, to: args.role });
-  },
-});
-
-/** Owners grant or revoke Apresiasi review for an active member. Owners and admins review by role. */
-export const setReviewer = mutation({
-  args: { ownerId: v.string(), reviewer: v.boolean() },
-  handler: async (ctx, args) => {
-    const actor = await requireMember(ctx);
-    if (actor.role !== "owner") throw new ConvexError({ code: "FORBIDDEN", message: "Hanya pemilik yang bisa mengatur peninjau apresiasi." });
-    const { profile, row } = await target(ctx, args.ownerId);
-    if (row.role === "owner") throw new ConvexError("Pemilik sudah menjadi peninjau lewat konfigurasi server.");
-    if (args.reviewer && row.role === "admin") throw new ConvexError("Admin sudah bisa meninjau apresiasi.");
-    if (row.reviewer === args.reviewer) return;
-    if (args.reviewer && !row.active) throw new ConvexError("Aktifkan kembali akun ini sebelum menjadikannya peninjau.");
-    await ctx.db.patch(profile._id, { appreciationReviewer: args.reviewer ? true : undefined, accessUpdatedBy: actor.user._id });
-    await logAccess(ctx, { actorId: actor.user._id, targetId: args.ownerId, change: "reviewer", from: args.reviewer ? "off" : "on", to: args.reviewer ? "on" : "off" });
-  },
-});
-
-/**
- * Owners grant or revoke the Tech Support queue for an active member, like Apresiasi review. Owners and admins handle it
- * by role, and confirmed Technical Core Team and BoD by tag; a grant to one of them still counts once they leave Technical.
- */
-export const setTechSupportHandler = mutation({
-  args: { ownerId: v.string(), handler: v.boolean() },
-  handler: async (ctx, args) => {
-    const actor = await requireMember(ctx);
-    if (actor.role !== "owner") throw new ConvexError({ code: "FORBIDDEN", message: "Hanya pemilik yang bisa mengatur pengelola Tech Support." });
-    const { profile, row } = await target(ctx, args.ownerId);
-    if (args.handler && row.role !== "member") throw new ConvexError("Admin dan pemilik sudah bisa mengelola antrean Tech Support.");
-    if (row.techSupportHandler === args.handler) return;
-    if (args.handler && !row.active) throw new ConvexError("Aktifkan kembali akun ini sebelum menjadikannya pengelola Tech Support.");
-    await ctx.db.patch(profile._id, { techSupportHandler: args.handler ? true : undefined, accessUpdatedBy: actor.user._id });
-    await logAccess(ctx, { actorId: actor.user._id, targetId: args.ownerId, change: "techSupportHandler", from: args.handler ? "off" : "on", to: args.handler ? "on" : "off" });
-  },
-});
-
-/**
- * Owners grant or revoke the review of Tech League registration documents (#520) for an active member, like Apresiasi
- * review. Owners and admins review by role. The documents are personal data, so the grant and its end are logged.
- */
-export const setLeagueDocumentReviewer = mutation({
-  args: { ownerId: v.string(), reviewer: v.boolean() },
-  handler: async (ctx, args) => {
-    const actor = await requireMember(ctx);
-    if (actor.role !== "owner") throw new ConvexError({ code: "FORBIDDEN", message: "Hanya pemilik yang bisa mengatur pemeriksa dokumen Tech League." });
-    const { profile, row } = await target(ctx, args.ownerId);
-    if (args.reviewer && row.role !== "member") throw new ConvexError("Admin dan pemilik sudah bisa memeriksa dokumen Tech League.");
-    if (row.leagueDocumentReviewer === args.reviewer) return;
-    if (args.reviewer && !row.active) throw new ConvexError("Aktifkan kembali akun ini sebelum menjadikannya pemeriksa dokumen.");
-    await ctx.db.patch(profile._id, { leagueDocumentReviewer: args.reviewer ? true : undefined, accessUpdatedBy: actor.user._id });
-    await logAccess(ctx, { actorId: actor.user._id, targetId: args.ownerId, change: "leagueDocumentReviewer", from: args.reviewer ? "off" : "on", to: args.reviewer ? "on" : "off" });
-  },
-});
 
 export const setActive = mutation({
   args: { ownerId: v.string(), active: v.boolean() },
   handler: async (ctx, args) => {
-    const actor = await requireStaff(ctx);
+    const actor = await requirePermission(ctx, "members.manage");
     if (args.ownerId === actor.user._id) throw new ConvexError("Kamu tidak bisa mengubah status akunmu sendiri.");
     const { profile, row } = await target(ctx, args.ownerId);
     if (row.role === "owner") throw new ConvexError("Akun pemilik tidak bisa dinonaktifkan dari dashboard.");
-    if (row.role === "admin") throw new ConvexError(actor.role === "owner" ? "Turunkan peran admin terlebih dahulu." : "Hanya pemilik yang bisa mengelola akun admin.");
+    // Deactivating keeps the account's roles but suspends every key they carry; reactivating brings them back.
+    await requireNotProtected(ctx, actor, args.ownerId, profile);
     if (row.active === args.active) return;
-    await ctx.db.patch(profile._id, { deactivatedAt: args.active ? undefined : Date.now(), accessUpdatedBy: actor.user._id });
+    await patchProfile(ctx, profile._id, { deactivatedAt: args.active ? undefined : Date.now(), accessUpdatedBy: actor.user._id });
     await logAccess(ctx, { actorId: actor.user._id, targetId: args.ownerId, change: "active", from: args.active ? "deactivated" : "active", to: args.active ? "active" : "deactivated" });
     // Deactivation also takes the member off the Bogor Run boards; reactivation brings them back unless staff hid them.
     await syncBoardVisibility(ctx, args.ownerId, !args.active);
@@ -459,14 +465,17 @@ export const setActive = mutation({
 export const setMemberType = mutation({
   args: { ownerId: v.string(), memberType, division: v.string() },
   handler: async (ctx, args) => {
-    const actor = await requireStaff(ctx);
+    const actor = await requirePermission(ctx, "members.manage");
     const { profile } = await target(ctx, args.ownerId);
     const division = args.memberType === "member" ? "" : args.division.trim();
     const errors = validateStaffRole({ memberType: args.memberType, division });
     if (Object.keys(errors).length) throw new ConvexError(Object.values(errors)[0]!);
+    // A confirmed Core Team or BoD tag brings its division's tag roles, so changing which one counts as giving and taking them.
+    const [was, will] = [tagDivisionOf(profile), tagDivisionOf({ ...profile, memberType: args.memberType, division: division || undefined, tagConfirmedAt: 1 })];
+    if (was !== will) requireHolds(actor, [...await tagRolesOf(ctx, was), ...await tagRolesOf(ctx, will)].flatMap((role) => role.permissions));
     const from = tagValue(profile.memberType, profile.division), to = tagValue(args.memberType, division || undefined);
     // Saving from the dashboard also confirms the tag, so saving it unchanged is how staff confirm a self-declared one.
-    await ctx.db.patch(profile._id, { memberType: args.memberType, division: division || undefined, tagConfirmedAt: Date.now(), tagConfirmedBy: actor.user._id });
+    await patchProfile(ctx, profile._id, { memberType: args.memberType, division: division || undefined, tagConfirmedAt: Date.now(), tagConfirmedBy: actor.user._id });
     if (from !== to) await logAccess(ctx, { actorId: actor.user._id, targetId: args.ownerId, change: "memberType", from, to });
     else if (!profile.tagConfirmedAt) await logAccess(ctx, { actorId: actor.user._id, targetId: args.ownerId, change: "tagConfirmed", from: "unconfirmed", to });
     // A confirmed tag brings its Discord roles (#243).
@@ -475,19 +484,20 @@ export const setMemberType = mutation({
 });
 
 /**
- * Staff correct a member's profile answers from the member page (#235), under the hierarchy of the other tools there:
- * admins correct members, owners also admins, and no one an owner or themselves (members edit their own on Profil).
+ * Holders of `members.manage` correct a member's profile answers from the member page (#235), under the rule of the
+ * other tools there: only owners correct accounts that change other people's access, and no one an owner or themselves
+ * (members edit their own on Profil).
  * Onboarding's rules and the revision check apply, as in the member's own edit. Each correction is logged with the
  * fields it changed, not their values; a correction that changes nothing is not logged.
  */
 export const correctProfile = mutation({
   args: { ownerId: v.string(), revision: v.number(), values: profileValues },
   handler: async (ctx, { ownerId, revision, values }) => {
-    const actor = await requireStaff(ctx);
+    const actor = await requirePermission(ctx, "members.manage");
     if (ownerId === actor.user._id) throw new ConvexError("Ubah profilmu sendiri dari halaman Profil.");
     const { profile, row } = await target(ctx, ownerId);
     if (row.role === "owner") throw new ConvexError("Profil pemilik tidak bisa dikoreksi dari dashboard.");
-    if (row.role === "admin" && actor.role !== "owner") throw new ConvexError("Hanya pemilik yang bisa mengelola akun admin.");
+    await requireNotProtected(ctx, actor, ownerId, profile);
     const edit = await editProfile(ctx, profile, revision, values);
     const fields = edit.changed.join(",");
     if (fields) await logAccess(ctx, { actorId: actor.user._id, targetId: ownerId, change: "profile", from: fields, to: fields });

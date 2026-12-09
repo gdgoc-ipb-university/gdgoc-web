@@ -5,7 +5,9 @@ import { createFunctionHandle } from "convex/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { api, components, internal } from "./_generated/api";
 import schema from "./schema";
+import { giveRole, withSeededRoles } from "./roles.testing";
 import { retryDelays } from "./discordApi";
+import { reconcilePage, reconcileSpacingMs } from "./discordRoles";
 
 const modules = import.meta.glob("./**/*.ts");
 const guild = "900000000000000001";
@@ -17,7 +19,7 @@ const settings = {
 };
 const busy = expect.stringContaining("sibuk");
 
-function setup() { const t = convexTest(schema, modules); betterAuthTest.register(t); return t; }
+function setup() { const t = convexTest(schema, modules); betterAuthTest.register(t); return withSeededRoles(t); }
 type T = ReturnType<typeof setup>;
 
 type Profile = { onboarded?: boolean; memberType?: "member" | "core" | "bod"; division?: string; confirmed?: boolean };
@@ -449,6 +451,26 @@ describe("the daily reconcile", () => {
     expect(discord.calls.filter((call) => call.method === "GET").map((call) => call.path.split("/").pop())).toEqual(["111", "222"]);
   });
 
+  it("reaches every linked member across pages, each page small enough for one mutation (#667)", async () => {
+    const t = setup();
+    const discord = fakeDiscord();
+    const count = reconcilePage + 1;
+    for (let index = 0; index < count; index++) {
+      const member = await account(t, `anggota${index}@example.com`);
+      await linkDiscord(t, member.id, String(1000 + index));
+    }
+    await runDue(t);
+    // By hand in Discord: Member taken from everyone.
+    for (let index = 0; index < count; index++) discord.members.get(String(1000 + index))!.delete(ids.member);
+
+    await t.mutation(internal.discordRoles.reconcile, {});
+    expect(await t.run(async (ctx) => (await ctx.db.system.query("_scheduled_functions").collect())
+      .filter((job) => job.state.kind === "pending" && job.name.includes("sync")).length)).toBe(reconcilePage);
+    await wait(t, (count + 1) * reconcileSpacingMs);
+    await wait(t, (count + 1) * reconcileSpacingMs);
+    for (let index = 0; index < count; index++) expect(discord.rolesOf(String(1000 + index))).toEqual(roles("member"));
+  });
+
   it("moves a member's waiting run up when the site changes them", async () => {
     const t = setup();
     const discord = fakeDiscord();
@@ -483,7 +505,7 @@ describe("Discord roles for staff", () => {
   async function staff(t: T) {
     const owner = await account(t, "owner@example.com");
     const admin = await account(t, "admin@example.com");
-    await owner.mutation(api.dashboard.setRole, { ownerId: admin.id, role: "admin" });
+    await giveRole(t, owner, admin.id, "admin");
     return { owner, admin };
   }
 
@@ -501,7 +523,7 @@ describe("Discord roles for staff", () => {
     expect(page?.discord).toMatchObject({ roles: ["member", "core"], rolesSyncedAt: Date.now(), roleError: expect.stringContaining("Peran Technical tidak ada") });
     expect(await admin.query(api.discordRoles.health, {})).toEqual({ configured: true, problem: null, failing: 1, failingMembers: [{ ownerId: member.id, name: "core" }], removals: 0, removalError: null });
 
-    await expect(admin.mutation(api.discordRoles.resync, { ownerId: member.id })).rejects.toThrow("Hanya pemilik");
+    await expect(admin.mutation(api.discordRoles.resync, { ownerId: member.id })).rejects.toThrow("“Sinkronkan ulang peran Discord”");
     refuse = false;
     expect(await owner.mutation(api.discordRoles.resync, { ownerId: member.id })).toMatchObject({ started: true });
     await runDue(t);

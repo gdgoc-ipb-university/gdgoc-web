@@ -49,7 +49,20 @@ export const accessChange = v.union(
   // · Nama, tim “…”"), "confirmed" or "refused: <reason>" in `to`. Or opened its statement: the same `from`, the file
   // name in `to`. The one who asked is the target.
   v.literal("leagueWithdrawalDecision"), v.literal("leagueWithdrawalDownload"),
+  // An owner granted or revoked Moderator Discord, which manages the Gogo page (#673, "on"/"off").
+  v.literal("gogoModerator"),
+  // Roles (#696, ADR 0023), each with its `roleId`. Created: its name in `to`. Updated: its name before and after, and
+  // what else changed in `detail` ("+members.view,-league.view,description,tag:Technical"). Deleted: its name in `from`,
+  // how many members held it in `to`. None of these is about one member, so `targetId` is empty. Given to or taken from
+  // a member (the target): the role's name in `to` or `from`, the other side empty.
+  v.literal("roleCreated"), v.literal("roleUpdated"), v.literal("roleDeleted"), v.literal("roleAssigned"), v.literal("roleRemoved"),
+  // Viewing the site as someone (#801, ADR 0024). Started: the member viewed as is the target (empty for a role), the
+  // reason in `to`, its length in minutes (15, 30 or 60) in `from`, "user" or "role:<name>" in `detail` ("role:" for a
+  // member without a role), and the role's `roleId`. Ended: the same target, `detail` and `roleId`, and in `to` how:
+  // "stopped", "expired" or "revoked" (the viewer lost the key, or the member gained one the viewer lacks).
+  v.literal("viewAsStarted"), v.literal("viewAsEnded"),
 );
+export const viewAsMode = v.union(v.literal("user"), v.literal("role"));
 export const gatheringStatus = v.union(v.literal("draft"), v.literal("open"), v.literal("closed"));
 export const rubricBreakdown = v.array(v.object({ name: v.string(), max: v.number(), points: v.number() }));
 export const institutionKind = v.union(v.literal("campus"), v.literal("school"));
@@ -67,7 +80,7 @@ export const leaguePaymentVia = v.union(v.literal("webhook"), v.literal("poll"),
 export const leagueUploadStatus = v.union(v.literal("pending"), v.literal("stored"), v.literal("rejected"));
 // A member's registration document (#520): the upload's state, as for `leagueUploads`, plus `replaced` once a newer file
 // took its place; and where the committee stands on a stored one.
-export const leagueWithdrawalKind = v.union(v.literal("member"), v.literal("team"));
+export const leagueWithdrawalKind = v.union(v.literal("member"), v.literal("team"), v.literal("removal"));
 export const leagueWithdrawalState = v.union(v.literal("pending"), v.literal("rejected"), v.literal("waiting"), v.literal("confirmed"), v.literal("refused"), v.literal("cancelled"));
 export const leagueDocumentStatus = v.union(v.literal("pending"), v.literal("stored"), v.literal("rejected"), v.literal("replaced"));
 export const leagueDocumentReview = v.union(v.literal("waiting"), v.literal("accepted"), v.literal("again"));
@@ -104,17 +117,12 @@ export default defineSchema({
     // Community tag: Member from onboarding; Core Team, BoD and divisions only from staff (#156). Tags members chose
     // themselves before that stay until staff change or confirm them; profiles from before this field register as Member once.
     memberType: v.optional(memberType), division: v.optional(v.string()),
-    // Dashboard access. Owners come from APPRECIATION_ADMIN_EMAILS, never from this table.
-    role: v.optional(v.literal("admin")), deactivatedAt: v.optional(v.number()), accessUpdatedBy: v.optional(v.string()),
-    // Apresiasi review granted by an owner; separate from `role`, and suspended while deactivated.
-    appreciationReviewer: v.optional(v.boolean()),
+    // Dashboard access. Owners come from APPRECIATION_ADMIN_EMAILS, never from this table; everyone else's access comes
+    // from their roles (roleAssignments, and the tag roles of a confirmed tag). Deactivation suspends it.
+    deactivatedAt: v.optional(v.number()), accessUpdatedBy: v.optional(v.string()),
     // Set when staff set or confirm the community tag; cleared when the member changes it themselves. A confirmed
-    // Media & Creative Core Team or BoD tag also grants Apresiasi review (auth.reviewsByTag).
+    // Core Team or BoD tag holds its division's tag roles.
     tagConfirmedAt: v.optional(v.number()), tagConfirmedBy: v.optional(v.string()),
-    // The Tech Support queue granted by an owner, like `appreciationReviewer`; owners and admins handle it by role.
-    techSupportHandler: v.optional(v.boolean()),
-    // Review of Tech League registration documents (#520), granted by an owner the same way; owners and admins review by role.
-    leagueDocumentReviewer: v.optional(v.boolean()),
     // The member's own photo for the dashboard and the printed card (#146), ahead of the Google photo (photos.ts).
     photoStorageId: v.optional(v.id("_storage")), photoUploadedAt: v.optional(v.number()),
     // Set when the kenalan was finished from Tech League's path while its team registration was open (#464), which lets
@@ -123,7 +131,12 @@ export default defineSchema({
   }).index("by_owner", ["ownerId"])
     .index("by_completed", ["completedAt"])
     .index("by_photo", ["photoStorageId"])
+    // The Core Team and BoD of one division, for the members a tag role reaches (roles.ts); members have no division.
+    .index("by_division", ["division"])
     .searchIndex("search_name", { searchField: "fullName" }),
+  // The staff overview's member counts (#471), kept by memberCounts.ts on every profile write so `dashboard.stats` reads
+  // one document instead of every profile. A single row; absent until `memberCounts:rebuild` first counts the profiles.
+  memberStats: defineTable({ counts: v.array(v.object({ key: v.string(), count: v.number() })), rebuiltAt: v.number() }),
   appreciations: defineTable({
     ownerId: v.string(), ownerName: v.string(), ownerEmail: v.string(), clientId: v.string(),
     values: appreciationValues, status: appreciationStatus, revision: v.number(),
@@ -333,7 +346,7 @@ export default defineSchema({
   // (null while unset, paid at the wave's price once set), when the captain accepted the terms, whether the guidebook was
   // part of it (`guidebookAccepted`: it joins once the guidebook of the team's category is set, `guidebookFor`; absent on locks from before), and
   // `payBy`, the deadline to pay, stored only when payment was already open. A team that registered before payment opened
-  // has none: its deadline is counted when read (`payByOf`), so it follows `techLeagueFees.payment` if that moves. The
+  // on 7 December has none: it keeps the deadline it was shown, `techLeagueFees.payment.payByBeforeOpen` (`payByOf`). The
   // lock lapses unpaid after the deadline, and Daftar then locks the wave of that day.
   leagueTeams: defineTable({
     season: v.string(), name: v.string(), track: leagueTrack, code: v.string(), inviteToken: v.string(), captainId: v.optional(v.string()),
@@ -351,16 +364,23 @@ export default defineSchema({
   // One member of one team; `season` is copied from the team so a member is found in at most one team per season.
   leagueTeamMembers: defineTable({ teamId: v.id("leagueTeams"), season: v.string(), ownerId: v.string(), joinedAt: v.number() })
     .index("by_team", ["teamId", "joinedAt"])
-    .index("by_owner", ["ownerId", "season"]),
+    .index("by_owner", ["ownerId", "season"])
+    // Every member of a season in one range, for the staff lists that count members per team (#681).
+    .index("by_season", ["season"]),
   // A Tech League participant profile (#458, PRD D19): one per account and season, and the league's only check besides
   // sign-in (access.requireParticipant). It is never a member profile, so a participant stays out of the member roster,
   // its counts, the Instagram step, Discord roles and the member card. A member's is prefilled from their member profile
   // and kept apart from it afterwards. `campus` holds the campus or the school, as in `memberProfiles`. Saved only
-  // complete, so a row means a complete profile. Deleted on 30 June 2027 with the season's files.
+  // complete, so a row means a complete profile. `removal` is set when a captain removes the participant from their
+  // team (#672): the team's name and the captain's at that moment, and when, for their Status Tim; forming or joining a
+  // team clears it. Deleted on 30 June 2027 with the season's files.
   leagueParticipants: defineTable({
     ownerId: v.string(), season: v.string(), fullName: v.string(), institutionKind, campus: v.string(), studyProgram: v.string(),
     completedAt: v.number(), updatedAt: v.number(),
-  }).index("by_owner", ["ownerId", "season"]),
+    removal: v.optional(v.object({ teamName: v.string(), captainName: v.string(), at: v.number() })),
+  }).index("by_owner", ["ownerId", "season"])
+    // "Lihat sebagai" finds a participant who isn't a member by name (#805).
+    .searchIndex("search_name", { searchField: "fullName", filterFields: ["season"] }),
   // One attempt to pay a Tech League team's registration (#461, PRD 8.4), and where the team's paid state comes from: a
   // team is paid once it has a `paid` row. The captain's "Bayar pendaftaran" inserts a `claimed` row, and only then does
   // an action ask Ngonlenin for a payment (it has no idempotency key), storing `paymentTransactionId`, the QR string or
@@ -381,6 +401,7 @@ export default defineSchema({
   })
     .index("by_team", ["teamId", "createdAt"])
     .index("by_transaction", ["paymentTransactionId"])
+    .index("by_reference", ["reference"])
     .index("by_status", ["status", "expiresAt"])
     .index("by_season", ["season", "createdAt"]),
   // A `payment.paid` webhook from Ngonlenin (#461), one row per `paymentTransactionId`: the first is processed, and a
@@ -440,9 +461,11 @@ export default defineSchema({
   // captain withdrawing the whole team ("team"), each with a signed statement, a PDF in the submissions bucket under the
   // team's code. `ownerId` asked. "pending" until the server has read the upload back ("rejected" when it refused it),
   // then "waiting" for staff, who make it "confirmed" or "refused" with a `reason`; the one who asked may make a waiting
-  // request "cancelled", which deletes the statement.
+  // request "cancelled", which deletes the statement. "removal" (#672, D28) is the captain asking to remove a member:
+  // `targetId` is that member and `captainReason` the captain's reason, which staff and the captain read.
   leagueWithdrawals: defineTable({
     teamId: v.id("leagueTeams"), season: v.string(), ownerId: v.string(), kind: leagueWithdrawalKind, key: v.string(), name: v.string(), size: v.number(),
+    targetId: v.optional(v.string()), captainReason: v.optional(v.string()),
     state: leagueWithdrawalState, sha256: v.optional(v.string()), error: v.optional(v.string()),
     reason: v.optional(v.string()), decidedBy: v.optional(v.string()), decidedAt: v.optional(v.number()), createdAt: v.number(), checkedAt: v.optional(v.number()),
   })
@@ -465,7 +488,9 @@ export default defineSchema({
     roleJobId: v.optional(v.id("_scheduled_functions")), roleRerun: v.optional(v.boolean()),
   })
     .index("by_owner", ["ownerId"])
-    .index("by_discord", ["discordId"]),
+    .index("by_discord", ["discordId"])
+    // Finds a member by their Discord username in Gogo's pengajar search (#673).
+    .searchIndex("search_username", { searchField: "username" }),
   // A Discord account whose managed roles still have to come off after an unlink or an account deletion (#243). Only the
   // Discord ID, until they are off (discordRoles.removeRoles); the daily reconcile retries what is left. `requestedAt`
   // names the latest request, so an older run that ends later records nothing.
@@ -543,12 +568,40 @@ export default defineSchema({
   // last changed it. No row means closed (memberOprec.ts).
   memberOprec: defineTable({ open: v.boolean(), message: v.optional(v.string()), updatedBy: v.string(), updatedAt: v.number() }),
   // One row per access change made in the dashboard (accessLog.ts). Account IDs only: names are looked up when owners read it.
+  // Dashboard roles (#696, ADR 0023): each a set of permission keys from `src/lib/permissions.ts`, kept normalised there.
+  // `system` marks a role seeded to reproduce access from before roles ("admin", "techSupportHandler", …): it can be
+  // edited but not deleted, and the old setters find it by that key until they go. A role with `tagDivision` is held
+  // automatically by members whose Core Team or BoD tag in that division staff set or confirmed. At most
+  // `roleLimits.roles` rows, so a check reads only the few it needs.
+  roles: defineTable({
+    name: v.string(), description: v.string(), permissions: v.array(v.string()),
+    tagDivision: v.optional(v.string()), system: v.optional(v.string()),
+    updatedAt: v.number(), updatedBy: v.string(),
+  }).index("by_system", ["system"])
+    .index("by_tag_division", ["tagDivision"]),
+  // Who holds which role: one row per member and role, with who gave it and when. Tag roles are never assigned here.
+  roleAssignments: defineTable({ ownerId: v.string(), roleId: v.id("roles"), assignedBy: v.string(), assignedAt: v.number() })
+    .index("by_owner", ["ownerId", "roleId"])
+    .index("by_role", ["roleId"]),
+  // A signed-in session viewing the site as someone (#801, ADR 0024), one row per Better Auth session (`sessionId` in
+  // the Convex token), deleted when the view ends; the access log keeps the history. `targetId` for a member, `roleId`
+  // for a role (neither for a member without a role); `detail` as the log writes it ("user", "role:<name at start>").
+  // Read-only: every public write is refused while a row is here.
+  viewAs: defineTable({
+    sessionId: v.string(), actorId: v.string(), mode: viewAsMode, targetId: v.optional(v.string()), roleId: v.optional(v.id("roles")),
+    detail: v.string(), reason: v.string(), startedAt: v.number(), expiresAt: v.number(),
+  }).index("by_session", ["sessionId"]),
   accessLog: defineTable({
     at: v.number(), actorId: v.string(), targetId: v.string(), change: accessChange,
     // The value before and after: "admin"/"member", "on"/"off", "active"/"deactivated", a community tag as "core:Technical",
     // or a cohort role key. Enrolment changes carry the cohort and enrolment; an unclaimed one has an empty `targetId`.
     from: v.string(), to: v.string(), assignmentId: v.optional(v.id("assignments")),
     cohortId: v.optional(v.id("cohorts")), enrolmentId: v.optional(v.id("enrolments")), gatheringId: v.optional(v.id("gatherings")),
+    roleId: v.optional(v.id("roles")), detail: v.optional(v.string()),
+    // The "Lihat sebagai" view a row happened in (#810): its start, its end, and each file opened during it, under the
+    // staff account. The view's row id (gone once it ends, still the same on all of them), the member viewed as (empty
+    // for a role) and its `detail` ("user" or "role:<name>").
+    viewAs: v.optional(v.object({ id: v.id("viewAs"), targetId: v.string(), detail: v.string() })),
   })
     .index("by_at", ["at"])
     .index("by_target", ["targetId", "at"]),
@@ -577,6 +630,8 @@ export default defineSchema({
       discordLinks: v.optional(v.number()),
       // Added with Tech League participant profiles (#458).
       leagueParticipants: v.optional(v.number()),
+      // Added with roles (#696): the account's role assignments.
+      roleAssignments: v.optional(v.number()),
     }),
   }).index("by_deleted", ["deletedAt"]),
 });

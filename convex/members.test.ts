@@ -5,11 +5,12 @@ import { makeFunctionReference } from "convex/server";
 import { describe, expect, it } from "vitest";
 import { api, components } from "./_generated/api";
 import schema from "./schema";
+import { withSeededRoles } from "./roles.testing";
 
 const modules = import.meta.glob("./**/*.ts");
 const values = { fullName: "Teman Pengujian", campus: "IPB University", studyProgram: "Ilmu Komputer", instagram: "teman.uji" };
 const steps = [1, 2, 3, 4, 5, 6] as const;
-function setup() { const t = convexTest(schema, modules); betterAuthTest.register(t); return t; }
+function setup() { const t = convexTest(schema, modules); betterAuthTest.register(t); return withSeededRoles(t); }
 async function member(t: ReturnType<typeof setup>, email = "onboarding@example.com", verified = true, expiresAt = Date.now() + 3600000) {
   const user = await t.mutation(components.betterAuth.adapter.create, {
     input: { model: "user", data: { name: "Nama Google", email, emailVerified: verified, createdAt: Date.now(), updatedAt: Date.now() } },
@@ -132,9 +133,9 @@ describe("first-time member onboarding", () => {
     for (const [index, step] of ([1, 2, 3, 4, 5] as const).entries()) await owner.mutation(api.members.saveStep, { step, revision: index, values });
     expect(await owner.query(api.members.profile)).toMatchObject({ nextStep: 6 });
     expect((await owner.query(api.members.profile))?.completedAt).toBeUndefined();
-    await expect(owner.query(api.techSupport.mine, {})).rejects.toThrow("Selesaikan perkenalan");
+    await expect(owner.query(api.techSupport.mine, { page: 1, pageSize: 25 })).rejects.toThrow("Selesaikan perkenalan");
     await owner.mutation(api.members.saveStep, { step: 6, revision: 5, values });
-    expect(await owner.query(api.techSupport.mine, {})).toEqual([]);
+    expect(await owner.query(api.techSupport.mine, { page: 1, pageSize: 25 })).toMatchObject({ rows: [], total: 0 });
   });
 
   it("rejects a community tag sent with any onboarding screen", async () => {

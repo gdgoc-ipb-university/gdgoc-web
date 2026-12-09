@@ -4,9 +4,8 @@ import { leagueHref } from "@/lib/league";
 import { categoryHref, categoryNamed, leagueEntrants } from "@/lib/league-categories";
 import { techLeagueFaq } from "@/lib/league-faq";
 import { currentFeeStage } from "@/lib/league-prices";
-import { currentGuestAction } from "@/lib/league-status";
 import { leagueTeamSize } from "@/lib/league-team";
-import { endOfDay, windowLabels } from "@/lib/league-time";
+import { endOfDay, renderTime, windowLabels } from "@/lib/league-time";
 import { opensAtTime } from "@/lib/schedule";
 import { leagueArt } from "@/lib/league-art";
 import { currentRegistrationState, techLeague, techLeagueFees } from "@/lib/tech-league";
@@ -30,11 +29,10 @@ function HeroAction() {
     open: `Pendaftaran tim dibuka sampai ${closes}.`,
     closed: `Pendaftaran tim sudah ditutup ${closes}.`,
   }[currentRegistrationState()];
-  const guest = currentGuestAction();
   // The sentence is for assistive tech; the eye reads the countdown beside the button.
   return <div className="league-hero-action" role="status">
     <p className="visually-hidden">{note}</p>
-    <LeagueActions guest={guest && { ...guest, label: guest.label === "Daftar" ? "Daftar Sekarang" : guest.label }} />
+    <LeagueActions at={renderTime()} signInLabel="Daftar Sekarang" />
     <LeagueCountdown opensAt={opensAtTime(techLeague.registration)} closesAt={endOfDay(techLeague.registration.closesAt)} />
   </div>;
 }

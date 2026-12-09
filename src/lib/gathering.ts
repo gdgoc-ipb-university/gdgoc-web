@@ -5,6 +5,10 @@ import { memberTagLabel, type MemberType } from "./onboarding";
 /** A chapter gathering that checks in with member cards (E10, #117): a Core Team meeting or a member meetup. */
 export type GatheringStatus = "draft" | "open" | "closed";
 export const gatheringStatusLabels: Record<GatheringStatus, string> = { draft: "Draft", open: "Check-in dibuka", closed: "Selesai" };
+/** The Kehadiran list's status tabs, as `?status=` holds them: every gathering first, then the order one moves through. */
+export const gatheringFilters = ["all", "draft", "open", "closed"] as const satisfies readonly ("all" | GatheringStatus)[];
+export type GatheringFilter = (typeof gatheringFilters)[number];
+export const gatheringFilterLabels: Record<GatheringFilter, string> = { all: "Semua", ...gatheringStatusLabels };
 /** Door helpers per gathering, like assignment reviewers. */
 export const maxHelpers = 10;
 export const gatheringLimits = { title: 120, venue: 160 } as const;

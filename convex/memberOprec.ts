@@ -1,6 +1,7 @@
 import { ConvexError, v } from "convex/values";
-import { mutation, query, type MutationCtx, type QueryCtx } from "./_generated/server";
-import { requireMember } from "./access";
+import { query, type MutationCtx, type QueryCtx } from "./_generated/server";
+import { mutation } from "./functions";
+import { requirePermission } from "./access";
 import { logAccess } from "./accessLog";
 import { authComponent, isOwner } from "./auth";
 import { leagueTeamsOpenEarly } from "./league";
@@ -31,8 +32,7 @@ export const status = query({
 export const panel = query({
   args: {},
   handler: async (ctx) => {
-    const actor = await requireMember(ctx);
-    if (actor.role !== "owner") throw new ConvexError({ code: "FORBIDDEN", message: "Hanya pemilik yang bisa mengatur oprec member." });
+    await requirePermission(ctx, "members.oprec");
     const { updatedBy, ...oprec } = await readOprec(ctx);
     const profile = updatedBy ? await ctx.db.query("memberProfiles").withIndex("by_owner", (q) => q.eq("ownerId", updatedBy)).unique() : null;
     const account = updatedBy && !profile ? await authComponent.getAnyUserById(ctx, updatedBy) : null;
@@ -49,8 +49,7 @@ const state = (open: boolean) => (open ? "open" : "closed");
 export const set = mutation({
   args: { open: v.boolean(), message: v.string() },
   handler: async (ctx, args) => {
-    const actor = await requireMember(ctx);
-    if (actor.role !== "owner") throw new ConvexError({ code: "FORBIDDEN", message: "Hanya pemilik yang bisa membuka atau menutup oprec member." });
+    const actor = await requirePermission(ctx, "members.oprec");
     const message = normalizeOprecMessage(args.message);
     const problem = oprecMessageProblem(message);
     if (problem) throw new ConvexError({ code: "VALIDATION", message: problem, fields: { message: problem } });

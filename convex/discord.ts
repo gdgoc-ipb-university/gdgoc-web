@@ -1,11 +1,12 @@
 import { ConvexError, v, type Infer } from "convex/values";
-import { internalAction, internalMutation, internalQuery, mutation, query, type QueryCtx } from "./_generated/server";
+import { internalAction, internalMutation, internalQuery, query, type QueryCtx } from "./_generated/server";
+import { mutation } from "./functions";
 import { components, internal } from "./_generated/api";
 import { authComponent, createAuth } from "./auth";
 import { dashboardAccess, isActive, roleOf } from "./access";
 import { addGuildMember, currentUser, isRetryable, retryAfter, type DiscordFailure } from "./discordApi";
 import { linkOf, removeLink } from "./discordLinks";
-import { requestRoleSync } from "./discordRoles";
+import { requestRoleSync, roleSettings } from "./discordRoles";
 import { discordServerUrl, discordSettings, linkTriesAvailable, nextLinkTryIn } from "../src/lib/discord";
 
 const signInAgain = () => new ConvexError({ code: "UNAUTHENTICATED", message: "Masuk kembali dengan akun Google untuk melanjutkan." });
@@ -17,10 +18,14 @@ async function accountState(ctx: QueryCtx, userId: string) {
   const user = await authComponent.getAnyUserById(ctx, userId);
   if (!user?.emailVerified) return "missing" as const;
   const profile = await ctx.db.query("memberProfiles").withIndex("by_owner", (q) => q.eq("ownerId", userId)).unique();
-  return isActive(roleOf(user.email, user.emailVerified, profile), profile) ? "active" as const : "deactivated" as const;
+  return isActive(roleOf(user.email, user.emailVerified), profile) ? "active" as const : "deactivated" as const;
 }
 
-/** The Discord section on Profil and in onboarding: whether Discord is set up, and the member's link. Onboarding counts. */
+/**
+ * The Discord section on Profil, in onboarding and on Dashboard Peserta (#630): whether Discord is set up, whether the
+ * site gives the Tech League roles (`league` in `DISCORD_ROLE_IDS`), and the account's link. Onboarding counts, and so
+ * does a participant who isn't a member.
+ */
 export const mine = query({
   args: {},
   handler: async (ctx) => {
@@ -30,6 +35,7 @@ export const mine = query({
     const link = await linkOf(ctx, access.user._id);
     return {
       configured: Boolean(settings), serverUrl: settings ? discordServerUrl(settings.guildId) : null,
+      leagueRoles: Boolean(roleSettings(process.env)?.map.league),
       link: link ? {
         username: link.username ?? null, linkedAt: link.linkedAt, joinStatus: link.joinStatus,
         lastSyncedAt: link.lastSyncedAt ?? null, lastError: link.lastError ?? null,

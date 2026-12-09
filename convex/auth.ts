@@ -3,8 +3,9 @@ import { convex } from "@convex-dev/better-auth/plugins";
 import { betterAuth, type BetterAuthOptions } from "better-auth/minimal";
 import { components, internal } from "./_generated/api";
 import type { DataModel } from "./_generated/dataModel";
-import { internalAction, query } from "./_generated/server";
+import { internalAction, query, type MutationCtx, type QueryCtx } from "./_generated/server";
 import authConfig from "./auth.config";
+import { isActive, permissionsOf, roleOf, shownAccount } from "./access";
 import { discordAuthOptions } from "./discordAuth";
 import { recordLink, removeLink } from "./discordLinks";
 import { discordSettings } from "../src/lib/discord";
@@ -34,31 +35,18 @@ export function isOwner(email: string, verified: boolean) {
   return verified && allowed.includes(email.toLowerCase());
 }
 
-type ReviewerProfile = {
-  role?: string; appreciationReviewer?: boolean; deactivatedAt?: number; memberType?: string; division?: string; tagConfirmedAt?: number;
-} | null | undefined;
-
-/** The division that prepares Apresiasi posts; its Core Team and BoD review by tag. */
-export const REVIEW_DIVISION = "Media & Creative";
-
-/** A Core Team or BoD tag in `division` that staff set or confirmed. Self-declared tags never count. */
-export function confirmedInDivision(profile: ReviewerProfile, division: string) {
-  return Boolean(profile?.tagConfirmedAt) && (profile?.memberType === "core" || profile?.memberType === "bod") && profile?.division === division;
-}
-
-/** A Media & Creative Core Team or BoD tag that staff set or confirmed. Self-declared tags never count. */
-export function reviewsByTag(profile: ReviewerProfile) {
-  return confirmedInDivision(profile, REVIEW_DIVISION);
-}
-
 /**
- * Apresiasi review: owners, active admins, active accounts an owner granted `appreciationReviewer`, and active members
- * with a confirmed Media & Creative Core Team or BoD tag. The one check every review path uses.
+ * The emails of these accounts by id, in one call to the auth component rather than one per account, which costs
+ * about 20 ms each (#684). Mutations use it too: the registration import looked up every captain alone and ran past its
+ * second (#727).
  */
-export function isReviewer(email: string, verified: boolean, profile: ReviewerProfile) {
-  if (isOwner(email, verified)) return true;
-  if (!verified || !profile || profile.deactivatedAt) return false;
-  return profile.role === "admin" || Boolean(profile.appreciationReviewer) || reviewsByTag(profile);
+export async function emailsOf(ctx: QueryCtx | MutationCtx, ids: string[]) {
+  const wanted = [...new Set(ids)];
+  if (!wanted.length) return new Map<string, string>();
+  const { page }: { page: { _id: string; email: string }[] } = await ctx.runQuery(components.betterAuth.adapter.findMany, {
+    model: "user", where: [{ field: "_id", operator: "in", value: wanted }], select: ["_id", "email"], paginationOpts: { numItems: wanted.length, cursor: null },
+  });
+  return new Map(page.map((user) => [user._id, user.email]));
 }
 
 type HostEnv = { SITE_URL?: string; LEAGUE_URL?: string; AUTH_COOKIE_DOMAIN?: string };
@@ -189,14 +177,19 @@ export const configuration = query({
 export const viewer = query({
   args: {},
   handler: async (ctx) => {
-    const user = await authComponent.safeGetAuthUser(ctx);
-    if (!user) return null;
+    const real = await authComponent.safeGetAuthUser(ctx);
+    if (!real) return null;
+    // While the session views as someone (ADR 0024), the account it shows; a role view keeps the real one as a member.
+    const { user, viewAs } = await shownAccount(ctx, real);
     const profile = await ctx.db.query("memberProfiles").withIndex("by_owner", (q) => q.eq("ownerId", user._id)).unique();
+    const role = viewAs ? "member" : roleOf(user.email, user.emailVerified);
+    const reviews = user.emailVerified && (await permissionsOf(ctx, { user, profile, role, active: isActive(role, profile), viewAs })).has("appreciations.review");
     return {
       id: user._id, name: profile?.fullName || user.name, email: user.email, memberType: profile?.memberType ?? null,
-      isAdmin: isReviewer(user.email, user.emailVerified, profile),
+      // Apresiasi review (`appreciations.review`), which the editor and the hub show reviewers.
+      isAdmin: reviews,
       // Owners finish the kenalan whatever the member oprec says (memberOprec.admitCompletion), so onboarding asks.
-      owner: isOwner(user.email, user.emailVerified),
+      owner: role === "owner",
     };
   },
 });

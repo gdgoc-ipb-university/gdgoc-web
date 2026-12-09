@@ -15,7 +15,7 @@ import { dayLabel } from "@/lib/schedule";
 import { windowLabels } from "@/lib/league-time";
 import { techLeague, type teamRegistrationState } from "@/lib/tech-league";
 import { gogoMoods, PesertaArt } from "./peserta-art";
-import { LeagueWithdrawal } from "./withdrawal";
+import { LeagueRemovals, LeagueWithdrawal, type Removing } from "./withdrawal";
 
 type Mine = FunctionReturnType<typeof api.league.mine>;
 type Team = NonNullable<Extract<Mine, { eligible: true }>["team"]>;
@@ -165,10 +165,10 @@ function OpenInvite({ onOpen }: { onOpen: (code: string) => void }) {
   </form>;
 }
 
-/** A button that asks once more before acting, in place. */
-function Confirm({ label, question, confirm, onConfirm, busy, danger = false }: { label: string; question: ReactNode; confirm: string; onConfirm: () => void; busy: boolean; danger?: boolean }) {
+/** A button that asks once more before acting, in place. `describe` names what it acts on for a screen reader, where several share a label. */
+export function Confirm({ label, question, confirm, onConfirm, busy, danger = false, describe }: { label: string; question: ReactNode; confirm: string; onConfirm: () => void; busy: boolean; danger?: boolean; describe?: string }) {
   const [asking, setAsking] = useState(false);
-  if (!asking) return <button type="button" className="text-button" onClick={() => setAsking(true)}>{label}</button>;
+  if (!asking) return <button type="button" className="text-button" aria-label={describe} onClick={() => setAsking(true)}>{label}</button>;
   return <span className="league-confirm" role="group">
     <span>{question}</span>
     <button type="button" className={danger ? "text-button league-danger" : "text-button"} disabled={busy} onClick={() => { setAsking(false); onConfirm(); }}>{confirm}</button>
@@ -181,8 +181,16 @@ const standingLabels = { forming: `Belum lengkap: minimal ${leagueTeamSize.min} 
 function TeamPanel({ team }: { team: Team }) {
   const [leave, handOver, remove] = [useMutation(api.league.leave), useMutation(api.league.handOver), useMutation(api.league.removeMember)];
   const action = useAction();
+  // Who the captain just removed (#672), for the line that confirms it and says the invite code changed.
+  const [removed, setRemoved] = useState<string | null>(null);
   // Locked once "Daftar" is pressed (and not lapsed) or paid, or withdrawn: the server refuses leaving and removal then.
   const locked = teamLocked(team, useNow()) || Boolean(team.withdrawnAt);
+  // Then the captain asks the committee instead (#672, D28): "Keluarkan" opens that request, and a waiting one marks the member.
+  const asks = team.captain && locked && !team.withdrawnAt && team.members.length > 1;
+  const withdrawals = useQuery(api.leagueWithdrawals.current, asks ? {} : "skip");
+  const [removing, setRemoving] = useState<Removing | null>(null);
+  const asked = (memberId: string) => withdrawals?.removals.some((removal) => removal.memberId === memberId && removal.state === "waiting");
+  const closeRemoval = () => { const id = removing?.id; setRemoving(null); requestAnimationFrame(() => document.getElementById(`league-remove-${id}`)?.focus()); };
   return <section className="app-panel league-team" aria-labelledby="league-team-title">
     <p className="eyebrow">TIMMU</p>
     <h2 id="league-team-title">{team.name}</h2>
@@ -197,11 +205,16 @@ function TeamPanel({ team }: { team: Team }) {
       <span className="league-member-name">{member.name}{member.you && <small> (kamu)</small>}</span>
       {member.captain && <span className="app-status" data-status="submitted">Kapten</span>}
       {!member.profile && <span className="app-status" data-status="revision">Profil peserta belum lengkap</span>}
+      {asks && asked(member._id) && <span className="app-status" data-status="submitted">Diajukan keluar</span>}
       {team.captain && !member.you && <span className="league-member-actions">
         <Confirm label="Jadikan kapten" question={`${member.name} jadi kapten?`} confirm="Ya, serahkan" busy={action.busy} onConfirm={() => void action.run(() => handOver({ memberId: member._id }))} />
-        {!locked && <Confirm label="Keluarkan" question={`Keluarkan ${member.name}?`} confirm="Ya, keluarkan" danger busy={action.busy} onConfirm={() => void action.run(() => remove({ memberId: member._id }))} />}
+        {!locked ? <Confirm label="Keluarkan" question={`Keluarkan ${member.name}? Dokumen pendaftarannya ikut terhapus dan kode undangan diganti.`} confirm="Ya, keluarkan" danger busy={action.busy}
+          onConfirm={() => void action.run(async () => { setRemoved(null); await remove({ memberId: member._id }); setRemoved(member.name); })} />
+          : asks && withdrawals && !asked(member._id) && removing?.id !== member._id && <button type="button" id={`league-remove-${member._id}`} className="text-button" onClick={() => setRemoving({ id: member._id, name: member.name })}>Keluarkan</button>}
       </span>}
     </li>)}</ol>
+    {asks && <LeagueRemovals current={withdrawals} teamName={team.name} removing={removing} onClose={closeRemoval} />}
+    {removed && <p className="app-notice" role="status"><strong>{removed} dikeluarkan dari tim.</strong> Kode undangan sudah diganti, jadi kirim kode baru di bawah ke anggota yang belum bergabung.</p>}
     {action.errorLine}
 
     {team.captain && <InvitePanel code={team.inviteCode} full={team.members.length >= team.size.max} message={inviteMessage(team)} />}

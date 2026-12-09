@@ -3,10 +3,10 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, type FormEvent } from "react";
-import { useMutation, usePaginatedQuery, useQuery } from "convex/react";
+import { useMutation, useQuery } from "convex/react";
 import { api } from "../../../convex/_generated/api";
 import type { Doc, Id } from "../../../convex/_generated/dataModel";
-import { assignmentAudience, assignmentLimits, assignmentMaxScore, assignmentPath, audienceGroups, audienceLabels, defaultAudience, defaultMaxScore, maxSlugLength, normalizeAssignment, rubricTotal, slugify, toJakartaInput, validateAssignment, type AssignmentErrors, type AssignmentValues, type AudienceGroup, type RubricInput } from "@/lib/assignment";
+import { assignmentAudience, assignmentLimits, assignmentListFilterLabels, assignmentListFilters, assignmentMaxScore, assignmentPath, audienceGroups, audienceLabels, defaultAudience, defaultMaxScore, maxSlugLength, memberTaskTabLabels, memberTaskTabs, normalizeAssignment, rubricTotal, slugify, toJakartaInput, validateAssignment, type AssignmentListFilter, type AssignmentErrors, type AssignmentValues, type AudienceGroup, type RubricInput } from "@/lib/assignment";
 import { readableError } from "@/lib/draft-session";
 import { editorDoc, richText, type RichDoc } from "@/lib/rich-text";
 import { defaultFlagInput, normalizeFlag, validateFlag, type FlagErrors, type FlagInput } from "@/lib/flag-task";
@@ -14,15 +14,20 @@ import type { CohortRole } from "@/lib/cohort";
 import { LoadingPanel } from "../appreciation/shared";
 import { Arrow, PixelSpark } from "../icons";
 import { AssignmentStatusBadge, AudienceBadge, CopyLinkButton, DueLabel, ScoreBadge, SubmissionBadge, useNow } from "./shared";
-import { isStaff, useDashboardViewer } from "./viewer";
+import { can, useDashboardViewer } from "./viewer";
+import { Pagination, useKeptResult } from "./data-table";
+import { ListEmpty, ListSearch, StateTabs, useListParams, useServerPage } from "./list-tools";
+import { NoAccess } from "./no-access";
 import { FlagBadge, FlagFields, KindSwitch, SolveBadge, flagFields } from "./flag-task";
 import { PixelIcon } from "../pixel-icons";
 import { Select } from "../select";
 import { RichTextEditor } from "./rich-text-editor";
+import { Breadcrumbs } from "./breadcrumbs";
 
 export function AssignmentsPage() {
   const viewer = useDashboardViewer();
-  return isStaff(viewer) ? <StaffAssignments /> : <MemberAssignments />;
+  // A role that only reviews sees every task to review, without creating or changing them (#700).
+  return can(viewer, "assignments.manage") || can(viewer, "assignments.review") ? <StaffAssignments manage={can(viewer, "assignments.manage")} /> : <MemberAssignments />;
 }
 
 /** Assignments a member was asked to review, above their own tasks. */
@@ -63,45 +68,84 @@ function MentoredParticipants() {
   </section>;
 }
 
+const memberSpec = { status: memberTaskTabs };
+const memberEmpty = {
+  published: ["Belum ada tugas yang dibuka.", "Tugas baru akan muncul di sini."],
+  closed: ["Belum ada tugas yang ditutup.", "Tugas pindah ke sini setelah pengumpulannya ditutup."],
+} as const;
+
+/**
+ * A member's tasks, a page at a time (#787): Sedang dibuka, soonest deadline first, and Sudah ditutup, latest first,
+ * each with its count. The tab and page are in the URL.
+ */
 function MemberAssignments() {
-  const assignments = useQuery(api.assignments.list);
+  const list = useListParams(memberSpec);
+  const { filters: { status }, page, pageSize } = list.state;
+  const { data, reloading } = useKeptResult(useQuery(api.assignments.mine, { status, page, pageSize }));
+  useServerPage(list, data && !reloading ? data.page : undefined);
   const now = useNow();
-  const groups = [
-    { key: "published", title: "Sedang dibuka", empty: "Belum ada tugas yang dibuka. Tugas baru akan muncul di sini." },
-    { key: "closed", title: "Sudah ditutup", empty: "" },
-  ] as const;
+  const top = useRef<HTMLDivElement>(null);
   return <>
-    <div className="dash-intro"><p className="eyebrow">TUGAS MEMBER</p><h1>Tugas.</h1><p>Buka tugas untuk membaca instruksi, menulis jawaban, dan melampirkan file hasil kerjamu.</p></div>
+    <div className="dash-intro"><h1>Tugas.</h1><p>Buka tugas untuk membaca instruksi, menulis jawaban, dan melampirkan file hasil kerjamu.</p></div>
     <MyTeams />
     <ReviewingAssignments />
     <MentoredParticipants />
-    {!assignments ? <LoadingPanel label="Memuat tugas…" /> : groups.map((group) => {
-      const items = assignments.filter((item) => item.status === group.key);
-      if (!items.length && !group.empty) return null;
-      return <section key={group.key} aria-labelledby={`group-${group.key}`}><div className="app-section-heading"><h2 id={`group-${group.key}`}>{group.title}</h2></div>
-        {items.length ? <div className="dash-card-grid">{items.map((item) => <article className="app-record" key={item._id}>
+    {!data ? <LoadingPanel label="Memuat tugas…" /> : <section aria-labelledby="my-tasks-title"><div className="app-section-heading"><h2 id="my-tasks-title">Tugas kamu</h2></div>
+      <StateTabs label="Tugas yang ditampilkan" value={status} onChange={(value) => list.filter("status", value)}
+        tabs={memberTaskTabs.map((value) => ({ value, label: memberTaskTabLabels[value], count: data.counts[value] }))} />
+      {!data.total ? <div className="app-empty"><PixelSpark /><h3>{memberEmpty[status][0]}</h3><p>{memberEmpty[status][1]}</p></div> : <>
+        <div ref={top} className="dash-card-grid" aria-busy={reloading}>{data.rows.map((item) => <article className="app-record" key={item._id}>
           <div className="app-record-top">{item.kind === "flag" ? <><SolveBadge points={item.points} /><FlagBadge /></> : <SubmissionBadge submittedAt={item.submittedAt} late={item.late} />}<ScoreBadge score={item.score} maxScore={item.maxScore} reviewedAt={item.reviewedAt} stale={item.stale} revisionRequestedAt={item.revisionRequestedAt} />{item.status === "closed" && <AssignmentStatusBadge status="closed" />}</div>
           <h3><Link href={assignmentPath(item)}>{item.title}</Link></h3><p className="dash-summary">{item.summary}</p>
           <div className="app-record-bottom"><DueLabel dueAt={item.dueAt} now={now} open={item.status === "published"} /><Link className="text-button" href={assignmentPath(item)}>{item.kind === "flag" ? (item.submittedAt || item.status !== "published" ? "Lihat" : "Kirim flag") : item.revisionRequestedAt !== null ? "Revisi kiriman" : item.status === "published" ? (item.submittedAt ? "Lihat & perbarui" : "Kerjakan") : "Lihat kiriman"}<Arrow /></Link></div>
-        </article>)}</div> : <div className="app-empty"><PixelSpark /><h3>Belum ada tugas.</h3><p>{group.empty}</p></div>}
-      </section>;
-    })}
+        </article>)}</div>
+        <Pagination label="Halaman tugas" noun="tugas" page={data.page} pageCount={data.pageCount} pageSize={data.pageSize} total={data.total}
+          onPage={(next) => list.turnPage(next, top)} onPageSize={(size) => list.go({ pageSize: size, page: 1 })} />
+      </>}
+    </section>}
   </>;
 }
 
-function StaffAssignments() {
-  const list = usePaginatedQuery(api.assignments.adminList, {}, { initialNumItems: 12 });
+const listSpec = { status: assignmentListFilters };
+const emptyTabs: Record<Exclude<AssignmentListFilter, "all">, [string, string]> = {
+  draft: ["Tidak ada draft.", "Tugas yang disimpan sebagai draft muncul di sini sampai dibuka."],
+  published: ["Tidak ada tugas yang dibuka.", "Tugas pindah ke sini saat dibuka untuk member."],
+  closed: ["Belum ada tugas yang ditutup.", "Tugas pindah ke sini setelah pengumpulannya ditutup."],
+};
+
+/**
+ * Kelola tugas: a page of tasks at a time (#685), most recently changed first, by status with counts and searchable by
+ * title or slug. The search, tab and page are in the URL.
+ */
+function StaffAssignments({ manage }: { manage: boolean }) {
+  const list = useListParams(listSpec);
+  const { search, filters: { status }, page, pageSize } = list.state;
+  const { data, reloading } = useKeptResult(useQuery(api.assignments.staffList, { search, status, page, pageSize }));
+  useServerPage(list, data && !reloading ? data.page : undefined);
   const now = useNow();
+  const top = useRef<HTMLDivElement>(null);
+  const none = data && !data.counts.all && !search;
   return <>
-    <div className="dash-intro dash-intro-action"><div><p className="eyebrow">ADMIN · TUGAS</p><h1>Kelola tugas.</h1><p>Draft hanya terlihat oleh admin. Tugas yang dibuka bisa dikerjakan member aktif dari kelompok sasarannya.</p></div><Link className="button button-blue" href="/dashboard/tugas/baru">Buat tugas <PixelIcon name="plus" size={18} /></Link></div>
-    {list.status === "LoadingFirstPage" ? <LoadingPanel label="Memuat tugas…" /> : !list.results.length ? <div className="app-empty"><PixelSpark /><h2>Belum ada tugas.</h2><p>Mulai dari judul, instruksi, dan tenggat. Kamu bisa menyimpannya sebagai draft sebelum dibuka.</p><Link className="text-button" href="/dashboard/tugas/baru">Buat tugas pertama <Arrow /></Link></div>
-      : <div className="dash-card-grid">{list.results.map((item) => <article className="app-record" key={item._id}>
-        <div className="app-record-top"><AssignmentStatusBadge status={item.status} /><AudienceBadge audience={assignmentAudience(item)} cohort={item.cohort} cohortRoles={item.cohortRoles} />{item.kind === "flag" && <FlagBadge />}<span className="app-small">{item.kind === "flag" ? `${item.solveCount} solve` : <>{item.submissionCount} kiriman{item.lateCount ? ` · ${item.lateCount} terlambat` : ""}{item.submissionCount ? ` · ${item.reviewedCount} dinilai` : ""}</>}</span></div>
-        <h3><Link href={assignmentPath(item)}>{item.title}</Link></h3><p className="dash-summary">{item.description.slice(0, 220)}</p>
-        <div className="app-record-bottom"><DueLabel dueAt={item.dueAt} now={now} open={item.status === "published"} /><span className="dash-card-actions"><CopyLinkButton path={assignmentPath(item)} /><Link className="text-button" href={assignmentPath(item)}>Kelola<Arrow /></Link></span></div>
-      </article>)}</div>}
-    {list.status === "CanLoadMore" && <button className="button button-quiet app-load-more" onClick={() => list.loadMore(12)}>Muat tugas lainnya</button>}
-    {list.status === "LoadingMore" && <p role="status">Memuat tugas…</p>}
+    <div className="dash-intro dash-intro-action"><div><h1>Kelola tugas.</h1><p>Draft hanya terlihat oleh admin. Tugas yang dibuka bisa dikerjakan member aktif dari kelompok sasarannya.</p></div>{manage && <Link className="button button-blue" href="/dashboard/tugas/baru">Buat tugas <PixelIcon name="plus" size={18} /></Link>}</div>
+    {data === undefined ? <LoadingPanel label="Memuat tugas…" /> : none ? <div className="app-empty"><PixelSpark /><h2>Belum ada tugas.</h2><p>Mulai dari judul, instruksi, dan tenggat. Kamu bisa menyimpannya sebagai draft sebelum dibuka.</p>{manage && <Link className="text-button" href="/dashboard/tugas/baru">Buat tugas pertama <Arrow /></Link>}</div> : <>
+      <div className="dash-toolbar dash-review-toolbar" role="search" aria-label="Cari tugas">
+        <ListSearch id="task-search" label="Cari judul atau slug tugas" value={list.input} onChange={list.setInput} />
+      </div>
+      <StateTabs label="Status tugas" value={status} onChange={(value) => list.filter("status", value)}
+        tabs={assignmentListFilters.map((value) => ({ value, label: assignmentListFilterLabels[value], count: data.counts[value] }))} />
+      {!data.total ? (search || status === "all"
+        ? <ListEmpty title="Tidak ada tugas yang cocok." onReset={list.reset}>Tidak ada judul atau slug tugas yang cocok dengan “{search}”{status !== "all" && ` di tab “${assignmentListFilterLabels[status]}”`}.</ListEmpty>
+        : <ListEmpty title={emptyTabs[status][0]}>{emptyTabs[status][1]}</ListEmpty>)
+        : <>
+          <div ref={top} className="dash-card-grid" aria-busy={reloading}>{data.rows.map((item) => <article className="app-record" key={item._id}>
+            <div className="app-record-top"><AssignmentStatusBadge status={item.status} /><AudienceBadge audience={assignmentAudience(item)} cohort={item.cohort} cohortRoles={item.cohortRoles} />{item.kind === "flag" && <FlagBadge />}<span className="app-small">{item.kind === "flag" ? `${item.solveCount} solve` : <>{item.submissionCount} kiriman{item.lateCount ? ` · ${item.lateCount} terlambat` : ""}{item.submissionCount ? ` · ${item.reviewedCount} dinilai` : ""}</>}</span></div>
+            <h3><Link href={assignmentPath(item)}>{item.title}</Link></h3><p className="dash-summary">{item.summary}</p>
+            <div className="app-record-bottom"><DueLabel dueAt={item.dueAt} now={now} open={item.status === "published"} /><span className="dash-card-actions"><CopyLinkButton path={assignmentPath(item)} /><Link className="text-button" href={assignmentPath(item)}>{manage ? "Kelola" : "Nilai"}<Arrow /></Link></span></div>
+          </article>)}</div>
+          <Pagination label="Halaman tugas" noun="tugas" page={data.page} pageCount={data.pageCount} pageSize={data.pageSize} total={data.total}
+            onPage={(next) => list.turnPage(next, top)} onPageSize={(size) => list.go({ pageSize: size, page: 1 })} />
+        </>}
+    </>}
   </>;
 }
 
@@ -260,10 +304,10 @@ export function NewAssignmentPage() {
   const router = useRouter();
   const create = useMutation(api.assignments.create);
   const [initial] = useState<AssignmentValues>(() => ({ title: "", slug: "", description: "", dueAt: toJakartaInput(defaultDue()), noDue: false, maxScore: String(defaultMaxScore), rubric: [], audience: defaultAudience, cohortId: null, cohortRoles: [] }));
-  if (!isStaff(viewer)) return <StaffOnly />;
+  if (!can(viewer, "assignments.manage")) return <NoAccess permission="assignments.manage" />;
   return <>
-    <Link className="text-button app-back" href="/dashboard/tugas"><PixelIcon name="arrow-left" size={24} />Kelola tugas</Link>
-    <div className="dash-intro"><p className="eyebrow">ADMIN · TUGAS BARU</p><h1>Buat tugas.</h1><p>Tulis instruksi yang bisa dikerjakan tanpa perlu bertanya lagi, lalu tentukan tenggatnya.</p></div>
+    <Breadcrumbs trail={[{ label: "Kelola tugas", href: "/dashboard/tugas" }, { label: "Buat tugas" }]} />
+    <div className="dash-intro"><h1>Buat tugas.</h1><p>Tulis instruksi yang bisa dikerjakan tanpa perlu bertanya lagi, lalu tentukan tenggatnya.</p></div>
     <AssignmentForm creating initial={initial} onCancel={() => router.push("/dashboard/tugas")} onSave={async (values, publish) => {
       // The detail page swaps the ID for the saved slug.
       const id = await create({ values: assignmentInput(values), publish });
@@ -275,10 +319,10 @@ export function NewAssignmentPage() {
 export function EditAssignmentPage({ id }: { id: string }) {
   const viewer = useDashboardViewer();
   const router = useRouter();
-  const data = useQuery(api.assignments.get, isStaff(viewer) ? { id } : "skip");
+  const data = useQuery(api.assignments.get, can(viewer, "assignments.manage") ? { id } : "skip");
   const slug = data?.assignment.slug;
   useEffect(() => { if (slug && slug !== id) router.replace(`/dashboard/tugas/${slug}/ubah`); }, [slug, id, router]);
-  if (!isStaff(viewer)) return <StaffOnly />;
+  if (!can(viewer, "assignments.manage")) return <NoAccess permission="assignments.manage" />;
   if (data === undefined) return <LoadingPanel label="Memuat tugas…" />;
   if (!data) return <MissingAssignment />;
   return <EditAssignment assignment={data.assignment} cohortRoles={data.cohort?.roles ?? []} flag={data.flag} />;
@@ -299,8 +343,8 @@ function EditAssignment({ assignment, cohortRoles, flag }: { assignment: Doc<"as
   }));
   const back = assignmentPath(assignment);
   return <>
-    <Link className="text-button app-back" href={back}><PixelIcon name="arrow-left" size={24} />Kembali ke tugas</Link>
-    <div className="dash-intro"><p className="eyebrow">ADMIN · UBAH TUGAS</p><h1>Ubah tugas.</h1><p>Perubahan langsung terlihat oleh member. Mengubah tenggat juga memperbarui tanda terlambat pada kiriman. Member yang dikeluarkan dari sasaran tidak lagi melihat tugas ini, tetapi kirimannya tetap tersimpan.</p></div>
+    <Breadcrumbs trail={[{ label: "Kelola tugas", href: "/dashboard/tugas" }, { label: assignment.title, href: back }, { label: "Ubah tugas" }]} />
+    <div className="dash-intro"><h1>Ubah tugas.</h1><p>Perubahan langsung terlihat oleh member. Mengubah tenggat juga memperbarui tanda terlambat pada kiriman. Member yang dikeluarkan dari sasaran tidak lagi melihat tugas ini, tetapi kirimannya tetap tersimpan.</p></div>
     <AssignmentForm creating={false} assignmentId={assignment._id} initial={initial} onCancel={() => router.push(back)} onSave={async (values) => {
       const slug = await update({ id: assignment._id, revision: assignment.revision, values: assignmentInput(values) });
       router.push(`/dashboard/tugas/${slug ?? values.slug}`);
@@ -312,10 +356,6 @@ function EditAssignment({ assignment, cohortRoles, flag }: { assignment: Doc<"as
 function defaultDue() {
   const week = toJakartaInput(Date.now() + 7 * 24 * 60 * 60 * 1000);
   return Date.parse(`${week.slice(0, 10)}T23:59:00+07:00`);
-}
-
-export function StaffOnly() {
-  return <div className="app-panel"><h2>Khusus admin.</h2><p>Halaman ini hanya bisa dibuka oleh admin GDGoC IPB.</p><Link className="button button-blue" href="/dashboard/tugas">Ke daftar tugas</Link></div>;
 }
 
 export function MissingAssignment() {

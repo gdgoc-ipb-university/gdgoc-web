@@ -5,8 +5,10 @@ import { LeagueLanding } from "@/components/league/landing";
 import { MovedAnchors } from "@/components/league/moved-anchors";
 import { LeaguePageFrame } from "@/components/league/page-frame";
 import { LeaguePortal } from "@/components/league/portal";
+import { LeagueWaveBreak, LeagueWaveEnds } from "@/components/league/wave-break";
 import { breadcrumbJsonLd } from "@/lib/breadcrumb";
-import { leagueUrl } from "@/lib/league";
+import { leagueHref, leagueUrl } from "@/lib/league";
+import { renderTime } from "@/lib/league-time";
 import { openGraph } from "@/lib/site";
 import { techLeague, techLeagueJsonLd } from "@/lib/tech-league";
 
@@ -34,8 +36,13 @@ export default function LeaguePage() {
     <a className="skip-link" href="#main">Lewati ke konten</a>
     <LeaguePageFrame>
       <LeagueHeader />
-      <main id="main" className="league-home"><LeagueLanding /></main>
+      <main id="main" className="league-home">
+        {/* A wave's last day, then the break before the next (#825). */}
+        <LeagueWaveEnds renderedAt={renderTime()} href={leagueHref("/daftar")} action="Daftar sekarang" />
+        <LeagueLanding />
+      </main>
     </LeaguePageFrame>
     <LeaguePortal />
+    <LeagueWaveBreak />
   </>;
 }

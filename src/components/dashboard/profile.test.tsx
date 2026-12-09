@@ -6,6 +6,7 @@ import { getFunctionName, type FunctionReference } from "convex/server";
 import { ProfilePage } from "./profile";
 import { ViewerContext, type DashboardViewer } from "./viewer";
 import type { Doc, Id } from "../../../convex/_generated/dataModel";
+import { keysFor } from "./viewer.testing";
 
 const profile: Doc<"memberProfiles"> = {
   _id: "profile-test" as Id<"memberProfiles">, _creationTime: 1, ownerId: "me", fullName: "Rania Putri", campus: "IPB University", studyProgram: "Ilmu Komputer",
@@ -24,8 +25,8 @@ beforeEach(() => {
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
 const base: DashboardViewer = {
-  id: "me" as DashboardViewer["id"], name: "Rania Putri", email: "rania@example.com", role: "member", active: true, onboarded: true, reviewer: false,
-  memberType: "member", division: null, tagConfirmed: false, campus: "IPB University", studyProgram: "Ilmu Komputer", instagram: "", doorHelper: false, techSupportHandler: false, leagueDocumentReviewer: false,
+  id: "me" as DashboardViewer["id"], name: "Rania Putri", email: "rania@example.com", role: "member", active: true, onboarded: true, permissions: keysFor("member"), roles: [],
+  memberType: "member", division: null, tagConfirmed: false, campus: "IPB University", studyProgram: "Ilmu Komputer", instagram: "", doorHelper: false,
   photo: null, photoUploaded: false,
 };
 const page = (viewer: Partial<DashboardViewer> = {}) => render(<ViewerContext.Provider value={{ ...base, ...viewer }}><ProfilePage /></ViewerContext.Provider>);

@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { Button } from "react-aria-components/Button";
 import { Menu, MenuItem, MenuTrigger, Popover, Text } from "react-aria-components/Menu";
 import { useConvex, useMutation, useQuery } from "convex/react";
@@ -11,17 +11,25 @@ import type { Id } from "../../../convex/_generated/dataModel";
 import { bevyConsentNote, bevyCsv, bevyFileName } from "@/lib/bevy-export";
 import { cohortLimits, programPath, roleMix, type CohortRole } from "@/lib/cohort";
 import { readableError } from "@/lib/draft-session";
+import { pageOf } from "@/lib/list-params";
 import { SKIP, guessColumns, guessRoles, importBatch, importLimits, parseDelimited, planImport, type ColumnMap } from "@/lib/enrolment-import";
 import { LoadingPanel, dateLabel } from "../appreciation/shared";
 import { PixelIcon, type PixelIconName } from "../pixel-icons";
 import { Select } from "../select";
-import { StaffOnly } from "./assignments";
-import { ConfirmDialog, CopyIconButton, DashboardDialog, DialogContent, DialogFooter } from "./data-table";
-import { isStaff, useDashboardViewer } from "./viewer";
+import { NoAccess } from "./no-access";
+import { ConfirmDialog, CopyIconButton, DashboardDialog, DialogContent, DialogFooter, Pagination, useKeptResult } from "./data-table";
+import { ListEmpty, ListSearch, StateTabs, useListParams, useServerPage } from "./list-tools";
+import { MemberPicker, memberSearchMin } from "./member-picker";
+import { can, useDashboardViewer } from "./viewer";
+import { Breadcrumbs } from "./breadcrumbs";
 
 type Roster = NonNullable<FunctionReturnType<typeof api.cohorts.roster>>;
-type Row = Roster["rows"][number];
-type Status = "all" | "claimed" | "unclaimed" | "withdrawn";
+type Row = FunctionReturnType<typeof api.cohorts.participants>["rows"][number];
+type TeamPage = FunctionReturnType<typeof api.cohorts.teamList>;
+type Member = TeamPage["rows"][number]["members"][number] | TeamPage["unassigned"][number];
+const participantStatuses = ["all", "claimed", "unclaimed", "withdrawn"] as const;
+type Status = (typeof participantStatuses)[number];
+const teamFilters = ["all", "none"] as const;
 
 const statusLabels: Record<Exclude<Status, "all">, string> = { claimed: "Sudah masuk", unclaimed: "Belum masuk", withdrawn: "Mengundurkan diri" };
 const cohortStatusLabels = { setup: "Persiapan", active: "Berjalan", ended: "Selesai" } as const;
@@ -29,96 +37,116 @@ const statusOf = (row: Pick<Row, "status" | "ownerId">): Exclude<Status, "all"> 
 const roleName = (roles: CohortRole[], key: string) => roles.find((role) => role.key === key)?.name ?? key;
 const dayLabel = new Intl.DateTimeFormat("id-ID", { dateStyle: "medium", timeZone: "Asia/Jakarta" });
 
-/** Staff: every cohort, e.g. GDGoC Catalyst 2026/27, with its participant counts. */
+const programSpec = {};
+
+/**
+ * Staff: every cohort, e.g. GDGoC Catalyst 2026/27, with its participant counts. A few programs a year, so they load at
+ * once and page in the browser (#787), with the page in the URL.
+ */
 export function ProgramsPage() {
   const viewer = useDashboardViewer();
-  const cohorts = useQuery(api.cohorts.list, isStaff(viewer) ? {} : "skip");
-  if (!isStaff(viewer)) return <StaffOnly />;
+  const cohorts = useQuery(api.cohorts.list, can(viewer, "programs.view") ? {} : "skip");
+  const list = useListParams(programSpec);
+  const shown = cohorts && pageOf(cohorts, list.state.page, list.state.pageSize);
+  useServerPage(list, shown?.page);
+  const top = useRef<HTMLUListElement>(null);
+  if (!can(viewer, "programs.view")) return <NoAccess permission="programs.view" />;
   return <>
-    <div className="dash-intro"><p className="eyebrow">ADMIN · PROGRAM</p><h1>Program.</h1>
+    <div className="dash-intro"><h1>Program.</h1>
       <p>Peserta program dengan pendaftaran sendiri, seperti GDGoC Catalyst. Impor daftar peserta yang diterima dari hasil oprec; peserta terhubung ke akunnya saat masuk dengan email yang sama.</p></div>
-    {cohorts === undefined ? <LoadingPanel label="Memuat program…" />
-      : !cohorts.length ? <div className="app-empty"><h2>Belum ada program.</h2><p>Program dibuat lewat konfigurasi server, misalnya <code>npx convex run cohorts:seedCatalyst</code>.</p></div>
-      : <ul className="dash-program-list">{cohorts.map((cohort) => <li key={cohort._id}><Link className="app-panel dash-program-card" href={programPath(cohort.slug)}>
+    {shown === undefined ? <LoadingPanel label="Memuat program…" />
+      : !shown.total ? <div className="app-empty"><h2>Belum ada program.</h2><p>Program dibuat lewat konfigurasi server, misalnya <code>npx convex run cohorts:seedCatalyst</code>.</p></div>
+      : <><ul ref={top} className="dash-program-list">{shown.rows.map((cohort) => <li key={cohort._id}><Link className="app-panel dash-program-card" href={programPath(cohort.slug)}>
         <span className="dash-badges"><span className="dash-role">{cohortStatusLabels[cohort.status]}</span></span>
         <h2>{cohort.name}</h2>
         <p className="app-small">{cohort.roles.map((role) => role.name).join(" · ")}</p>
         <p>{cohort.active} peserta aktif · {cohort.claimed} sudah masuk{cohort.withdrawn ? ` · ${cohort.withdrawn} mengundurkan diri` : ""}</p>
-      </Link></li>)}</ul>}
+      </Link></li>)}</ul>
+      <Pagination label="Halaman program" noun="program" page={shown.page} pageCount={shown.pageCount} pageSize={shown.pageSize} total={shown.total}
+        onPage={(next) => list.turnPage(next, top)} onPageSize={(size) => list.go({ pageSize: size, page: 1 })} /></>}
   </>;
 }
 
-/** Staff: one cohort's participants, filtered by role and status, with the import and per-participant fixes. */
+/** Staff: one cohort's participants a page at a time (#685), with the import, teams, mentors and per-participant fixes. */
 export function ProgramRoster({ slug }: { slug: string }) {
   const viewer = useDashboardViewer();
-  const data = useQuery(api.cohorts.roster, isStaff(viewer) ? { slug } : "skip");
-  const [search, setSearch] = useState("");
-  const [role, setRole] = useState("all");
-  const [status, setStatus] = useState<Status>("all");
+  const data = useQuery(api.cohorts.roster, can(viewer, "programs.view") ? { slug } : "skip");
   const [importing, setImporting] = useState(false);
   const [exporting, setExporting] = useState(false);
-  const back = <Link className="text-button app-back" href="/dashboard/program"><PixelIcon name="arrow-left" size={24} />Semua program</Link>;
-  if (!isStaff(viewer)) return <StaffOnly />;
+  const back = (page?: string) => <Breadcrumbs trail={[{ label: "Program", href: "/dashboard/program" }, ...(page ? [{ label: page }] : [])]} />;
+  if (!can(viewer, "programs.view")) return <NoAccess permission="programs.view" />;
   if (data === undefined) return <LoadingPanel label="Memuat peserta…" />;
-  if (data === null) return <>{back}<div className="app-empty"><h1>Program tidak ditemukan.</h1><p>Periksa kembali link-nya.</p></div></>;
-  const { cohort, rows, mentors, teams } = data;
-  const teamName = new Map(teams.map((team) => [team._id, team.name]));
-  const needle = search.trim().toLowerCase();
-  const shown = rows
-    .filter((row) => (role === "all" || row.role === role) && (status === "all" || statusOf(row) === status))
-    .filter((row) => !needle || [row.fullName ?? "", row.name, row.email].some((value) => value.toLowerCase().includes(needle)))
-    .sort((a, b) => (a.fullName ?? a.name).localeCompare(b.fullName ?? b.name, "id"));
-  const active = rows.filter((row) => row.status === "active");
+  if (data === null) return <>{back()}<div className="app-empty"><h1>Program tidak ditemukan.</h1><p>Periksa kembali link-nya.</p></div></>;
+  const { cohort, mentors, teams, counts } = data;
 
   return <>
-    {back}
-    <div className="dash-intro dash-intro-action"><div><p className="eyebrow">ADMIN · PROGRAM</p><h1>{cohort.name}</h1>
-      <p>{active.length} peserta aktif, {active.filter((row) => row.ownerId).length} sudah masuk ke dashboard. Peserta yang belum masuk terhubung otomatis saat masuk dengan email Google yang terdaftar.</p></div>
+    {back(cohort.name)}
+    <div className="dash-intro dash-intro-action"><div><h1>{cohort.name}</h1>
+      <p>{counts.active} peserta aktif, {counts.claimed} sudah masuk ke dashboard. Peserta yang belum masuk terhubung otomatis saat masuk dengan email Google yang terdaftar.</p></div>
       <div className="dash-roster-actions">
-        {viewer.role === "owner" && <button type="button" className="button button-quiet" disabled={!active.length} onClick={() => setExporting(true)}><PixelIcon name="download" size={18} />CSV untuk Bevy</button>}
-        <button type="button" className="button button-blue" onClick={() => setImporting(true)}><PixelIcon name="upload" size={18} />Impor peserta</button>
+        {can(viewer, "members.export") && <button type="button" className="button button-quiet" disabled={!counts.active} onClick={() => setExporting(true)}><PixelIcon name="download" size={18} />CSV untuk Bevy</button>}
+        {can(viewer, "programs.manage") && <button type="button" className="button button-blue" onClick={() => setImporting(true)}><PixelIcon name="upload" size={18} />Impor peserta</button>}
       </div>
     </div>
 
-    <div className="dash-toolbar dash-roster-toolbar" role="search" aria-label="Cari dan saring peserta">
-      <div className="dash-search-control"><PixelIcon name="search" size={18} />
-        <input type="search" aria-label="Cari nama atau email peserta" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Cari nama atau email" autoComplete="off" />
-      </div>
-      <Select variant="inline" label="Peran" value={role} onChange={setRole} options={[{ value: "all", label: "Semua" }, ...cohort.roles.map((item) => ({ value: item.key, label: item.name }))]} />
-      <Select variant="inline" label="Status" value={status} onChange={setStatus} options={[{ value: "all", label: "Semua" }, ...(Object.keys(statusLabels) as Exclude<Status, "all">[]).map((key) => ({ value: key, label: statusLabels[key] }))]} />
-    </div>
-
-    {!rows.length ? <div className="app-empty"><h2>Belum ada peserta.</h2><p>Impor daftar peserta yang diterima dari hasil oprec: file CSV atau sel yang disalin dari Google Sheets.</p></div>
-      : !shown.length ? <div className="app-empty"><h2>Tidak ada peserta yang cocok.</h2><p>Ubah pencarian atau filternya.</p></div>
-      : <div className="dash-table-wrap" role="region" aria-labelledby="roster-caption" tabIndex={0}>
-        <table className="dash-table">
-          <caption id="roster-caption" className="sr-only">Peserta {cohort.name}, {shown.length} dari {rows.length}</caption>
-          <thead><tr><th scope="col">Peserta</th><th scope="col">Peran</th><th scope="col">Status</th><th scope="col">Tim</th><th scope="col">Diimpor</th><th scope="col" className="dash-table-actions"><span className="sr-only">Aksi</span></th></tr></thead>
-          <tbody>{shown.map((row) => <tr key={row._id} data-active={row.status === "active"}>
-            <th scope="row" className="dash-table-member"><span className="dash-table-stack">
-              {row.ownerId ? <Link href={`/dashboard/anggota/${encodeURIComponent(row.ownerId)}`}>{row.fullName ?? row.name}</Link> : row.name}
-              <small title={row.email}>{row.email}</small>
-              {row.fullName && row.fullName !== row.name && <small>Di form: {row.name}</small>}
-            </span></th>
-            <td><span className="dash-role">{roleName(cohort.roles, row.role)}</span></td>
-            <td><span className="dash-enrolment" data-status={statusOf(row)}>{statusLabels[statusOf(row)]}</span></td>
-            <td>{row.teamId ? teamName.get(row.teamId) : <span className="app-small">—</span>}</td>
-            <td className="dash-table-date"><time dateTime={new Date(row.importedAt).toISOString()} title={dateLabel(row.importedAt)}>{dayLabel.format(row.importedAt)}</time></td>
-            <td className="dash-table-actions"><EnrolmentActions row={row} roles={cohort.roles} /></td>
-          </tr>)}</tbody>
-        </table>
-      </div>}
-
-    <CohortTeams cohort={cohort} teams={teams} rows={rows} />
+    <Participants cohort={cohort} teams={teams} participants={counts.participants} />
+    <CohortTeams cohort={cohort} />
     <CohortMentors cohort={cohort} mentors={mentors} />
 
     <DashboardDialog open={exporting} onClose={() => setExporting(false)} title="CSV untuk Bevy">
-      <BevyExport cohort={cohort} count={active.length} onDone={() => setExporting(false)} />
+      <BevyExport cohort={cohort} count={counts.active} onDone={() => setExporting(false)} />
     </DashboardDialog>
     <DashboardDialog open={importing} onClose={() => setImporting(false)} title={`Impor peserta ${cohort.name}`} wide>
-      <ImportForm cohortId={cohort._id} roles={cohort.roles} roster={rows} onDone={() => setImporting(false)} />
+      <ImportForm cohortId={cohort._id} roles={cohort.roles} onDone={() => setImporting(false)} />
     </DashboardDialog>
   </>;
+}
+
+/**
+ * The participants table: a search, a tab per role with counts, the status and team filters, and a page of rows, all in
+ * the URL (`?q=`, `?role=`, `?status=`, `?team=`, `?page=`). The team section links here with `?team=none`.
+ */
+function Participants({ cohort, teams, participants }: { cohort: Roster["cohort"]; teams: Roster["teams"]; participants: number }) {
+  const list = useListParams({ role: ["all", ...cohort.roles.map((item) => item.key)], status: participantStatuses, team: teamFilters }, { shared: true });
+  const { search, filters: { role, status, team }, page, pageSize } = list.state;
+  const { data, reloading } = useKeptResult(useQuery(api.cohorts.participants, { cohortId: cohort._id, search, role, status, team, page, pageSize }));
+  useServerPage(list, data && !reloading ? data.page : undefined);
+  const top = useRef<HTMLDivElement>(null);
+  const teamName = new Map(teams.map((item) => [item._id, item.name]));
+  if (!participants) return <div className="app-empty"><h2>Belum ada peserta.</h2><p>Impor daftar peserta yang diterima dari hasil oprec: file CSV atau sel yang disalin dari Google Sheets.</p></div>;
+  return <div id="peserta" className="dash-participants">
+    <div className="dash-toolbar dash-roster-toolbar" role="search" aria-label="Cari dan saring peserta">
+      <ListSearch id="participant-search" label="Cari nama atau email peserta" value={list.input} onChange={list.setInput} />
+      <Select variant="inline" label="Status" value={status} onChange={(value: Status) => list.filter("status", value)} options={participantStatuses.map((key) => ({ value: key, label: key === "all" ? "Semua" : statusLabels[key] }))} />
+      <Select variant="inline" label="Tim" value={team} onChange={(value: (typeof teamFilters)[number]) => list.filter("team", value)} options={[{ value: "all", label: "Semua" }, { value: "none", label: "Belum punya tim" }]} />
+    </div>
+    <StateTabs label="Peran" value={role} onChange={(value) => list.filter("role", value)}
+      tabs={[{ value: "all", label: "Semua", count: data?.counts.all }, ...cohort.roles.map((item) => ({ value: item.key, label: item.name, count: data?.counts[item.key] }))]} />
+    {!data ? <LoadingPanel label="Memuat peserta…" />
+      : !data.total ? <ListEmpty title="Tidak ada peserta yang cocok." onReset={list.reset}>Ubah pencarian atau filternya.</ListEmpty>
+      : <>
+        <div ref={top} className="dash-table-wrap" role="region" aria-labelledby="roster-caption" tabIndex={0}>
+          <table className="dash-table dash-table-cards dash-roster-table" aria-busy={reloading}>
+            <caption id="roster-caption" className="sr-only">Peserta {cohort.name}, {data.total} dari {participants}</caption>
+            <thead><tr><th scope="col">Peserta</th><th scope="col">Peran</th><th scope="col">Status</th><th scope="col">Tim</th><th scope="col">Diimpor</th><th scope="col" className="dash-table-actions"><span className="sr-only">Aksi</span></th></tr></thead>
+            <tbody>{data.rows.map((row) => <tr key={row._id} data-active={row.status === "active"}>
+              <th scope="row" className="dash-table-member"><span className="dash-table-stack">
+                {row.ownerId ? <Link href={`/dashboard/anggota/${encodeURIComponent(row.ownerId)}`}>{row.fullName ?? row.name}</Link> : row.name}
+                <small title={row.email}>{row.email}</small>
+                {row.fullName && row.fullName !== row.name && <small>Di form: {row.name}</small>}
+              </span></th>
+              <td data-label="Peran"><span className="dash-role">{roleName(cohort.roles, row.role)}</span></td>
+              <td data-label="Status"><span className="dash-enrolment" data-status={statusOf(row)}>{statusLabels[statusOf(row)]}</span></td>
+              <td data-label="Tim">{row.teamId ? teamName.get(row.teamId) : <span className="app-small">—</span>}</td>
+              <td data-label="Diimpor" className="dash-table-date"><time dateTime={new Date(row.importedAt).toISOString()} title={dateLabel(row.importedAt)}>{dayLabel.format(row.importedAt)}</time></td>
+              <td className="dash-table-actions"><EnrolmentActions row={row} roles={cohort.roles} /></td>
+            </tr>)}</tbody>
+          </table>
+        </div>
+        <Pagination label="Halaman peserta" noun="peserta" page={data.page} pageCount={data.pageCount} pageSize={data.pageSize} total={data.total}
+          onPage={(next) => list.turnPage(next, top)} onPageSize={(size) => list.go({ pageSize: size, page: 1 })} />
+      </>}
+  </div>;
 }
 
 /**
@@ -157,41 +185,48 @@ function BevyExport({ cohort, count, onDone }: { cohort: Roster["cohort"]; count
   </>;
 }
 
+const teamSpec = {};
+
 /**
  * Staff form teams after session 1 (#107): create, rename and delete them, add active participants who have no team yet,
  * and take members out. Each team shows its role mix; participants see only their team's name and teammates' names.
+ * A page of teams at a time (#787), its page in the URL behind `tim-` beside the participants table's own.
  */
-function CohortTeams({ cohort, teams, rows }: { cohort: Roster["cohort"]; teams: Roster["teams"]; rows: Row[] }) {
+function CohortTeams({ cohort }: { cohort: Roster["cohort"] }) {
+  const list = useListParams(teamSpec, { prefix: "tim-", shared: true });
+  const { page, pageSize } = list.state;
+  const { data, reloading } = useKeptResult(useQuery(api.cohorts.teamList, { cohortId: cohort._id, page, pageSize }));
+  useServerPage(list, data && !reloading ? data.page : undefined);
+  const top = useRef<HTMLUListElement>(null);
   const createTeam = useMutation(api.cohorts.createTeam);
   const renameTeam = useMutation(api.cohorts.renameTeam);
   const deleteTeam = useMutation(api.cohorts.deleteTeam);
   const setTeam = useMutation(api.cohorts.setTeam);
   const [name, setName] = useState("");
-  const [renaming, setRenaming] = useState<Roster["teams"][number] | null>(null);
+  const [renaming, setRenaming] = useState<TeamPage["rows"][number] | null>(null);
   const [newName, setNewName] = useState("");
-  const [deleting, setDeleting] = useState<Roster["teams"][number] | null>(null);
+  const [deleting, setDeleting] = useState<TeamPage["rows"][number] | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [dialogError, setDialogError] = useState("");
-  const active = rows.filter((row) => row.status === "active");
-  const nameOf = (row: Row) => row.fullName ?? row.name;
-  const byName = (a: Row, b: Row) => nameOf(a).localeCompare(nameOf(b), "id");
-  const unassigned = active.filter((row) => !row.teamId || !teams.some((team) => team._id === row.teamId)).sort(byName);
+  const nameOf = (row: Member) => row.name;
   async function run(change: () => Promise<unknown>, inDialog = false) {
     setBusy(true); setError(""); setDialogError("");
     try { await change(); return true; } catch (cause) { (inDialog ? setDialogError : setError)(readableError(cause)); return false; } finally { setBusy(false); }
   }
+  if (!data) return <LoadingPanel label="Memuat tim…" />;
+  const { unassigned } = data;
   return <section className="dash-reviewers dash-teams" aria-labelledby="teams-title">
     <div className="app-section-heading"><div><p className="eyebrow">TIM</p><h2 id="teams-title">Tim</h2></div>
-      <span className="app-small">{teams.length} tim · {active.length - unassigned.length} dari {active.length} peserta aktif sudah punya tim</span></div>
+      <span className="app-small">{data.total} tim · {data.assigned} dari {data.active} peserta aktif sudah punya tim</span></div>
     <p className="app-small">Setiap peserta masuk satu tim. Peserta melihat nama timnya dan nama rekan setimnya saja, tanpa email.</p>
     <form className="dash-team-create" onSubmit={(event) => { event.preventDefault(); void run(() => createTeam({ cohortId: cohort._id, name })).then((done) => { if (done) setName(""); }); }}>
       <div className="app-field"><label htmlFor="team-name">Nama tim baru</label><input id="team-name" value={name} maxLength={cohortLimits.teamName} disabled={busy} onChange={(event) => setName(event.target.value)} placeholder="Contoh: Tim 1" autoComplete="off" /></div>
       <button className="button button-quiet" type="submit" disabled={busy || !name.trim()}><PixelIcon name="plus" size={18} />Buat tim</button>
     </form>
     {error && <p className="field-error" role="alert">{error}</p>}
-    {teams.length > 0 && <ul className="dash-team-list">{teams.map((team) => {
-      const members = active.filter((row) => row.teamId === team._id).sort(byName);
+    {data.total > 0 && <><ul ref={top} className="dash-team-list" aria-busy={reloading}>{data.rows.map((team) => {
+      const { members } = team;
       return <li key={team._id} className="app-panel dash-team">
         <div className="dash-team-head"><h3>{team.name}</h3><span className="app-small">{members.length ? roleMix(cohort.roles, members.map((row) => row.role)) : "Belum ada anggota"}</span></div>
         {members.length > 0 && <ul className="dash-reviewer-list">{members.map((row) => <li key={row._id}><span>{nameOf(row)}<small className="app-small"> · {roleName(cohort.roles, row.role)}</small></span>
@@ -203,10 +238,12 @@ function CohortTeams({ cohort, teams, rows }: { cohort: Roster["cohort"]; teams:
           <button type="button" className="text-button text-danger" disabled={busy} onClick={() => { setDialogError(""); setDeleting(team); }}>Hapus tim</button>
         </div>
       </li>;
-    })}</ul>}
+    })}</ul>
+    <Pagination label="Halaman tim" noun="tim" page={data.page} pageCount={data.pageCount} pageSize={data.pageSize} total={data.total}
+      onPage={(next) => list.turnPage(next, top)} onPageSize={(size) => list.go({ pageSize: size, page: 1 })} /></>}
     <div className="dash-team-unassigned"><h3>Belum punya tim <span className="app-small">({unassigned.length})</span></h3>
-      {unassigned.length ? <ul className="dash-mentee-list">{unassigned.map((row) => <li key={row._id}>{nameOf(row)} <span className="app-small">· {roleName(cohort.roles, row.role)}</span></li>)}</ul>
-        : <p className="app-small">{active.length ? "Semua peserta aktif sudah punya tim." : "Belum ada peserta aktif."}</p>}
+      {unassigned.length ? <p className="app-small"><Link href={`${programPath(cohort.slug)}?team=none#peserta`}>Lihat {unassigned.length} peserta tanpa tim</Link> di daftar peserta, atau tambahkan lewat Tambah anggota di setiap tim.</p>
+        : <p className="app-small">{data.active ? "Semua peserta aktif sudah punya tim." : "Belum ada peserta aktif."}</p>}
     </div>
 
     <DashboardDialog open={renaming !== null} onClose={() => { if (!busy) setRenaming(null); }} busy={busy} title={`Ubah nama ${renaming?.name ?? "tim"}`}>
@@ -229,20 +266,21 @@ function CohortTeams({ cohort, teams, rows }: { cohort: Roster["cohort"]; teams:
  * the cohort that includes their role and sees that role's participants by name, without emails.
  */
 function CohortMentors({ cohort, mentors }: { cohort: Roster["cohort"]; mentors: Roster["mentors"] }) {
+  const manage = can(useDashboardViewer(), "programs.manage");
   const setMentor = useMutation(api.cohorts.setMentor);
   const [role, setRole] = useState(cohort.roles[0]?.key ?? "");
   const [search, setSearch] = useState("");
   const term = search.trim();
-  const found = useQuery(api.dashboard.members, term.length >= 2 ? { search: term, filters: {}, page: 1, pageSize: 6 } : "skip");
+  const found = useQuery(api.cohorts.mentorOptions, manage && role && term.length >= memberSearchMin ? { cohortId: cohort._id, role, search: term } : "skip");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  async function change(ownerId: string, key: string, mentor: boolean) {
+  async function remove(ownerId: string, key: string) {
     setBusy(true); setError("");
-    try { await setMentor({ cohortId: cohort._id, ownerId, role: key, mentor }); if (mentor) setSearch(""); }
+    try { await setMentor({ cohortId: cohort._id, ownerId, role: key, mentor: false }); }
     catch (cause) { setError(readableError(cause)); }
     finally { setBusy(false); }
   }
-  const candidates = (found?.rows ?? []).filter((row) => row.role === "member" && row.active && !mentors.some((mentor) => mentor.ownerId === row.ownerId && mentor.role === role));
+  const noun = `mentor ${roleName(cohort.roles, role)}`;
   return <section className="dash-reviewers dash-mentors" aria-labelledby="mentors-title">
     <div className="app-section-heading"><div><p className="eyebrow">MENTOR</p><h2 id="mentors-title">Mentor per peran</h2></div><span className="app-small">Admin dan pemilik selalu bisa menilai.</span></div>
     <p className="app-small">Mentor menilai dan meminta revisi untuk semua tugas {cohort.name} yang mencakup perannya, tanpa ditambahkan ke tiap tugas, dan melihat nama peserta perannya. Email peserta tidak ditampilkan.</p>
@@ -250,18 +288,16 @@ function CohortMentors({ cohort, mentors }: { cohort: Roster["cohort"]; mentors:
       const list = mentors.filter((mentor) => mentor.role === item.key).sort((a, b) => a.name.localeCompare(b.name, "id"));
       return <div key={item.key}><h3>{item.name}</h3>
         {list.length ? <ul className="dash-reviewer-list">{list.map((mentor) => <li key={mentor._id}><span>{mentor.name}{!mentor.active && <small className="app-small"> · nonaktif</small>}</span>
-          <button type="button" className="text-button text-danger" disabled={busy} onClick={() => void change(mentor.ownerId, item.key, false)} aria-label={`Hapus ${mentor.name} dari mentor ${item.name}`}>Hapus</button></li>)}</ul>
+          {manage && <button type="button" className="text-button text-danger" disabled={busy} onClick={() => void remove(mentor.ownerId, item.key)} aria-label={`Hapus ${mentor.name} dari mentor ${item.name}`}>Hapus</button>}</li>)}</ul>
           : <p className="app-small">Belum ada mentor.</p>}
       </div>;
     })}</div>
-    <div className="dash-mentor-add">
-      <Select id="mentor-role" label="Peran" value={role} onChange={setRole} disabled={busy} options={cohort.roles.map((item) => ({ value: item.key, label: item.name }))} />
-      <div className="app-field"><label htmlFor="mentor-search">Tambah mentor</label><input id="mentor-search" type="search" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Cari nama member" autoComplete="off" /></div>
-    </div>
-    {term.length >= 2 && (found === undefined ? <p className="app-small" role="status">Mencari…</p> : !candidates.length ? <p className="app-small">Tidak ada member aktif yang cocok.</p>
-      : <ul className="dash-reviewer-list">{candidates.map((row) => <li key={row.ownerId}><span>{row.fullName}<small className="app-small"> · {row.campus}</small></span>
-        <button type="button" className="text-button" disabled={busy} onClick={() => void change(row.ownerId, role, true)}>Jadikan mentor {roleName(cohort.roles, role)}</button></li>)}</ul>)}
     {error && <p className="field-error" role="alert">{error}</p>}
+    {manage && cohort.roles.length > 0 && <MemberPicker id="mentor-search" label="Tambah mentor" noun={noun} search={search} onSearchChange={setSearch} found={found}
+      onAdd={(ownerId) => setMentor({ cohortId: cohort._id, ownerId, role, mentor: true })}
+      emptyText={`Tidak ada member aktif dengan nama itu yang bisa ditambahkan. Mentor peran ini, peserta ${cohort.name}, dan yang sudah bisa menilai lewat perannya tidak muncul.`}>
+      <Select id="mentor-role" label="Peran" value={role} onChange={setRole} options={cohort.roles.map((item) => ({ value: item.key, label: item.name }))} />
+    </MemberPicker>}
   </section>;
 }
 
@@ -338,8 +374,10 @@ const NONE = -1;
  * Reads the accepted list from a CSV file or cells pasted from Google Sheets (with the header row), lets staff say which
  * columns hold the email, name and role and which answers mean which role, shows what would change, then imports.
  */
-function ImportForm({ cohortId, roles, roster, onDone }: { cohortId: Id<"cohorts">; roles: CohortRole[]; roster: Row[]; onDone: () => void }) {
+function ImportForm({ cohortId, roles, onDone }: { cohortId: Id<"cohorts">; roles: CohortRole[]; onDone: () => void }) {
   const importRows = useMutation(api.cohorts.importEnrolments);
+  // Every participant's email, name and role, read while the dialog is open, to say which rows add and which update.
+  const roster = useQuery(api.cohorts.importRoster, { cohortId });
   const [text, setText] = useState("");
   const [table, setTable] = useState<string[][] | null>(null);
   const [columns, setColumns] = useState<ColumnMap>({ email: NONE, name: NONE, role: NONE });
@@ -353,7 +391,7 @@ function ImportForm({ cohortId, roles, roster, onDone }: { cohortId: Id<"cohorts
   const body = useMemo(() => table?.slice(1) ?? [], [table]);
   const answers = useMemo(() => columns.role === NONE ? [] : [...new Set(body.map((cells) => (cells[columns.role] ?? "").trim()).filter(Boolean))], [body, columns.role]);
   const mapped = columns.email !== NONE && columns.name !== NONE && columns.role !== NONE;
-  const plan = useMemo(() => mapped ? planImport(body, columns, roleOf, roles, roster) : null, [mapped, body, columns, roleOf, roles, roster]);
+  const plan = useMemo(() => mapped && roster ? planImport(body, columns, roleOf, roles, roster) : null, [mapped, body, columns, roleOf, roles, roster]);
   const changes = plan?.planned.filter((row) => row.change !== "same") ?? [];
 
   function read(source: string) {
@@ -424,7 +462,7 @@ function ImportForm({ cohortId, roles, roster, onDone }: { cohortId: Id<"cohorts
     </DialogContent>
     <DialogFooter>
       <button className="dash-dialog-button" type="button" disabled={busy} onClick={table ? () => { setTable(null); setError(""); } : onDone}>{table ? "Ganti data" : "Batal"}</button>
-      {table ? <button className="dash-dialog-button" data-primary type="button" disabled={busy || !changes.length} onClick={() => void submit()}>{busy ? "Mengimpor…" : changes.length ? `Impor ${changes.length} peserta` : "Tidak ada perubahan"}</button>
+      {table ? <button className="dash-dialog-button" data-primary type="button" disabled={busy || !plan || !changes.length} onClick={() => void submit()}>{busy ? "Mengimpor…" : !roster ? "Memuat peserta…" : changes.length ? `Impor ${changes.length} peserta` : "Tidak ada perubahan"}</button>
         : <button className="dash-dialog-button" data-primary type="button" disabled={busy || !text.trim()} onClick={() => read(text)}>Baca data</button>}
     </DialogFooter>
   </>;

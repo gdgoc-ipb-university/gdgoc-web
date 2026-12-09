@@ -8,13 +8,13 @@
 /* The gradient keeps the sidebar tint below the sticky sidebar on long pages. */
 .dash-app { display: grid; grid-template-columns: 272px minmax(0, 1fr); min-height: 100dvh; background: linear-gradient(90deg, #f4f3ea 271px, var(--line) 271px 272px, var(--paper) 272px); }
 .dash-topbar { display: none; }
-.dash-sidebar { position: sticky; top: 0; height: 100dvh; display: flex; flex-direction: column; gap: 26px; padding: 26px 18px 22px; border-right: 1px solid var(--line); background: #f4f3ea; overflow-y: auto; }
+.dash-sidebar { position: sticky; top: var(--view-as-h); height: calc(100dvh - var(--view-as-h)); display: flex; flex-direction: column; gap: 26px; padding: 26px 18px 22px; border-right: 1px solid var(--line); background: #f4f3ea; overflow-y: auto; }
 .dash-brand { flex-shrink: 0; display: block; padding: 0 8px; }
 .dash-brand img, .dash-topbar-brand img { display: block; width: 204px; height: auto; }
 /* Only the nav scrolls, so the brand and the account block stay in view on short windows. The padding keeps the focus outline and the current link's shadow inside the scroll box; the shadows at either end show there is more to scroll. */
 .dash-nav { flex: 1 1 auto; min-height: 0; display: grid; align-content: start; gap: 22px; margin: -6px; padding: 6px; overflow-y: auto; overscroll-behavior: contain; scroll-padding-block: 8px; scrollbar-width: thin;
   background: linear-gradient(#f4f3ea 40%, #f4f3ea00) top / 100% 24px no-repeat local, linear-gradient(#f4f3ea00, #f4f3ea 60%) bottom / 100% 24px no-repeat local, linear-gradient(#172d4314, #172d4300) top / 100% 10px no-repeat scroll, linear-gradient(#172d4300, #172d4314) bottom / 100% 10px no-repeat scroll; }
-.dash-nav-heading { font: 500 10px/1 var(--font-mono), monospace; letter-spacing: .12em; text-transform: uppercase; color: #6b7880; padding: 0 10px 8px; }
+.dash-nav-heading { font: 500 11px/1 var(--font-mono), monospace; letter-spacing: .12em; text-transform: uppercase; color: var(--muted); padding: 0 10px 8px; }
 .dash-nav ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; }
 .dash-nav-link { display: flex; align-items: center; gap: 12px; min-height: 42px; padding: 9px 10px; font-size: 13px; color: var(--ink); border: 1px solid transparent; }
 .dash-nav-link svg { flex-shrink: 0; color: #5b6b64; }
@@ -35,8 +35,10 @@
 .dash-body > main { flex: 1; width: 100%; max-width: 1180px; padding-inline: clamp(24px, 4vw, 56px); padding-block: 44px 72px; }
 .dash-body > .app-footer { width: 100%; max-width: 1180px; margin: 0; padding-inline: clamp(24px, 4vw, 56px); }
 .dash-backdrop { display: none; }
+/* Every placeholder on the dashboard and in its dialogs at 5.2:1, as the search box and form fields already are (#686). */
+:is(.dash-app, .dash-modal) ::placeholder { color: #61706b; opacity: 1; }
 
-.dash-role { font: 500 10px/1 var(--font-mono); letter-spacing: .06em; text-transform: uppercase; padding: 6px 10px; background: #ecefe9; color: #43523a; white-space: nowrap; }
+.dash-role { font: 500 11px/1 var(--font-mono); letter-spacing: .06em; text-transform: uppercase; padding: 6px 10px; background: #ecefe9; color: #43523a; white-space: nowrap; }
 .dash-role[data-role="admin"] { background: #e7eefa; color: #2457b8; }
 .dash-role[data-role="owner"] { background: #fff0c5; color: #6d4d0c; }
 .dash-role[data-role="reviewer"] { background: #f3e8fb; color: #5b2d8a; text-transform: none; letter-spacing: 0; font-size: 11px; }
@@ -45,12 +47,13 @@
 .dash-role[data-role="member"] { text-transform: none; letter-spacing: 0; font-size: 11px; }
 .dash-role[data-role="support"] { background: #e2f1f3; color: #1d5b66; text-transform: none; letter-spacing: 0; font-size: 11px; }
 .dash-role[data-role="league"] { background: #fdeccd; color: #7a4510; text-transform: none; letter-spacing: 0; font-size: 11px; }
+.dash-role[data-role="moderator"] { background: #e4e6fb; color: #3940a0; text-transform: none; letter-spacing: 0; font-size: 11px; }
 /* The member oprec (#464): the owners' switch on Anggota, and the admins' line. */
 .dash-oprec-panel { padding: 24px 28px; margin-block: 0 24px; }
 .dash-oprec-head { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
 .dash-oprec-head h2 { font-size: 24px; margin: 0; }
 .dash-oprec-panel > p { max-width: 70ch; margin-top: 10px; }
-.dash-oprec-state { font: 500 10px/1 var(--font-mono); letter-spacing: .06em; text-transform: uppercase; padding: 6px 10px; background: #fbe3df; color: #8e2c21; white-space: nowrap; }
+.dash-oprec-state { font: 500 11px/1 var(--font-mono); letter-spacing: .06em; text-transform: uppercase; padding: 6px 10px; background: #fbe3df; color: #8e2c21; white-space: nowrap; }
 .dash-oprec-state[data-open="true"] { background: #e3f3e6; color: #1e6b34; }
 .dash-oprec-form { display: grid; gap: 8px; max-width: 640px; margin-top: 18px; }
 .dash-oprec-form label { font-size: 13px; font-weight: 500; }
@@ -62,6 +65,15 @@
 .dash-oprec-line { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-block: 0 20px; font-size: 13px; color: var(--muted); }
 
 .dash-intro { margin-bottom: 34px; }
+/* Where a sub-page sits (#686), in the back link's place: the parents as links, then the page. */
+.dash-crumbs { margin-block: 28px; font-size: 13px; line-height: 1.5; }
+.dash-crumbs ol { display: flex; flex-wrap: wrap; align-items: center; gap: 0 4px; margin: 0; padding: 0; list-style: none; }
+.dash-crumbs li { display: inline-flex; align-items: center; gap: 4px; min-width: 0; }
+.dash-crumbs a { display: inline-flex; align-items: center; min-height: 32px; color: var(--blue); text-decoration: underline; text-decoration-color: #b9c9ee; text-underline-offset: 4px; }
+.dash-crumbs a:hover { text-decoration-color: currentColor; }
+.dash-crumbs a:focus-visible { outline: 3px solid #2563eb; outline-offset: 2px; }
+.dash-crumbs [aria-current="page"] { color: var(--muted); overflow-wrap: anywhere; }
+.dash-crumbs-sep { flex: none; color: var(--muted); }
 .dash-intro h1, .dash-blocked h1, .dash-assignment h1 { font: 600 clamp(40px, 5vw, 64px)/1.06 var(--font-pixel), monospace; letter-spacing: -.04em; margin-block: 16px 18px; overflow-wrap: anywhere; }
 .dash-intro p:not(.eyebrow) { color: var(--muted); max-width: 680px; }
 .dash-intro-action { display: flex; align-items: end; justify-content: space-between; gap: 28px; }
@@ -119,7 +131,7 @@ a.dash-file { color: var(--blue); }
 a.dash-file:hover { text-decoration: underline; text-underline-offset: 3px; }
 .dash-file small { color: var(--muted); font-size: 11px; white-space: nowrap; }
 .dash-file svg { width: 18px; height: 18px; flex-shrink: 0; }
-.dash-file-pending { font-size: 10px; background: #fff0c5; color: #6d4d0c; padding: 3px 8px; }
+.dash-file-pending { font-size: 11px; background: #fff0c5; color: #6d4d0c; padding: 3px 8px; }
 .dash-success { background: #e3efdd; border: 1px solid #b9d3ae; color: #2b5e2a; padding: 16px 20px; font-size: 13px; margin-block: 18px; }
 .dash-answer { font-size: 13px; line-height: 1.8; padding: 16px 18px; background: #f6f7f1; border-left: 3px solid #b9c7b0; margin-block: 14px; }
 .dash-closed { max-width: 860px; }
@@ -131,6 +143,8 @@ a.dash-file:hover { text-decoration: underline; text-underline-offset: 3px; }
 .dash-submissions .app-record-top > div { min-width: 0; }
 .dash-submissions .app-record-top strong { display: block; font-weight: 500; font-size: 16px; }
 .dash-submissions .app-small { display: block; overflow-wrap: anywhere; }
+.dash-list-moved { margin: 0 0 14px; }
+.dash-list-moved:empty { margin: 0; }
 
 
 .dash-assignment-meta { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px 24px; }
@@ -201,18 +215,12 @@ a.dash-file:hover { text-decoration: underline; text-underline-offset: 3px; }
 .dash-profile-education { margin-bottom: 22px; }
 .dash-profile-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 20px; margin-top: 26px; }
 .dash-saved { display: inline-flex; align-items: center; gap: 6px; margin: 0; font-size: 13px; color: #2e692e; }
-.dash-combo-control, .dash-at-field { display: flex; align-items: stretch; height: var(--control-h); border: 1px solid var(--control-line); background: white; }
-.dash-combo-control:focus-within, .dash-at-field:focus-within { border-color: var(--blue); outline: 2px solid #4285f43d; outline-offset: 2px; }
-.dash-combobox[data-invalid] .dash-combo-control, .dash-at-field:has([aria-invalid="true"]) { border-color: #c24032; }
-.app-field .dash-combo-control input, .app-field .dash-at-field input { flex: 1; min-width: 0; height: auto; border: 0; outline: none; background: transparent; }
+.dash-at-field { display: flex; align-items: stretch; height: var(--control-h); border: 1px solid var(--control-line); background: white; }
+.dash-at-field:focus-within { border-color: var(--blue); outline: 2px solid #4285f43d; outline-offset: 2px; }
+.dash-at-field:has([aria-invalid="true"]) { border-color: #c24032; }
+.app-field .dash-at-field input { flex: 1; min-width: 0; height: auto; border: 0; outline: none; background: transparent; }
 .app-field .dash-at-field input { padding-left: 2px; }
 .dash-at-field > span { display: flex; align-items: center; padding-left: 13px; font-size: 14px; color: var(--muted); }
-.dash-combo-trigger { flex: none; width: 44px; display: grid; place-items: center; padding: 0; border: 0; background: transparent; color: var(--muted); cursor: pointer; }
-.dash-combo-trigger:hover, .dash-combobox[data-open] .dash-combo-trigger { color: var(--blue); }
-.dash-combo-popover { width: var(--trigger-width); }
-.dash-combo-text { display: grid; gap: 1px; min-width: 0; }
-.dash-combo-text small { font-size: 11px; line-height: 1.5; font-weight: 400; color: var(--muted); }
-.dash-combo-empty { margin: 0; padding: 10px; font-size: 13px; line-height: 1.6; color: var(--muted); }
 
 /* Rich text, shared by the answer editor and rendered answers. */
 .rich-text { font-size: 14px; line-height: 1.75; color: var(--ink); overflow-wrap: anywhere; }
@@ -244,7 +252,7 @@ a.dash-file:hover { text-decoration: underline; text-underline-offset: 3px; }
 .rich-tool[aria-disabled="true"] { opacity: .35; cursor: not-allowed; }
 .rich-tool:focus-visible { position: relative; z-index: 1; outline: 3px solid #2563eb; outline-offset: 1px; }
 .rich-editor-content { min-height: 200px; max-height: 480px; overflow-y: auto; padding: 16px 18px; outline: none; }
-.rich-editor-content p.is-editor-empty:first-child::before { content: attr(data-placeholder); float: left; height: 0; color: #76847e; font-size: 13px; pointer-events: none; }
+.rich-editor-content p.is-editor-empty:first-child::before { content: attr(data-placeholder); float: left; height: 0; color: #61706b; font-size: 13px; pointer-events: none; }
 .rich-editor-skeleton { color: var(--muted); font-size: 12px; }
 .rich-editor[data-disabled="true"] .rich-editor-content { background: #f8f9f4; }
 .rich-count { padding: 6px 12px; border-top: 1px solid #eef0e8; font-size: 11px; color: var(--muted); text-align: right; }
@@ -274,7 +282,7 @@ a.dash-file:hover { text-decoration: underline; text-underline-offset: 3px; }
 .dash-file-type { flex-shrink: 0; color: #4a5b52; }
 .dash-file-main { flex: 1; display: grid; gap: 4px; min-width: 0; }
 .dash-file-notes { display: flex; flex-wrap: wrap; gap: 6px; }
-.dash-file-saved { font-size: 10px; background: #dfeedd; color: #2e692e; padding: 3px 8px; }
+.dash-file-saved { font-size: 11px; background: #dfeedd; color: #2e692e; padding: 3px 8px; }
 .dash-file-optimizing { font-size: 11px; color: var(--muted); }
 .dash-icon-button { display: grid; place-items: center; flex-shrink: 0; width: 36px; height: 36px; padding: 0; border: 1px solid transparent; background: none; color: #56665e; cursor: pointer; }
 .dash-icon-button:hover { color: #9b3024; background: #fbeae6; border-color: #efc9c0; }
@@ -302,14 +310,16 @@ a.dash-file:hover { text-decoration: underline; text-underline-offset: 3px; }
 }
 @media (max-width: 960px) {
   .dash-app { display: block; background: var(--paper); }
-  .dash-topbar { position: sticky; top: 0; z-index: 30; display: flex; align-items: center; justify-content: space-between; gap: 16px; height: 68px; padding: 0 20px; background: var(--paper); border-bottom: 1px solid var(--line); }
+  .dash-topbar { position: sticky; top: var(--view-as-h); z-index: 30; display: flex; align-items: center; justify-content: space-between; gap: 16px; height: 68px; padding: 0 20px; background: var(--paper); border-bottom: 1px solid var(--line); }
   .dash-topbar-brand img { width: 172px; }
   .dash-menu-button { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; padding: 8px 12px; font: 500 12px var(--font-body), sans-serif; color: var(--ink); background: #fffefa; border: 1px solid var(--ink); box-shadow: 2px 2px 0 var(--ink); cursor: pointer; }
-  .dash-sidebar { position: fixed; z-index: 40; inset: 0 auto 0 0; width: min(300px, 86vw); height: 100dvh; transform: translateX(-100%); visibility: hidden; transition: transform .22s ease, visibility 0s linear .22s; box-shadow: 6px 0 0 #172d4314; }
+  /* The drawer and its backdrop open below the top bar, so its Tutup stays in view; the page behind stays put. */
+  .dash-sidebar { position: fixed; z-index: 40; inset: calc(68px + var(--view-as-h)) auto 0 0; width: min(300px, 86vw); height: auto; transform: translateX(-100%); visibility: hidden; transition: transform .22s ease, visibility 0s linear .22s; box-shadow: 6px 0 0 #172d4314; }
   /* Visible immediately when opening, so focus can move into the drawer. */
   .dash-sidebar[data-open="true"] { transform: none; visibility: visible; transition: transform .22s ease, visibility 0s; }
   .dash-sidebar .dash-brand { display: none; }
-  .dash-backdrop { display: block; position: fixed; inset: 0; z-index: 35; background: #172d4366; }
+  .dash-backdrop { display: block; position: fixed; inset: calc(68px + var(--view-as-h)) 0 0; z-index: 35; background: #172d4366; }
+  :root:has(.dash-app[data-menu-open="true"]) { overflow: hidden; }
   .dash-profile-grid { grid-template-columns: 1fr; }
 }
 @media (max-width: 560px) {
@@ -350,7 +360,7 @@ a.dash-file:hover { text-decoration: underline; text-underline-offset: 3px; }
 .dash-board-area { max-width: 940px; }
 .dash-tabs { display: flex; gap: 4px; margin-bottom: 26px; border-bottom: 1px solid var(--line); }
 .dash-tab { display: grid; gap: 3px; min-height: 52px; padding: 10px 18px 9px; margin-bottom: -1px; font: 500 13px/1.3 var(--font-body), sans-serif; color: var(--muted); text-align: left; background: none; border: 0; border-bottom: 3px solid transparent; cursor: pointer; }
-.dash-tab small { font: 500 10px/1.4 var(--font-mono), monospace; letter-spacing: .04em; color: var(--muted); }
+.dash-tab small { font: 500 11px/1.4 var(--font-mono), monospace; letter-spacing: .04em; color: var(--muted); }
 .dash-tab:not([aria-selected="true"]):hover { color: var(--ink); background: #f0efe4; }
 .dash-tab[aria-selected="true"] { color: var(--ink); border-bottom-color: var(--blue); }
 .dash-tab[aria-selected="true"] small { color: var(--blue); }
@@ -365,11 +375,11 @@ a.dash-file:hover { text-decoration: underline; text-underline-offset: 3px; }
 .dash-board { width: 100%; border-collapse: collapse; font-size: 13px; }
 .dash-board th, .dash-board td { padding: 10px 16px; text-align: left; vertical-align: middle; border-bottom: 1px solid #e8ece4; }
 .dash-board tbody tr:last-child > * { border-bottom: 0; }
-.dash-board thead th { padding-block: 12px; font: 500 10px/1.4 var(--font-mono), monospace; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); background: #f4f3ea; border-bottom-color: var(--line); white-space: nowrap; }
+.dash-board thead th { padding-block: 12px; font: 500 11px/1.4 var(--font-mono), monospace; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); background: #f4f3ea; border-bottom-color: var(--line); white-space: nowrap; }
 .dash-board tbody th { font-weight: 500; overflow-wrap: anywhere; }
 .dash-board .dash-board-rank { width: 96px; }
 .dash-board .dash-board-score { width: 110px; text-align: right; font: 500 14px/1.4 var(--font-mono), monospace; font-variant-numeric: tabular-nums; white-space: nowrap; }
-.dash-board thead .dash-board-score, .dash-board thead .dash-board-when { font: 500 10px/1.4 var(--font-mono), monospace; }
+.dash-board thead .dash-board-score, .dash-board thead .dash-board-when { font: 500 11px/1.4 var(--font-mono), monospace; }
 .dash-board .dash-board-when { width: 190px; color: var(--muted); font-size: 12px; white-space: nowrap; }
 .dash-board .dash-board-actions { width: 150px; text-align: right; }
 /* Quiet until used, so a hundred rows of moderation links don't shout; the confirmation carries the danger colour. */
@@ -465,6 +475,7 @@ a.dash-file:hover { text-decoration: underline; text-underline-offset: 3px; }
 .dash-missing-list { list-style: none; padding: 0; margin: 0 0 14px; display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 8px; }
 .dash-missing-list li { display: grid; gap: 2px; padding: 12px 14px; background: white; border: 1px solid #dfe5dc; }
 .dash-missing-list strong { font-size: 13px; }
+.dash-missing-copy { display: block; width: 100%; margin: 0 0 14px; padding: 11px 13px; font: inherit; font-size: 13px; line-height: 1.6; color: var(--ink); background: white; border: 1px solid var(--control-line); border-radius: 0; resize: vertical; }
 
 /* Rubric */
 .dash-rubric { margin-top: 18px; padding: 16px 18px; background: #f6f7f1; border-left: 3px solid #b9c7b0; max-width: 860px; }
@@ -559,6 +570,7 @@ a.dash-file:hover { text-decoration: underline; text-underline-offset: 3px; }
 .dash-team-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 4px 12px; }
 .dash-team-head h3, .dash-team-unassigned h3 { font-size: 16px; margin: 0; }
 .dash-team-unassigned .dash-mentee-list { margin-top: 10px; }
+.dash-pagination + .dash-team-unassigned { margin-top: 22px; }
 .dash-my-team { margin-bottom: 10px; }
 .dash-my-team .dash-mentee-list { margin-top: 10px; }
 
@@ -581,8 +593,14 @@ a.dash-file:hover { text-decoration: underline; text-underline-offset: 3px; }
 .dash-mentors { margin-top: 40px; }
 .dash-mentor-roles { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 6px 18px; margin-bottom: 18px; }
 .dash-mentor-roles h3 { font-size: 14px; margin: 0 0 8px; }
-.dash-mentor-add { display: grid; grid-template-columns: 200px minmax(0, 1fr); gap: 12px; align-items: end; max-width: 560px; }
-@media (max-width: 640px) { .dash-mentor-add { grid-template-columns: 1fr; } }
+/* The member pickers (#683): the search, with the mentor's role beside it, then the button that names who is picked. */
+.dash-member-pick { display: grid; justify-items: start; gap: 14px; max-width: 560px; }
+.dash-member-pick-fields { display: grid; grid-template-columns: minmax(0, 1fr); align-items: start; gap: 12px; width: 100%; }
+.dash-member-pick-fields:has(> .select-field) { grid-template-columns: 200px minmax(0, 1fr); }
+.dash-member-pick-fields > .app-field { margin: 0; }
+.dash-member-pick-done { margin: 14px 0 0; }
+.dash-member-pick-done:empty { margin: 0; }
+@media (max-width: 640px) { .dash-member-pick-fields:has(> .select-field) { grid-template-columns: 1fr; } }
 .dash-target-options { display: flex; flex-wrap: wrap; gap: 4px 24px; padding-bottom: 6px; border-bottom: 1px dashed var(--line); margin-bottom: 4px; }
 .dash-mentees { margin-bottom: 10px; }
 .dash-mentees summary { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; cursor: pointer; font-size: 14px; }
@@ -599,7 +617,7 @@ a.dash-file:hover { text-decoration: underline; text-underline-offset: 3px; }
 .dash-member-avatar { width: 64px; height: 64px; font-size: 38px; }
 .dash-member-heading h1 { font: 600 clamp(34px, 4.4vw, 56px)/1.06 var(--font-pixel), monospace; letter-spacing: -.04em; margin-block: 10px 12px; overflow-wrap: anywhere; }
 .dash-member-heading h1 .app-small { font: 400 14px/1 var(--font-body), sans-serif; letter-spacing: 0; }
-.dash-member-header-actions { align-self: start; padding-top: 6px; }
+.dash-member-header-actions { align-self: start; display: flex; flex-wrap: wrap; gap: 8px; padding-top: 6px; }
 .dash-member-facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 0 28px; margin: 0 0 8px; padding: 6px 22px; background: white; border: 1px solid #dfe5dc; }
 .dash-fact-row { display: inline-flex; align-items: center; gap: 4px; max-width: 100%; }
 .dash-fact-row a { overflow-wrap: anywhere; text-decoration: underline; text-decoration-color: #b9c7b0; text-underline-offset: 3px; }
@@ -635,7 +653,7 @@ a.dash-file:hover { text-decoration: underline; text-underline-offset: 3px; }
 .dash-search-control { position: relative; flex: 1 1 auto; max-width: 520px; }
 .dash-search-control > svg { position: absolute; left: 14px; top: 50%; translate: 0 -50%; color: var(--muted); pointer-events: none; }
 .dash-search-control input { display: block; width: 100%; height: var(--control-h); padding: 0 14px 0 42px; font-size: 14px; color: var(--ink); background: white; border: 1px solid var(--control-line); border-radius: 0; }
-.dash-search-control input::placeholder { color: #76847e; font-size: 13px; opacity: 1; }
+.dash-search-control input::placeholder { color: #61706b; font-size: 13px; opacity: 1; }
 .dash-search-control input:hover { border-color: #8c9a92; }
 .dash-search-control input:focus { border-color: var(--blue); outline: 2px solid #4285f43d; outline-offset: 2px; }
 .dash-filter-button[data-active="true"] { color: #1d4fb0; border-color: var(--blue); background: #f3f7fe; }
@@ -645,6 +663,21 @@ a.dash-file:hover { text-decoration: underline; text-underline-offset: 3px; }
 .dash-chip button { display: grid; place-items: center; width: 30px; height: 30px; margin-left: 2px; padding: 0; color: inherit; background: none; border: 0; cursor: pointer; }
 .dash-chip button:hover { background: #d3e0f7; }
 .dash-chips-clear { font-size: 12px; padding-inline: 4px; }
+/* A list's main filter as toggle buttons, each with its count (`list-tools.tsx`); it scrolls sideways on a phone. */
+/* A list that couldn't load again keeps what it showed, and says so where the viewer is looking (`LoadedQueryScope`). */
+.dash-reload-failed { position: sticky; bottom: 16px; z-index: 2; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 20px; margin-top: 26px; }
+.dash-reload-failed .text-button { min-height: 32px; }
+.dash-state-tabs { display: flex; margin: 0 0 14px; overflow-x: auto; scrollbar-width: none; border-bottom: 1px solid var(--line); }
+.dash-state-tabs button { display: inline-flex; flex: none; align-items: center; gap: 8px; min-height: 44px; margin-bottom: -1px; padding: 0 14px; font-size: 13px; font-weight: 500; color: var(--muted); white-space: nowrap; background: none; border: 0; border-bottom: 3px solid transparent; cursor: pointer; }
+.dash-state-tabs button:hover { color: var(--ink); }
+.dash-state-tabs button[aria-pressed="true"] { color: var(--ink); border-bottom-color: var(--blue); }
+.dash-state-tabs button:focus-visible { outline: 3px solid #2563eb; outline-offset: -3px; }
+.dash-state-count { min-width: 24px; padding: 2px 6px; font: 600 12px/1.3 var(--font-mono), monospace; text-align: center; color: var(--ink); background: #ecebe0; }
+.dash-state-tabs button[aria-pressed="true"] .dash-state-count { color: white; background: var(--blue); }
+/* An edge that hides tabs fades (StateTabs marks it), so a phone shows there are more. */
+.dash-state-tabs[data-more-start] { mask-image: linear-gradient(to right, transparent, #000 48px); }
+.dash-state-tabs[data-more-end] { mask-image: linear-gradient(to left, transparent, #000 48px); }
+.dash-state-tabs[data-more-start][data-more-end] { mask-image: linear-gradient(to right, transparent, #000 48px, #000 calc(100% - 48px), transparent); }
 
 /* Picking members to print (#159) */
 .dash-tool-button[data-primary] { color: white; background: var(--blue); border-color: var(--blue); }
@@ -679,7 +712,7 @@ a.dash-file:hover { text-decoration: underline; text-underline-offset: 3px; }
 .dash-table[aria-busy="true"] { opacity: .55; }
 .dash-table th, .dash-table td { padding: 12px; text-align: left; vertical-align: middle; border-bottom: 1px solid #e8ece4; }
 .dash-table tbody tr:last-child > * { border-bottom: 0; }
-.dash-table thead th { padding-block: 10px; font: 500 10px/1.4 var(--font-mono), monospace; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); background: #f4f3ea; border-bottom-color: var(--line); white-space: nowrap; }
+.dash-table thead th { padding-block: 10px; font: 500 11px/1.4 var(--font-mono), monospace; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); background: #f4f3ea; border-bottom-color: var(--line); white-space: nowrap; }
 .dash-table tbody tr:hover > * { background: #fbfbf6; }
 .dash-table tbody tr[data-active="false"] > :not(.dash-table-actions) { color: var(--muted); }
 /* The member column stays in view while the rest scrolls sideways on small screens. */
@@ -745,6 +778,10 @@ th[aria-sort="ascending"] .dash-sort, th[aria-sort="descending"] .dash-sort { co
 
 /* Pagination: the table's footer, attached under it. */
 .dash-pagination { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 24px; padding: 10px 12px 10px 16px; font-size: 13px; background: #fbfbf6; border: 1px solid #dfe5dc; border-top: 0; }
+/* Under cards rather than a table, the pager stands apart as its own bar (#685). */
+:is(.dash-card-grid, .dash-program-list, .dash-submissions, .dash-missing-list, .dash-support-list, .dash-team-list, .dash-roles, .dash-reviewer-list, .dash-holder-names) + .dash-pagination { margin-top: 22px; border-top: 1px solid #dfe5dc; }
+/* Inside a panel, the pager is the panel's footer: a rule above it, no box of its own (#787). */
+.app-panel > ul + .dash-pagination { margin-top: 16px; padding: 12px 0 0; background: none; border: 0; border-top: 1px solid #e8ece4; }
 .dash-pagination-range { margin: 0; color: var(--muted); font-variant-numeric: tabular-nums; }
 .dash-pagination-range strong { font-weight: 500; color: var(--ink); }
 .dash-pager { margin-left: auto; }
@@ -769,7 +806,7 @@ th[aria-sort="ascending"] .dash-sort, th[aria-sort="descending"] .dash-sort { co
 .dash-menu-popover[data-exiting] { animation: dash-pop .1s ease-in reverse forwards; }
 .dash-menu { outline: none; }
 .dash-menu-section + .dash-menu-section { margin-top: 4px; padding-top: 4px; border-top: 1px solid #e8ece4; }
-.dash-menu-heading { padding: 8px 10px 4px; font: 500 10px/1.4 var(--font-mono), monospace; letter-spacing: .1em; text-transform: uppercase; color: var(--muted); }
+.dash-menu-heading { padding: 8px 10px 4px; font: 500 11px/1.4 var(--font-mono), monospace; letter-spacing: .1em; text-transform: uppercase; color: var(--muted); }
 .dash-menu-item { display: flex; align-items: center; gap: 10px; min-height: 40px; padding: 8px 10px; font-size: 13px; cursor: pointer; outline: none; }
 .dash-menu-item svg { flex-shrink: 0; color: #5b6b64; }
 .dash-menu-item[data-focused] { background: #e7eefa; color: #1d4fb0; }
@@ -778,7 +815,7 @@ th[aria-sort="ascending"] .dash-sort, th[aria-sort="descending"] .dash-sort { co
 .dash-menu-item[data-tone="danger"][data-focused] { background: #fbe8e5; }
 .dash-menu-separator { height: 1px; margin: 4px 0; background: #e8ece4; border: 0; }
 
-.dash-modal-overlay { position: fixed; inset: 0; z-index: 300; display: grid; place-items: center; padding: 16px; background: #172d4366; }
+.dash-modal-overlay { position: fixed; inset: var(--view-as-h) 0 0; z-index: 300; display: grid; place-items: center; padding: 16px; background: #172d4366; }
 .dash-modal-overlay[data-entering] { animation: dash-fade .2s ease-out; }
 .dash-modal-overlay[data-exiting] { animation: dash-fade .16s ease-in reverse forwards; }
 .dash-modal { display: flex; flex-direction: column; width: min(480px, 100%); max-height: calc(100dvh - 32px); overflow: hidden; font-family: var(--font-body), sans-serif; color: var(--ink); background: #fffefa; border: 1px solid var(--ink); box-shadow: 6px 6px 0 var(--ink); }
@@ -824,7 +861,7 @@ th[aria-sort="ascending"] .dash-sort, th[aria-sort="descending"] .dash-sort { co
 .dash-option-mark { display: grid; place-items: center; width: 18px; height: 18px; flex-shrink: 0; color: white; background: white; border: 1px solid #8c9a92; }
 .dash-option[data-selected] .dash-option-mark[data-mark="check"] { background: var(--blue); border-color: var(--blue); }
 .dash-option[data-selected] .dash-option-mark[data-mark="dot"] { border-color: var(--blue); box-shadow: inset 0 0 0 3px white; background: var(--blue); }
-.dash-filter-count { min-width: 22px; padding: 1px 6px; font: 500 10px/1.5 var(--font-mono), monospace; font-variant-numeric: tabular-nums; text-align: center; color: var(--muted); background: #eceee6; }
+.dash-filter-count { min-width: 22px; padding: 1px 6px; font: 500 11px/1.5 var(--font-mono), monospace; font-variant-numeric: tabular-nums; text-align: center; color: var(--muted); background: #eceee6; }
 .dash-option[data-selected] .dash-filter-count { color: #1d4fb0; background: #dfe8f9; }
 
 @media (max-width: 760px) {
@@ -832,6 +869,16 @@ th[aria-sort="ascending"] .dash-sort, th[aria-sort="descending"] .dash-sort { co
   .dash-owner-tools small { text-align: left; }
   .dash-search-control { max-width: none; }
   .dash-pagination { padding: 10px 12px; }
+  .dash-pager { width: 100%; margin-left: 0; }
+  .dash-pager ul { width: 100%; }
+  .dash-pager li { display: none; }
+  .dash-pager li:first-child, .dash-pager li:last-child, .dash-pager .dash-pager-compact { display: grid; }
+  .dash-pager li:first-child, .dash-pager li:last-child { flex: 0 0 auto; }
+  .dash-pager .dash-pager-compact { flex: 1; place-items: center; font: 500 13px/1 var(--font-mono), monospace; color: var(--muted); border-right: 1px solid #e1e6dd; }
+}
+/* A list in a side column (Riwayat kehadiran, Permintaanmu, #787) gets the phone's pager while its column is narrow. */
+.dash-narrow-list { container: dash-narrow / inline-size; }
+@container dash-narrow (max-width: 560px) {
   .dash-pager { width: 100%; margin-left: 0; }
   .dash-pager ul { width: 100%; }
   .dash-pager li { display: none; }
@@ -880,7 +927,6 @@ th[aria-sort="ascending"] .dash-sort, th[aria-sort="descending"] .dash-sort { co
 .dash-status[data-status="support-closed"] { background: #e9ebef; color: #4a5566; }
 .dash-support-clock { display: block; font-size: 12px; color: var(--muted); }
 .dash-support-clock[data-overdue="true"] { color: #a3372a; font-weight: 600; }
-.dash-support-filter { max-width: 280px; margin-bottom: 18px; }
 .dash-support-detail { display: grid; gap: 6px; margin: 0 0 18px; font-size: 14px; }
 .dash-support-detail dt { font-size: 12px; color: var(--muted); }
 .dash-support-detail dd { margin: 0 0 8px; white-space: pre-line; }
@@ -888,7 +934,13 @@ th[aria-sort="ascending"] .dash-sort, th[aria-sort="descending"] .dash-sort { co
 .dash-support-handle { border: 0; padding: 0; margin: 0; min-width: 0; }
 .dash-support-email { display: flex; align-items: center; gap: 8px; }
 .dash-support-whatsapp { white-space: nowrap; }
-.dash-table tr[data-overdue] td:first-child { box-shadow: inset 3px 0 0 #c24032; }
+.dash-table tr[data-overdue] > :first-child { box-shadow: inset 3px 0 0 #c24032; }
+.dash-support-table .dash-table-member a { text-decoration: none; }
+.dash-support-table .dash-status { justify-self: start; }
+@media (max-width: 640px) {
+  .dash-support-table tr[data-overdue] { box-shadow: inset 3px 0 0 #c24032; }
+  .dash-support-table tr[data-overdue] > :first-child { box-shadow: none; }
+}
 .dash-stats .app-small { font: 400 13px/1 var(--font-body), sans-serif; color: var(--muted); }
 
 /* Tech League teams for staff (#183). */
@@ -906,8 +958,6 @@ th[aria-sort="ascending"] .dash-sort, th[aria-sort="descending"] .dash-sort { co
 .dash-league-check p { margin: 0; }
 .dash-league-id { font-size: 12px; letter-spacing: 0; overflow-wrap: anywhere; }
 .dash-league-twice { color: #9b3024; }
-.dash-league-doc-filter { display: flex; flex-wrap: wrap; gap: 8px; margin: 14px 0; }
-.dash-league-doc-filter [aria-pressed="true"] { background: var(--ink); color: white; border-color: var(--ink); }
 .dash-league-docs { list-style: none; padding: 0; margin: 0; display: grid; gap: 12px; }
 .dash-league-doc { min-width: 0; }
 .dash-league-doc-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 12px; }
@@ -917,6 +967,110 @@ th[aria-sort="ascending"] .dash-sort, th[aria-sort="descending"] .dash-sort { co
 .dash-league-doc-ask { display: grid; gap: 6px; margin-top: 10px; }
 .dash-league-doc-ask label { font-weight: 700; font-size: 14px; }
 .dash-league-doc-ask textarea { width: 100%; min-width: 0; padding: 10px; border: 1px solid var(--control-line); font: inherit; }
+
+/* One team's documents for a reviewer (#681): a block per member, a row per document, a preview dialog. */
+.dash-review-heading { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: start; gap: 8px 20px; margin-bottom: 18px; }
+.dash-review-heading h1 { margin: 0; font: 600 clamp(32px, 4.2vw, 52px)/1.06 var(--font-pixel), monospace; letter-spacing: -.04em; overflow-wrap: anywhere; }
+.dash-review-next { grid-column: 2; grid-row: 1; }
+.dash-review-meta, .dash-review-standing { grid-column: 1 / -1; margin: 0; font-size: 14px; }
+.dash-review-standing { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; color: var(--muted); }
+.dash-review-privacy { margin: 0 0 6px; }
+.dash-review-keys { margin: 0 0 18px; }
+.dash-review-keys kbd { display: inline-block; min-width: 20px; padding: 1px 5px; font: 600 11px/1.4 var(--font-mono), monospace; text-align: center; color: var(--ink); background: white; border: 1px solid var(--control-line); box-shadow: 0 1px 0 var(--control-line); }
+/* Shortcuts need a keyboard: not on touch screens or phones. */
+@media (hover: none), (max-width: 640px) { .dash-review-keys { display: none; } }
+.dash-review-member { margin-bottom: 14px; padding: 20px 22px 10px; }
+.dash-review-member-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin-bottom: 8px; }
+.dash-review-member-head h2 { margin: 0; font-size: 19px; overflow-wrap: anywhere; }
+.dash-review-all { margin-left: auto; }
+.dash-review-member .button, .dash-review-end .button, .dash-review-next { min-height: 40px; padding: 8px 14px; gap: 8px; }
+.dash-review-docs { list-style: none; margin: 0 -12px; padding: 0; }
+.dash-review-doc { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px 16px; padding: 14px 12px; border-top: 1px solid var(--line); outline: none; scroll-margin-block: 90px; }
+.dash-review-doc[data-active] { background: #f6f8fc; }
+.dash-review-doc:focus-visible { outline: 3px solid #2563eb; outline-offset: -3px; }
+.dash-review-doc h3 { margin: 0 0 2px; font-size: 15px; }
+.dash-review-doc-main p { margin: 3px 0 0; }
+.dash-review-file { font-size: 14px; overflow-wrap: anywhere; }
+.dash-review-doc > .app-status { align-self: start; }
+.dash-review-actions { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; }
+.dash-review-ask { grid-column: 1 / -1; display: grid; gap: 8px; }
+.dash-review-ask label { font-size: 12px; font-weight: 500; }
+.dash-review-ask textarea { width: 100%; min-height: 84px; padding: 10px 12px; font: inherit; font-size: 14px; color: var(--ink); background: white; border: 1px solid var(--control-line); border-radius: 0; resize: vertical; }
+.dash-review-ask textarea:focus { border-color: var(--blue); outline: 2px solid #4285f43d; outline-offset: 2px; }
+.dash-review-ask textarea[aria-invalid="true"] { border-color: #c24032; }
+.dash-review-presets { display: flex; flex-wrap: wrap; gap: 6px; }
+.dash-review-preset { min-height: 36px; padding: 6px 10px; font-size: 13px; line-height: 1.4; text-align: left; color: var(--ink); background: #f4f3ea; border: 1px solid var(--line); cursor: pointer; }
+.dash-review-preset:hover { border-color: #8c9a92; }
+.dash-review-preset[aria-pressed="true"] { color: #1d4fb0; background: #e7eefa; border-color: #c3d4f4; }
+.dash-review-preset:focus-visible { outline: 3px solid #2563eb; outline-offset: 2px; }
+.dash-review-papers { margin-bottom: 14px; padding: 20px 22px; }
+.dash-review-papers h2 { margin: 0 0 4px; font-size: 19px; }
+.dash-review-papers ul { display: grid; gap: 8px; list-style: none; margin: 12px 0 0; padding: 0; }
+.dash-review-papers li { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; font-size: 14px; }
+.dash-review-end { display: flex; justify-content: flex-end; margin: 22px 0 8px; }
+.dash-review-preview { display: grid; place-items: center; min-height: 240px; margin-top: 10px; background: #f4f3ea; border: 1px solid var(--line); }
+.dash-review-preview img { display: block; max-width: 100%; max-height: min(70vh, 900px); object-fit: contain; }
+.dash-review-preview iframe { width: 100%; height: min(70vh, 900px); border: 0; background: white; }
+@media (max-width: 640px) {
+  .dash-review-heading { grid-template-columns: minmax(0, 1fr); }
+  .dash-review-next { grid-column: 1; grid-row: auto; justify-self: start; }
+  .dash-review-member { padding: 16px 16px 6px; }
+  .dash-review-all { width: 100%; margin-left: 0; }
+  .dash-review-doc { grid-template-columns: minmax(0, 1fr); }
+  .dash-review-doc > .app-status { grid-row: 1; justify-self: start; }
+  /* "Lihat" and "Terima" share a row; "Minta ulang" and "Unduh" go under them. */
+  .dash-review-actions .button { flex: 1 1 calc(50% - 7px); }
+}
+
+/* The season's teams for document reviewers (#681). */
+.dash-review-toolbar { flex-wrap: wrap; }
+/* Its filters (#786): the selects in a row under the search, then the chips of those in use. A phone folds the
+   selects behind "Filter" and stacks them, labels in one column and the choices in the other. */
+.dash-review-filter-toggle { display: none; }
+.dash-review-filters { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 24px; margin-bottom: 14px; }
+@media (max-width: 760px) {
+  /* The search keeps the whole row for its placeholder; "Filter" is a bar under it that opens like a disclosure. */
+  .dash-review-filter-toggle { display: inline-flex; width: 100%; justify-content: flex-start; }
+  .dash-review-filter-chevron { margin-left: auto; transition: rotate .18s ease-out; }
+  .dash-review-filter-toggle[aria-expanded="true"] .dash-review-filter-chevron { rotate: 180deg; }
+  .dash-review-filters { display: grid; gap: 8px; }
+  .dash-review-filters:not([data-open]) { display: none; }
+  .dash-review-filters .select-inline { display: grid; grid-template-columns: 8rem minmax(0, 1fr); }
+}
+.dash-review-table { min-width: 760px; }
+.dash-review-table .dash-table-member a { font-weight: 600; }
+.dash-review-table .dash-table-stack { max-width: 300px; }
+
+/* A table that becomes one card per row on a phone: the header row hides and each cell carries its column's name. */
+@media (max-width: 640px) {
+  /* Fixed, so a long unbroken line (an email) ellipsizes inside the card rather than widening it. */
+  .dash-table-cards { min-width: 0; table-layout: fixed; }
+  .dash-table-cards thead { display: none; }
+  .dash-table-cards tbody, .dash-table-cards tr { display: block; }
+  .dash-table-cards tr { padding: 12px 14px; border-bottom: 1px solid #e8ece4; }
+  .dash-table-cards tbody tr:last-child { border-bottom: 0; }
+  .dash-table-cards tr > * { display: flex; align-items: baseline; gap: 12px; padding: 4px 0; border: 0; }
+  .dash-table-cards :is(.dash-table-member, tbody th[scope="row"]) { position: static; display: block; min-width: 0; padding-bottom: 6px; }
+  .dash-table-cards td[data-label]::before { content: attr(data-label); flex: none; width: 96px; font: 500 11px/1.6 var(--font-mono), monospace; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
+  /* A value beside its label shrinks and wraps, a long id included. */
+  .dash-table-cards td > * { min-width: 0; }
+  .dash-table-cards .dash-table-stack { min-width: 0; }
+  .dash-table-cards tbody tr[data-picked] { background: #f3f7fe; }
+  /* A row's menu sits in the card's top corner, clear of the name; two actions need twice the room. */
+  .dash-table-cards tr:has(.dash-table-actions) { position: relative; }
+  .dash-table-cards tr:has(.dash-table-actions) .dash-table-member { padding-right: 44px; }
+  .dash-table-cards tr:has(.dash-row-actions > :nth-child(2)) .dash-table-member { padding-right: 88px; }
+  .dash-table-cards .dash-table-actions { position: absolute; top: 8px; right: 8px; width: auto; padding: 0; background: none; box-shadow: none; }
+  /* Sortable columns stay reachable: their buttons in a bar above the cards. */
+  .dash-table-cards thead:has(.dash-sort) { display: block; }
+  .dash-table-cards thead:has(.dash-sort) tr { display: flex; flex-wrap: wrap; gap: 0 20px; padding: 0 14px; background: #f4f3ea; border-bottom: 1px solid var(--line); }
+  .dash-table-cards thead:has(.dash-sort) th { display: none; }
+  .dash-table-cards thead:has(.dash-sort) th:has(.dash-sort) { display: block; position: static; padding: 0; background: none; border: 0; }
+  .dash-table-cards thead .dash-sort { min-height: 44px; margin: 0; padding: 0 2px; }
+}
+
+/* Karya's and Pengunduran diri's toolbars (#685) sit under the tab's note with room above, as the Tim tab's does. */
+.dash-league-panel p.app-small + .dash-toolbar { margin-top: 20px; }
 .dash-league-works { list-style: none; padding: 0; margin: 14px 0 0; display: grid; gap: 10px; }
 .dash-league-works summary { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; min-height: 44px; cursor: pointer; font-size: 14px; overflow-wrap: anywhere; }
 .dash-league-history { margin-top: 14px; padding-top: 6px; border-top: 1px solid var(--control-line); }
@@ -924,6 +1078,30 @@ th[aria-sort="ascending"] .dash-sort, th[aria-sort="descending"] .dash-sort { co
 .dash-league-works summary .app-small { margin-left: auto; }
 .dash-league-works details[open] summary { margin-bottom: 10px; }
 @media (max-width: 760px) { .dash-league-tracks { grid-template-columns: 1fr; } }
+
+/* The Tech League staff page in tabs (#684): what needs a person under the intro, a count on each tab, and the panel. */
+.dash-league-needs { display: flex; align-items: flex-start; margin: 14px 0 0; font-size: 14px; line-height: 1.6; color: var(--muted); }
+.dash-league-needs .status-dot { flex: none; margin-top: .6em; }
+.dash-league-needs[data-state="action"] { color: var(--ink); }
+.dash-league-needs[data-state="action"] .status-dot { background: #c98a12; }
+.dash-league-needs a { color: #1d4fb0; font-weight: 600; text-underline-offset: 3px; }
+.dash-league-tabs .dash-tab { display: inline-flex; align-items: center; gap: 8px; text-decoration: none; }
+.dash-league-tabs .dash-tab[aria-current="page"] .dash-state-count { color: white; background: var(--blue); }
+.dash-league-panel > section:first-child > .app-section-heading:first-child { margin-top: 0; }
+.dash-league-panel > section:first-child > .app-section-heading:first-child h2 { margin-top: 0; }
+.dash-league-pending { max-width: 34ch; margin: 8px 0 0; font-size: 12px; font-weight: 400; line-height: 1.5; color: #7a4f05; }
+.dash-table-member .dash-league-pending a { font-size: inherit; font-weight: 600; color: inherit; text-decoration-color: currentColor; }
+@media (max-width: 640px) {
+  /* Four tabs in two rows of two, so none hides past the edge. */
+  .dash-league-tabs { display: grid; grid-template-columns: 1fr 1fr; gap: 0; }
+  .dash-league-tabs .dash-tab { justify-content: center; min-height: 48px; padding-inline: 8px; }
+  /* A track per line: its name and what is paid on the left, the count on the right. */
+  .dash-league-tracks { gap: 8px; }
+  .dash-league-tracks li { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 2px 12px; padding: 12px 16px; }
+  .dash-league-tracks li strong { grid-column: 2; grid-row: 1 / span 2; font-size: 26px; }
+  .dash-league-table .dash-league-pending { max-width: none; }
+  .dash-league-table .dash-league-lock { max-width: none; }
+}
 
 /* Gogo (#405): route tabs styled as the board tabs, the sync line, and the memory table. */
 .dash-gogo-tabs { flex-wrap: wrap; }
@@ -933,6 +1111,7 @@ th[aria-sort="ascending"] .dash-sort, th[aria-sort="descending"] .dash-sort { co
 .dash-gogo-sync .status-dot { flex: none; margin-top: .55em; }
 .dash-gogo-sync[data-state="never"] .status-dot { background: #c98a12; }
 .dash-gogo-text { margin: 0 0 8px; max-width: 64ch; overflow-wrap: anywhere; }
+.dash-gogo-size { margin: 0 0 12px; }
 .dash-gogo-table td:nth-child(2) { min-width: 180px; font-size: 13px; }
 .dash-gogo-table td:nth-child(3) { white-space: nowrap; font-size: 13px; }
 .dash-gogo-table td:last-child .app-inline-badges { flex-wrap: nowrap; align-items: center; }
@@ -940,13 +1119,15 @@ th[aria-sort="ascending"] .dash-sort, th[aria-sort="descending"] .dash-sort { co
 .dash-gogo-form { display: grid; gap: 16px; margin: 0; padding: 0; border: 0; min-width: 0; }
 .dash-gogo-check { display: flex; align-items: center; gap: 10px; font-size: 13px; cursor: pointer; }
 .dash-gogo-check input { width: 18px; height: 18px; margin: 0; accent-color: var(--blue); }
+/* A match with its Discord username under the name (#673): the radio beside both lines, over the field's block label. */
 .dash-gogo-lead { max-width: 72ch; margin: 0 0 16px; font-size: 13px; color: var(--muted); }
 .dash-gogo-id { font: 500 12px/1.4 var(--font-mono), monospace; font-variant-numeric: tabular-nums; }
 .dash-gogo-allow { display: grid; gap: 14px; margin-bottom: 18px; max-width: 760px; }
 .dash-gogo-allow h2 { margin: 0; font-size: 16px; }
+/* The teachers' heading (#685) parts the list and its search from the allow form above. */
+.dash-gogo-list-title { margin: 28px 0 12px; font-size: 16px; }
 .dash-gogo-allow-fields { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin: 0; padding: 0; border: 0; min-width: 0; }
 .dash-gogo-allow .button { justify-self: start; }
-.dash-gogo-candidates { display: grid; gap: 8px; margin: 10px 0 0; padding: 0; border: 0; min-width: 0; }
 .dash-gogo-mode { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px 20px; margin-bottom: 14px; }
 .dash-gogo-mode p { flex: 1 1 420px; margin: 0; font-size: 14px; }
 .dash-gogo-mode[data-configured="false"] { border-left: 4px solid #c98a12; }
@@ -966,12 +1147,134 @@ th[aria-sort="ascending"] .dash-sort, th[aria-sort="descending"] .dash-sort { co
   .dash-toolbar:has(.dash-gogo-add) { flex-wrap: wrap; }
   .dash-gogo-tabs .dash-tab { flex: 1 0 auto; }
   .dash-gogo-stats { grid-template-columns: repeat(2, 1fr); }
-  .dash-gogo-table thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
-  .dash-gogo-table, .dash-gogo-table tbody, .dash-gogo-table tr, .dash-gogo-table td { display: block; width: auto; min-width: 0; }
-  .dash-gogo-table tr { padding: 14px 14px 10px; border-bottom: 1px solid var(--line); }
-  .dash-gogo-table td { padding: 0; border: 0; min-width: 0; }
-  .dash-gogo-table td + td { margin-top: 8px; }
-  .dash-gogo-table td:nth-child(2), .dash-gogo-table td:nth-child(3) { font-size: 12px; color: var(--muted); }
+  /* Pengajar and Channel stack their cells; Ingatan uses the shared card rows (#685). */
+  .dash-gogo-table:not(.dash-table-cards) thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .dash-gogo-table:not(.dash-table-cards), .dash-gogo-table:not(.dash-table-cards) :is(tbody, tr, td) { display: block; width: auto; min-width: 0; }
+  .dash-gogo-table:not(.dash-table-cards) tr { padding: 14px 14px 10px; border-bottom: 1px solid var(--line); }
+  .dash-gogo-table:not(.dash-table-cards) td { padding: 0; border: 0; min-width: 0; white-space: normal; }
+  .dash-gogo-table:not(.dash-table-cards) td + td { margin-top: 8px; }
+  .dash-gogo-table:not(.dash-table-cards) :is(td:nth-child(2), td:nth-child(3)) { font-size: 12px; color: var(--muted); }
   .dash-gogo-table td:last-child .app-inline-badges { justify-content: flex-start; }
+  .dash-gogo-table.dash-table-cards td[data-label]::before { white-space: normal; }
+  /* Aktivitas: a card per day or channel, its numbers two to a line, each label beside its value. */
+  .dash-gogo-numbers.dash-table-cards tr { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 20px; }
+  .dash-gogo-numbers.dash-table-cards tr > * { justify-content: space-between; padding-inline: 0; }
+  .dash-gogo-numbers.dash-table-cards tbody th[scope="row"], .dash-gogo-numbers.dash-table-cards .dash-gogo-limit-cell { grid-column: 1 / -1; }
+  .dash-gogo-numbers.dash-table-cards td[data-label]::before { width: auto; }
+  .dash-gogo-numbers.dash-table-cards .dash-gogo-limit-cell { flex-direction: column; gap: 4px; padding-top: 8px; }
 }
 @media (forced-colors: active) { .dash-tab[aria-current="page"] { border-bottom-color: Highlight; } }
+
+/* Peran (#701): the roles list, and the role editor with its keys in groups. */
+.dash-roles { list-style: none; margin: 0; padding: 0; border-top: 1px solid var(--line); }
+.dash-roles-item { position: relative; display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 20px; row-gap: 6px; padding: 22px 16px 22px 0; border-bottom: 1px solid var(--line); }
+.dash-roles-item > :not(.dash-roles-go) { grid-column: 1; }
+.dash-roles-item > p:not(.dash-roles-facts) { color: var(--muted); font-size: 14px; max-width: 72ch; }
+.dash-roles-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; }
+.dash-roles-head h2 { font-size: 21px; letter-spacing: -.035em; margin: 0; overflow-wrap: anywhere; }
+.dash-roles-head h2 a { color: var(--ink); text-decoration: none; }
+/* The whole row opens the role; the link stays the role's name for screen readers. */
+.dash-roles-head h2 a::after { content: ""; position: absolute; inset: 0; }
+.dash-roles-head h2 a:focus-visible { outline: none; }
+.dash-roles-item:has(a:focus-visible) { outline: 3px solid var(--google-blue); outline-offset: -3px; }
+.dash-roles-item:has(a:hover) { background: #fffefa; }
+.dash-roles-item:has(a:hover) h2 a { text-decoration: underline; text-underline-offset: 4px; }
+.dash-roles-go { grid-column: 2; grid-row: 1 / span 3; align-self: center; color: #7d8b86; }
+.dash-roles-item[data-kind="owner"] { padding-left: 0; }
+.dash-roles-facts { display: flex; flex-wrap: wrap; gap: 4px 18px; font-size: 12px; color: var(--muted); }
+.dash-roles-facts [data-private] { display: inline-flex; align-items: center; gap: 5px; color: #8e2c21; }
+.dash-role[data-role="auto"] { background: #e2f1f3; color: #1d5b66; text-transform: none; letter-spacing: 0; font-size: 11px; }
+.dash-intro > .dash-badges { margin-top: 14px; }
+
+.dash-role-form .app-field textarea { min-height: 72px; max-height: 12lh; field-sizing: content; }
+.dash-keys { margin: 34px 0 26px; }
+.dash-keys > h2 { font-size: 26px; letter-spacing: -.04em; }
+.dash-keys > .field-hint { font-size: 13px; max-width: 72ch; margin: 10px 0 18px; }
+.dash-keys > .field-hint strong { color: #8e2c21; font-weight: 600; }
+.dash-keys-group { margin: 0 0 14px; padding: 0; border: 1px solid var(--line); background: #fffefa; min-width: 0; }
+/* Floated, so the legend sits inside the box as its header instead of on its border. */
+.dash-keys-group > legend { float: left; width: 100%; display: flex; justify-content: space-between; gap: 12px; padding: 12px 20px; background: #f4f3ea; border-bottom: 1px solid var(--line); font: 500 11px/1.4 var(--font-mono); letter-spacing: .06em; text-transform: uppercase; }
+.dash-keys-group > legend > span { color: var(--muted); letter-spacing: .02em; font-variant-numeric: tabular-nums; }
+.dash-keys-group > ul { clear: both; list-style: none; margin: 0; padding: 0; }
+.dash-keys-group li + li { border-top: 1px solid #e8ece4; }
+.dash-key { display: grid; grid-template-columns: 20px minmax(0, 1fr); column-gap: 14px; row-gap: 4px; padding: 15px 20px; cursor: pointer; }
+.dash-key > input { grid-row: 1 / span 2; width: 18px; height: 18px; margin: 2px 0 0; accent-color: var(--blue); cursor: inherit; }
+.dash-key > input:focus-visible { outline: 3px solid var(--google-blue); outline-offset: 3px; }
+/* A fixed tick still reads as ticked, a quieter blue than one the viewer can change; the browser's grey reads as off. */
+.dash-key > input:disabled:checked { appearance: none; display: grid; place-content: center; background: #5876b8; border-radius: 2px; }
+.dash-key > input:disabled:checked::before { content: ""; width: 12px; height: 12px; background: #fff; mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12'%3E%3Cpath d='M1.5 6.2 4.6 9.2 10.5 2.8' fill='none' stroke='%23000' stroke-width='2'/%3E%3C/svg%3E") center / contain no-repeat; }
+@media (forced-colors: active) { .dash-key > input:disabled:checked { appearance: auto; } }
+.dash-key-name { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; font-size: 14px; font-weight: 500; color: var(--ink); }
+.dash-key-private { display: inline-flex; align-items: center; gap: 5px; padding: 3px 7px; background: #fbe3df; color: #8e2c21; font: 500 10px/1.2 var(--font-mono); letter-spacing: .06em; text-transform: uppercase; }
+.dash-key-text { font-size: 12.5px; line-height: 1.65; color: var(--muted); max-width: 70ch; }
+.dash-key-note { display: flex; align-items: flex-start; gap: 6px; margin-top: 6px; font-size: 12px; }
+.dash-key-note > svg { flex: none; margin-top: 2px; }
+.dash-key[data-kind="free"]:hover { background: #f6f8f1; }
+.dash-key[data-kind="along"] { cursor: default; }
+.dash-key[data-kind="along"] .dash-key-note { color: var(--ink); }
+.dash-key[data-kind="locked"] { cursor: not-allowed; }
+.dash-key[data-kind="locked"] .dash-key-name { color: #4f5d68; }
+.dash-key[data-kind="locked"] .dash-key-note { color: #5a5048; }
+.dash-role-form .select-field { max-width: 420px; }
+/* The count of what the role opens stays in view with the save button on a long form. */
+.dash-role-savebar { position: sticky; bottom: 0; z-index: 2; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px 24px; margin-top: 26px; padding: 14px 0; background: var(--paper); border-top: 1px solid var(--line); }
+.dash-role-savebar > p { font-size: 13px; color: var(--muted); }
+.dash-role-savebar > .app-notice { flex: 1 0 100%; margin: 0; }
+.dash-role-saved { display: inline-flex; align-items: center; gap: 6px; margin-right: 8px; color: #1e6b34; font-weight: 600; }
+/* Keeps a key focused from the keyboard clear of the bar (WCAG 2.4.11). */
+html:has(.dash-role-savebar) { scroll-padding-bottom: 140px; }
+.dash-role-savebar > p strong { color: #8e2c21; font-weight: 600; }
+.dash-role-savebar .dash-form-actions { padding: 0; }
+@media (max-width: 760px) {
+  .dash-roles-item { padding-right: 4px; }
+  .dash-roles-go { display: none; }
+  .dash-roles-head h2 { font-size: 19px; }
+  .dash-key { padding: 14px 16px; }
+  .dash-keys-group > legend { padding: 12px 16px; }
+  .dash-role-savebar { flex-direction: column; align-items: stretch; gap: 8px; padding: 10px 0 12px; }
+  .dash-role-savebar > p { font-size: 12px; }
+  /* In a row as on desktop, Batal first, so the bar stays short over the keys. */
+  .dash-role-savebar .dash-form-actions { flex-direction: row; align-items: center; justify-content: space-between; }
+  .dash-role-savebar .dash-form-actions .text-button { margin: 0; }
+}
+/* Who holds a role (#701): given by hand, with the picker; by tag, names only. */
+/* Set apart from the role form below it by a rule, as a part of the page of its own. */
+.dash-holders { margin-block: 30px 34px; padding-bottom: 30px; border-bottom: 1px solid var(--line); }
+.dash-holders > h2, .dash-role-form + .dash-delete-account h2 { font-size: 26px; letter-spacing: -.04em; margin-bottom: 8px; }
+.dash-holder { display: grid; gap: 2px; min-width: 0; }
+.dash-holder-names { list-style: none; padding: 0; margin: 0 0 14px; columns: 3 200px; column-gap: 28px; font-size: 14px; }
+.dash-holder-names li { padding: 7px 0; border-bottom: 1px solid #e8ece4; break-inside: avoid; }
+.dash-holder a, .dash-holder-names a { color: var(--ink); text-decoration: underline; text-decoration-thickness: 1px; text-decoration-color: #aebbb9; text-underline-offset: 3px; }
+.dash-holder a:hover, .dash-holder-names a:hover { text-decoration-color: currentColor; }
+.dash-holders-locked { display: flex; align-items: flex-start; gap: 6px; }
+.dash-holders-locked > svg { flex: none; margin-top: 3px; }
+.dash-holder-add { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 12px; max-width: 560px; }
+.dash-holder-add .search-select { flex: 1 1 280px; margin: 0; }
+/* Level with the field below its label. */
+.dash-holder-add > .button { margin-top: 27px; }
+.dash-holders > p[role="status"]:empty, .dash-member-roles > p[role="status"]:empty { margin: 0; }
+.dash-member-roles .app-section-heading { margin-block: 34px 10px; }
+.dash-member-roles > p { margin-bottom: 14px; }
+.dash-member-roles .dash-holder-add .select-field { flex: 1 1 280px; margin: 0; }
+@media (max-width: 760px) {
+  .dash-holder-add > .button { margin-top: 0; }
+}
+/* "Lihat sebagai" (#805): the picker's accounts and roles as plain rows, then the last step's whom, terms and reason. */
+.view-as-tabs { margin-bottom: 16px; }
+.view-as-tabs .dash-tab { min-height: 44px; }
+.view-as-tabs .dash-tab[aria-pressed="true"] { color: var(--ink); border-bottom-color: var(--blue); }
+.view-as-options { margin: 14px 0 0; padding: 0; list-style: none; border-top: 1px solid var(--line); }
+.view-as-option { display: flex; align-items: center; justify-content: space-between; gap: 14px; width: 100%; min-height: 56px; padding: 10px 8px; font: inherit; color: var(--ink); text-align: left; background: none; border: 0; border-bottom: 1px solid var(--line); cursor: pointer; }
+.view-as-option:hover { background: #f4f3ea; }
+.view-as-option:focus-visible { outline: 3px solid #2563eb; outline-offset: -3px; }
+.view-as-option > span:first-child, .view-as-chosen > div { display: grid; min-width: 0; line-height: 1.5; }
+.view-as-option strong, .view-as-chosen strong, .view-as-terms strong { font-weight: 600; }
+.view-as-option small, .view-as-chosen small { font-size: 12px; color: var(--muted); overflow-wrap: anywhere; }
+.view-as-refused { flex: none; padding: 1px 8px; font-size: 11px; font-weight: 600; color: #9b2c1f; background: #fde8e4; }
+.view-as-empty { margin-top: 14px; }
+.view-as-chosen { display: flex; align-items: center; gap: 12px; margin-bottom: 16px; padding: 12px 14px; background: #f4f3ea; border-left: 3px solid var(--yellow); }
+.view-as-chosen > svg { flex: none; }
+.view-as-terms { display: grid; gap: 8px; margin: 0 0 20px; padding-left: 18px; font-size: 13px; line-height: 1.6; }
+fieldset.app-field { min-width: 0; margin: 0; padding: 0; border: 0; }
+/* Dialogs sit outside the page, so the reason box takes the body's font itself. */
+fieldset.app-field textarea { font-family: inherit; }

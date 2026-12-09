@@ -5,6 +5,7 @@ import axe from "axe-core";
 import { getFunctionName, type FunctionReference } from "convex/server";
 import { ProfilePhotoPanel } from "./profile-photo";
 import { ViewerContext, type DashboardViewer } from "./viewer";
+import { keysFor } from "./viewer.testing";
 
 // The photo panel against a fake Convex and a browser that decodes images to the size each test asks for.
 const uploadUrl = vi.fn(async () => "https://example.convex.cloud/upload");
@@ -19,8 +20,8 @@ vi.mock("convex/react", () => ({
 }));
 
 const base: DashboardViewer = {
-  id: "me" as DashboardViewer["id"], name: "Rania Putri", email: "rania@example.com", role: "member", active: true, onboarded: true, reviewer: false,
-  memberType: "core", division: "Technical", tagConfirmed: false, campus: "IPB University", studyProgram: "Ilmu Komputer", instagram: "", doorHelper: false, techSupportHandler: false, leagueDocumentReviewer: false,
+  id: "me" as DashboardViewer["id"], name: "Rania Putri", email: "rania@example.com", role: "member", active: true, onboarded: true, permissions: keysFor("member"), roles: [],
+  memberType: "core", division: "Technical", tagConfirmed: false, campus: "IPB University", studyProgram: "Ilmu Komputer", instagram: "", doorHelper: false,
   photo: "https://lh3.googleusercontent.com/a/example=s96-c", photoUploaded: false,
 };
 const show = (viewer: Partial<DashboardViewer> = {}) => render(<ViewerContext.Provider value={{ ...base, ...viewer }}><ProfilePhotoPanel /></ViewerContext.Provider>);

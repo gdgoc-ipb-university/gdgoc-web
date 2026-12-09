@@ -1,24 +1,28 @@
 import { paginationOptsValidator } from "convex/server";
 import { ConvexError, v } from "convex/values";
-import { query, mutation, type QueryCtx, type MutationCtx } from "./_generated/server";
+import { query, type QueryCtx, type MutationCtx } from "./_generated/server";
+import { mutation } from "./functions";
 import type { Doc, Id } from "./_generated/dataModel";
-import { authComponent, isReviewer } from "./auth";
+import { dashboardAccess, forbidden, permissionsOf, sessionUser, unauthenticated } from "./access";
+import type { Permission } from "../src/lib/permissions";
+import { authComponent } from "./auth";
 import { appreciationValues } from "./schema";
 import { emptyAppreciation, fieldLimits, isInstagramPostUrl, matchesQueueFilter, normalizeAppreciation, queueSearchLimits, storyFormatError, storyLength, validateAppreciation, withRichStory } from "../src/lib/appreciation";
 import { richField } from "../src/lib/rich-text";
 import { memberTypeLabels } from "../src/lib/onboarding";
 
 async function requireUser(ctx: QueryCtx | MutationCtx) {
-  const user = await authComponent.safeGetAuthUser(ctx);
+  const user = await sessionUser(ctx);
   if (!user || !user.emailVerified) throw new ConvexError({ code: "UNAUTHENTICATED", message: "Masuk kembali dengan akun Google untuk melanjutkan." });
   return user;
 }
 
-async function requireAdmin(ctx: QueryCtx | MutationCtx) {
-  const user = await requireUser(ctx);
-  const profile = await ctx.db.query("memberProfiles").withIndex("by_owner", (q) => q.eq("ownerId", user._id)).unique();
-  if (!isReviewer(user.email, user.emailVerified, profile)) throw new ConvexError({ code: "FORBIDDEN", message: "Akses ini hanya untuk tim peninjau." });
-  return user;
+/** `requirePermission`, except that owners pass whether or not they finished the kenalan, as Apresiasi review did before roles. */
+async function requireHolder(ctx: QueryCtx | MutationCtx, permission: Permission) {
+  const access = await dashboardAccess(ctx);
+  if (!access) throw unauthenticated();
+  if (!(await permissionsOf(ctx, access)).has(permission)) throw forbidden(permission);
+  return access.user;
 }
 
 async function owned(ctx: QueryCtx | MutationCtx, id: Id<"appreciations">, ownerId: string) {
@@ -139,7 +143,7 @@ export const removeDraft = mutation({
 export const queue = query({
   args: { status: queueStatus, paginationOpts: paginationOptsValidator },
   handler: async (ctx, args) => {
-    await requireAdmin(ctx);
+    await requireHolder(ctx, "appreciations.review");
     const result = await ctx.db.query("appreciations").withIndex("by_status_updated", (q) => q.eq("status", args.status)).order("desc").paginate(args.paginationOpts);
     return { ...result, page: await Promise.all(result.page.map((doc) => queueRow(ctx, doc))) };
   },
@@ -149,7 +153,7 @@ export const queue = query({
 export const search = query({
   args: { status: queueStatus, search: v.string(), level: v.string(), campus: v.string() },
   handler: async (ctx, args) => {
-    await requireAdmin(ctx);
+    await requireHolder(ctx, "appreciations.review");
     const filter = { search: args.search.slice(0, 160), level: args.level, campus: args.campus.slice(0, 150) };
     const scanned = await ctx.db.query("appreciations").withIndex("by_status_updated", (q) => q.eq("status", args.status)).order("desc").take(queueSearchLimits.scanned);
     const matches = scanned.filter((doc) => matchesQueueFilter(doc, filter));
@@ -164,7 +168,7 @@ export const search = query({
 export const history = query({
   args: { id: v.id("appreciations") },
   handler: async (ctx, { id }) => {
-    await requireAdmin(ctx);
+    await requireHolder(ctx, "appreciations.review");
     const rows = await ctx.db.query("appreciationReviews").withIndex("by_appreciation", (q) => q.eq("appreciationId", id)).collect();
     rows.sort((a, b) => a.createdAt - b.createdAt);
     return Promise.all(rows.map(async (row) => ({ _id: row._id, status: row.status, note: row.note, noteDoc: row.noteDoc ?? null, postUrl: row.postUrl, createdAt: row.createdAt, reviewerName: await reviewerName(ctx, row.reviewerId) })));
@@ -179,7 +183,7 @@ export const review = mutation({
     note: v.string(), noteDoc: v.optional(v.string()), postUrl: v.string(),
   },
   handler: async (ctx, args) => {
-    const user = await requireAdmin(ctx);
+    const user = await requireHolder(ctx, "appreciations.review");
     const doc = await ctx.db.get(args.id);
     if (!doc || doc.status === "draft") throw new ConvexError("Kiriman tidak ditemukan.");
     if (doc.revision !== args.revision) return conflict();

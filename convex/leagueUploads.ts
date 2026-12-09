@@ -1,8 +1,9 @@
 import { ConvexError, v } from "convex/values";
-import { action, internalMutation, internalQuery } from "./_generated/server";
+import { internalMutation, internalQuery } from "./_generated/server";
+import { action, fileOpenAction } from "./functions";
 import { internal } from "./_generated/api";
 import type { Doc, Id } from "./_generated/dataModel";
-import { dashboardAccess } from "./access";
+import { dashboardAccess, openedBy, permissionsOf } from "./access";
 import { logAccess } from "./accessLog";
 import { myTeam } from "./league";
 import { bucket, writer } from "./leagueSubmissions";
@@ -138,26 +139,27 @@ export const settle = internalMutation({
 
 /**
  * Who may fetch a stored file, and under which name: a member of its team, under the name they uploaded it with; or
- * staff, under the team's code, category and item, with a line in the owners' log.
+ * staff, under the team's code, category and item, with a line in the owners' log. During a view (#810), as the account
+ * the view shows, and every open is logged under the staff account.
  */
 export const access = internalMutation({
   args: { uploadId: v.id("leagueUploads") },
   handler: async (ctx, { uploadId }) => {
-    const caller = await dashboardAccess(ctx);
+    const caller = await dashboardAccess(ctx, { opening: true });
     const upload = await ctx.db.get(uploadId);
     const team = upload && await ctx.db.get(upload.teamId);
     if (!caller || !upload || !team || upload.status !== "stored") fail("NOT_FOUND", "Berkas ini tidak ditemukan.");
     const member = await ctx.db.query("leagueTeamMembers").withIndex("by_owner", (q) => q.eq("ownerId", caller.user._id).eq("season", team.season)).first();
-    if (member?.teamId === team._id && caller.active) return { key: upload.key, name: upload.name };
-    if (caller.role === "member" || !caller.active) fail("NOT_FOUND", "Berkas ini tidak ditemukan.");
-    const name = storedFileName(team.code, team.track, upload.field, upload.format as FileFormat);
-    await logAccess(ctx, { actorId: caller.user._id, targetId: team.captainId ?? "", change: "leagueFileDownload", from: team.name, to: name });
+    const own = member?.teamId === team._id && caller.active;
+    if (!own && !(await permissionsOf(ctx, caller)).has("league.view")) fail("NOT_FOUND", "Berkas ini tidak ditemukan.");
+    const name = own ? upload.name : storedFileName(team.code, team.track, upload.field, upload.format as FileFormat);
+    if (!own || caller.viewAs) await logAccess(ctx, { ...openedBy(caller), targetId: team.captainId ?? "", change: "leagueFileDownload", from: team.name, to: name });
     return { key: upload.key, name };
   },
 });
 
 /** A download address for one stored file, for five minutes: for the file's own team, or for staff (logged). */
-export const download = action({
+export const download = fileOpenAction({
   args: { uploadId: v.id("leagueUploads") },
   handler: async (ctx, { uploadId }): Promise<string> => {
     const { key, name } = await ctx.runMutation(internal.leagueUploads.access, { uploadId });

@@ -1,16 +1,20 @@
 import { paginationOptsValidator } from "convex/server";
 import { ConvexError, v } from "convex/values";
-import { internalMutation, mutation, query, type MutationCtx, type QueryCtx } from "./_generated/server";
+import { internalMutation, query, type MutationCtx, type QueryCtx } from "./_generated/server";
+import { mutation } from "./functions";
 import type { Doc, Id } from "./_generated/dataModel";
-import { authComponent, isOwner } from "./auth";
-import { requireMember, requireStaff, type DashboardRole } from "./access";
+import { authComponent, emailsOf, isOwner } from "./auth";
+import { can, forbidden, holdersOf, holdsByRole, ownerIds, requireMember, requireMemberPermissions, requirePermission } from "./access";
+import type { Permission } from "../src/lib/permissions";
 import { memberType } from "./schema";
 import { logAccess } from "./accessLog";
 import { enrolledRoles, mentoredRoles, mentors } from "./cohorts";
 import { storedFileInUse } from "./photos";
+import { memberOptions } from "./memberOptions";
 import { inCohortRoles } from "../src/lib/cohort";
 import { parseRichDoc, richField, richLength, richText } from "../src/lib/rich-text";
-import { assignmentAudience, assignmentLimits, assignmentMaxScore, cleanFileName, fileProblem, fromJakartaInput, inAudience, isLate, isStaleReview, maxSlugLength, maxSubmissionFiles, normalizeAssignment, parseRubric, pendingFileLifetime, reservedSlugs, slugify, validateAssignment, type RubricScore } from "../src/lib/assignment";
+import { assignmentAudience, assignmentListFilters, assignmentLimits, assignmentMaxScore, cleanFileName, fileProblem, fromJakartaInput, inAudience, isLate, isStaleReview, matchesAssignment, maxSlugLength, memberTaskTabs, maxSubmissionFiles, normalizeAssignment, parseRubric, pendingFileLifetime, reservedSlugs, slugify, submissionFilters, submissionState, validateAssignment, type RubricScore, type AssignmentListFilter, type SubmissionFilter } from "../src/lib/assignment";
+import { pageSlice } from "../src/lib/member-table";
 import { flagPointsOf, normalizeFlag, parseFlagPoints, validateFlag, type FlagInput } from "../src/lib/flag-task";
 import { checkFlag, flagOf, flagSummary, removeFlagRows, setFlag, solveOf, solvesOf, type FlagResult } from "./flags";
 
@@ -74,19 +78,24 @@ async function cohortOf(ctx: QueryCtx, assignment: Doc<"assignments">) {
   return cohort && { name: cohort.name, slug: cohort.slug, roles: cohort.roles };
 }
 
-type Reach = { role: DashboardRole; profile: Doc<"memberProfiles"> | null; enrolled: Map<Id<"cohorts">, string> };
+type Held = { permissions: ReadonlySet<Permission> };
+type Reach = Held & { profile: Doc<"memberProfiles"> | null; enrolled: Map<Id<"cohorts">, string> };
+
+/** The keys that put an account above the tasks: it sets or reviews every one, so it sees all of them and solves none. */
+const everyTask: readonly Permission[] = ["assignments.manage", "assignments.review"];
+const seesEveryTask = (access: Held) => everyTask.some((key) => can(access, key));
 
 /** An account's access plus its active enrolments (cohort → role), loaded once for every `reaches` check. */
-async function reachOf<A extends { role: DashboardRole; profile: Doc<"memberProfiles"> | null; user: { _id: string } }>(ctx: QueryCtx | MutationCtx, access: A): Promise<A & Reach> {
+async function reachOf<A extends Held & { profile: Doc<"memberProfiles"> | null; user: { _id: string } }>(ctx: QueryCtx | MutationCtx, access: A): Promise<A & Reach> {
   return { ...access, enrolled: await enrolledRoles(ctx, access.user._id) };
 }
 
 /**
- * Whether this account may see and submit to the assignment: staff see every assignment. A cohort assignment goes to that
+ * Whether this account may see and submit to the assignment: holders of `assignments.manage` or `assignments.review` see every assignment. A cohort assignment goes to that
  * cohort's active participants with one of its roles; any other goes to the members of its community tags.
  */
 function reaches(assignment: Doc<"assignments">, access: Reach) {
-  if (access.role !== "member") return true;
+  if (seesEveryTask(access)) return true;
   if (assignment.cohortId) {
     const role = access.enrolled.get(assignment.cohortId);
     return role !== undefined && inCohortRoles(assignment, role);
@@ -94,9 +103,12 @@ function reaches(assignment: Doc<"assignments">, access: Reach) {
   return inAudience(assignment, access.profile?.memberType);
 }
 
-/** Staff, a reviewer staff added to this assignment, or a mentor of one of its cohort roles. Flag tasks grade themselves, so only staff. */
-async function canReview(ctx: QueryCtx | MutationCtx, assignment: Doc<"assignments">, access: { role: DashboardRole; user: { _id: string } }) {
-  if (access.role !== "member") return true;
+/**
+ * Holders of `assignments.review`, a reviewer staff added to this assignment, or a mentor of one of its cohort roles. Flag
+ * tasks grade themselves, so only `assignments.review`.
+ */
+async function canReview(ctx: QueryCtx | MutationCtx, assignment: Doc<"assignments">, access: Held & { user: { _id: string } }) {
+  if (can(access, "assignments.review")) return true;
   if (assignment.kind === "flag") return false;
   if ((assignment.reviewers ?? []).includes(access.user._id)) return true;
   return Boolean(assignment.cohortId) && mentors(assignment, await mentoredRoles(ctx, access.user._id));
@@ -123,16 +135,16 @@ async function reviewView(ctx: QueryCtx | MutationCtx, submission: Doc<"assignme
 export const maxReviewers = 10;
 
 /**
- * Staff, or an active, onboarded member who reviews this assignment: added as its reviewer, or a mentor of one of its cohort
- * roles. `staff` decides what reviewers do not get (emails, managing the assignment).
+ * A holder of `assignments.review`, or an active, onboarded member who reviews this assignment: added as its reviewer, or
+ * a mentor of one of its cohort roles. `staff` (the key) decides what the others do not get: emails.
  */
 async function requireReviewer(ctx: QueryCtx | MutationCtx, id: Id<"assignments">) {
-  const access = await requireMember(ctx);
+  const access = await requireMemberPermissions(ctx);
   const assignment = await ctx.db.get(id);
   if (!assignment) notFound();
-  const staff = access.role !== "member";
+  const staff = can(access, "assignments.review");
   if (!(await canReview(ctx, assignment, access))) {
-    throw new ConvexError({ code: "FORBIDDEN", message: "Akses ini hanya untuk admin GDGoC IPB dan penilai tugas ini." });
+    throw new ConvexError({ code: "FORBIDDEN", message: "Akses ini hanya untuk pemegang izin “Nilai semua tugas” dan penilai tugas ini." });
   }
   return { ...access, assignment, staff };
 }
@@ -174,12 +186,11 @@ async function findAssignment(ctx: QueryCtx, slugOrId: string) {
  * Up to `limit` tasks of one status by deadline in `order`, then up to `limit` without a deadline (#276), oldest first
  * for "asc". The index puts a missing deadline before every date, so the two are read as separate ranges.
  */
-export async function byStatusDue(ctx: QueryCtx, status: Doc<"assignments">["status"], order: "asc" | "desc", limit: number) {
-  const [dated, undated] = await Promise.all([
-    ctx.db.query("assignments").withIndex("by_status_due", (q) => q.eq("status", status).gt("dueAt", undefined)).order(order).take(limit),
-    ctx.db.query("assignments").withIndex("by_status_due", (q) => q.eq("status", status).eq("dueAt", undefined)).order(order).take(limit),
-  ]);
-  return [...dated, ...undated];
+export async function byStatusDue(ctx: QueryCtx, status: Doc<"assignments">["status"], order: "asc" | "desc", limit?: number) {
+  const dated = ctx.db.query("assignments").withIndex("by_status_due", (q) => q.eq("status", status).gt("dueAt", undefined)).order(order);
+  const undated = ctx.db.query("assignments").withIndex("by_status_due", (q) => q.eq("status", status).eq("dueAt", undefined)).order(order);
+  const [withDue, withoutDue] = await Promise.all(limit === undefined ? [dated.collect(), undated.collect()] : [dated.take(limit), undated.take(limit)]);
+  return [...withDue, ...withoutDue];
 }
 
 async function submissionsOf(ctx: QueryCtx | MutationCtx, id: Id<"assignments">) {
@@ -203,22 +214,53 @@ async function removeFiles(ctx: MutationCtx, files: Doc<"submissionFiles">[]) {
 
 // ——— Administrators ———
 
+/** A task as staff list it: its cohort, and how many submitted, came late, were reviewed, or solved a flag task. */
+async function withCounts(ctx: QueryCtx, assignment: Doc<"assignments">) {
+  const submissions = await submissionsOf(ctx, assignment._id);
+  return {
+    ...assignment, cohort: await cohortOf(ctx, assignment), submissionCount: submissions.length,
+    solveCount: assignment.kind === "flag" ? (await solvesOf(ctx, assignment._id)).length : 0, lateCount: submissions.filter((item) => isLate(item.submittedAt, assignment.dueAt)).length,
+    reviewedCount: submissions.filter((item) => submissionState(item) === "reviewed").length,
+  };
+}
+
+/** The most recently changed tasks, a cursor page at a time, for the overview's recent tasks. */
 export const adminList = query({
   args: { paginationOpts: paginationOptsValidator },
   handler: async (ctx, { paginationOpts }) => {
-    await requireStaff(ctx);
+    // A role that only reviews lists every task too, to open the ones to review (#700); changing them needs assignments.manage.
+    const access = await requireMemberPermissions(ctx);
+    if (!seesEveryTask(access)) throw forbidden("assignments.manage");
     const result = await ctx.db.query("assignments").withIndex("by_updated").order("desc").paginate(paginationOpts);
-    return {
-      ...result,
-      page: await Promise.all(result.page.map(async (assignment) => {
-        const submissions = await submissionsOf(ctx, assignment._id);
-        return {
-          ...assignment, cohort: await cohortOf(ctx, assignment), submissionCount: submissions.length,
-          solveCount: assignment.kind === "flag" ? (await solvesOf(ctx, assignment._id)).length : 0, lateCount: submissions.filter((item) => isLate(item.submittedAt, assignment.dueAt)).length,
-          reviewedCount: submissions.filter((item) => item.reviewedAt !== undefined && !isStaleReview(item) && !item.revisionRequestedAt).length,
-        };
-      })),
-    };
+    return { ...result, page: await Promise.all(result.page.map((assignment) => withCounts(ctx, assignment))) };
+  },
+});
+
+/**
+ * Kelola tugas (#685): one page of every task, most recently changed first, by status with each tab's count after the
+ * search, which matches the title or slug. Tasks number in the hundreds at most, so they are read in one range and
+ * filtered here; counts are read for the page's tasks only, and each row carries the start of its instructions, not
+ * the whole document. The same keys as `adminList`.
+ */
+export const staffList = query({
+  args: { search: v.string(), status: v.union(...assignmentListFilters.map((value) => v.literal(value))), page: v.number(), pageSize: v.number() },
+  handler: async (ctx, { search, status, page, pageSize }) => {
+    const access = await requireMemberPermissions(ctx);
+    if (!seesEveryTask(access)) throw forbidden("assignments.manage");
+    const all = await ctx.db.query("assignments").withIndex("by_updated").order("desc").collect();
+    const found = all.filter((assignment) => matchesAssignment(assignment, search.slice(0, 80)));
+    const counts = Object.fromEntries(assignmentListFilters.map((value) => [value, found.filter((assignment) => value === "all" || assignment.status === value).length])) as Record<AssignmentListFilter, number>;
+    const matching = found.filter((assignment) => status === "all" || assignment.status === status);
+    const slice = pageSlice(matching.length, page, pageSize);
+    const rows = await Promise.all(matching.slice(slice.start, slice.end).map(async (assignment) => {
+      const row = await withCounts(ctx, assignment);
+      return {
+        _id: row._id, slug: row.slug, title: row.title, summary: row.description.slice(0, 220), status: row.status, kind: row.kind, audience: row.audience,
+        cohort: row.cohort, cohortRoles: row.cohortRoles, dueAt: row.dueAt, submissionCount: row.submissionCount, solveCount: row.solveCount,
+        lateCount: row.lateCount, reviewedCount: row.reviewedCount,
+      };
+    }));
+    return { rows, total: matching.length, page: slice.page, pageSize: slice.pageSize, pageCount: slice.pageCount, counts };
   },
 });
 
@@ -226,7 +268,7 @@ export const adminList = query({
 export const slugPreview = query({
   args: { slug: v.string(), id: v.optional(v.id("assignments")) },
   handler: async (ctx, { slug, id }) => {
-    await requireStaff(ctx);
+    await requirePermission(ctx, "assignments.manage");
     return availableSlug(ctx, slug.slice(0, 200), id);
   },
 });
@@ -234,7 +276,7 @@ export const slugPreview = query({
 export const create = mutation({
   args: { values: assignmentInput, publish: v.boolean() },
   handler: async (ctx, { values, publish }) => {
-    const { user } = await requireStaff(ctx);
+    const { user } = await requirePermission(ctx, "assignments.manage");
     const now = Date.now();
     const { values: clean, cohortRoles } = cleanAssignment(values);
     const flag = values.flag && cleanFlag(values.flag);
@@ -252,7 +294,7 @@ export const create = mutation({
 export const update = mutation({
   args: { id: v.id("assignments"), revision: v.number(), values: assignmentInput },
   handler: async (ctx, args) => {
-    const { user } = await requireStaff(ctx);
+    const { user } = await requirePermission(ctx, "assignments.manage");
     const doc = await ctx.db.get(args.id);
     if (!doc) notFound();
     const { values: clean, cohortRoles } = cleanAssignment(args.values);
@@ -283,7 +325,7 @@ export const update = mutation({
 export const setStatus = mutation({
   args: { id: v.id("assignments"), revision: v.number(), status: v.union(v.literal("draft"), v.literal("published"), v.literal("closed")) },
   handler: async (ctx, args) => {
-    await requireStaff(ctx);
+    await requirePermission(ctx, "assignments.manage");
     const doc = await ctx.db.get(args.id);
     if (!doc) notFound();
     if (doc.status === args.status) return;
@@ -302,7 +344,7 @@ export const setStatus = mutation({
 export const remove = mutation({
   args: { id: v.id("assignments"), revision: v.number() },
   handler: async (ctx, args) => {
-    await requireStaff(ctx);
+    await requirePermission(ctx, "assignments.manage");
     const doc = await ctx.db.get(args.id);
     if (!doc) return;
     if (doc.revision !== args.revision) conflict();
@@ -315,31 +357,44 @@ export const remove = mutation({
   },
 });
 
+/**
+ * A task's submissions (#685), newest first, a page at a time: by review state, with each tab's count after the search,
+ * which matches the member's name. They are read in one range, as the task's counts already are; names, files and the
+ * reviewer are read for the page only. Emails are for `assignments.review` only.
+ */
 export const submissions = query({
-  args: { id: v.id("assignments"), paginationOpts: paginationOptsValidator },
-  handler: async (ctx, { id, paginationOpts }) => {
+  args: { id: v.id("assignments"), search: v.string(), review: v.union(...submissionFilters.map((value) => v.literal(value))), page: v.number(), pageSize: v.number() },
+  handler: async (ctx, { id, search, review, page, pageSize }) => {
     const { assignment, staff } = await requireReviewer(ctx, id);
-    const result = await ctx.db.query("assignmentSubmissions").withIndex("by_assignment_submitted", (q) => q.eq("assignmentId", id)).order("desc").paginate(paginationOpts);
+    const all = await ctx.db.query("assignmentSubmissions").withIndex("by_assignment_submitted", (q) => q.eq("assignmentId", id)).order("desc").collect();
+    const term = search.trim().slice(0, 80);
+    const named = term ? new Set((await ctx.db.query("memberProfiles").withSearchIndex("search_name", (q) => q.search("fullName", term)).take(256)).map((profile) => profile.ownerId)) : null;
+    const found = named ? all.filter((submission) => named.has(submission.ownerId)) : all;
+    const counts: Record<SubmissionFilter, number> = { all: found.length, waiting: 0, reviewed: 0, revision: 0 };
+    for (const submission of found) counts[submissionState(submission)]++;
+    const matching = review === "all" ? found : found.filter((submission) => submissionState(submission) === review);
+    const slice = pageSlice(matching.length, page, pageSize);
     return {
-      ...result,
-      page: await Promise.all(result.page.map(async (submission) => {
-        const [who, files, review] = await Promise.all([nameOf(ctx, submission.ownerId), attachedFiles(ctx, submission._id), reviewView(ctx, submission)]);
+      rows: await Promise.all(matching.slice(slice.start, slice.end).map(async (submission) => {
+        const [who, files, reviewed] = await Promise.all([nameOf(ctx, submission.ownerId), attachedFiles(ctx, submission._id), reviewView(ctx, submission)]);
         return {
           _id: submission._id, revision: submission.revision, answer: submission.answer, answerDoc: submission.answerDoc ?? null, submittedAt: submission.submittedAt, late: isLate(submission.submittedAt, assignment.dueAt),
-          ...who, email: staff ? who.email : "", ...review,
+          ...who, email: staff ? who.email : "", ...reviewed,
           files: await Promise.all(files.map((file) => fileView(ctx, file))),
         };
       })),
+      total: matching.length, page: slice.page, pageSize: slice.pageSize, pageCount: slice.pageCount, counts,
+      submitted: all.length, late: all.filter((submission) => isLate(submission.submittedAt, assignment.dueAt)).length,
     };
   },
 });
 
-/** One page of the CSV export: what the staff list shows, without answers or file URLs. Emails are included for owners only, since the file leaves the dashboard. */
+/** One page of the CSV export: what the staff list shows, without answers or file URLs. Emails are included for `members.export` only, since the file leaves the dashboard. */
 export const exportPage = query({
   args: { id: v.id("assignments"), paginationOpts: paginationOptsValidator },
   handler: async (ctx, { id, paginationOpts }) => {
-    const { role, assignment } = await requireReviewer(ctx, id);
-    const includesEmail = role === "owner";
+    const { assignment, ...access } = await requireReviewer(ctx, id);
+    const includesEmail = can(access, "members.export");
     const result = await ctx.db.query("assignmentSubmissions").withIndex("by_assignment_submitted", (q) => q.eq("assignmentId", id)).paginate(paginationOpts);
     return {
       ...result, includesEmail,
@@ -354,46 +409,77 @@ export const exportPage = query({
   },
 });
 
+type Missing = { key: string; ownerId: string | null; name: string; email: string; campus: string; unclaimed: boolean };
+
 /**
- * Who is expected to submit and has not. A community task expects active, onboarded members of its audience. A cohort task
- * counts from the roster: its roles' active participants, including those who have not signed in yet (`unclaimed`, shown
- * as "Belum masuk"). Staff and this assignment's reviewers are not expected to submit, so they are left out of both counts.
- * Emails are for staff only.
+ * Who is expected to submit and has not, by name. A community task expects active, onboarded members of its audience. A
+ * cohort task counts from the roster: its roles' active participants, including those who have not signed in yet
+ * (`unclaimed`, shown as "Belum masuk"), with the roster's email. Owners, accounts whose roles set or review every task, and
+ * this assignment's reviewers are not expected to submit, so they are left out of both counts. Owners come from the
+ * allowlist (`ownerIds`), so no member's sign-in account is read here; a community member's email is left for the caller.
+ */
+async function missingOf(ctx: QueryCtx, assignment: Doc<"assignments">) {
+  // A flag task is solved, not submitted; staff see its solves instead (#240).
+  if (assignment.kind === "flag") return { active: 0, missing: [] as Missing[] };
+  // Those who set or review every task are not expected to hand one in.
+  const [aboveTasks, owners, submissions] = await Promise.all([holdersOf(ctx, everyTask), ownerIds(ctx), submissionsOf(ctx, assignment._id)]);
+  // This assignment's reviewers judge it rather than submit to it.
+  const reviewers = new Set(assignment.reviewers ?? []);
+  const submitted = new Set(submissions.map((item) => item.ownerId));
+  const missing: Missing[] = [];
+  let active = 0;
+  const cohortId = assignment.cohortId;
+  if (cohortId) {
+    const rows = (await ctx.db.query("enrolments").withIndex("by_cohort_email", (q) => q.eq("cohortId", cohortId)).collect())
+      .filter((row) => row.status === "active" && inCohortRoles(assignment, row.role) && !(row.ownerId && reviewers.has(row.ownerId)));
+    for (const row of rows) {
+      const profile = row.ownerId ? await ctx.db.query("memberProfiles").withIndex("by_owner", (q) => q.eq("ownerId", row.ownerId!)).unique() : null;
+      if (profile?.deactivatedAt) continue;
+      active++;
+      if (row.ownerId && submitted.has(row.ownerId)) continue;
+      missing.push({ key: row._id, ownerId: row.ownerId ?? null, name: profile?.fullName || row.name, email: row.email, campus: profile?.campus ?? "", unclaimed: !row.ownerId });
+    }
+  } else {
+    const profiles = await ctx.db.query("memberProfiles").withIndex("by_completed", (q) => q.gt("completedAt", 0)).collect();
+    for (const profile of profiles) {
+      if (profile.deactivatedAt || owners.has(profile.ownerId) || aboveTasks(profile.ownerId, profile) || reviewers.has(profile.ownerId) || !inAudience(assignment, profile.memberType)) continue;
+      active++;
+      if (!submitted.has(profile.ownerId)) missing.push({ key: profile.ownerId, ownerId: profile.ownerId, name: profile.fullName, email: "", campus: profile.campus, unclaimed: false });
+    }
+  }
+  missing.sort((a, b) => a.name.localeCompare(b.name, "id"));
+  return { active, missing };
+}
+
+/** These rows' emails for `assignments.review`, from the roster or in one call to the auth component; none for others. */
+async function withEmails(ctx: QueryCtx, rows: Missing[], staff: boolean) {
+  const emails = staff ? await emailsOf(ctx, rows.flatMap((row) => !row.email && row.ownerId ? [row.ownerId] : [])) : new Map<string, string>();
+  return rows.map(({ ownerId, ...row }) => ({ ...row, email: staff ? row.email || emails.get(ownerId ?? "") || "" : "" }));
+}
+
+/**
+ * Who has not submitted (`missingOf`), a page at a time (#685), with each row's email for `assignments.review` only, read
+ * for the page's rows.
  */
 export const missing = query({
+  args: { id: v.id("assignments"), page: v.number(), pageSize: v.number() },
+  handler: async (ctx, { id, page, pageSize }) => {
+    const { staff, assignment } = await requireReviewer(ctx, id);
+    const { active, missing } = await missingOf(ctx, assignment);
+    const slice = pageSlice(missing.length, page, pageSize);
+    return {
+      active, submitted: active - missing.length, total: missing.length, page: slice.page, pageSize: slice.pageSize, pageCount: slice.pageCount,
+      rows: await withEmails(ctx, missing.slice(slice.start, slice.end), staff),
+    };
+  },
+});
+
+/** Everyone who has not submitted, by name, as "Salin daftar" copies them: with emails for `assignments.review` only. */
+export const missingContacts = query({
   args: { id: v.id("assignments") },
   handler: async (ctx, { id }) => {
     const { staff, assignment } = await requireReviewer(ctx, id);
-    // A flag task is solved, not submitted; staff see its solves instead (#240).
-    if (assignment.kind === "flag") return { active: 0, submitted: 0, missing: [] };
-    // This assignment's reviewers judge it rather than submit to it.
-    const reviewers = new Set(assignment.reviewers ?? []);
-    const submitted = new Set((await submissionsOf(ctx, id)).map((item) => item.ownerId));
-    const missing: { key: string; name: string; email: string; campus: string; unclaimed: boolean }[] = [];
-    let active = 0;
-    const cohortId = assignment.cohortId;
-    if (cohortId) {
-      const rows = (await ctx.db.query("enrolments").withIndex("by_cohort_email", (q) => q.eq("cohortId", cohortId)).collect())
-        .filter((row) => row.status === "active" && inCohortRoles(assignment, row.role) && !(row.ownerId && reviewers.has(row.ownerId)));
-      for (const row of rows) {
-        const profile = row.ownerId ? await ctx.db.query("memberProfiles").withIndex("by_owner", (q) => q.eq("ownerId", row.ownerId!)).unique() : null;
-        if (profile?.deactivatedAt) continue;
-        active++;
-        if (row.ownerId && submitted.has(row.ownerId)) continue;
-        missing.push({ key: row._id, name: profile?.fullName || row.name, email: staff ? row.email : "", campus: profile?.campus ?? "", unclaimed: !row.ownerId });
-      }
-    } else {
-      const profiles = await ctx.db.query("memberProfiles").withIndex("by_completed", (q) => q.gt("completedAt", 0)).collect();
-      for (const profile of profiles) {
-        if (profile.deactivatedAt || profile.role === "admin" || reviewers.has(profile.ownerId) || !inAudience(assignment, profile.memberType)) continue;
-        const user = await authComponent.getAnyUserById(ctx, profile.ownerId);
-        if (isOwner(user?.email ?? "", Boolean(user?.emailVerified))) continue;
-        active++;
-        if (!submitted.has(profile.ownerId)) missing.push({ key: profile.ownerId, name: profile.fullName, email: staff ? user?.email ?? "" : "", campus: profile.campus, unclaimed: false });
-      }
-    }
-    missing.sort((a, b) => a.name.localeCompare(b.name, "id"));
-    return { active, submitted: active - missing.length, missing };
+    return (await withEmails(ctx, (await missingOf(ctx, assignment)).missing, staff)).map(({ name, email }) => ({ name, email }));
   },
 });
 
@@ -474,11 +560,11 @@ export const cancelRevision = mutation({
   },
 });
 
-/** Staff add or remove a reviewer of one assignment: an active, onboarded member. Staff already review every assignment. */
+/** Holders of `assignments.manage` add or remove a reviewer of one assignment: an active, onboarded member who doesn't review every assignment by role already. */
 export const setReviewer = mutation({
   args: { id: v.id("assignments"), ownerId: v.string(), reviewer: v.boolean() },
   handler: async (ctx, args) => {
-    const actor = await requireStaff(ctx);
+    const actor = await requirePermission(ctx, "assignments.manage");
     const assignment = await ctx.db.get(args.id);
     if (!assignment) notFound();
     const current = assignment.reviewers ?? [];
@@ -495,10 +581,28 @@ export const setReviewer = mutation({
     if (!profile?.completedAt) throw new ConvexError({ code: "NOT_FOUND", message: "Member tidak ditemukan." });
     if (profile.deactivatedAt) throw new ConvexError("Aktifkan kembali akun ini sebelum menjadikannya penilai.");
     const account = await authComponent.getAnyUserById(ctx, args.ownerId);
-    if (profile.role === "admin" || isOwner(account?.email ?? "", Boolean(account?.emailVerified))) throw new ConvexError("Admin dan pemilik sudah bisa menilai semua tugas.");
+    if (isOwner(account?.email ?? "", Boolean(account?.emailVerified)) || await holdsByRole(ctx, args.ownerId, profile, "assignments.review")) {
+      throw new ConvexError("Anggota ini sudah bisa menilai semua tugas lewat perannya.");
+    }
     if (current.length >= maxReviewers) throw new ConvexError(`Maksimal ${maxReviewers} penilai per tugas.`);
     await ctx.db.patch(assignment._id, { reviewers: [...current, args.ownerId], updatedAt: Date.now() });
     await log("off", "on");
+  },
+});
+
+/**
+ * The members whose name matches `search` that `setReviewer` would add to this task (#683): active, not an owner, not
+ * holding `assignments.review` by a role, and not a reviewer of it already. None for a flag task.
+ */
+export const reviewerOptions = query({
+  args: { id: v.id("assignments"), search: v.string() },
+  handler: async (ctx, { id, search }) => {
+    const viewer = await requirePermission(ctx, "assignments.manage");
+    const assignment = await ctx.db.get(id);
+    if (!assignment) notFound();
+    if (assignment.kind === "flag") return [];
+    const picked = new Set(assignment.reviewers ?? []);
+    return memberOptions(ctx, viewer, search, { holds: "assignments.review", skip: (profile) => picked.has(profile.ownerId) });
   },
 });
 
@@ -506,8 +610,10 @@ export const setReviewer = mutation({
 export const reviewing = query({
   args: {},
   handler: async (ctx) => {
-    const { user, role } = await requireMember(ctx);
-    if (role !== "member") return [];
+    const access = await requireMemberPermissions(ctx);
+    const { user } = access;
+    // Those who review every assignment have the full list instead.
+    if (can(access, "assignments.review")) return [];
     const recent = await ctx.db.query("assignments").withIndex("by_updated").order("desc").take(200);
     const mentored = await mentoredRoles(ctx, user._id);
     const mine = recent.filter((assignment) => assignment.kind !== "flag" && (assignment.reviewers?.includes(user._id) || mentors(assignment, mentored)));
@@ -521,25 +627,58 @@ export const reviewing = query({
 
 // ——— Members ———
 
+/** A task as a member's lists show it, with their own submission, or their solve of a flag task. */
+function memberView(assignment: Doc<"assignments">, mine: Doc<"assignmentSubmissions"> | null, solve: Doc<"flagSolves"> | null) {
+  return {
+    _id: assignment._id, slug: assignment.slug, title: assignment.title, summary: assignment.description.slice(0, 220), dueAt: assignment.dueAt ?? null, status: assignment.status,
+    // A solved flag task counts as handed in, at its solve time, with its locked points.
+    kind: assignment.kind ?? null, points: solve?.points ?? null,
+    submittedAt: mine?.submittedAt ?? solve?.solvedAt ?? null, late: mine ? isLate(mine.submittedAt, assignment.dueAt) : false,
+    maxScore: assignmentMaxScore(assignment), score: mine?.score ?? null, reviewedAt: mine?.reviewedAt ?? null, stale: mine ? isStaleReview(mine) : false,
+    revisionRequestedAt: mine?.revisionRequestedAt ?? null,
+  };
+}
+
+/** The member's nearest tasks for the overview and the profile's counts: up to 100 open and 50 closed of each kind of deadline. */
 export const list = query({
   args: {},
   handler: async (ctx) => {
-    const access = await reachOf(ctx, await requireMember(ctx));
+    const access = await reachOf(ctx, await requireMemberPermissions(ctx));
     const { user } = access;
     // Open tasks soonest deadline first, closed ones latest first; those without a deadline after each.
     const [open, ended] = await Promise.all([byStatusDue(ctx, "published", "asc", 100), byStatusDue(ctx, "closed", "desc", 50)]);
     return Promise.all([...open, ...ended].filter((assignment) => reaches(assignment, access)).map(async (assignment) => {
       const mine = await ctx.db.query("assignmentSubmissions").withIndex("by_assignment_owner", (q) => q.eq("assignmentId", assignment._id).eq("ownerId", user._id)).unique();
-      // A solved flag task counts as handed in, at its solve time, with its locked points.
-      const solve = assignment.kind === "flag" ? await solveOf(ctx, assignment._id, user._id) : null;
-      return {
-        _id: assignment._id, slug: assignment.slug, title: assignment.title, summary: assignment.description.slice(0, 220), dueAt: assignment.dueAt ?? null, status: assignment.status,
-        kind: assignment.kind ?? null, points: solve?.points ?? null,
-        submittedAt: mine?.submittedAt ?? solve?.solvedAt ?? null, late: mine ? isLate(mine.submittedAt, assignment.dueAt) : false,
-        maxScore: assignmentMaxScore(assignment), score: mine?.score ?? null, reviewedAt: mine?.reviewedAt ?? null, stale: mine ? isStaleReview(mine) : false,
-        revisionRequestedAt: mine?.revisionRequestedAt ?? null,
-      };
+      return memberView(assignment, mine, assignment.kind === "flag" ? await solveOf(ctx, assignment._id, user._id) : null);
     }));
+  },
+});
+
+/**
+ * One page of the member's Tugas tab (#787): the tasks open now, soonest deadline first, or those closed, latest first;
+ * tasks without a deadline come after each. `counts` gives both tabs. It reads both statuses' tasks in their
+ * `by_status_due` ranges and the member's own submissions and solves in one `by_owner` range each, so nothing is read
+ * per task, and every closed task can be reached.
+ */
+export const mine = query({
+  args: { status: v.union(...memberTaskTabs.map((value) => v.literal(value))), page: v.number(), pageSize: v.number() },
+  handler: async (ctx, { status, page, pageSize }) => {
+    const access = await reachOf(ctx, await requireMemberPermissions(ctx));
+    const [open, ended, submissions, solves] = await Promise.all([
+      byStatusDue(ctx, "published", "asc"), byStatusDue(ctx, "closed", "desc"),
+      ctx.db.query("assignmentSubmissions").withIndex("by_owner", (q) => q.eq("ownerId", access.user._id)).collect(),
+      ctx.db.query("flagSolves").withIndex("by_owner", (q) => q.eq("ownerId", access.user._id)).collect(),
+    ]);
+    const tabs = { published: open.filter((assignment) => reaches(assignment, access)), closed: ended.filter((assignment) => reaches(assignment, access)) };
+    const submitted = new Map(submissions.map((row) => [row.assignmentId, row]));
+    const solved = new Map(solves.map((row) => [row.assignmentId, row]));
+    const shown = tabs[status];
+    const slice = pageSlice(shown.length, page, pageSize);
+    return {
+      rows: shown.slice(slice.start, slice.end).map((assignment) => memberView(assignment, submitted.get(assignment._id) ?? null, assignment.kind === "flag" ? solved.get(assignment._id) ?? null : null)),
+      counts: { published: tabs.published.length, closed: tabs.closed.length },
+      total: shown.length, page: slice.page, pageSize: slice.pageSize, pageCount: slice.pageCount,
+    };
   },
 });
 
@@ -547,10 +686,10 @@ export const get = query({
   // A slug (current or previous) or, for older links, the assignment ID.
   args: { id: v.string() },
   handler: async (ctx, args) => {
-    const access = await reachOf(ctx, await requireMember(ctx));
-    const { user, role } = access;
+    const access = await reachOf(ctx, await requireMemberPermissions(ctx));
+    const { user } = access;
     const assignment = await findAssignment(ctx, args.id);
-    const canManage = role !== "member";
+    const canManage = can(access, "assignments.manage");
     const reviews = Boolean(assignment) && await canReview(ctx, assignment!, access);
     // Outside the audience the assignment does not exist for this member, even if they submitted before it was narrowed.
     if (!assignment || (!reviews && (assignment.status === "draft" || !reaches(assignment, access)))) return null;
@@ -577,7 +716,7 @@ async function acceptsFrom(ctx: MutationCtx, assignment: Doc<"assignments">, own
   return Boolean(mine?.revisionRequestedAt);
 }
 
-async function openAssignment(ctx: MutationCtx, id: Id<"assignments">, access: Awaited<ReturnType<typeof requireMember>>) {
+async function openAssignment(ctx: MutationCtx, id: Id<"assignments">, access: Awaited<ReturnType<typeof requireMemberPermissions>>) {
   const assignment = await ctx.db.get(id);
   if (!assignment || assignment.status === "draft" || !reaches(assignment, await reachOf(ctx, access))) notFound();
   if (assignment.kind === "flag") flagOnly();
@@ -589,13 +728,13 @@ function flagOnly(): never { throw new ConvexError({ code: "FLAG", message: "Tug
 
 /**
  * A member's flag for a flag task (#240). Refusals that write nothing throw, as `submit` does; a wrong flag and the rate
- * limit are returned instead, so the wrong try is counted. Staff set the flag, so they don't solve.
+ * limit are returned instead, so the wrong try is counted. Those who set or review tasks can see the flag, so they don't solve.
  */
 export const submitFlag = mutation({
   args: { assignmentId: v.id("assignments"), flag: v.string() },
   handler: async (ctx, args): Promise<FlagResult> => {
-    const access = await requireMember(ctx);
-    if (access.role !== "member") throw new ConvexError({ code: "FORBIDDEN", message: "Tugas flag hanya untuk member; admin dan pemilik tidak ikut memecahkannya." });
+    const access = await requireMemberPermissions(ctx);
+    if (seesEveryTask(access)) throw new ConvexError({ code: "FORBIDDEN", message: "Tugas flag hanya untuk member; pengelola dan penilai tugas tidak ikut memecahkannya." });
     const assignment = await ctx.db.get(args.assignmentId);
     if (!assignment || assignment.kind !== "flag" || assignment.status === "draft" || !reaches(assignment, await reachOf(ctx, access))) notFound();
     if (await solveOf(ctx, assignment._id, access.user._id)) throw new ConvexError({ code: "SOLVED", message: "Kamu sudah memecahkan tugas ini." });
@@ -609,7 +748,7 @@ export const submitFlag = mutation({
 export const generateUploadUrl = mutation({
   args: { assignmentId: v.id("assignments") },
   handler: async (ctx, { assignmentId }) => {
-    await openAssignment(ctx, assignmentId, await requireMember(ctx));
+    await openAssignment(ctx, assignmentId, await requireMemberPermissions(ctx));
     return ctx.storage.generateUploadUrl();
   },
 });
@@ -618,7 +757,7 @@ export const generateUploadUrl = mutation({
 export const attachFile = mutation({
   args: { assignmentId: v.id("assignments"), storageId: v.id("_storage"), name: v.string() },
   handler: async (ctx, args): Promise<{ fileId: Id<"submissionFiles"> } | { error: string }> => {
-    const access = await reachOf(ctx, await requireMember(ctx));
+    const access = await reachOf(ctx, await requireMemberPermissions(ctx));
     const { user } = access;
     const claimed = await ctx.db.query("submissionFiles").withIndex("by_storage", (q) => q.eq("storageId", args.storageId)).unique();
     if (claimed) {
@@ -660,7 +799,7 @@ export const submit = mutation({
   // `answerDoc` is the rich-text JSON; older clients send only the plain `answer`.
   args: { assignmentId: v.id("assignments"), revision: v.number(), answer: v.string(), answerDoc: v.optional(v.string()), fileIds: v.array(v.id("submissionFiles")) },
   handler: async (ctx, args) => {
-    const access = await requireMember(ctx);
+    const access = await requireMemberPermissions(ctx);
     const { user } = access;
     const assignment = await openAssignment(ctx, args.assignmentId, access);
     let answer = args.answer.trim();

@@ -5,13 +5,14 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { FunctionReturnType } from "convex/server";
 import { api, components } from "./_generated/api";
 import schema from "./schema";
+import { giveRole, withSeededRoles } from "./roles.testing";
 import { cardTokenPattern } from "../src/lib/member-card";
 import { noFilters } from "../src/lib/member-table";
 
 // Bulk card printing for staff (#159): who to print, issuing missing numbers, and the cards with their tokens.
 const modules = import.meta.glob("./**/*.ts");
 
-function setup() { const t = convexTest(schema, modules); betterAuthTest.register(t); return t; }
+function setup() { const t = convexTest(schema, modules); betterAuthTest.register(t); return withSeededRoles(t); }
 type Test = ReturnType<typeof setup>;
 async function account(t: Test, email: string, name: string, { onboarded = true, image = true } = {}) {
   const user = await t.mutation(components.betterAuth.adapter.create, {
@@ -34,7 +35,7 @@ async function world() {
   const rania = await account(t, "rania@example.com", "Rania Putri");
   const bima = await account(t, "bima@example.com", "Bima Sakti", { image: false });
   const citra = await account(t, "citra@example.com", "Citra Lestari");
-  await owner.mutation(api.dashboard.setRole, { ownerId: admin.id, role: "admin" });
+  await giveRole(t, owner, admin.id, "admin");
   await owner.mutation(api.dashboard.setMemberType, { ownerId: rania.id, memberType: "core", division: "Technical" });
   return { t, owner, admin, rania, bima, citra };
 }
@@ -80,7 +81,7 @@ describe("bulk card printing", () => {
     expect(core.map((row) => row.name)).toEqual(["Rania Putri"]);
     const active = byName(await selection(owner, { kind: "filters", search: "", filters: { ...noFilters, community: ["member"], status: "active" } }));
     expect(active.map((row) => row.name)).toEqual(["Admin", "Bima Sakti", "Pemilik"]);
-    const owners = await selection(owner, { kind: "filters", search: "", filters: { ...noFilters, access: ["owner"] } });
+    const owners = await selection(owner, { kind: "filters", search: "", filters: { ...noFilters, roles: ["owner"] } });
     expect(owners.map((row) => row.name)).toEqual(["Pemilik"]);
     expect((await selection(owner, { kind: "filters", search: "bima", filters: noFilters })).map((row) => row.name)).toEqual(["Bima Sakti"]);
     const picked = byName(await selection(owner, { kind: "picked", ownerIds: [citra.id, bima.id, "unknown"] }));

@@ -5,7 +5,13 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { api, components, internal } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
 import schema from "./schema";
+import { withSeededRoles } from "./roles.testing";
 import { toJakartaInput } from "../src/lib/assignment";
+
+// Every submission on one page, for tests that read them all.
+const everySubmission = { search: "", review: "all", page: 1, pageSize: 100 } as const;
+// Everyone who has not submitted on one page, for tests that read them all.
+const everyMissing = { page: 1, pageSize: 100 };
 
 const modules = import.meta.glob("./**/*.ts");
 const hour = 3600000;
@@ -15,7 +21,7 @@ const task = (extra: object = {}, dueAt = Date.now() + 48 * hour) => ({
   title: "Join Discord", description: "Flag-nya ada di kanal #pengumuman.", dueAt: toJakartaInput(dueAt), audience: ["member" as const], flag: { flag: ` ${FLAG} `, ...points }, ...extra,
 });
 
-function setup() { const t = convexTest(schema, modules); betterAuthTest.register(t); return t; }
+function setup() { const t = convexTest(schema, modules); betterAuthTest.register(t); return withSeededRoles(t); }
 type Test = ReturnType<typeof setup>;
 async function account(t: Test, email: string, memberType: "member" | "core" = "member") {
   const user = await t.mutation(components.betterAuth.adapter.create, {
@@ -74,8 +80,8 @@ describe("flag tasks in Kelola tugas", () => {
     // A reviewer added before (only possible by hand) still gets no review view.
     await t.run((ctx) => ctx.db.patch(id, { reviewers: [b.id] }));
     expect(await b.query(api.assignments.reviewing)).toEqual([]);
-    await expect(b.query(api.assignments.submissions, { id, paginationOpts: { numItems: 10, cursor: null } })).rejects.toThrow("hanya untuk admin");
-    expect(await owner.query(api.assignments.missing, { id })).toEqual({ active: 0, submitted: 0, missing: [] });
+    await expect(b.query(api.assignments.submissions, { id, ...everySubmission })).rejects.toThrow("hanya untuk pemegang izin");
+    expect(await owner.query(api.assignments.missing, { id, ...everyMissing })).toMatchObject({ active: 0, submitted: 0, total: 0, rows: [] });
   });
 
   it("can't go back to draft or be deleted once solved, and deleting an unsolved one removes its flag rows", async () => {
@@ -308,14 +314,23 @@ describe("the Challenge board, staff solves and deletion", () => {
   });
 
   it("lists a task's solves and wrong tries for staff", async () => {
-    const { owner, a, b, id } = await world();
+    const { t, owner, a, b, id } = await world();
     await solve(a, id, "salah"); await solve(a, id, "salah lagi"); await solve(a, id);
     await solve(b, id);
-    const list = await owner.query(api.flags.solves, { id });
-    expect(list?.solves.map((row) => [row.order, row.name, row.points, row.wrong])).toEqual([[1, "Nama a", 100, 2], [2, "Nama b", 90, 0]]);
-    expect(list).toMatchObject({ wrong: 2, wrongMembers: 1 });
+    const all = { search: "", page: 1, pageSize: 25 };
+    const list = await owner.query(api.flags.solves, { id, ...all });
+    expect(list?.rows.map((row) => [row.order, row.name, row.points, row.wrong])).toEqual([[1, "Nama a", 100, 2], [2, "Nama b", 90, 0]]);
+    expect(list).toMatchObject({ solved: 2, total: 2, wrong: 2, wrongMembers: 1 });
     const hand = await owner.mutation(api.assignments.create, { values: task({ flag: undefined }), publish: true });
-    expect(await owner.query(api.flags.solves, { id: hand })).toBeNull();
+    expect(await owner.query(api.flags.solves, { id: hand, ...all })).toBeNull();
+    // A page at a time, each solve keeping its place, and a name search through the profiles' search index (#685).
+    expect(await owner.query(api.flags.solves, { id, search: "", page: 2, pageSize: 1 })).toMatchObject({ rows: [{ order: 2, name: "Nama b" }], total: 2, page: 2, pageCount: 2, solved: 2 });
+    expect(await owner.query(api.flags.solves, { id, search: "", page: 9, pageSize: 1 })).toMatchObject({ page: 2 });
+    await t.run(async (ctx) => {
+      const profile = (await ctx.db.query("memberProfiles").withIndex("by_owner", (q) => q.eq("ownerId", b.id)).unique())!;
+      await ctx.db.patch(profile._id, { fullName: "Bima Sakti" });
+    });
+    expect(await owner.query(api.flags.solves, { id, ...all, search: "bima" })).toMatchObject({ rows: [{ order: 2, name: "Bima Sakti" }], total: 1, solved: 2, wrong: 2 });
   });
 
   it("removes a deleted member's solves and tries: first blood passes on and others keep their points", async () => {

@@ -5,11 +5,12 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { api, components } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
 import schema from "./schema";
+import { giveRole, systemRoleId, takeRole, withSeededRoles } from "./roles.testing";
 import { leagueSeason } from "../src/lib/league-team";
 import { sha256Hex } from "../src/lib/s3-sign";
 
 const modules = import.meta.glob("./**/*.ts");
-function setup() { const t = convexTest(schema, modules); betterAuthTest.register(t); return t; }
+function setup() { const t = convexTest(schema, modules); betterAuthTest.register(t); return withSeededRoles(t); }
 type Test = ReturnType<typeof setup>;
 
 /** A participant with a verified email and a session. */
@@ -148,6 +149,51 @@ describe("Tech League registration documents", () => {
     expect(address.searchParams.get("response-content-disposition")).toBe('attachment; filename="K7M2Q9XA_PELAJAR_Nama-bima-a.jpg"');
     expect(address.searchParams.get("X-Amz-Expires")).toBe("300");
     expect(await t.run((ctx) => ctx.db.query("accessLog").collect())).toMatchObject([{ actorId: owner.id, targetId: bima.id, change: "leagueDocumentDownload", from: "Bukti pelajar atau mahasiswa aktif · Nama bima-a, tim “Tim a”", to: "K7M2Q9XA_PELAJAR_Nama-bima-a.jpg" }]);
+    // A reviewer's preview (#681) shows the same file in the browser, and is logged the same way.
+    expect(new URL(await owner.action(api.leagueDocuments.download, { documentId, preview: true })).searchParams.get("response-content-disposition")).toBe('inline; filename="K7M2Q9XA_PELAJAR_Nama-bima-a.jpg"');
+    expect(await t.run((ctx) => ctx.db.query("accessLog").collect())).toHaveLength(2);
+  });
+
+  it("opens, during a view, what the viewed account can open, logged under the staff account and the view (#810)", async () => {
+    const t = setup();
+    const store = fakeBucket();
+    const { captain, bima, citra, rows } = await team(t);
+    const { documentId } = await upload(store, captain, card(rows[1]));
+    vi.stubEnv("APPRECIATION_ADMIN_EMAILS", "owner@example.com");
+    const owner = await account(t, "owner@example.com");
+    await t.run((ctx) => ctx.db.insert("memberProfiles", { ownerId: owner.id, fullName: "Nama owner", campus: "IPB University", studyProgram: "Ilmu Komputer", nextStep: 4, revision: 1, updatedAt: Date.now(), memberType: "member", completedAt: Date.now() }));
+    const reason = "Tiket #12: dokumen ditolak";
+    const view = async (target: { kind: "user"; ownerId: string } | { kind: "role"; roleId: Id<"roles"> | null }) => {
+      await owner.mutation(api.viewAs.stop, {});
+      await owner.mutation(api.viewAs.start, { target, reason });
+      return (await t.run((ctx) => ctx.db.query("viewAs").first()))!._id;
+    };
+    const opened = () => t.run(async (ctx) => (await ctx.db.query("accessLog").collect()).filter((row) => row.change === "leagueDocumentDownload")
+      .map(({ actorId, targetId, to, viewAs }) => ({ actorId, targetId, to, viewAs })));
+    const open = () => owner.action(api.leagueDocuments.download, { documentId });
+
+    // As Bima, the document is Bima's own: it opens under its own name, and the log names the owner, not Bima.
+    const asBima = await view({ kind: "user", ownerId: bima.id });
+    expect(new URL(await open()).searchParams.get("response-content-disposition")).toBe('attachment; filename="ktm.jpg"');
+    expect(await opened()).toEqual([{ actorId: owner.id, targetId: bima.id, to: "ktm.jpg", viewAs: { id: asBima, targetId: bima.id, detail: "user" } }]);
+    // Every other write stays refused.
+    expect(await code(owner.action(api.leagueDocuments.request, card(rows[1])))).toBe("VIEW_AS_READ_ONLY");
+    // Citra, a teammate, never sees it; neither does a member without a role, though the owner could open it themself.
+    await view({ kind: "user", ownerId: citra.id });
+    expect(await code(open())).toBe("NOT_FOUND");
+    await view({ kind: "role", roleId: null });
+    expect(await code(open())).toBe("NOT_FOUND");
+    // A reviewer role opens it as a reviewer would, under the reviewer's file name.
+    const asReviewer = await view({ kind: "role", roleId: await systemRoleId(t, "leagueDocumentReviewer") });
+    expect(new URL(await open()).searchParams.get("response-content-disposition")).toBe('attachment; filename="K7M2Q9XA_PELAJAR_Nama-bima-a.jpg"');
+    expect((await opened()).at(-1)).toEqual({ actorId: owner.id, targetId: bima.id, to: "K7M2Q9XA_PELAJAR_Nama-bima-a.jpg", viewAs: { id: asReviewer, targetId: "", detail: "role:Peninjau Dokumen Tech League" } });
+    // The view's start and end carry the same view.
+    expect(await t.run(async (ctx) => (await ctx.db.query("accessLog").collect()).filter((row) => row.viewAs?.id === asBima).map((row) => row.change)))
+      .toEqual(["viewAsStarted", "leagueDocumentDownload", "viewAsEnded"]);
+    // Bima opening it themself is not logged, as before.
+    await owner.mutation(api.viewAs.stop, {});
+    await bima.action(api.leagueDocuments.download, { documentId });
+    expect(await opened()).toHaveLength(2);
   });
 
   it("lets the captain replace a waiting document, deleting the old file, and locks an accepted one", async () => {
@@ -168,6 +214,57 @@ describe("Tech League registration documents", () => {
     await upload(store, captain, card(rows[1]));
     expect((await captain.query(api.leagueDocuments.current, {}))!.progress).toMatchObject({ waiting: 1, again: 0 });
     await settle(t);
+  });
+
+  it("lets the captain delete a document the committee has not accepted, deleting its file, and refuses everyone else (#827)", async () => {
+    const t = setup();
+    const store = fakeBucket();
+    const { captain, bima, rows } = await team(t);
+    const other = await team(t, "b");
+    const mine = await upload(store, captain, card(rows[1]));
+    const theirs = await upload(store, other.captain, card(other.rows[1]));
+    const remove = (who: { mutation: typeof captain.mutation }, documentId: typeof mine.documentId) => code(who.mutation(api.leagueDocuments.remove, { documentId }));
+    // Only the captain of the team that owns the document.
+    expect(await remove(bima, mine.documentId)).toBe("FORBIDDEN");
+    expect(await remove(other.captain, mine.documentId)).toBe("NOT_FOUND");
+    expect(await remove(captain, theirs.documentId)).toBe("NOT_FOUND");
+    expect(store.deleted).toEqual([]);
+    // A waiting one goes back to "Belum diunggah", its file is deleted, and the team's numbers follow.
+    expect(await remove(captain, mine.documentId)).toBe("OK");
+    await settle(t);
+    expect(store.deleted).toEqual([new URL(mine.url).pathname]);
+    const after = (await captain.query(api.leagueDocuments.current, {}))!;
+    expect(after.members[1].documents[0]).toMatchObject({ review: null, file: null, uploadedAt: null });
+    expect(after.progress).toMatchObject({ needed: 9, waiting: 0, missing: 9 });
+    // The same again changes nothing, and the other team's document is as it was.
+    expect(await remove(captain, mine.documentId)).toBe("OK");
+    expect(await t.run((ctx) => ctx.db.get(theirs.documentId))).toMatchObject({ status: "stored", review: "waiting" });
+    // It can be uploaded again, and one asked again can be deleted too.
+    const again = await upload(store, captain, card(rows[1], { name: "ktm-benar.jpg" }));
+    await t.run((ctx) => ctx.db.patch(again.documentId, { review: "again", reason: "Fotonya buram." }));
+    expect(await remove(captain, again.documentId)).toBe("OK");
+    await settle(t);
+    expect((await captain.query(api.leagueDocuments.current, {}))!.members[1].documents[0]).toMatchObject({ review: null, reason: null, file: null });
+  });
+
+  it("keeps an accepted document, and refuses a deletion once the window has closed (#827)", async () => {
+    const t = setup();
+    const store = fakeBucket();
+    const { captain, rows } = await team(t);
+    const first = await upload(store, captain, card(rows[1]));
+    await t.run((ctx) => ctx.db.patch(first.documentId, { review: "accepted" }));
+    const remove = () => code(captain.mutation(api.leagueDocuments.remove, { documentId: first.documentId }));
+    expect(await remove()).toBe("LOCKED");
+    expect(await t.run((ctx) => ctx.db.get(first.documentId))).toMatchObject({ status: "stored", review: "accepted" });
+    // Asked again by the committee, it can go; after the window closes, nothing can.
+    await t.run((ctx) => ctx.db.patch(first.documentId, { review: "again", reason: "Salah berkas." }));
+    vi.setSystemTime(Date.parse("2027-01-05T00:00:00+07:00"));
+    expect(await remove()).toBe("CLOSED");
+    expect(await t.run((ctx) => ctx.db.get(first.documentId))).toMatchObject({ status: "stored", review: "again" });
+    vi.setSystemTime(Date.parse("2027-01-04T23:59:00+07:00"));
+    expect(await remove()).toBe("OK");
+    await settle(t);
+    expect(store.deleted).toEqual([new URL(first.url).pathname]);
   });
 
   it("deletes a member's documents and files when they leave the team, and stops counting them", async () => {
@@ -195,18 +292,18 @@ describe("Tech League registration documents", () => {
       return who;
     };
     const [owner, granted] = [await member("owner@example.com"), await member("pemeriksa@example.com")];
+    const waiting = { search: "", state: "waiting", track: "all", page: 1, pageSize: 25 } as const;
     const first = await upload(store, captain, card(rows[1]));
     vi.setSystemTime(Date.now() + 60_000);
     const second = await upload(store, captain, card(rows[1], { kind: "twibbon", name: "twibbon.jpg" }));
-    // Not a reviewer until an owner grants it; the grant and its end are logged.
-    expect(await code(granted.query(api.leagueDocuments.queue, {}))).toBe("FORBIDDEN");
+    // Not a reviewer until an owner gives the role, which is logged.
+    expect(await code(granted.query(api.leagueDocuments.reviewTeams, waiting))).toBe("FORBIDDEN");
     expect(await code(granted.mutation(api.leagueDocuments.decide, { documentId: first.documentId, decision: "accepted" }))).toBe("FORBIDDEN");
-    await owner.mutation(api.dashboard.setLeagueDocumentReviewer, { ownerId: granted.id, reviewer: true });
-    expect(await granted.query(api.dashboard.viewer, {})).toMatchObject({ role: "member", leagueDocumentReviewer: true });
-    const queue = await granted.query(api.leagueDocuments.queue, {});
-    expect(queue.map((row) => [row._id, row.kind, row.review, row.member, row.team.name, row.team.paid])).toEqual([
-      [first.documentId, "pelajar", "waiting", "Nama bima-a", "Tim a", false], [second.documentId, "twibbon", "waiting", "Nama bima-a", "Tim a", false],
-    ]);
+    await giveRole(t, owner, granted.id, "leagueDocumentReviewer");
+    expect(await granted.query(api.dashboard.viewer, {})).toMatchObject({ role: "member", permissions: expect.arrayContaining(["league.documents.review"]) });
+    const { rows: teams } = await granted.query(api.leagueDocuments.reviewTeams, waiting);
+    expect(teams.map((row) => [row.name, row.documents.waiting, row.paid])).toEqual([["Tim a", 2, false]]);
+    expect((await granted.query(api.leagueDocuments.reviewTeam, { code: teams[0].code }))!.members[1].documents.map((item) => item.file?._id ?? null)).toEqual([first.documentId, null, second.documentId]);
     await granted.mutation(api.leagueDocuments.decide, { documentId: first.documentId, decision: "accepted" });
     expect(await code(granted.mutation(api.leagueDocuments.decide, { documentId: second.documentId, decision: "again", reason: "  " }))).toBe("VALIDATION");
     await granted.mutation(api.leagueDocuments.decide, { documentId: second.documentId, decision: "again", reason: " Tangkapan layarnya   terpotong. " });
@@ -215,12 +312,12 @@ describe("Tech League registration documents", () => {
     expect(await code(captain.action(api.leagueDocuments.request, card(rows[1])))).toBe("LOCKED");
     const what = (kind: string) => `${kind} · Nama bima-a, tim “Tim a”`;
     expect((await t.run((ctx) => ctx.db.query("accessLog").collect())).map((row) => [row.change, row.actorId, row.targetId, row.from, row.to])).toEqual([
-      ["leagueDocumentReviewer", owner.id, granted.id, "off", "on"],
+      ["roleAssigned", owner.id, granted.id, "", "Peninjau Dokumen Tech League"],
       ["leagueDocumentReview", granted.id, bima.id, what("Bukti pelajar atau mahasiswa aktif"), "accepted"],
       ["leagueDocumentReview", granted.id, bima.id, what("Bukti unggahan twibbon"), "again: Tangkapan layarnya terpotong."],
     ]);
-    await owner.mutation(api.dashboard.setLeagueDocumentReviewer, { ownerId: granted.id, reviewer: false });
-    expect(await code(granted.query(api.leagueDocuments.queue, {}))).toBe("FORBIDDEN");
+    await takeRole(t, owner, granted.id, "leagueDocumentReviewer");
+    expect(await code(granted.query(api.leagueDocuments.reviewTeams, waiting))).toBe("FORBIDDEN");
     // A reviewer who is in the team does not decide on its documents.
     await t.run(async (ctx) => { await ctx.db.insert("leagueTeamMembers", { teamId: (await ctx.db.get(rows[0]))!.teamId, season: leagueSeason, ownerId: owner.id, joinedAt: Date.now() }); });
     expect(await code(owner.mutation(api.leagueDocuments.decide, { documentId: second.documentId, decision: "accepted" }))).toBe("FORBIDDEN");

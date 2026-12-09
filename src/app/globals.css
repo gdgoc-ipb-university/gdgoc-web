@@ -11,12 +11,14 @@
   --gutter: clamp(22px, 5vw, 88px);
   /* A faint 20px grid, drawn over the paper on the loading screen. */
   --paper-grid: linear-gradient(#172d430e 1px, transparent 1px), linear-gradient(90deg, #172d430e 1px, transparent 1px);
+  /* The "Lihat sebagai" bar's height while a view runs (#804), set by the bar: sticky headers and sidebars sit below it. */
+  --view-as-h: 0px;
 }
 * {
   box-sizing: border-box;
 }
 html {
-  scroll-padding-top: 100px;
+  scroll-padding-top: calc(100px + var(--view-as-h));
 }
 body {
   margin: 0;
@@ -25,6 +27,7 @@ body {
   font-family: var(--font-body), sans-serif;
   font-size: 14px;
   line-height: 1.8;
+  padding-top: var(--view-as-h);
 }
 a {
   color: inherit;
@@ -391,7 +394,7 @@ summary:focus-visible {
   justify-content: space-between;
   padding: 0 var(--gutter);
   position: sticky;
-  top: 0;
+  top: var(--view-as-h);
   z-index: 20;
   background: var(--paper);
   border-bottom: 1px solid #172d430c;
@@ -1483,15 +1486,6 @@ body:has(.osd) .footer-bottom {
 .league-profile-form .app-field, .league-profile-form fieldset.league-track-field, .league-profile-education { margin-bottom: 18px; }
 .league-levels { grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); }
 .league-profile-form .league-actions .button { margin-top: 0; }
-.league-profile-form .dash-combo-control { display: flex; align-items: stretch; height: var(--control-h); border: 1px solid var(--control-line); background: white; }
-.league-profile-form .dash-combo-control:focus-within { border-color: var(--blue); outline: 2px solid #4285f43d; outline-offset: 2px; }
-.league-profile-form .dash-combobox[data-invalid] .dash-combo-control { border-color: #c24032; }
-.league-profile-form .app-field .dash-combo-control input { flex: 1; min-width: 0; height: auto; border: 0; outline: none; background: transparent; }
-.league-profile-form .dash-combo-trigger { flex: none; width: 44px; display: grid; place-items: center; padding: 0; border: 0; background: transparent; color: var(--muted); cursor: pointer; }
-.dash-combo-popover { width: var(--trigger-width); }
-.dash-combo-text { display: grid; gap: 1px; min-width: 0; }
-.dash-combo-text small { font-size: 11px; line-height: 1.5; font-weight: 400; color: var(--muted); }
-.dash-combo-empty { margin: 0; padding: 10px; font-size: 13px; line-height: 1.6; color: var(--muted); }
 /* The team home on Daftar (#459): "Langkah berikutnya", then the Profil, Tim and Pendaftaran steps, phone width first. */
 .league-next { border-left: 3px solid var(--blue); }
 .league-daftar .league-next .league-deadline { display: flex; flex-wrap: wrap; gap: 4px 12px; margin: 0; font-size: 14px; }
@@ -1530,37 +1524,82 @@ body:has(.osd) .footer-bottom {
 .league-leave { margin-top: 24px; padding-top: 16px; border-top: 1px solid var(--line); }
 .league-withdrawal h3 { margin: 0 0 8px; font-size: 15px; }
 .league-withdrawal > .field-hint { margin: 0 0 8px; }
+.league-withdrawal-template { margin: 0 0 12px; }
+.league-withdrawal-template a,
+.league-withdrawal-form a { font-weight: 600; text-decoration: underline; text-underline-offset: 3px; }
 .league-withdrawal-waiting p { margin: 0 0 8px; }
 .league-withdrawal-form { display: grid; gap: 12px; padding: 16px; border: 1px solid var(--line); }
 .league-withdrawal-form h4 { margin: 0; font-size: 15px; }
 .league-withdrawal-form p { margin: 0; }
+/* A registered team's removals under the captain's member list (#672): the hint, each request, and the form. */
+.league-removals { display: grid; gap: 12px; margin-top: 12px; }
+.league-removals > p { margin: 0; }
+.league-removals .league-withdrawal-waiting { padding: 12px 16px 4px; border: 1px solid var(--line); }
 .league-invite, .league-closed { border-left: 3px solid var(--blue); }
 .league-daftar .league-closed > p:last-child { margin-bottom: 0; }
 /* "Belum punya tim?" under the Tim step's forms (#462). */
 .league-step-body > .league-find-team { margin-top: 20px; }
 .league-daftar .app-panel > .league-find-team-note { margin: 14px 0 0; font-size: 13px; color: var(--muted); }
 .league-daftar > .league-actions { margin-top: 28px; }
-/* The captain's payment on the Pendaftaran step (#461): the method, then the QRIS code or the VA number, and its expiry. */
-.league-step-body > .league-pay, .league-step-body > .league-pay-wait { margin-top: 20px; }
-.league-pay > .app-notice { margin: 0 0 16px; }
+/* The captain's payment on the Pendaftaran step (#461), one state at a time (#756): its head (a pixel mark tinted by
+   the state, the state's name and one line), then the form, the code to pay, or what to do after it expired or failed. */
+.league-step-body > .league-pay { margin-top: 20px; container-type: inline-size; }
 .league-step-body > .league-test-price { margin: 0; }
 .league-team-facts .league-fact-wide { grid-column: 1 / -1; }
-.league-pay fieldset { border: 0; padding: 0; margin: 16px 0 0; min-width: 0; }
+.league-team-facts dd small { display: block; margin-top: 2px; font-size: 12px; font-weight: 400; line-height: 1.4; color: var(--muted); }
+.league-pay-head { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 4px 14px; align-items: center; }
+.league-pay-mark { grid-row: span 2; align-self: start; display: grid; place-items: center; width: 36px; height: 36px; border: 2px solid var(--ink); background: #e7eefa; color: var(--blue); box-shadow: 2px 2px 0 var(--ink); }
+.league-pay[data-state="expired"] .league-pay-mark { background: #fff0c5; color: #785511; }
+.league-pay[data-state="failed"] .league-pay-mark { background: #fde6e2; color: #b23729; }
+.league-pay[data-state="received"] .league-pay-mark { background: #dfeedd; color: #2e692e; }
+.league-pay-head h3 { margin: 0; font-size: 19px; font-weight: 600; line-height: 1.3; text-wrap: balance; }
+.league-pay-head p { max-width: 68ch; margin: 0; font-size: 14px; line-height: 1.6; }
+.league-pay-head + * { margin-top: 22px; }
+.league-pay > p { margin-bottom: 0; }
+.league-pay fieldset { border: 0; padding: 0; margin: 0; min-width: 0; }
 .league-pay .league-track span { display: grid; gap: 2px; }
 .league-pay .league-track small { font-size: 12px; font-weight: 400; color: var(--muted); }
-/* Each method's total and service fee (#611), and the breakdown above the QR or VA number. */
+/* Each method's total and service fee (#611). */
 .league-pay .league-track .league-pay-total { margin-top: 6px; font-size: 16px; font-weight: 600; }
-.league-pay > .league-pay-breakdown { margin: 0 0 16px; font-size: 14px; }
-.league-team-facts dd small { display: block; margin-top: 2px; font-size: 12px; font-weight: 400; line-height: 1.4; color: var(--muted); }
 .league-pay .select-field { margin-top: 16px; }
-.league-pay > .field-hint { margin: 14px 0 0; }
-.league-pay-wait { padding: 22px; border: 1px solid #d5dcd0; background: #fffefa; }
-.league-qris { display: grid; justify-items: center; gap: 12px; margin: 0; }
-.league-qris svg { display: block; width: min(100%, 280px); height: auto; border: 1px solid var(--line); }
-.league-qris figcaption { max-width: 36ch; font-size: 14px; text-align: center; }
-.league-pay .league-va { margin-top: 0; }
-.league-va-copy { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin: 12px 0 0; }
-.league-pay .league-deadline { display: flex; flex-wrap: wrap; gap: 4px 12px; margin: 16px 0 0; font-size: 14px; }
+.league-pay .field-hint, .league-pay .field-error { margin: 14px 0 0; }
+.league-pay-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 22px; margin-top: 18px; }
+.league-pay .league-pay-actions .button { margin-top: 0; }
+.league-pay-head + .league-pay-actions { margin-top: 22px; }
+.league-pay-actions .text-button { font-size: 14px; font-weight: 500; }
+.league-pay .league-pay-note strong { color: var(--ink); }
+/* The code to pay: on a phone the countdown, the QR or VA number, the breakdown and the note in one column; where the
+   panel is wide, the code on the left and the rest beside it. The last 30 seconds turn the clock red. */
+.league-pay-code { display: grid; gap: 20px; grid-template-areas: "timer" "code" "receipt" "note"; }
+.league-pay-timer { grid-area: timer; display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px; }
+.league-pay-clock { display: grid; gap: 5px; margin: 0; padding: 8px 14px 7px; border: 2px solid var(--ink); background: #fff; box-shadow: 3px 3px 0 var(--ink); }
+.league-pay-clock small { color: var(--muted); font: 400 10px/1 var(--font-vcr), var(--font-pixel), monospace; letter-spacing: .08em; text-transform: uppercase; }
+.league-pay-clock b { color: var(--ink); font: 400 30px/1 var(--font-vcr), var(--font-pixel), monospace; font-variant-numeric: tabular-nums; }
+.league-pay-timer[data-urgent="true"] .league-pay-clock { border-color: #b23729; box-shadow: 3px 3px 0 #b23729; }
+.league-pay-timer[data-urgent="true"] .league-pay-clock b { color: #b23729; }
+.league-pay-until { margin: 0; font-size: 14px; }
+.league-qris { grid-area: code; display: grid; justify-items: center; margin: 0; }
+.league-qris svg { display: block; width: min(100%, 280px); height: auto; padding: 10px; border: 2px solid var(--ink); background: #fff; }
+.league-va { grid-area: code; }
+.league-va .league-team-facts { margin: 0; }
+.league-va .league-va-number { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px; }
+.league-pay-receipt { grid-area: receipt; display: grid; gap: 6px; max-width: 420px; margin: 0; font-size: 14px; }
+.league-pay-receipt div { display: flex; justify-content: space-between; gap: 16px; }
+.league-pay-receipt dd { margin: 0; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.league-pay-receipt .league-pay-receipt-total { margin-top: 4px; padding-top: 10px; border-top: 2px dashed var(--ink); font-size: 17px; font-weight: 600; }
+.league-pay-code > .league-pay-note { grid-area: note; max-width: 68ch; margin: 0; }
+@container (max-width: 619px) { .league-pay-head p { grid-column: 1 / -1; } }
+@container (min-width: 620px) {
+  .league-pay-code { grid-template-columns: auto minmax(0, 1fr); grid-template-areas: "code timer" "code receipt" "code note"; align-content: start; column-gap: 32px; }
+  .league-pay-code:has(.league-va) { grid-template-columns: minmax(0, 1fr); grid-template-areas: "timer" "code" "receipt" "note"; }
+  .league-va .league-team-facts { grid-template-columns: minmax(0, 1fr) minmax(0, 2fr); }
+  .league-qris svg { width: 248px; }
+}
+/* After a failed try: what to do if it keeps failing. */
+.league-pay-help { margin-top: 24px; padding-top: 18px; border-top: 1px solid var(--line); }
+.league-pay-help h4 { margin: 0 0 8px; font-size: 14px; font-weight: 600; }
+.league-pay-help ul { display: grid; gap: 6px; max-width: 68ch; margin: 0; padding-left: 18px; list-style: square; font-size: 14px; line-height: 1.6; }
+.league-pay-help a { font-weight: 600; text-decoration: underline; text-underline-offset: 3px; }
 @media (min-width: 640px) {
   .league-daftar .app-panel { padding: 36px; }
   .league-tracks { grid-template-columns: repeat(3, minmax(0, 1fr)); }
@@ -1613,6 +1652,7 @@ body:has(.osd) .footer-bottom {
 .league-doc-reason { margin: 0 0 8px; padding: 10px 12px; background: #fff0c5; color: #5c410c; font-size: 14px; overflow-wrap: anywhere; }
 .league-doc input[type="file"] { width: 100%; min-width: 0; padding: 10px; border: 1px dashed var(--control-line); background: white; font: inherit; font-size: 14px; }
 .league-doc input[type="file"]:disabled { background: #f1f3ef; color: #5d655c; }
+.league-doc-replace { display: block; margin: 4px 0 6px; font-size: 14px; }
 .league-doc .field-hint { margin: 6px 0 0; }
 .league-works-again { margin: 0 0 8px; }
 .league-works-submit .league-works-unsent { margin: 0 0 12px; }
@@ -1698,7 +1738,7 @@ body:has(.osd) .footer-bottom {
  */
 /* The league's header (#512): slim, with the Tech League lockup, one primary button that follows the visitor, and a small menu (a <details>, so it opens without script) for the other links and the motion switch. */
 :root { --league-header: 56px; }
-.league-header { position: sticky; top: 0; z-index: 20; display: flex; align-items: center; gap: 10px; height: var(--league-header); padding: 0 var(--gutter); border-bottom: 1px solid #172d430c; background: var(--paper); }
+.league-header { position: sticky; top: var(--view-as-h); z-index: 20; display: flex; align-items: center; gap: 10px; height: var(--league-header); padding: 0 var(--gutter); border-bottom: 1px solid #172d430c; background: var(--paper); }
 .league-header-brand { display: flex; flex: none; align-items: center; gap: 14px; margin-right: auto; }
 /* The chapter's logo, a thin rule, then the league's lockup; phones narrower than 640 px keep the lockup alone. */
 .league-header-chapter { display: none; }
@@ -1843,7 +1883,7 @@ body:has(.osd) .footer-bottom {
 .league-ask-board .league-ask-gogo { --u: 1px; }
 @media (min-width: 900px) {
   .league-ask-board { grid-template-columns: auto minmax(0, 1fr); align-items: start; }
-  .league-ask-board .league-ask-gogo { --u: 2px; position: sticky; top: calc(var(--league-header) + 40px); }
+  .league-ask-board .league-ask-gogo { --u: 2px; position: sticky; top: calc(var(--league-header) + 40px + var(--view-as-h)); }
 }
 /* Tanya jawab: a header with the topics as jump links and Gogo, then each topic, its name beside its cards on wide screens. */
 .league-ask-page { padding-block: clamp(36px, 6vh, 64px) 96px; }
@@ -1865,7 +1905,7 @@ body:has(.osd) .footer-bottom {
 @media (min-width: 760px) { .league-ask-head .league-ask-gogo { --u: 2px; } }
 @media (min-width: 960px) {
   .league-ask-group { display: grid; grid-template-columns: 240px minmax(0, 1fr); align-items: start; column-gap: 48px; }
-  .league-ask-group h2 { position: sticky; top: calc(var(--league-header) + 28px); margin: 14px 0 0; }
+  .league-ask-group h2 { position: sticky; top: calc(var(--league-header) + 28px + var(--view-as-h)); margin: 14px 0 0; }
 }
 
 /* The home's category scenes lead to their pages (#549): the label carries an arrow, and a scene lifts under the pointer. */
@@ -1906,10 +1946,10 @@ body:has(.osd) .footer-bottom {
 .league-category-work li span { display: grid; place-items: center; flex: none; width: 32px; height: 32px; background: var(--track); color: #fff; font: 400 16px/1 var(--font-vcr), var(--font-pixel), monospace; }
 .league-category[data-color="yellow"] .league-category-work li span { color: var(--ink); }
 .league-category-object { flex: none; }
-.league-category-chips { display: flex; flex-wrap: wrap; gap: 10px; margin: 16px 0 0; padding: 0; list-style: none; }
-.league-category-chips li { padding: 9px 14px 7px; border: 2px solid var(--ink); background: #fff; font: 400 15px/1 var(--font-vcr), var(--font-pixel), monospace; text-transform: uppercase; }
-.league-category-chips li:nth-child(4n + 1) { box-shadow: 3px 3px 0 var(--google-blue); } .league-category-chips li:nth-child(4n + 2) { box-shadow: 3px 3px 0 var(--red); }
-.league-category-chips li:nth-child(4n + 3) { box-shadow: 3px 3px 0 var(--yellow); } .league-category-chips li:nth-child(4n) { box-shadow: 3px 3px 0 var(--green); }
+.league-category-about { display: grid; gap: 10px; max-width: 760px; }
+.league-category-body .league-category-about h3 { margin: 18px 0 0; } .league-category-body .league-category-about h3:first-child { margin-top: 0; }
+.league-category-about p, .league-category-about ol { margin: 0; color: var(--muted); font-size: 16px; line-height: 1.65; }
+.league-category-about ol { display: grid; gap: 6px; padding-left: 22px; }
 .league-category-facts { display: grid; gap: 12px; margin: 0; }
 .league-category-facts div { padding: 16px 18px; border: 2px solid var(--ink); background: #fff; }
 .league-category-facts dt { margin-bottom: 8px; color: var(--muted); font: 400 12px/1 var(--font-vcr), var(--font-pixel), monospace; letter-spacing: .08em; text-transform: uppercase; }
@@ -1928,7 +1968,7 @@ body:has(.osd) .footer-bottom {
 .league-category-body h3 { margin: 28px 0 12px; font: 400 18px/1 var(--font-vcr), var(--font-pixel), monospace; letter-spacing: .04em; text-transform: uppercase; }
 .league-category-line strong, .league-category-note strong { color: var(--ink); }
 .league-category-rules { display: grid; gap: 12px; margin: 0; padding: 0; list-style: none; counter-reset: rule; }
-.league-category-rules li { display: grid; gap: 6px; padding: 16px 18px 16px 60px; position: relative; border: 2px solid var(--ink); background: #fff; color: var(--muted); font-size: 15px; line-height: 1.55; counter-increment: rule; }
+.league-category-rules li { display: grid; align-content: start; gap: 6px; padding: 16px 18px 16px 60px; position: relative; border: 2px solid var(--ink); background: #fff; color: var(--muted); font-size: 15px; line-height: 1.55; counter-increment: rule; }
 .league-category-rules li::before { position: absolute; top: 14px; left: 16px; display: grid; place-items: center; width: 30px; height: 30px; background: var(--track); color: #fff; font: 400 15px/1 var(--font-vcr), var(--font-pixel), monospace; content: counter(rule); }
 .league-category[data-color="yellow"] .league-category-rules li::before { color: var(--ink); }
 .league-category-rules strong { color: var(--ink); font-size: 16px; }
@@ -1938,6 +1978,7 @@ body:has(.osd) .footer-bottom {
 .league-category-criteria > p { color: var(--muted); font-size: 13px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; }
 .league-category-criteria div { display: grid; gap: 6px; }
 .league-category-criteria dt { font-size: 15px; font-weight: 500; line-height: 1.35; }
+.league-category-criteria dt small { display: block; margin-top: 4px; color: var(--muted); font-size: 13.5px; font-weight: 400; line-height: 1.5; }
 .league-category-criteria dd { display: flex; align-items: center; gap: 10px; margin: 0; font: 400 15px/1 var(--font-vcr), var(--font-pixel), monospace; }
 .league-category-criteria dd span { width: calc(var(--weight) * 80%); height: 12px; background: var(--track); box-shadow: 2px 2px 0 var(--ink); }
 .league-category-prizes { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; margin: 0; padding: 0; list-style: none; }
@@ -2033,7 +2074,7 @@ body:has(.osd) .footer-bottom {
 .league-partner-section h2::before { width: 40px; height: 6px; background: var(--google-blue); content: ""; }
 .league-partner-line { max-width: 66ch; margin-top: 16px; color: var(--muted); font-size: clamp(15px, 1.3vw, 18px); line-height: 1.6; }
 .league-partner-section h3 { margin: 44px 0 14px; font: 700 20px/1.2 var(--font-space), sans-serif; letter-spacing: -.01em; }
-.league-partner-figures, .league-partner-categories, .league-partner-chips, .league-partner-dates, .league-partner-targets, .league-partner-profile, .league-partner-reach { margin: 0; padding: 0; list-style: none; }
+.league-partner-figures, .league-partner-categories, .league-partner-dates, .league-partner-targets, .league-partner-profile, .league-partner-reach { margin: 0; padding: 0; list-style: none; }
 .league-partner-figures { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; margin-top: 32px; }
 .league-partner-figures li, .league-partner-stat, .league-partner-targets li { display: grid; align-content: start; gap: 4px; padding: clamp(16px, 2vw, 24px); background: var(--c); color: #fff; }
 .league-partner-figures li { min-height: clamp(150px, 16vw, 210px); }
@@ -2049,9 +2090,7 @@ body:has(.osd) .footer-bottom {
 .league-partner-categories strong { display: flex; align-items: center; gap: 8px; padding: 6px 18px 16px; background: var(--c); color: #fff; font-size: 18px; }
 .league-partner-categories [data-color="yellow"] b, .league-partner-categories [data-color="yellow"] strong { color: var(--ink); }
 .league-partner-categories span { padding: 14px 18px 18px; font-size: 15px; font-weight: 500; line-height: 1.5; }
-.league-partner-chips { display: flex; flex-wrap: wrap; gap: 10px; }
-.league-partner-chips li { padding: 14px 20px; background: var(--c); color: #fff; font-size: 15px; font-weight: 600; }
-.league-partner-chips [data-color="yellow"] { color: var(--ink); }
+.league-partner-theme { display: inline-block; margin: 0; padding: 14px 20px; background: var(--ink); color: #fff; font-size: 17px; font-weight: 600; line-height: 1.4; box-shadow: 4px 4px 0 var(--google-blue); }
 .league-partner-dates { display: grid; gap: 10px; margin-bottom: 20px; }
 .league-partner-dates li { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 14px; padding: 12px 16px 10px; border: 2px solid var(--ink); border-left-width: 8px; background: #fff; }
 .league-partner-dates time { color: var(--blue); font: 400 22px/1 var(--font-vcr), var(--font-pixel), monospace; text-transform: uppercase; }
@@ -2206,7 +2245,7 @@ body:has(.osd) .footer-bottom {
  * below it.
  */
 .league-portal { position: relative; background: #0d1d2e; color: #fff; }
-.league-portal-stage { position: sticky; top: var(--league-header); isolation: isolate; display: grid; place-content: center; justify-items: center; gap: clamp(14px, 3vh, 32px); height: calc(100svh - var(--league-header)); min-height: 440px; padding: 24px var(--gutter); overflow: hidden; text-align: center; }
+.league-portal-stage { position: sticky; top: calc(var(--league-header) + var(--view-as-h)); isolation: isolate; display: grid; place-content: center; justify-items: center; gap: clamp(14px, 3vh, 32px); height: calc(100svh - var(--league-header) - var(--view-as-h)); min-height: 440px; padding: 24px var(--gutter); overflow: hidden; text-align: center; }
 .league-portal h2 { --edge: clamp(3px, .36vw, 6px); position: relative; font: 400 min(14vw, max(64px, 9vw), 150px)/.95 var(--font-vcr), var(--font-pixel), monospace; letter-spacing: 0; text-transform: uppercase; text-wrap: balance; text-shadow: var(--edge) 0 #0d1d2e, calc(-1 * var(--edge)) 0 #0d1d2e, 0 var(--edge) #0d1d2e, 0 calc(-1 * var(--edge)) #0d1d2e, var(--edge) var(--edge) #0d1d2e, calc(-1 * var(--edge)) var(--edge) #0d1d2e, var(--edge) calc(-1 * var(--edge)) #0d1d2e, calc(-1 * var(--edge)) calc(-1 * var(--edge)) #0d1d2e, calc(2 * var(--edge)) calc(2 * var(--edge)) #0d1d2e; }
 .league-portal-blocks { position: absolute; inset: 0; z-index: -1; pointer-events: none; }
 .league-portal-blocks i { --c: var(--google-blue); position: absolute; top: 50%; left: 50%; width: calc(var(--w) * 1vmax); height: calc(var(--h) * 1vmax); margin: calc(var(--h) * -.5vmax) 0 0 calc(var(--w) * -.5vmax); background: color-mix(in srgb, var(--c) calc(var(--light) * 100%), #0d1d2e); transform: translate(calc(var(--x) * var(--to) * 1vmax), calc(var(--y) * var(--to) * 1vmax)) scale(var(--to)); }
@@ -2318,3 +2357,102 @@ body:has(.osd) .footer-bottom {
 @keyframes portal-fly { from { transform: translate(calc(var(--x) * 1vmax), calc(var(--y) * 1vmax)); } }
 @keyframes portal-door { from { transform: none; } }
 @keyframes portal-out { 0% { transform: none; animation-timing-function: cubic-bezier(.6, 0, .9, .4); } 62% { opacity: 1; transform: scale(30); } 100% { opacity: 0; transform: scale(30); } }
+/* The hero's button before registration opens (Aldio, 7 December 2026): the time it opens, as text in the button's place. */
+.league-action-soon { border-style: dashed; background: var(--paper); color: var(--muted); box-shadow: none; cursor: default; }
+.league-action-soon:hover { background: var(--paper); }
+.league-daftar-soon .league-countdown { justify-items: start; margin: 18px 0 6px; }
+.league-daftar-soon .league-actions { flex-wrap: wrap; align-items: center; }
+
+/*
+ * The league's maintenance popup: a sign on paper in the league's pixel world, ink border and the hard ink shadow its
+ * countdown units carry, over a dimmed page. It rises once into place; with motion off it simply appears.
+ */
+.league-maintenance { width: min(440px, calc(100vw - 32px)); max-height: calc(100svh - 32px); margin: auto; padding: 28px 24px 24px; overflow: auto; border: 2px solid var(--ink); background-color: var(--paper); background-image: var(--paper-grid); background-size: 20px 20px; color: var(--ink); box-shadow: 6px 6px 0 var(--ink); text-align: center; }
+.league-maintenance::backdrop { background: #172d43a6; }
+.league-maintenance[open] { animation: league-maintenance-in .32s cubic-bezier(.16, 1, .3, 1) both; }
+@keyframes league-maintenance-in { from { opacity: 0; transform: translateY(12px); } }
+[data-motion="off"] .league-maintenance[open] { animation: none; }
+@media (prefers-reduced-motion: reduce) { .league-maintenance[open] { animation: none; } }
+.league-maintenance-sign { display: grid; place-items: center; width: 56px; height: 56px; margin: 0 auto 18px; border: 2px solid var(--ink); background: #fbbc04; color: var(--ink); box-shadow: 3px 3px 0 var(--ink); }
+.league-maintenance h2 { margin: 0 0 10px; font: 400 clamp(22px, 6vw, 28px)/1.1 var(--font-vcr), var(--font-pixel), monospace; letter-spacing: .02em; text-transform: uppercase; text-wrap: balance; }
+.league-maintenance p { margin: 0 auto; max-width: 36ch; color: #34475a; line-height: 1.55; text-wrap: pretty; }
+.league-maintenance-until { display: grid; justify-items: center; gap: 6px; margin: 20px 0 22px; padding: 14px 12px; border: 2px solid var(--ink); background: #fff; }
+.league-maintenance-until span { color: var(--muted); font: 400 11px/1 var(--font-vcr), var(--font-pixel), monospace; letter-spacing: .08em; text-transform: uppercase; }
+.league-maintenance-until strong { font-weight: 600; font-variant-numeric: tabular-nums; }
+.league-maintenance-until small { color: var(--blue); font: 400 13px/1 var(--font-vcr), var(--font-pixel), monospace; text-transform: uppercase; }
+.league-maintenance .button { width: 100%; justify-content: center; }
+.league-maintenance .league-maintenance-price { margin: -6px auto 22px; font-size: 13px; line-height: 1.5; }
+.league-maintenance-price strong { color: var(--ink); font-weight: 600; white-space: nowrap; }
+/*
+ * A wave's last day (#825): a yellow strip over the league's home, and a panel on Dashboard Peserta, with the wave's
+ * end, its price, the time left in VCR capitals and the way to register.
+ */
+.league-wave-ends { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 6px 20px; padding: 10px var(--gutter, 16px); border-bottom: 2px solid var(--ink); background: var(--yellow); color: var(--ink); font-size: 14px; line-height: 1.45; text-align: center; }
+.league-wave-ends p { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 2px 14px; margin: 0; }
+@media (max-width: 599px) { .league-wave-ends { gap: 6px; padding-block: 8px; font-size: 13px; } .league-wave-ends strong { font-size: 14px; } }
+.league-wave-ends strong { font: 400 15px/1.2 var(--font-vcr), var(--font-pixel), monospace; letter-spacing: .02em; text-transform: uppercase; }
+.league-wave-ends-time { padding: 2px 6px; background: var(--ink); color: var(--yellow); font: 400 12px/1.2 var(--font-vcr), var(--font-pixel), monospace; letter-spacing: .04em; text-transform: uppercase; font-variant-numeric: tabular-nums; }
+.league-wave-ends a { display: inline-flex; align-items: center; gap: 6px; color: var(--ink); font-weight: 600; text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 4px; }
+.league-wave-ends a:focus-visible { outline: 2px solid var(--ink); outline-offset: 3px; }
+.league-daftar .league-wave-ends { justify-content: space-between; margin: 0 0 24px; padding: 12px 16px; border: 2px solid var(--ink); box-shadow: 3px 3px 0 var(--ink); text-align: left; }
+.league-daftar .league-wave-ends p { justify-content: flex-start; }
+/*
+ * "Lihat sebagai" (#804, ADR 0024): while staff view the site as someone, write controls stay visible as the member has
+ * them, dimmed, and one tooltip explains why on hover, focus or press.
+ */
+:root [data-view-as-locked] { cursor: not-allowed; opacity: .5; }
+.view-as-tip { position: fixed; z-index: 950; max-width: min(320px, calc(100vw - 16px)); padding: 5px 9px; color: #fff; background: var(--ink); font: 500 12px/1.4 var(--font-body), sans-serif; pointer-events: none; }
+.view-as-tip[hidden] { display: none; }
+@media (forced-colors: active) { .view-as-tip { border: 1px solid CanvasText; } }
+/*
+ * "Lihat sebagai" (#804, ADR 0024). While staff view the site as a member or a role, an ink bar with a yellow rule sits
+ * on top of every signed-in page on both hosts, above the page's own header and dialogs: one row on wide screens, and
+ * on phones the name and Selesai above the facts. The page under it stays the member's, with its write controls dimmed.
+ */
+.view-as-bar {
+  position: fixed;
+  inset: 0 0 auto;
+  z-index: 900;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  grid-template-areas: "who facts end";
+  align-items: center;
+  gap: 4px 24px;
+  min-height: 48px;
+  padding: 6px max(16px, env(safe-area-inset-right)) 6px max(16px, env(safe-area-inset-left));
+  color: var(--paper);
+  background: var(--ink);
+  border-bottom: 3px solid var(--yellow);
+  font: 400 13px/1.4 var(--font-body), sans-serif;
+}
+.view-as-bar[data-allowed="false"] { border-bottom-color: var(--red); }
+.view-as-bar :focus-visible { outline: 3px solid var(--yellow); outline-offset: 2px; }
+.view-as-who { grid-area: who; display: flex; align-items: center; gap: 10px; min-width: 0; }
+.view-as-who p { margin: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.view-as-who strong { font-weight: 600; }
+.view-as-icon { flex: none; display: grid; color: var(--yellow); }
+.view-as-kind, .view-as-reason, .view-as-note { color: #c5ced6; }
+.view-as-facts { grid-area: facts; display: flex; align-items: center; gap: 14px; min-width: 0; }
+.view-as-chip { flex: none; padding: 1px 8px; color: var(--ink); background: var(--yellow); font-size: 12px; font-weight: 600; }
+.view-as-bar[data-allowed="false"] .view-as-chip { background: #ffd9d4; }
+.view-as-time { flex: none; font-weight: 600; font-variant-numeric: tabular-nums; }
+.view-as-reason, .view-as-note { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.view-as-link { flex: none; display: inline-flex; align-items: center; gap: 6px; margin-left: auto; text-decoration: underline; text-underline-offset: 3px; }
+.view-as-link:hover { color: #fff; text-decoration-color: var(--yellow); }
+.view-as-end { grid-area: end; min-height: 36px; padding: 0 18px; color: var(--ink); background: var(--paper); border: 0; font-weight: 600; }
+.view-as-end:hover { background: #fff; }
+.view-as-end:disabled { cursor: progress; opacity: .75; }
+.view-as-error { grid-column: 1 / -1; margin: 0; color: #ffc9c2; }
+/* On a phone, two short rows: the kind and the reason give way (the reason stays in the log and for screen readers). */
+@media (max-width: 720px) {
+  .view-as-bar { grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "who end" "facts facts"; column-gap: 12px; padding-block: 8px 10px; }
+  .view-as-facts { gap: 12px; }
+  .view-as-kind { display: none; }
+  .view-as-reason { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+}
+/* Said once when a view ends, where the bar was. */
+.view-as-ended { position: fixed; z-index: 900; top: 12px; left: 50%; max-width: calc(100vw - 32px); margin: 0; padding: 10px 16px; color: var(--paper); background: var(--ink); border-bottom: 3px solid var(--green); font: 500 13px/1.4 var(--font-body), sans-serif; transform: translateX(-50%); }
+@media (forced-colors: active) {
+  .view-as-bar, .view-as-ended { border-bottom-color: CanvasText; }
+  .view-as-chip { border: 1px solid CanvasText; }
+}

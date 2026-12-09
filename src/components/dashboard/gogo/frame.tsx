@@ -6,7 +6,8 @@ import type { ReactNode } from "react";
 import { useQuery } from "convex/react";
 import { api } from "../../../../convex/_generated/api";
 import { relativeLabel, useNow } from "../shared";
-import { isStaff, useDashboardViewer } from "../viewer";
+import { can, useDashboardViewer } from "../viewer";
+import { NoAccess } from "../no-access";
 
 /** The Gogo page's tabs, one route each (#405). */
 export const gogoTabs = [
@@ -28,15 +29,13 @@ function SyncStatus() {
   return <p className="dash-gogo-sync" data-state="seen" role="status"><span className="status-dot" />Gogo terakhir tersambung {relativeLabel(overview.lastSeenAt, now)}. Perubahan sampai ke Gogo dalam sekitar satu menit.</p>;
 }
 
-/** Staff only: the intro, the sync status and the tabs around each Gogo page. Members' /memori notes are never here. */
+/** Staff and Moderator Discord (#673): the intro, the sync status and the tabs around each Gogo page. Members' /memori notes are never here. */
 export function GogoFrame({ children }: { children: ReactNode }) {
   const viewer = useDashboardViewer();
   const pathname = usePathname();
-  if (!isStaff(viewer)) {
-    return <div className="app-empty"><h1>Khusus pengurus.</h1><p>Pengaturan Gogo, bot Discord GDGoC IPB, hanya bisa dibuka admin dan pemilik.</p></div>;
-  }
+  if (!can(viewer, "gogo.manage")) return <NoAccess permission="gogo.manage" />;
   return <>
-    <div className="dash-intro"><p className="eyebrow">KELOLA · GOGO</p><h1>Gogo.</h1>
+    <div className="dash-intro"><h1>Gogo.</h1>
       <p>Ingatan komunitas yang dipelajari Gogo, siapa yang boleh mengajarinya, di channel mana ia membaca, dan seberapa banyak ia menjawab. Catatan Memori milik member tetap di Gogo dan tidak pernah tampil di sini.</p>
       <SyncStatus /></div>
     <nav className="dash-tabs dash-gogo-tabs" aria-label="Bagian Gogo">

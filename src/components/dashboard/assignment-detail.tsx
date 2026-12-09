@@ -3,11 +3,11 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
-import { useConvex, useMutation, usePaginatedQuery, useQuery } from "convex/react";
+import { useConvex, useMutation, useQuery } from "convex/react";
 import type { FunctionReturnType } from "convex/server";
 import { api } from "../../../convex/_generated/api";
 import type { Doc } from "../../../convex/_generated/dataModel";
-import { assignmentAudience, assignmentLimits, assignmentMaxScore, assignmentPath, matchesRubric, scoreLabel, type RubricCriterion, type RubricScore } from "@/lib/assignment";
+import { assignmentAudience, assignmentLimits, assignmentMaxScore, assignmentPath, matchesRubric, scoreLabel, submissionFilterLabels, submissionFilters, type RubricCriterion, type RubricScore, type SubmissionFilter } from "@/lib/assignment";
 import { exportFileName, submissionsCsv, type ExportRow } from "@/lib/assignment-export";
 import { readableError } from "@/lib/draft-session";
 import { editorDoc, richText, type RichDoc } from "@/lib/rich-text";
@@ -20,7 +20,12 @@ import { RichTextView } from "../rich-text-view";
 import { RichTextEditor } from "./rich-text-editor";
 import { SubmissionForm, type SubmissionActions } from "./submission-form";
 import { PixelIcon } from "../pixel-icons";
+import { Pagination, useKeptResult } from "./data-table";
+import { DEFAULT_PAGE_SIZE, pageSizes } from "@/lib/member-table";
+import { ListEmpty, ListSearch, StateTabs, useListParams, useServerPage } from "./list-tools";
+import { MemberPicker, memberSearchMin } from "./member-picker";
 import { FlagBadge, FlagSolves, FlagStats, FlagSummary, MemberFlag, SolveBadge, type Challenge } from "./flag-task";
+import { Breadcrumbs } from "./breadcrumbs";
 
 type Detail = NonNullable<FunctionReturnType<typeof api.assignments.get>>;
 
@@ -35,7 +40,7 @@ export function AssignmentDetail({ id }: { id: string }) {
   if (!data) return <MissingAssignment />;
   const { assignment } = data;
   return <>
-    <Link className="text-button app-back" href="/dashboard/tugas"><PixelIcon name="arrow-left" size={24} />{data.canReview ? "Kelola tugas" : "Semua tugas"}</Link>
+    <Breadcrumbs trail={[{ label: data.canReview ? "Kelola tugas" : "Tugas", href: "/dashboard/tugas" }, { label: assignment.title }]} />
     <article className="dash-assignment" aria-labelledby="assignment-title">
       <div className="app-record-top"><AssignmentStatusBadge status={assignment.status} />{assignment.kind === "flag" && <FlagBadge />}{data.canReview && <AudienceBadge audience={assignmentAudience(assignment)} cohort={data.cohort} cohortRoles={assignment.cohortRoles} />}{!data.canReview && data.challenge && <SolveBadge points={data.challenge.mine?.points ?? null} />}{!data.canReview && !data.challenge && <SubmissionBadge submittedAt={data.submission?.submittedAt ?? null} late={data.submission?.late ?? false} />}{!data.canReview && data.submission && <ScoreBadge score={data.submission.score} maxScore={assignmentMaxScore(assignment)} reviewedAt={data.submission.reviewedAt} stale={data.submission.stale} revisionRequestedAt={data.submission.revisionRequestedAt} />}</div>
       <h1 id="assignment-title">{assignment.title}</h1>
@@ -106,24 +111,23 @@ function AssignmentReviewers({ assignment, reviewers }: { assignment: Doc<"assig
   const setReviewer = useMutation(api.assignments.setReviewer);
   const [search, setSearch] = useState("");
   const term = search.trim();
-  const found = useQuery(api.dashboard.members, term.length >= 2 ? { search: term, filters: {}, page: 1, pageSize: 6 } : "skip");
+  const found = useQuery(api.assignments.reviewerOptions, term.length >= memberSearchMin ? { id: assignment._id, search: term } : "skip");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  async function change(ownerId: string, reviewer: boolean) {
+  async function remove(ownerId: string) {
     setBusy(true); setError("");
-    try { await setReviewer({ id: assignment._id, ownerId, reviewer }); if (reviewer) setSearch(""); }
+    try { await setReviewer({ id: assignment._id, ownerId, reviewer: false }); }
     catch (cause) { setError(readableError(cause)); }
     finally { setBusy(false); }
   }
-  const candidates = (found?.rows ?? []).filter((row) => row.role === "member" && row.active && !reviewers.some((reviewer) => reviewer.ownerId === row.ownerId));
   return <section className="dash-reviewers" aria-labelledby="reviewers-title">
     <div className="app-section-heading"><div><p className="eyebrow">PENILAI</p><h2 id="reviewers-title">Penilai tugas ini</h2></div><span className="app-small">Admin dan pemilik selalu bisa menilai.</span></div>
     <p className="app-small">Penilai bisa melihat kiriman, memberi nilai, dan meminta revisi untuk tugas ini saja, tanpa email member dan tanpa akses admin.</p>
-    {reviewers.length > 0 && <ul className="dash-reviewer-list">{reviewers.map((reviewer) => <li key={reviewer.ownerId}><span>{reviewer.name}</span><button type="button" className="text-button text-danger" disabled={busy} onClick={() => void change(reviewer.ownerId, false)} aria-label={`Hapus ${reviewer.name} dari penilai`}>Hapus</button></li>)}</ul>}
-    <div className="app-field"><label htmlFor="reviewer-search">Tambah penilai</label><input id="reviewer-search" type="search" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Cari nama member" /></div>
-    {term.length >= 2 && (found === undefined ? <p className="app-small" role="status">Mencari…</p> : !candidates.length ? <p className="app-small">Tidak ada member aktif yang cocok.</p>
-      : <ul className="dash-reviewer-list">{candidates.map((row) => <li key={row.ownerId}><span>{row.fullName}<small className="app-small"> · {row.campus}</small></span><button type="button" className="text-button" disabled={busy} onClick={() => void change(row.ownerId, true)}>Tambahkan</button></li>)}</ul>)}
+    {reviewers.length > 0 && <ul className="dash-reviewer-list">{reviewers.map((reviewer) => <li key={reviewer.ownerId}><span>{reviewer.name}</span><button type="button" className="text-button text-danger" disabled={busy} onClick={() => void remove(reviewer.ownerId)} aria-label={`Hapus ${reviewer.name} dari penilai`}>Hapus</button></li>)}</ul>}
     {error && <p className="field-error" role="alert">{error}</p>}
+    <MemberPicker id="reviewer-search" label="Tambah penilai" noun="penilai" search={search} onSearchChange={setSearch} found={found}
+      onAdd={(ownerId) => setReviewer({ id: assignment._id, ownerId, reviewer: true })}
+      emptyText="Tidak ada member aktif dengan nama itu yang bisa ditambahkan. Penilai tugas ini dan yang sudah bisa menilai lewat perannya tidak muncul." />
   </section>;
 }
 
@@ -156,24 +160,59 @@ function StaffControls({ assignment }: { assignment: Doc<"assignments"> }) {
   </section>;
 }
 
-type SubmissionRow = FunctionReturnType<typeof api.assignments.submissions>["page"][number];
+type SubmissionRow = FunctionReturnType<typeof api.assignments.submissions>["rows"][number];
 
+const count = new Intl.NumberFormat("id-ID");
+const submissionSpec = { review: submissionFilters };
+const emptyReviewTabs: Record<Exclude<SubmissionFilter, "all">, [string, string]> = {
+  waiting: ["Semua kiriman sudah dinilai.", "Kiriman baru, dan kiriman yang diperbarui setelah dinilai, menunggu di sini."],
+  reviewed: ["Belum ada kiriman yang dinilai.", "Kiriman pindah ke sini setelah diberi nilai atau umpan balik."],
+  revision: ["Tidak ada revisi yang diminta.", "Kiriman yang diminta revisi menunggu di sini sampai member mengirim ulang."],
+};
+
+/**
+ * A task's submissions for its reviewers, a page at a time (#685): newest first, by review state with counts, and
+ * searchable by name, with the search, tab and page in the URL. A review that moves a submission out of the open tab is
+ * confirmed above the list, and focus returns to the list's heading, since the submission and its form leave the page.
+ */
 function SubmissionList({ assignment, now }: { assignment: Doc<"assignments">; now: number }) {
-  const list = usePaginatedQuery(api.assignments.submissions, { id: assignment._id }, { initialNumItems: 20 });
+  const list = useListParams(submissionSpec);
+  const { search, filters: { review }, page, pageSize } = list.state;
+  const { data, reloading } = useKeptResult(useQuery(api.assignments.submissions, { id: assignment._id, search, review, page, pageSize }));
+  useServerPage(list, data && !reloading ? data.page : undefined);
+  const top = useRef<HTMLUListElement>(null);
+  const heading = useRef<HTMLHeadingElement>(null);
+  const where = `${search}|${review}|${page}|${pageSize}`;
+  const [moved, setMoved] = useState<{ id: string; message: string; where: string } | null>(null);
+  const left = moved && moved.where === where && data && !reloading && !data.rows.some((row) => row._id === moved.id) ? moved.message : "";
+  useEffect(() => {
+    if (left && (!document.activeElement || document.activeElement === document.body)) heading.current?.focus();
+  }, [left]);
   const maxScore = assignmentMaxScore(assignment);
-  const reviewed = list.results.filter((item) => item.reviewedAt !== null && !item.stale && item.revisionRequestedAt === null).length;
-  const revising = list.results.filter((item) => item.revisionRequestedAt !== null).length;
-  return <section className="dash-submissions-section" aria-labelledby="submissions-title"><div className="app-section-heading"><div><p className="eyebrow">KIRIMAN MEMBER</p><h2 id="submissions-title">Kiriman</h2></div>{list.status !== "LoadingFirstPage" && <div className="dash-submissions-summary"><span className="app-small">{list.results.length}{list.status === "CanLoadMore" ? "+" : ""} kiriman · {list.results.filter((item) => item.late).length} terlambat · {reviewed} dinilai{revising ? ` · ${revising} revisi diminta` : ""}</span>{list.results.length > 0 && <ExportButton assignment={assignment} />}</div>}</div>
-    {list.status === "LoadingFirstPage" ? <LoadingPanel label="Memuat kiriman…" /> : !list.results.length ? <div className="app-empty"><h3>Belum ada kiriman.</h3><p>{assignment.status === "draft" ? "Buka tugas ini agar member bisa mulai mengumpulkan." : assignment.dueAt === undefined || assignment.dueAt > now ? "Kiriman member akan muncul di sini secara otomatis." : "Tenggat sudah lewat dan belum ada member yang mengirim."}</p></div>
-      : <ul className="dash-submissions">{list.results.map((item) => <li key={item._id} className="app-panel">
-        <div className="app-record-top"><div><strong>{item.name}</strong><span className="app-small">{[item.email, item.campus].filter(Boolean).join(" · ")}</span></div><span className="app-inline-badges"><SubmissionBadge submittedAt={item.submittedAt} late={item.late} /><ScoreBadge score={item.score} maxScore={maxScore} reviewedAt={item.reviewedAt} stale={item.stale} revisionRequestedAt={item.revisionRequestedAt} /></span></div>
-        <p className="app-small">Dikirim {dateLabel(item.submittedAt)}</p>
-        {item.answer && <RichTextView className="dash-answer" json={item.answerDoc} text={item.answer} />}
-        {item.files.length > 0 && <ul className="dash-file-list" aria-label={`Lampiran dari ${item.name}`}>{item.files.map((file) => <li key={file._id}><FileLink file={file} /></li>)}</ul>}
-        <ReviewForm key={`${item._id}:${item.revision}`} item={item} maxScore={maxScore} rubric={assignment.rubric ?? null} />
-      </li>)}</ul>}
-    {list.status === "CanLoadMore" && <button className="button button-quiet app-load-more" onClick={() => list.loadMore(20)}>Muat kiriman lainnya</button>}
-    {list.status === "LoadingMore" && <p role="status">Memuat kiriman…</p>}
+  return <section className="dash-submissions-section" aria-labelledby="submissions-title"><div className="app-section-heading"><div><p className="eyebrow">KIRIMAN MEMBER</p><h2 id="submissions-title" ref={heading} tabIndex={-1}>Kiriman</h2></div>{data && <div className="dash-submissions-summary"><span className="app-small">{count.format(data.submitted)} kiriman · {count.format(data.late)} terlambat</span>{data.submitted > 0 && <ExportButton assignment={assignment} />}</div>}</div>
+    {data === undefined ? <LoadingPanel label="Memuat kiriman…" /> : !data.submitted ? <div className="app-empty"><h3>Belum ada kiriman.</h3><p>{assignment.status === "draft" ? "Buka tugas ini agar member bisa mulai mengumpulkan." : assignment.dueAt === undefined || assignment.dueAt > now ? "Kiriman member akan muncul di sini secara otomatis." : "Tenggat sudah lewat dan belum ada member yang mengirim."}</p></div> : <>
+      <div className="dash-toolbar dash-review-toolbar" role="search" aria-label="Cari kiriman">
+        <ListSearch id="submission-search" label="Cari nama member" value={list.input} onChange={list.setInput} />
+      </div>
+      <StateTabs label="Status penilaian" value={review} onChange={(value) => list.filter("review", value)}
+        tabs={submissionFilters.map((value) => ({ value, label: submissionFilterLabels[value], count: data.counts[value] }))} />
+      <p className="app-small dash-list-moved" role="status">{left}</p>
+      {!data.total ? (search || review === "all"
+        ? <ListEmpty title="Tidak ada kiriman yang cocok." onReset={list.reset}>Tidak ada nama member yang cocok dengan “{search}”{review !== "all" && ` di tab “${submissionFilterLabels[review]}”`}.</ListEmpty>
+        : <ListEmpty title={emptyReviewTabs[review][0]}>{emptyReviewTabs[review][1]}</ListEmpty>)
+        : <>
+          <ul ref={top} className="dash-submissions" aria-busy={reloading}>{data.rows.map((item) => <li key={item._id} className="app-panel">
+            <div className="app-record-top"><div><strong>{item.name}</strong><span className="app-small">{[item.email, item.campus].filter(Boolean).join(" · ")}</span></div><span className="app-inline-badges"><SubmissionBadge submittedAt={item.submittedAt} late={item.late} /><ScoreBadge score={item.score} maxScore={maxScore} reviewedAt={item.reviewedAt} stale={item.stale} revisionRequestedAt={item.revisionRequestedAt} /></span></div>
+            <p className="app-small">Dikirim {dateLabel(item.submittedAt)}</p>
+            {item.answer && <RichTextView className="dash-answer" json={item.answerDoc} text={item.answer} />}
+            {item.files.length > 0 && <ul className="dash-file-list" aria-label={`Lampiran dari ${item.name}`}>{item.files.map((file) => <li key={file._id}><FileLink file={file} /></li>)}</ul>}
+            <ReviewForm key={`${item._id}:${item.revision}`} item={item} maxScore={maxScore} rubric={assignment.rubric ?? null}
+              onDone={review === "all" ? undefined : (message) => setMoved({ id: item._id, message: `${item.name}: ${message} Kiriman ini tidak lagi di tab “${submissionFilterLabels[review]}”.`, where })} />
+          </li>)}</ul>
+          <Pagination label="Halaman kiriman" noun="kiriman" page={data.page} pageCount={data.pageCount} pageSize={data.pageSize} total={data.total}
+            onPage={(next) => list.turnPage(next, top)} onPageSize={(size) => list.go({ pageSize: size, page: 1 })} />
+        </>}
+    </>}
   </section>;
 }
 
@@ -210,33 +249,61 @@ function ExportButton({ assignment }: { assignment: Doc<"assignments"> }) {
 }
 
 /**
- * Who has not submitted, with a copyable "Nama — email" list for a reminder. Emails come for staff only. A cohort task counts
- * its participants from the roster, so someone who has not signed in yet shows as "Belum masuk".
+ * Who has not submitted, a page at a time by name (#685), with "Salin daftar" copying everyone as "Nama — email" lines for
+ * a reminder. Emails come for staff only. A cohort task counts its participants from the roster, so someone who has not
+ * signed in yet shows as "Belum masuk". The page is kept here rather than in the URL, which the submissions above use.
  */
 function MissingList({ assignment }: { assignment: Doc<"assignments"> }) {
-  const data = useQuery(api.assignments.missing, { id: assignment._id });
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(DEFAULT_PAGE_SIZE);
+  const { data, reloading } = useKeptResult(useQuery(api.assignments.missing, { id: assignment._id, page, pageSize }));
+  const convex = useConvex();
+  const top = useRef<HTMLUListElement>(null);
   const who = assignment.cohortId ? "peserta" : "member";
-  const [copied, setCopied] = useState<"idle" | "copied" | "failed">("idle");
+  const [copied, setCopied] = useState<"idle" | "busy" | "copied" | "failed">("idle");
+  // The whole list as text, shown to select by hand when the browser refuses to copy.
+  const [manual, setManual] = useState<string | null>(null);
   async function copy() {
-    if (!data) return;
-    const text = data.missing.map((row) => row.email ? `${row.name} — ${row.email}` : row.name).join("\n");
-    try { await navigator.clipboard.writeText(text); setCopied("copied"); } catch { setCopied("failed"); }
-    setTimeout(() => setCopied("idle"), 2500);
+    setCopied("busy"); setManual(null);
+    const text = convex.query(api.assignments.missingContacts, { id: assignment._id })
+      .then((rows) => rows.map((row) => row.email ? `${row.name} — ${row.email}` : row.name).join("\n"));
+    try {
+      // Safari copies only during the click, so the text goes to the clipboard as a promise while it loads.
+      if (typeof ClipboardItem !== "undefined" && navigator.clipboard?.write) await navigator.clipboard.write([new ClipboardItem({ "text/plain": text.then((value) => new Blob([value], { type: "text/plain" })) })]);
+      else await navigator.clipboard.writeText(await text);
+      setCopied("copied");
+      setTimeout(() => setCopied((state) => state === "copied" ? "idle" : state), 2500);
+    } catch {
+      setCopied("failed");
+      setManual(await text.catch(() => null));
+    }
+  }
+  function turn(next: number) {
+    setPage(next);
+    if ((top.current?.getBoundingClientRect().top ?? 0) < 0) top.current?.scrollIntoView({ block: "start", behavior: document.documentElement.dataset.motion === "on" ? "smooth" : "auto" });
   }
   return <section className="dash-missing" aria-labelledby="missing-title">
     <div className="app-section-heading"><div><p className="eyebrow">BELUM MENGUMPULKAN</p><h2 id="missing-title">Siapa yang belum</h2></div>
-      {data && <span className="app-small">{data.missing.length} dari {data.active} {who} sasaran belum mengirim</span>}</div>
-    {!data ? <LoadingPanel label="Memeriksa member…" /> : !data.missing.length ? <p className="app-small">{data.active ? `Semua ${who} sasaran sudah mengirim tugas ini.` : `Belum ada ${who} aktif di sasaran tugas ini.`}</p>
-      : <><ul className="dash-missing-list">{data.missing.map((row) => <li key={row.key}><strong>{row.name}</strong>{row.unclaimed && <span className="dash-enrolment" data-status="unclaimed">Belum masuk</span>}<span className="app-small">{[row.email, row.campus].filter(Boolean).join(" · ")}</span></li>)}</ul>
-        <div className="app-inline-actions"><button type="button" className="text-button" onClick={() => void copy()}><PixelIcon name={copied === "copied" ? "check" : "copy"} size={16} />{copied === "copied" ? "Daftar tersalin" : data.missing.some((row) => row.email) ? "Salin daftar nama dan email" : "Salin daftar nama"}</button>
-          <span className="sr-only" role="status">{copied === "copied" ? "Daftar member yang belum mengumpulkan tersalin." : ""}</span>
-          {copied === "failed" && <small role="alert">Tidak bisa menyalin otomatis. Pilih dan salin daftar di atas.</small>}</div>
+      {data && <span className="app-small">{count.format(data.total)} dari {count.format(data.active)} {who} sasaran belum mengirim</span>}</div>
+    {!data ? <LoadingPanel label="Memeriksa member…" /> : !data.total ? <p className="app-small">{data.active ? `Semua ${who} sasaran sudah mengirim tugas ini.` : `Belum ada ${who} aktif di sasaran tugas ini.`}</p>
+      : <><ul ref={top} className="dash-missing-list" aria-busy={reloading}>{data.rows.map((row) => <li key={row.key}><strong>{row.name}</strong>{row.unclaimed && <span className="dash-enrolment" data-status="unclaimed">Belum masuk</span>}<span className="app-small">{[row.email, row.campus].filter(Boolean).join(" · ")}</span></li>)}</ul>
+        {data.total > pageSizes[0] && <Pagination label="Halaman yang belum mengumpulkan" noun={who} page={data.page} pageCount={data.pageCount} pageSize={data.pageSize} total={data.total}
+          onPage={turn} onPageSize={(size) => { setPageSize(size); setPage(1); }} />}
+        <div className="app-inline-actions"><button type="button" className="text-button" disabled={copied === "busy"} onClick={() => void copy()}><PixelIcon name={copied === "copied" ? "check" : "copy"} size={16} />{copied === "copied" ? "Daftar tersalin" : copied === "busy" ? "Menyiapkan daftar…" : data.rows.some((row) => row.email) ? `Salin daftar nama dan email (${count.format(data.total)})` : `Salin daftar nama (${count.format(data.total)})`}</button>
+          <span className="sr-only" role="status">{copied === "copied" ? `Daftar ${count.format(data.total)} ${who} yang belum mengumpulkan tersalin.` : ""}</span>
+          {copied === "failed" && <small role="alert">{manual === null ? "Daftar tidak bisa dimuat. Coba lagi." : "Tidak bisa menyalin otomatis. Pilih dan salin daftar di bawah."}</small>}</div>
+        {manual !== null && <textarea className="dash-missing-copy" readOnly rows={6} value={manual} aria-label={`Daftar ${who} yang belum mengumpulkan`} onFocus={(event) => event.currentTarget.select()} />}
         <p className="app-small">{assignment.cohortId ? "Dihitung dari daftar peserta aktif peran sasaran. Peserta yang belum masuk ke dashboard belum bisa mengirim; ingatkan mereka masuk dengan email yang terdaftar." : "Admin dan pemilik tidak dihitung. Member nonaktif tidak ditampilkan."}</p></>}
   </section>;
 }
 
-/** Score and feedback for one submission. Keyed by revision upstream, so a resubmission resets the form to the new version. */
-function ReviewForm({ item, maxScore, rubric }: { item: SubmissionRow; maxScore: number; rubric: RubricCriterion[] | null }) {
+const savedMessages = { review: "Penilaian tersimpan. Member bisa melihatnya sekarang.", revision: "Revisi diminta. Member melihat catatanmu dan bisa mengirim ulang.", cancelled: "Permintaan revisi dibatalkan." };
+
+/**
+ * Score and feedback for one submission. Keyed by revision upstream, so a resubmission resets the form to the new version.
+ * `onDone` hears each saved action, for a list where the submission may then leave the open tab.
+ */
+function ReviewForm({ item, maxScore, rubric, onDone }: { item: SubmissionRow; maxScore: number; rubric: RubricCriterion[] | null; onDone?: (message: string) => void }) {
   const review = useMutation(api.assignments.review);
   const requestRevision = useMutation(api.assignments.requestRevision);
   const cancelRevision = useMutation(api.assignments.cancelRevision);
@@ -271,13 +338,13 @@ function ReviewForm({ item, maxScore, rubric }: { item: SubmissionRow; maxScore:
       if (trimmed) args = { score: Number(trimmed) };
     }
     setBusy(true); setError(""); setSaved(false);
-    try { await review({ submissionId: item._id, submissionRevision: item.revision, ...args, ...feedback }); setSaved("review"); }
+    try { await review({ submissionId: item._id, submissionRevision: item.revision, ...args, ...feedback }); setSaved("review"); onDone?.(savedMessages.review); }
     catch (cause) { setError(readableError(cause)); }
     finally { setBusy(false); }
   }
   async function run(action: () => Promise<unknown>, done: "revision" | "cancelled") {
     setBusy(true); setError(""); setSaved(false);
-    try { await action(); setSaved(done); }
+    try { await action(); setSaved(done); onDone?.(savedMessages[done]); }
     catch (cause) { setError(readableError(cause)); }
     finally { setBusy(false); }
   }
@@ -302,7 +369,7 @@ function ReviewForm({ item, maxScore, rubric }: { item: SubmissionRow; maxScore:
       <div className="app-inline-actions"><button className="button button-blue" type="submit">{busy ? "Menyimpan…" : item.reviewedAt === null ? "Simpan penilaian" : "Perbarui penilaian"}</button>
         {item.revisionRequestedAt === null && <button type="button" className="text-button" onClick={askRevision}>Minta revisi</button>}
         {item.reviewedAt !== null && !saved && <span className="app-small">Dinilai {dateLabel(item.reviewedAt)}{item.reviewerName ? ` oleh ${item.reviewerName}` : ""}{item.score !== null ? ` · ${scoreLabel(item.score, maxScore)}` : ""}</span>}
-        {saved && <span className="app-small" role="status">{{ review: "Penilaian tersimpan. Member bisa melihatnya sekarang.", revision: "Revisi diminta. Member melihat catatanmu dan bisa mengirim ulang.", cancelled: "Permintaan revisi dibatalkan." }[saved]}</span>}</div>
+        {saved && <span className="app-small" role="status">{savedMessages[saved]}</span>}</div>
       {error && <p className="field-error" role="alert">{error}</p>}
     </fieldset>
   </form>;

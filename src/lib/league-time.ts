@@ -10,6 +10,9 @@ const dayIn = (timeZone: string) => new Intl.DateTimeFormat("id-ID", { weekday: 
 /** The last millisecond of a YYYY-MM-DD day, WIB, which reads as 23.59. */
 export const endOfDay = (date: string) => startOfDay(date) + 86400000 - 1;
 
+/** When a page is rendered, for a clock on it to start from until the browser's own takes over (`useMinute`). */
+export const renderTime = () => Date.now();
+
 /**
  * A window's close as a staging switch gives it (`LEAGUE_SUBMISSIONS_CLOSES_AT`, see the README): an ISO date-time with
  * its offset, "2026-12-08T15:00:00+07:00", as a time. Null when unset or not exactly that shape, so a typo never moves
@@ -25,6 +28,17 @@ export function closeOverride(value: string | undefined): number | null {
 /** "Rabu, 9 Desember 2026, 23.59 WIB". */
 export function wibLabel(time: number) {
   return `${wibDay.format(time)}, ${clockIn("Asia/Jakarta").format(time)} WIB`;
+}
+
+/** "Kamis, 10 Desember 2026, pukul 10.00 WIB": `wibLabel` inside a sentence. */
+export function wibAtLabel(time: number) {
+  return `${wibDay.format(time)}, pukul ${clockIn("Asia/Jakarta").format(time)} WIB`;
+}
+
+/** "00.44 WIB" when `time` falls on the same WIB day as `now`, as a payment code's expiry mostly does; else `wibLabel`. */
+export function wibTimeLabel(time: number, now: number) {
+  const day = dayIn("Asia/Jakarta");
+  return day.format(time) === day.format(now) ? `${clockIn("Asia/Jakarta").format(time)} WIB` : wibLabel(time);
 }
 
 /** When a window of YYYY-MM-DD days opens and when it closes, WIB: "Rabu, 6 Januari 2027, 23.59 WIB" (#460). */

@@ -193,6 +193,32 @@ describe("solving a flag task", () => {
     expect(listed).toMatchObject({ kind: "flag", points: 90, submittedAt: expect.any(Number), score: null });
   });
 
+  it("reads the task's stored row once built: the count and first blood follow the rebuild, a member's own solve shows at once (#626)", async () => {
+    const { t, a, b, c, d, id } = await world();
+    const view = async (member: typeof a) => (await member.query(api.assignments.get, { id }))!.challenge;
+    vi.useFakeTimers({ now: Date.now() });
+    await solve(b, id); vi.advanceTimersByTime(1000); await solve(a, id); vi.advanceTimersByTime(1000);
+    await t.finishAllScheduledFunctions(vi.runAllTimers);
+    expect(await t.run((ctx) => ctx.db.query("flagTaskStats").collect())).toMatchObject([{ assignmentId: id, solves: 2, firstBlood: { ownerId: b.id, name: "Nama B." } }]);
+    expect(await view(c)).toMatchObject({ pointsNow: 80, solves: 2, firstBlood: { name: "Nama B.", you: false }, mine: null });
+    expect(await view(a)).toMatchObject({ mine: { points: 90, order: 2 } });
+    // A solve the rebuild hasn't seen yet: others still see the stored count, the solver sees their own solve and order.
+    await t.run((ctx) => ctx.db.insert("flagSolves", { assignmentId: id, ownerId: d.id, points: 80, place: 3, solvedAt: Date.now() }));
+    expect(await view(c)).toMatchObject({ solves: 2, pointsNow: 80 });
+    expect(await view(d)).toMatchObject({ solves: 3, pointsNow: 70, mine: { points: 80, order: 3 } });
+    await t.action(internal.flags.rebuildBoard, {});
+    expect(await view(c)).toMatchObject({ solves: 3, pointsNow: 70 });
+    // A deactivated first solver: first blood passes to the next one shown at the next rebuild; their solve still counts.
+    await t.run(async (ctx) => { const profile = await ctx.db.query("memberProfiles").withIndex("by_owner", (q) => q.eq("ownerId", b.id)).unique(); await ctx.db.patch(profile!._id, { deactivatedAt: Date.now() }); });
+    await t.action(internal.flags.rebuildBoard, {});
+    expect(await view(c)).toMatchObject({ solves: 3, firstBlood: { name: "Nama A.", you: false } });
+    // With no solves left, the row goes and the page counts live again.
+    await t.run(async (ctx) => { for (const row of await ctx.db.query("flagSolves").collect()) await ctx.db.delete(row._id); });
+    await t.action(internal.flags.rebuildBoard, {});
+    expect(await t.run((ctx) => ctx.db.query("flagTaskStats").collect())).toEqual([]);
+    expect(await view(c)).toMatchObject({ solves: 0, pointsNow: 100, firstBlood: null });
+  });
+
   it("never sends the flag to a member", async () => {
     const { a, id } = await world();
     await solve(a, id, "salah");

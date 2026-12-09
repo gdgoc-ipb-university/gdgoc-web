@@ -11,6 +11,7 @@ import { pesertaSectionAt, pesertaSections } from "@/lib/league-peserta";
 import { invitePath } from "@/lib/league-team";
 import { teamRegistrationState } from "@/lib/tech-league";
 import { LeagueTeamHome } from "./home";
+import { LeagueMaintenanceNotice } from "./maintenance";
 import { PesertaSkyline, PesertaWaiting } from "./peserta-art";
 import { PesertaDiscord } from "./peserta-discord";
 import { PesertaFrame } from "./peserta-frame";
@@ -59,6 +60,7 @@ export function PesertaShell({ footer, children }: { footer?: ReactNode; childre
           <div><h1>Halo, {participant.profile.fullName.split(/\s+/)[0]}.</h1>{current && <p className="league-lead">{current.lead}</p>}</div>
           <PesertaSkyline />
         </header>
+        <LeagueMaintenanceNotice />
         {children}
       </> : <p className="app-panel" role="status">Dashboard Peserta terbuka setelah kamu masuk dan melengkapi profil peserta. <a href={leagueHref("/daftar")}>Buka Daftar</a></p>}
     </PesertaFrame>

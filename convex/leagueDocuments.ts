@@ -178,7 +178,29 @@ export const settle = internalMutation({
 });
 
 /**
- * Deletes objects from the bucket: a document a newer file replaced, and a member's documents when they leave their
+ * The captain deletes a member's stored document before the committee has accepted it, inside the window (#827): it goes
+ * back to "Belum diunggah" and its file is deleted. As with replacing one, an accepted document is locked; the team asks
+ * the committee, who can ask for it again. The row is marked `replaced`, which `storedDocuments` leaves out, so nothing
+ * else reads it. Called again on a document that is already gone, it does nothing.
+ */
+export const remove = mutation({
+  args: { documentId: v.id("leagueDocuments") },
+  handler: async (ctx, { documentId }): Promise<void> => {
+    const document = await ctx.db.get(documentId);
+    if (!document) fail("NOT_FOUND", gone);
+    const member = await ctx.db.query("leagueTeamMembers").withIndex("by_owner", (q) => q.eq("ownerId", document.ownerId).eq("season", document.season)).first();
+    if (!member) fail("NOT_FOUND", gone);
+    const { team } = await uploader(ctx, member._id);
+    if (document.teamId !== team._id) fail("NOT_FOUND", gone);
+    if (document.status !== "stored") return;
+    if (document.review === "accepted") fail("LOCKED", locked);
+    await ctx.db.patch(document._id, { status: "replaced", review: undefined });
+    await ctx.scheduler.runAfter(0, internal.leagueDocuments.purge, { keys: [document.key] });
+  },
+});
+
+/**
+ * Deletes objects from the bucket: a document a newer file replaced, one the captain deleted, and a member's documents when they leave their
  * team or their account is deleted (league.removeRow). Each is tried once; one that fails stays in the bucket with no
  * row pointing at it.
  */

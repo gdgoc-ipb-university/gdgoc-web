@@ -165,10 +165,10 @@ function OpenInvite({ onOpen }: { onOpen: (code: string) => void }) {
   </form>;
 }
 
-/** A button that asks once more before acting, in place. */
-function Confirm({ label, question, confirm, onConfirm, busy, danger = false }: { label: string; question: ReactNode; confirm: string; onConfirm: () => void; busy: boolean; danger?: boolean }) {
+/** A button that asks once more before acting, in place. `describe` names what it acts on for a screen reader, where several share a label. */
+export function Confirm({ label, question, confirm, onConfirm, busy, danger = false, describe }: { label: string; question: ReactNode; confirm: string; onConfirm: () => void; busy: boolean; danger?: boolean; describe?: string }) {
   const [asking, setAsking] = useState(false);
-  if (!asking) return <button type="button" className="text-button" onClick={() => setAsking(true)}>{label}</button>;
+  if (!asking) return <button type="button" className="text-button" aria-label={describe} onClick={() => setAsking(true)}>{label}</button>;
   return <span className="league-confirm" role="group">
     <span>{question}</span>
     <button type="button" className={danger ? "text-button league-danger" : "text-button"} disabled={busy} onClick={() => { setAsking(false); onConfirm(); }}>{confirm}</button>

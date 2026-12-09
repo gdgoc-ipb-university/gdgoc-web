@@ -162,7 +162,7 @@ Tech League as its pages show it (#674, gdgoc-bot#207), for Gogo to answer parti
 | --- | --- | --- |
 | `url` | string | The league's home |
 | `theme` | string | The theme every category answers |
-| `entrants` | string | Who may enter, the guidebooks' words: "siswa aktif SMA/SMK sederajat dan mahasiswa aktif D3, D4, atau S1 di Indonesia" |
+| `entrants` | string | Who may enter, the guidebooks' words without "di Indonesia" (since 8 December 2026, #799): "siswa aktif SMA/SMK sederajat dan mahasiswa aktif D3, D4, atau S1" |
 | `teamSize` | `{ min, max }` | People in a team |
 | `registration` | window | When teams form, join and register: from its opening time on `start` (14.00 WIB) to the end of `end`, WIB. A window is `{ start, end, startsAt, endsAt }`, days and times as in `/events`, so the bot works out whether it is open itself |
 | `submission` | window | When Karya takes uploads, until 23.59 WIB on `end` |

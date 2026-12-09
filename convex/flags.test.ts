@@ -2,7 +2,7 @@
 import { convexTest } from "convex-test";
 import betterAuthTest from "@convex-dev/better-auth/test";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { api, components } from "./_generated/api";
+import { api, components, internal } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
 import schema from "./schema";
 import { withSeededRoles } from "./roles.testing";
@@ -193,6 +193,32 @@ describe("solving a flag task", () => {
     expect(listed).toMatchObject({ kind: "flag", points: 90, submittedAt: expect.any(Number), score: null });
   });
 
+  it("reads the task's stored row once built: the count and first blood follow the rebuild, a member's own solve shows at once (#626)", async () => {
+    const { t, a, b, c, d, id } = await world();
+    const view = async (member: typeof a) => (await member.query(api.assignments.get, { id }))!.challenge;
+    vi.useFakeTimers({ now: Date.now() });
+    await solve(b, id); vi.advanceTimersByTime(1000); await solve(a, id); vi.advanceTimersByTime(1000);
+    await t.finishAllScheduledFunctions(vi.runAllTimers);
+    expect(await t.run((ctx) => ctx.db.query("flagTaskStats").collect())).toMatchObject([{ assignmentId: id, solves: 2, firstBlood: { ownerId: b.id, name: "Nama B." } }]);
+    expect(await view(c)).toMatchObject({ pointsNow: 80, solves: 2, firstBlood: { name: "Nama B.", you: false }, mine: null });
+    expect(await view(a)).toMatchObject({ mine: { points: 90, order: 2 } });
+    // A solve the rebuild hasn't seen yet: others still see the stored count, the solver sees their own solve and order.
+    await t.run((ctx) => ctx.db.insert("flagSolves", { assignmentId: id, ownerId: d.id, points: 80, place: 3, solvedAt: Date.now() }));
+    expect(await view(c)).toMatchObject({ solves: 2, pointsNow: 80 });
+    expect(await view(d)).toMatchObject({ solves: 3, pointsNow: 70, mine: { points: 80, order: 3 } });
+    await t.action(internal.flags.rebuildBoard, {});
+    expect(await view(c)).toMatchObject({ solves: 3, pointsNow: 70 });
+    // A deactivated first solver: first blood passes to the next one shown at the next rebuild; their solve still counts.
+    await t.run(async (ctx) => { const profile = await ctx.db.query("memberProfiles").withIndex("by_owner", (q) => q.eq("ownerId", b.id)).unique(); await ctx.db.patch(profile!._id, { deactivatedAt: Date.now() }); });
+    await t.action(internal.flags.rebuildBoard, {});
+    expect(await view(c)).toMatchObject({ solves: 3, firstBlood: { name: "Nama A.", you: false } });
+    // With no solves left, the row goes and the page counts live again.
+    await t.run(async (ctx) => { for (const row of await ctx.db.query("flagSolves").collect()) await ctx.db.delete(row._id); });
+    await t.action(internal.flags.rebuildBoard, {});
+    expect(await t.run((ctx) => ctx.db.query("flagTaskStats").collect())).toEqual([]);
+    expect(await view(c)).toMatchObject({ solves: 0, pointsNow: 100, firstBlood: null });
+  });
+
   it("never sends the flag to a member", async () => {
     const { a, id } = await world();
     await solve(a, id, "salah");
@@ -214,18 +240,77 @@ describe("the Challenge board, staff solves and deletion", () => {
     // A 0-point solve leaves the time the total was reached alone.
     const z = await owner.mutation(api.assignments.create, { values: task({ flag: { flag: FLAG, maxPoints: "0", minPoints: "0", decrement: "0" } }), publish: true });
     await solve(b, z);
-    const board = await a.query(api.flags.board);
+    const board = await a.query(api.flags.board, {});
     expect(board.entries.map((row) => [row.rank, row.name, row.points, row.tasks, row.firstBloods, row.you])).toEqual([
       [1, "Nama B.", 190, 3, 2, false], [2, "Nama A.", 190, 2, 1, true], [3, "Nama C.", 80, 1, 0, false],
     ]);
-    expect(board.you).toEqual({ rank: 2, points: 190, tasks: 2 });
+    expect(board.you).toEqual({ rank: 2, points: 190, tasks: 2, page: 1 });
     expect(board.stats).toEqual({ players: 3, solves: 6 });
-    expect(await d.query(api.flags.board)).toMatchObject({ you: null });
+    expect(await d.query(api.flags.board, {})).toMatchObject({ you: null });
     expect(JSON.stringify(board)).not.toMatch(new RegExp(`${a.id}|${b.id}|example\\.com`));
     // A deactivated member leaves the board; the others keep their places and points.
     await owner.mutation(api.dashboard.setActive, { ownerId: b.id, active: false });
-    expect((await a.query(api.flags.board)).entries.map((row) => [row.rank, row.name, row.points])).toEqual([[1, "Nama A.", 190], [2, "Nama C.", 80]]);
+    expect((await a.query(api.flags.board, {})).entries.map((row) => [row.rank, row.name, row.points])).toEqual([[1, "Nama A.", 190], [2, "Nama C.", 80]]);
     expect(await t.run((ctx) => ctx.db.query("flagSolves").collect())).toHaveLength(6);
+  });
+
+  it("stores the board in the background and pages it, the same ranking as before (#624)", async () => {
+    const t = setup();
+    const owner = await account(t, "owner@example.com");
+    const members = [];
+    for (let i = 0; i < 11; i++) members.push(await account(t, `m${String(i).padStart(2, "0")}@example.com`));
+    const id = await owner.mutation(api.assignments.create, { values: task(), publish: true });
+    vi.useFakeTimers({ now: Date.now() });
+    for (const member of members) { await solve(member, id); vi.advanceTimersByTime(1000); }
+    const last = members[10];
+    const live = await last.query(api.flags.board, { page: 2, pageSize: 10 });
+    expect(live).toMatchObject({ page: 2, pageSize: 10, pages: 2, you: { rank: 11, page: 2 }, stats: { players: 11, solves: 11 } });
+    expect(live.entries.map((row) => [row.rank, row.points, row.you])).toEqual([[11, 20, true]]);
+    const livePage1 = await last.query(api.flags.board, { pageSize: 10 });
+    await t.action(internal.flags.rebuildBoard, {});
+    expect(await t.run((ctx) => ctx.db.query("flagBoardRanks").collect())).toHaveLength(11);
+    expect(await last.query(api.flags.board, { page: 2, pageSize: 10 })).toEqual(live);
+    expect(await last.query(api.flags.board, { pageSize: 10 })).toEqual(livePage1);
+    // Members read the stored board: a solve shows only once the board is rebuilt.
+    const second = await owner.mutation(api.assignments.create, { values: task(), publish: true });
+    await t.run((ctx) => ctx.db.insert("flagSolves", { assignmentId: second, ownerId: last.id, points: 100, place: 1, solvedAt: Date.now() }));
+    expect((await last.query(api.flags.board, {})).you).toMatchObject({ rank: 11 });
+    await t.action(internal.flags.rebuildBoard, {});
+    expect((await last.query(api.flags.board, {})).you).toEqual({ rank: 1, points: 120, tasks: 2, page: 1 });
+    // Page sizes outside the list fall back to 25; pages past the end are empty.
+    expect(await last.query(api.flags.board, { page: 9, pageSize: 7 })).toMatchObject({ pageSize: 25, page: 9, pages: 1, entries: [] });
+  });
+
+  it("rebuilds once per burst of solves, 10 seconds after the first (#624)", async () => {
+    const { t, a, b, c, id } = await world();
+    vi.useFakeTimers({ now: Date.now() });
+    await solve(a, id); await solve(b, id); vi.advanceTimersByTime(5000); await solve(c, id);
+    const scheduled = await t.run((ctx) => ctx.db.system.query("_scheduled_functions").collect());
+    expect(scheduled.filter((job) => job.name.includes("rebuildBoard"))).toHaveLength(1);
+    expect(await t.run((ctx) => ctx.db.query("flagBoard").first())).toBeNull();
+    await t.finishAllScheduledFunctions(vi.runAllTimers);
+    expect(await t.run((ctx) => ctx.db.query("flagBoard").first())).toMatchObject({ players: 3, solves: 3 });
+    expect((await t.run((ctx) => ctx.db.query("flagBoardState").first()))?.pendingAt).toBeUndefined();
+    // The next solve asks for the next rebuild.
+    const d = await account(t, "late@example.com");
+    await solve(d, id);
+    await t.finishAllScheduledFunctions(vi.runAllTimers);
+    expect((await a.query(api.flags.board, {})).stats).toEqual({ players: 4, solves: 4 });
+  });
+
+  it("takes a deactivated or deleted member off the stored board at the next rebuild, and drops their rank row (#624)", async () => {
+    const { t, owner, a, b, c, id } = await world();
+    // Every key the board sends is a display field: no account or row IDs.
+    vi.useFakeTimers({ now: Date.now() });
+    await solve(a, id); await solve(b, id); await solve(c, id);
+    await t.finishAllScheduledFunctions(vi.runAllTimers);
+    await owner.mutation(api.dashboard.setActive, { ownerId: b.id, active: false });
+    await owner.mutation(api.dashboard.deleteAccount, { ownerId: c.id, confirmName: "Nama c" });
+    await t.finishAllScheduledFunctions(vi.runAllTimers);
+    const stored = await a.query(api.flags.board, {});
+    expect(stored.entries.map((row) => [row.rank, row.name])).toEqual([[1, "Nama A."]]);
+    expect(Object.keys(stored.entries[0]).sort()).toEqual(["firstBloods", "name", "points", "rank", "reachedAt", "tasks", "you"]);
+    expect(await t.run(async (ctx) => (await ctx.db.query("flagBoardRanks").collect()).map((row) => row.ownerId))).toEqual([a.id]);
   });
 
   it("lists a task's solves and wrong tries for staff", async () => {
@@ -255,7 +340,7 @@ describe("the Challenge board, staff solves and deletion", () => {
     expect(counts).toMatchObject({ flagSolves: 1, flagAttempts: 1 });
     const view = (await b.query(api.assignments.get, { id }))!.challenge;
     expect(view).toMatchObject({ firstBlood: { name: "Nama B.", you: true }, solves: 1, pointsNow: 90, mine: { points: 90, order: 1 } });
-    expect((await c.query(api.flags.board)).entries.map((row) => [row.name, row.points, row.firstBloods])).toEqual([["Nama B.", 90, 1]]);
+    expect((await c.query(api.flags.board, {})).entries.map((row) => [row.name, row.points, row.firstBloods])).toEqual([["Nama B.", 90, 1]]);
     expect(await t.run(async (ctx) => (await ctx.db.query("flagAttempts").collect()).map((row) => row.ownerId))).toEqual([c.id]);
   });
 });

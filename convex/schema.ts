@@ -224,6 +224,19 @@ export default defineSchema({
     .index("by_assignment", ["assignmentId", "solvedAt"])
     .index("by_assignment_owner", ["assignmentId", "ownerId"])
     .index("by_owner", ["ownerId"]),
+  // The Challenge board as flags.rebuildBoard last stored it (#624): one row per ranked member (owner IDs stay on the
+  // server), read a page at a time by rank, and one row with the counts. Opening a page reads that page, not every solve.
+  flagBoard: defineTable({ players: v.number(), solves: v.number(), builtAt: v.number() }),
+  flagBoardRanks: defineTable({ ownerId: v.string(), rank: v.number(), name: v.string(), points: v.number(), tasks: v.number(), firstBloods: v.number(), reachedAt: v.number() })
+    .index("by_owner", ["ownerId"]).index("by_rank", ["rank"]),
+  // Per flag task, as flags.rebuildBoard last stored it (#626): the solve count and first blood (the earliest solver still
+  // shown), so a task page reads one row instead of every solve. Tasks without solves have no row.
+  flagTaskStats: defineTable({
+    assignmentId: v.id("assignments"), solves: v.number(),
+    firstBlood: v.union(v.null(), v.object({ ownerId: v.string(), name: v.string() })),
+  }).index("by_assignment", ["assignmentId"]),
+  // When a rebuild was asked for and has not started yet; one row. The board query never reads it.
+  flagBoardState: defineTable({ pendingAt: v.optional(v.number()) }),
   // Wrong flags per member and task: how many for staff, and the rate limit's bucket (src/lib/flag-task.ts). The guesses
   // themselves are not kept.
   flagAttempts: defineTable({

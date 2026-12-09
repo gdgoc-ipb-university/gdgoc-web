@@ -364,6 +364,7 @@ const OPEN: Record<string, string> = {
   "leagueUploads.request": "own team, its captain, once registered (leagueUploads.test.ts)", "leagueUploads.confirm": "own team's upload, its captain (leagueUploads.test.ts)",
   "leagueDocuments.current": "own team's document statuses, every member; files only for their owner and the captain (leagueDocuments.test.ts)",
   "leagueDocuments.request": "own team's member, its captain (leagueDocuments.test.ts)", "leagueDocuments.confirm": "own team's upload, its captain (leagueDocuments.test.ts)",
+  "leagueDocuments.remove": "own team's document that is not accepted, its captain, inside the window (leagueDocuments.test.ts)",
   "leagueDocuments.decide": "holders of league.documents.review, never on their own team (leagueDocuments.test.ts)",
   "leagueDocuments.acceptMember": "holders of league.documents.review, never for their own team (leagueReview.test.ts)",
   "leagueDocuments.download": "the document's member, their captain, or a holder of league.documents.review with a log line; during a view, as the viewed account, logged under the staff account (leagueDocuments.test.ts)",

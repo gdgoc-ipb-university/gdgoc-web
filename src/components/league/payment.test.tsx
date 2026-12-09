@@ -115,10 +115,10 @@ describe("paying on the team home", () => {
     show(mine(), attempt({ expiresAt: now + qrisLifetimeMs, createdAt: now }));
     await settle();
     const timer = () => within(step()).getByRole("timer");
-    expect(timer().textContent).toBe("02:30");
+    expect(timer().textContent).toBe("05:00");
     act(() => { vi.advanceTimersByTime(1000); });
-    expect(timer().textContent).toBe("02:29");
-    act(() => { vi.advanceTimersByTime(119_000); });
+    expect(timer().textContent).toBe("04:59");
+    act(() => { vi.advanceTimersByTime(269_000); });
     expect(timer().textContent).toBe("00:30");
     expect(step().querySelector(".league-pay-timer")!.getAttribute("data-urgent")).toBe("true");
     expect(step().textContent).toContain("Sisa waktu kurang dari 30 detik.");
@@ -305,12 +305,12 @@ describe("on a phone whose clock is minutes off (#807)", () => {
     expect(step().textContent).toContain("Memuat pembayaran…");
     await settle();
     expect(heading()).toBe("Menyiapkan kode pembayaran");
-    // Ngonlenin answers five seconds later, and the code lives 150 seconds from then on the server's clock.
+    // Ngonlenin answers five seconds later, and the code lives 5 minutes from then on the server's clock.
     queries["leaguePayments:current"] = attempt({ createdAt: now, expiresAt: now + 5000 + qrisLifetimeMs });
     tick(5000);
     expect(heading()).toBe("Menunggu pembayaran");
-    expect(timer()).toBe("02:30");
-    expect(step().textContent).toContain("Berlaku sampai 10.02 WIB");
+    expect(timer()).toBe("05:00");
+    expect(step().textContent).toContain("Berlaku sampai 10.05 WIB");
     tick(qrisLifetimeMs - 1000);
     expect(timer()).toBe("00:01");
     tick(1000);

@@ -139,9 +139,9 @@ async function teamRow(ctx: QueryCtx, fact: Season[number], emails: Map<string, 
 /**
  * The tab counts and what needs a person, for holders of `league.view`: the season's teams, payment attempts and the
  * paid payments to check, as the Pembayaran tab lists them (Ngonlenin's reports that match no attempt or not its total,
- * and teams that paid twice), and the teams that handed in works. `withdrawals` counts every request staff decide on
- * and those still waiting, with the captains' requests to remove a member among them (#672), for holders of
- * `league.withdrawals.review` only; null for others.
+ * and teams that paid twice), the payment log's events (#838), and the teams that handed in works. `withdrawals`
+ * counts every request staff decide on and those still waiting, with the captains' requests to remove a member among
+ * them (#672), for holders of `league.withdrawals.review` only; null for others.
  */
 export const summary = query({
   args: {},
@@ -152,6 +152,12 @@ export const summary = query({
       ctx.db.query("leaguePayments").withIndex("by_season", (q) => q.eq("season", leagueSeason)).collect(),
       ...(["unmatched", "mismatch"] as const).map((outcome) => ctx.db.query("leaguePaymentEvents").withIndex("by_outcome", (q) => q.eq("outcome", outcome)).collect()),
     ]);
+    // The payment log's events (#838): each team's row counts its own, and the few webhooks with no team are read.
+    const [logTeams, teamless] = await Promise.all([
+      ctx.db.query("leaguePaymentLogTeams").withIndex("by_season", (q) => q.eq("season", leagueSeason)).collect(),
+      ctx.db.query("leaguePaymentLog").withIndex("by_team", (q) => q.eq("teamId", undefined)).collect(),
+    ]);
+    const log = logTeams.reduce((sum, row) => sum + row.events, 0) + teamless.filter((event) => event.season === leagueSeason).length;
     const paidTimes = groupBy(payments.filter((row) => row.status === "paid"), (row) => row.teamId);
     const twice = [...paidTimes.values()].filter((rows) => rows.length > 1).length;
     const requests = can(access, "league.withdrawals.review")
@@ -160,7 +166,7 @@ export const summary = query({
     const waiting = requests?.filter((row) => row.state === "waiting") ?? [];
     return {
       teams: teams.length,
-      payments: { attempts: payments.length, check: events.flat().length + twice },
+      payments: { attempts: payments.length, check: events.flat().length + twice, log },
       works: teams.filter((team) => team.submittedAt).length,
       withdrawals: requests && { all: requests.length, waiting: waiting.length, removals: waiting.filter((row) => row.kind === "removal").length },
     };

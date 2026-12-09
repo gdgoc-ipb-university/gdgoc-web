@@ -181,6 +181,9 @@ describe("the payment log for staff (#838)", () => {
     expect(grouped.rows.find((row) => row.code === "KABUT")).toMatchObject({ status: "expired", withdrawn: true });
     expect(grouped.counts).toEqual({ all: 5, paid: 1, waiting: 0, expired: 2, failed: 1, none: 1 });
     expect(grouped).toMatchObject({ problems: 2, totals: { teams: 5, events: 18, unmatched: 1 }, total: 5, pageCount: 1, capped: false });
+    // Semua kejadian counts the same teams for its tabs, whatever status it shows, and the staff page's tab the same events.
+    expect(await owner.query(api.leaguePaymentLog.events, list({ status: "paid" }))).toMatchObject({ counts: grouped.counts, problems: 2 });
+    expect((await owner.query(api.leagueStaff.summary, {})).payments.log).toBe(18);
 
     expect((await owner.query(api.leaguePaymentLog.teams, list({ status: "expired" }))).rows.map((row) => row.code)).toEqual(["KABUT", "ANGIN"]);
     expect((await owner.query(api.leaguePaymentLog.teams, list({ problems: "only" }))).rows.map((row) => row.code)).toEqual(["ANGIN", "BADAI"]);

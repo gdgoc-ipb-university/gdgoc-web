@@ -29,7 +29,7 @@ const team = (id: string, name: string, code: string, extra: object = {}) => ({
 });
 const rows = [team("t1", "Tim Hujan", "ABC234"), team("t2", "Tim Pelangi", "XYZ789", { registration: "paid" })];
 const teams = { rows, counts: { none: 0, pending: 1, lapsed: 0, paid: 1 }, all: 2, total: 2, page: 1, pageSize: 25, pageCount: 1, season: { teams: 2, people: 2, tracks: [] } };
-const summary = { teams: 2, payments: { attempts: 3, check: 2 }, works: 0, withdrawals: { all: 0, waiting: 0, removals: 0 } };
+const summary = { teams: 2, payments: { attempts: 3, check: 2, log: 18 }, works: 0, withdrawals: { all: 0, waiting: 0, removals: 0 } };
 const attempt = (extra: object) => ({
   _id: "p1", team: { _id: "t2", name: "Tim Pelangi", code: "XYZ789" }, wave: "regular", price: 150000, fee: 4959, amount: 154959, method: "qris", bank: null, status: "paid", reference: "TL23456789ABCDEFGHJK",
   paymentTransactionId: "0193a1b2-0000-7000-8000-000000000001", createdAt: at("2026-12-10T10:15:00+07:00"), expiresAt: at("2026-12-10T11:15:00+07:00"),

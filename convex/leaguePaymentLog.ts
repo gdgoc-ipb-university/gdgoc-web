@@ -312,6 +312,13 @@ async function teamsFound(ctx: QueryCtx, facts: Fact[], filters: LogFilters) {
   return found;
 }
 
+/** The teams `found` keeps, how many have each status now, and how many have a problem: the quick filters' counts. */
+function teamCounts(facts: Fact[], found: Set<string> | null) {
+  const inFound = facts.filter((fact) => !found || found.has(fact.summary.teamId));
+  const counts = Object.fromEntries(logStatuses.map((status) => [status, status === "all" ? inFound.length : inFound.filter((fact) => fact.status === status).length])) as Record<LogStatus, number>;
+  return { inFound, counts, problems: inFound.filter((fact) => fact.problems.length > 0).length };
+}
+
 /** What makes an event a problem: as it was written, or an expiry of a team that has not paid since and has not withdrawn. */
 function problemOf(event: Doc<"leaguePaymentLog">, fact: Fact | undefined): LogProblem | null {
   return event.problem ?? (event.kind === "expired" && fact?.open ? "expired" : null);
@@ -392,8 +399,7 @@ export const teams = query({
     await requirePermission(ctx, "league.view");
     const { filters, season, totals } = await staffRead(ctx, raw);
     const found = await teamsFound(ctx, season.facts, filters);
-    const inFound = season.facts.filter((fact) => !found || found.has(fact.summary.teamId));
-    const counts = Object.fromEntries(logStatuses.map((status) => [status, status === "all" ? inFound.length : inFound.filter((fact) => fact.status === status).length])) as Record<LogStatus, number>;
+    const { inFound, counts, problems } = teamCounts(season.facts, found);
     let shown = inFound.filter((fact) => (filters.status === "all" || fact.status === filters.status) && (filters.problems === "all" || fact.problems.length > 0));
     const matches = new Map<string, number>();
     let capped = false;
@@ -416,7 +422,7 @@ export const teams = query({
           amount: status === "paid" ? summary.amount ?? null : lock ? amountDue(lock, test) : null, problems, withdrawn: Boolean(team?.withdrawnAt), imported: Boolean(team?.registration?.paid && !summary.paid),
         };
       }),
-      counts, problems: inFound.filter((fact) => fact.problems.length > 0).length, totals, capped,
+      counts, problems, totals, capped,
       total: shown.length, page: slice.page, pageSize: slice.pageSize, pageCount: slice.pageCount,
     };
   },
@@ -425,7 +431,7 @@ export const teams = query({
 /**
  * "Semua kejadian" (#838), for holders of `league.view`: one page of every event of the season, newest first, after the
  * filters. Search, wave, category and status pick the teams; the rest pick events, and "Hanya masalah" the events that
- * need a person. Without a filter but kind, the total comes from the team rows and only the page is read, through the
+ * need a person. `counts` and `problems` count teams, as the grouped view's do, so both views show the same quick filters. Without a filter but kind, the total comes from the team rows and only the page is read, through the
  * index; with one, at most `scanCap` events are read, or the few teams' own.
  */
 export const events = query({
@@ -436,6 +442,7 @@ export const events = query({
     const nameOf = namesOf(ctx);
     const factOf = (event: Doc<"leaguePaymentLog">) => event.teamId ? season.byTeam.get(event.teamId) : undefined;
     let found = await teamsFound(ctx, season.facts, filters);
+    const { counts, problems } = teamCounts(season.facts, found);
     if (filters.status !== "all") found = new Set(season.facts.filter((fact) => fact.status === filters.status && (!found || found.has(fact.summary.teamId))).map((fact) => fact.summary.teamId as string));
     const plain = !found && filters.method === "all" && !filters.from && !filters.to && filters.problems === "all";
     if (plain) {
@@ -449,7 +456,7 @@ export const events = query({
       const read = slice.start > total / 2
         ? (await range().order("asc").take(total - slice.start)).slice(Math.max(0, total - slice.end)).reverse()
         : (await range().order("desc").take(slice.end)).slice(slice.start);
-      return { rows: await Promise.all(read.map((event) => eventRow(event, factOf(event), nameOf))), totals, capped: false, total, page: slice.page, pageSize: slice.pageSize, pageCount: slice.pageCount };
+      return { rows: await Promise.all(read.map((event) => eventRow(event, factOf(event), nameOf))), counts, problems, totals, capped: false, total, page: slice.page, pageSize: slice.pageSize, pageCount: slice.pageCount };
     }
     const keep = (event: Doc<"leaguePaymentLog">) => (filters.kind === "all" || event.kind === filters.kind) && paidBy(event, filters.method)
       && (filters.problems === "all" || problemOf(event, factOf(event)) !== null);
@@ -459,7 +466,7 @@ export const events = query({
     const slice = pageSlice(events.length, page, pageSize);
     return {
       rows: await Promise.all(events.slice(slice.start, slice.end).map((event) => eventRow(event, factOf(event), nameOf))),
-      totals, capped, total: events.length, page: slice.page, pageSize: slice.pageSize, pageCount: slice.pageCount,
+      counts, problems, totals, capped, total: events.length, page: slice.page, pageSize: slice.pageSize, pageCount: slice.pageCount,
     };
   },
 });

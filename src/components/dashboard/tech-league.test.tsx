@@ -33,7 +33,7 @@ const rows = [
 ];
 const season = { teams: 360, people: 1080, tracks: [{ track: "software", name: "Software Development", teams: 120, paid: 96, forming: 2 }, { track: "uiux", name: "UI/UX Design", teams: 120, paid: 96, forming: 0 }, { track: "business", name: "Business Plan", teams: 120, paid: 0, forming: 1 }] };
 const page = (shown: object[], extra: object = {}) => ({ rows: shown, counts: { none: 72, pending: 96, lapsed: 0, paid: 192 }, all: 360, total: 360, page: 1, pageSize: 25, pageCount: 15, season, ...extra });
-const summary = { teams: 360, payments: { attempts: 192, check: 1 }, works: 12, withdrawals: { all: 5, waiting: 2, removals: 1 } };
+const summary = { teams: 360, payments: { attempts: 192, check: 1, log: 640 }, works: 12, withdrawals: { all: 5, waiting: 2, removals: 1 } };
 // What the CSV and the import read: every team with its captain's email.
 const everyTeam = [
   { code: "ABC234", name: "Tim Hujan", trackName: "Software Development", standing: "complete", createdAt: 1, registration: null, lock: null, paid: null, captain: { name: "Rania Putri", email: "rania@example.com" }, members: [{ name: "Rania Putri", captain: true }], documents: { needed: 3, accepted: 0 }, accepted: false, withdrawnAt: null },

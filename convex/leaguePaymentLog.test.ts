@@ -1,0 +1,131 @@
+/// <reference types="vite/client" />
+import { convexTest } from "convex-test";
+import betterAuthTest from "@convex-dev/better-auth/test";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { internal } from "./_generated/api";
+import type { Doc, Id } from "./_generated/dataModel";
+import schema from "./schema";
+import { maskVa } from "./leaguePaymentLog";
+import { leagueSeason } from "../src/lib/league-team";
+
+// The Tech League payment log (#838): rebuilding it from what was stored before it. Live logging is tested with the
+// payments themselves (leaguePayments.test.ts).
+
+const modules = import.meta.glob("./**/*.ts");
+function setup() { const t = convexTest(schema, modules); betterAuthTest.register(t); return t; }
+type Test = ReturnType<typeof setup>;
+const minute = 60_000, day = 86_400_000;
+const now = Date.parse("2026-12-09T20:00:00+07:00");
+
+beforeEach(() => { vi.useFakeTimers({ toFake: ["Date"] }); vi.setSystemTime(now); });
+afterEach(() => { vi.useRealTimers(); });
+
+type Attempt = Partial<Doc<"leaguePayments">> & Pick<Doc<"leaguePayments">, "status">;
+/** A team with "Daftar"'s lock a day ago, and its attempts as stored before the log. */
+async function team(t: Test, name: string, attempts: Attempt[] = [], { withdrawn = false } = {}) {
+  return t.run(async (ctx) => {
+    const lockedAt = now - day;
+    const teamId = await ctx.db.insert("leagueTeams", {
+      season: leagueSeason, name, track: "software", code: name.toUpperCase().slice(0, 6), inviteToken: name, captainId: `captain-${name}`, createdBy: `captain-${name}`, createdAt: lockedAt, updatedAt: lockedAt,
+      registrationLock: { wave: "early", price: 69000, payBy: lockedAt + 3 * day, lockedAt, lockedBy: `captain-${name}`, termsAcceptedAt: lockedAt },
+      ...(withdrawn ? { withdrawnAt: now - minute } : {}),
+    });
+    await ctx.db.insert("leagueTeamMembers", { teamId, season: leagueSeason, ownerId: `captain-${name}`, joinedAt: lockedAt });
+    const ids: Id<"leaguePayments">[] = [];
+    for (const [index, attempt] of attempts.entries()) {
+      const createdAt = lockedAt + (index + 1) * 10 * minute;
+      ids.push(await ctx.db.insert("leaguePayments", {
+        teamId, season: leagueSeason, reference: `TL${name}${index}`, method: "qris", amount: 71281, price: 69000, fee: 2281, wave: "early", startedBy: `captain-${name}`,
+        createdAt, updatedAt: createdAt + minute, ...attempt,
+      }));
+    }
+    return { teamId, ids };
+  });
+}
+const log = (t: Test) => t.run((ctx) => ctx.db.query("leaguePaymentLog").collect());
+const backfill = (t: Test) => t.action(internal.leaguePaymentLog.backfill, {});
+
+describe("rebuilding the payment log (#838)", () => {
+  it("rebuilds each attempt's claim, answer and end from its row, marked rebuilt", async () => {
+    const t = setup();
+    const { teamId, ids } = await team(t, "hujan", [
+      { status: "failed", error: "Tidak ada jawaban dari Ngonlenin; hasilnya tidak diketahui." },
+      { status: "failed", error: "AsteriPay checkout ditolak (HTTP 500)" },
+      { status: "expired", paymentTransactionId: "tx-2", expiresAt: now - 5 * minute, checkedAt: now - 4 * minute },
+      { status: "failed", paymentTransactionId: "tx-3", error: "Ngonlenin mencatat lunas Rp69.000, bukan Rp71.281." },
+      { status: "paid", paymentTransactionId: "tx-4", method: "va", bank: "bni", vaNumber: "8808123456789012", paidAt: now - 2 * minute, checkedAt: now - minute, confirmedVia: "webhook" },
+      { status: "paid", paymentTransactionId: "tx-5", paidAt: now, checkedAt: now, confirmedVia: "poll", reason: "Pembayaran kedua: tim ini sudah lunas lewat TLhujan4. Kembalikan Rp71.281 ke kapten." },
+    ]);
+    await backfill(t);
+    const events = await log(t);
+    expect(events.every((event) => event.rebuilt)).toBe(true);
+    const of = (index: number) => events.filter((event) => event.paymentId === ids[index]).map((event) => [event.kind, event.source, event.problem ?? null]);
+    expect(of(0)).toEqual([["claimed", "captain", null], ["timedOut", "captain", "failed"]]);
+    expect(of(1)).toEqual([["claimed", "captain", null], ["failed", "api", "failed"]]);
+    expect(of(2)).toEqual([["claimed", "captain", null], ["created", "api", null], ["expired", "poll", null]]);
+    expect(of(3)).toEqual([["claimed", "captain", null], ["created", "api", null], ["failed", "backfill", "mismatch"]]);
+    expect(of(4)).toEqual([["claimed", "captain", null], ["created", "api", null], ["paid", "webhook", null]]);
+    expect(of(5)).toEqual([["claimed", "captain", null], ["created", "api", null], ["paid", "poll", "twice"]]);
+    expect(events.find((event) => event.paymentId === ids[4] && event.kind === "created")).toMatchObject({ vaNumber: "8808••••••••9012", bank: "bni", transactionId: "tx-4" });
+    expect(events.find((event) => event.kind === "expired")).toMatchObject({ at: now - 4 * minute, statusAfter: "expired" });
+    expect(events.find((event) => event.kind === "locked")).toMatchObject({ teamId, wave: "early", price: 69000, payBy: now + 2 * day, at: now - day });
+    const [summary] = await t.run((ctx) => ctx.db.query("leaguePaymentLogTeams").collect());
+    expect(summary).toMatchObject({ teamId, attempts: 6, paid: 2, status: "paid", amount: 71281, failures: 2, mismatches: 1, events: 1 + 2 + 2 + 3 + 3 + 3 + 3 });
+  });
+
+  it("rebuilds webhooks, staff's transfers and extensions, the lock's first deadline and a confirmed withdrawal", async () => {
+    const t = setup();
+    const { teamId, ids } = await team(t, "angin", [
+      { status: "paid", paymentTransactionId: "tx-a", paidAt: now - minute, confirmedVia: "webhook" },
+    ]);
+    const other = await team(t, "kabut", [
+      { status: "paid", method: "transfer", amount: 69000, price: 69000, fee: 0, paidAt: now - 3 * minute, confirmedVia: "staff", confirmedBy: "staff-1", reason: "Transfer BCA" },
+    ], { withdrawn: true });
+    const extensionId = await t.run(async (ctx) => {
+      await ctx.db.insert("leaguePaymentEvents", { paymentTransactionId: "tx-a", receivedAt: now - 2 * minute, outcome: "paid", paymentId: ids[0], amount: 71281, readStatus: "paid", readAmount: 71281 });
+      await ctx.db.insert("leaguePaymentEvents", { paymentTransactionId: "tx-lost", receivedAt: now - minute, outcome: "unmatched", amount: 69000 });
+      await ctx.db.insert("leaguePaymentEvents", { paymentTransactionId: "tx-shop", receivedAt: now - minute, outcome: "ignored", orderId: "order-1" });
+      await ctx.db.insert("leagueWithdrawals", { teamId: other.teamId, season: leagueSeason, ownerId: "captain-kabut", kind: "team", key: "w/1", name: "mundur.pdf", size: 2048, state: "confirmed", decidedBy: "staff-1", decidedAt: now - minute, createdAt: now - 2 * minute });
+      // Extended twice: the lock's own deadline is the first one's old deadline.
+      await ctx.db.insert("accessLog", { at: now - 30 * minute, actorId: "staff-1", targetId: "captain-angin", change: "leaguePayBy", from: "angin", to: "Kendala bank", detail: `${now - 2 * day},${now + day}` });
+      return ctx.db.insert("accessLog", { at: now - 20 * minute, actorId: "staff-1", targetId: "captain-angin", change: "leaguePayBy", from: "nama lama", to: "Minta lagi", detail: `${now + day},${now + 2 * day}` });
+    });
+    await backfill(t);
+    const events = await log(t);
+    expect(events.filter((event) => event.kind === "webhook")).toMatchObject([
+      { teamId, paymentId: ids[0], webhookOutcome: "paid", amountRead: 71281, readStatus: "paid", at: now - 2 * minute },
+      { webhookOutcome: "unmatched", transactionId: "tx-lost", amountRead: 69000, problem: "unmatched" },
+    ]);
+    expect(events.find((event) => event.webhookOutcome === "unmatched")).not.toHaveProperty("teamId");
+    // The second extension names the team as it was renamed since; its captain's team still finds it.
+    expect(events.filter((event) => event.kind === "payByExtended")).toMatchObject([
+      { teamId, actorId: "staff-1", payByBefore: now - 2 * day, payBy: now + day, reason: "Kendala bank" },
+      { teamId, payByBefore: now + day, payBy: now + 2 * day, reason: "Minta lagi", key: `access:${extensionId}` },
+    ]);
+    expect(events.find((event) => event.kind === "locked" && event.teamId === teamId)).toMatchObject({ payBy: now - 2 * day });
+    const timeline = await t.run((ctx) => ctx.db.query("leaguePaymentLog").withIndex("by_team", (q) => q.eq("teamId", other.teamId)).collect());
+    expect(timeline.map((event) => event.kind)).toEqual(["locked", "markedPaid", "withdrawn"]);
+    expect(events.find((event) => event.kind === "markedPaid")).toMatchObject({ actor: "staff", actorId: "staff-1", reason: "Transfer BCA", statusAfter: "paid", method: "transfer" });
+  });
+
+  it("adds nothing when run again, nor beside events logged live, across batches", async () => {
+    const t = setup();
+    const many = Array.from({ length: 130 }, (_, index): Attempt => ({ status: "expired", paymentTransactionId: `tx-${index}`, expiresAt: now - minute }));
+    const { teamId, ids } = await team(t, "badai", many);
+    // An attempt the live log already has its claim for.
+    await t.run((ctx) => ctx.db.insert("leaguePaymentLog", { season: leagueSeason, teamId, paymentId: ids[0], kind: "claimed", at: now - day, actor: "captain", source: "captain", rebuilt: false, key: `claim:${ids[0]}` }));
+    const first = await backfill(t);
+    expect(first).toEqual({ payments: 130 * 3 - 1, webhooks: 0, extensions: 0, teams: 1 });
+    const count = (await log(t)).length;
+    expect(await backfill(t)).toEqual({ payments: 0, webhooks: 0, extensions: 0, teams: 0 });
+    expect(await log(t)).toHaveLength(count);
+    const claims = (await log(t)).filter((event) => event.paymentId === ids[0] && event.kind === "claimed");
+    expect(claims).toMatchObject([{ rebuilt: false }]);
+    expect(await t.run((ctx) => ctx.db.query("leaguePaymentLogTeams").collect())).toMatchObject([{ teamId, attempts: 130, events: count, status: "expired" }]);
+  });
+
+  it("keeps only a VA number's first and last four digits", () => {
+    expect(maskVa("8808 1234 5678 9012")).toBe("8808••••••••9012");
+    expect(maskVa("12345")).toBe("••••2345");
+  });
+});

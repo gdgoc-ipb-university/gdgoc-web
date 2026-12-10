@@ -1,0 +1,26 @@
+name: API twin
+
+# Until E20's switch, the backend's logic lives in convex/ and in gdgoc-api (ADR 0025). A pull request that changes
+# convex/ or a src/lib file the backend imports gets the needs-api-twin label, so its gdgoc-api twin isn't forgotten
+# before the next release. The globs are in .github/labeler.yml.
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened]
+
+permissions:
+  contents: read
+
+jobs:
+  label:
+    name: Label pull requests that need a gdgoc-api twin
+    # A fork's pull_request token is read-only, and this repository doesn't use pull_request_target; contributors
+    # working from forks add the label by hand.
+    if: github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: write
+    steps:
+      - uses: actions/labeler@v7

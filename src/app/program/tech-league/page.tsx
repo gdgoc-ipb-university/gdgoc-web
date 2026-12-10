@@ -4,7 +4,7 @@ import { JsonLd } from "@/components/json-ld";
 import { LeagueLanding } from "@/components/league/landing";
 import { LeaguePortal } from "@/components/league/portal";
 import { breadcrumbJsonLd } from "@/lib/breadcrumb";
-import { canonical } from "@/lib/site";
+import { canonical } from "@/lib/metadata";
 import { techLeague, techLeagueJsonLd } from "@/lib/tech-league";
 
 /**

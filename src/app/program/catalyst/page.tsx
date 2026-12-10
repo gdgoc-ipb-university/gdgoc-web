@@ -9,7 +9,7 @@ import { catalyst, catalystCourseJsonLd, catalystDescription, catalystEventJsonL
 import { communityLinks } from "@/lib/community";
 import { faqJsonLd, type FaqItem } from "@/lib/faq";
 import { dayLabel, rangeLabel } from "@/lib/schedule";
-import { canonical } from "@/lib/site";
+import { canonical } from "@/lib/metadata";
 
 export const metadata: Metadata = {
   title: "GDGoC Catalyst",

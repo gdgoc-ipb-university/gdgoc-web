@@ -5,7 +5,8 @@ import { useConvexAuth, useQuery } from "convex/react";
 import { api } from "../../../convex/_generated/api";
 import { useNow } from "@/components/dashboard/shared";
 import { MemberProvider } from "@/components/member-provider";
-import { leagueAction, visitorFromMine, type LeagueAction } from "@/lib/league-status";
+import { leagueAction, type LeagueAction } from "@/lib/league-status";
+import { visitorFromMine } from "@/lib/league-visitor";
 import { LeagueActionsView } from "./main-action";
 
 type Props = { guest: LeagueAction | null; children?: ReactNode };

@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { Header } from "@/components/header";
 import { communityLinks, whatsappGroupOpen } from "@/lib/community";
-import { canonical } from "@/lib/site";
+import { canonical } from "@/lib/metadata";
 
 export const metadata: Metadata = {
   title: "Privasi",

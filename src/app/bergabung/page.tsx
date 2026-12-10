@@ -13,7 +13,7 @@ import { communityLinks, whatsappGroupOpen } from "@/lib/community";
 import { faqJsonLd, type FaqItem } from "@/lib/faq";
 import { memberOprecStatus } from "@/lib/member-oprec-status";
 import { dayLabel, rangeLabel } from "@/lib/schedule";
-import { canonical } from "@/lib/site";
+import { canonical } from "@/lib/metadata";
 import { currentRegistrationState, techLeague } from "@/lib/tech-league";
 
 const path = "/bergabung";

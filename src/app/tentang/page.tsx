@@ -8,7 +8,7 @@ import { PixelIcon, type PixelIconName } from "@/components/pixel-icons";
 import { about, aboutPageJsonLd } from "@/lib/about";
 import { breadcrumbJsonLd } from "@/lib/breadcrumb";
 import { communityLinks } from "@/lib/community";
-import { canonical } from "@/lib/site";
+import { canonical } from "@/lib/metadata";
 import { team } from "@/lib/team";
 
 export const metadata: Metadata = {

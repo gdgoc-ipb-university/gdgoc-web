@@ -1,15 +1,12 @@
-import type { FunctionReturnType } from "convex/server";
-import type { api } from "../../convex/_generated/api";
 import { leagueHref } from "./league";
 import type { Guidebooks } from "./league-guidebook";
-import { paymentReady, registrationState } from "./league-registration";
 import { wibLabel, windowLabels } from "./league-time";
 import { dayLabel, startOfDay } from "./schedule";
 import { teamRegistrationState, techLeague, techLeagueFees } from "./tech-league";
 
 /**
  * What the league's main button needs to know about the visitor (`docs/TECH_LEAGUE_PRD.md` 8.1 and section 6, #460).
- * `visitorFromMine` fills it from `league.mine`.
+ * `visitorFromMine` (league-visitor.ts) fills it from `league.mine`.
  */
 export type LeagueVisitor = {
   signedIn: boolean;
@@ -88,31 +85,6 @@ export function leagueAction(visitor: LeagueVisitor, now: number): LeagueAction 
 export function guestAction(now: number, signInLabel = "Daftar") {
   const action = leagueAction(guestVisitor, now);
   return action?.state === "signIn" ? { ...action, label: signInLabel } : action;
-}
-
-type Mine = FunctionReturnType<typeof api.league.mine>;
-
-/**
- * The one adapter from `league.mine` to the button, read at `now` on the browser's clock like Dashboard Peserta: the
- * participant profile (#458), the team, and where it stands with registration (`registrationState`, from Daftar's lock
- * and staff's import, #459, and its paid payment, #461). Payment counts as open only once the deployment has Ngonlenin's
- * key (`paymentReady`), so the button never says "Bayar pendaftaran" before paying works. Without a profile, `mine` gives
- * only the name of a team the account is already in. Null for an account the league refuses (deactivated by staff), so
- * the button keeps what the page rendered.
- */
-export function visitorFromMine(mine: Mine, now: number): LeagueVisitor | null {
-  if (!mine.eligible) {
-    if (mine.reason === "signedOut") return { ...guestVisitor, openEarly: mine.openEarly };
-    if (mine.reason === "profile") return { ...guestVisitor, signedIn: true, team: mine.teamName !== null, openEarly: mine.openEarly };
-    return null;
-  }
-  const { team } = mine;
-  const registration = team ? registrationState(team, now) : "none";
-  const paid = registration === "paid";
-  return {
-    signedIn: true, profile: true, team: team !== null, registered: paid || registration === "pending", paid,
-    paymentOpen: paymentReady(mine.paymentConfigured, now, mine.paymentTest), payBy: team?.lock?.payBy ?? null, openEarly: mine.openEarly,
-  };
 }
 
 /**

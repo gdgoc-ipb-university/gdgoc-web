@@ -9,7 +9,7 @@ import { LeagueWaveBreak, LeagueWaveEnds } from "@/components/league/wave-break"
 import { breadcrumbJsonLd } from "@/lib/breadcrumb";
 import { leagueHref, leagueUrl } from "@/lib/league";
 import { renderTime } from "@/lib/league-time";
-import { openGraph } from "@/lib/site";
+import { openGraph } from "@/lib/metadata";
 import { techLeague, techLeagueJsonLd } from "@/lib/tech-league";
 
 /**

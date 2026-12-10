@@ -2,7 +2,8 @@ import type { Metadata } from "next";
 import { JsonLd } from "@/components/json-ld";
 import { Landing } from "@/components/landing";
 import { communityLinks } from "@/lib/community";
-import { canonical, organizationId, siteDescription, siteName, siteUrl, websiteId } from "@/lib/site";
+import { canonical } from "@/lib/metadata";
+import { organizationId, siteDescription, siteName, siteUrl, websiteId } from "@/lib/site";
 
 // `?motion=` and `?webgl=` are previews of this same page.
 export const metadata: Metadata = canonical("/");

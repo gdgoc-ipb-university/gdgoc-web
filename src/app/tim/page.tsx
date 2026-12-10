@@ -7,7 +7,7 @@ import { JoinFooter } from "@/components/join-footer";
 import { JsonLd } from "@/components/json-ld";
 import { PixelIcon, type PixelIconName } from "@/components/pixel-icons";
 import { breadcrumbJsonLd } from "@/lib/breadcrumb";
-import { canonical } from "@/lib/site";
+import { canonical } from "@/lib/metadata";
 import { leaderInitial, team, teamJsonLd } from "@/lib/team";
 
 export const metadata: Metadata = {

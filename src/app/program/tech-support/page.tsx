@@ -7,7 +7,7 @@ import { JsonLd } from "@/components/json-ld";
 import { PixelIcon } from "@/components/pixel-icons";
 import { breadcrumbJsonLd } from "@/lib/breadcrumb";
 import { faqJsonLd } from "@/lib/faq";
-import { canonical } from "@/lib/site";
+import { canonical } from "@/lib/metadata";
 import { requestLink, techSupport, techSupportFaq, techSupportJsonLd } from "@/lib/tech-support";
 
 export const metadata: Metadata = {

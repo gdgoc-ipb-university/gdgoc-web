@@ -1,7 +1,8 @@
 import type { Metadata } from "next";
 import { leagueHref, leagueUrl } from "./league";
 import { leagueCategories } from "./league-categories";
-import { openGraph, siteUrl } from "./site";
+import { openGraph } from "./metadata";
+import { siteUrl } from "./site";
 
 /** The league's pages (#512). A new page is one entry here; `leagueIndexablePaths` says whether search engines see it. */
 export const leaguePages = [

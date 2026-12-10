@@ -8,7 +8,7 @@ import { OprecClosedNotice } from "@/components/oprec-closed-notice";
 import { TwibbonMaker } from "@/components/twibbon/twibbon-maker";
 import { breadcrumbJsonLd } from "@/lib/breadcrumb";
 import { memberOprecStatus } from "@/lib/member-oprec-status";
-import { canonical } from "@/lib/site";
+import { canonical } from "@/lib/metadata";
 import { twibbon } from "@/lib/twibbon";
 import "../dashboard/apresiasi.css";
 import "./twibbon.css";

@@ -364,7 +364,7 @@ const OPEN: Record<string, string> = {
   "league.mine": "own team, or why the caller can't take part yet",
   "league.opensEarly": "public: whether this deployment opens the league before registration does (staging's LEAGUE_TEAMS_OPEN)",
   "league.teamsRegistered": "public: how many teams of the season are paid and not withdrawn, one number for the league home (league.test.ts)",
-  "league.maintenance":"public: the maintenance switch (LEAGUE_MAINTENANCE, its start, end and wording) for the league pages' popup and notice",
+  "league.maintenance": "public: the maintenance switch (LEAGUE_MAINTENANCE, its start, end and wording) for the league pages' popup and notice",
   "league.join": "own membership by invite, participants (league.test.ts)", "league.leave": "own membership, participants",
   "league.handOver": "own team, its captain (league.test.ts)", "league.removeMember": "own team, its captain",
   "league.rotateInvite": "own team, its captain", "league.rename": "own team, its captain", "league.changeTrack": "own team, its captain",

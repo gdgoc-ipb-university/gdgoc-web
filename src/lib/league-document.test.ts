@@ -9,7 +9,7 @@ describe("Tech League registration documents", () => {
     for (const kind of leagueDocuments.kinds) {
       expect(fileProblem(kind, "image/png", 2 * 1024 * 1024)).toBeNull();
       expect(fileProblem(kind, "application/pdf", 2 * 1024 * 1024 + 1)).toContain("Maksimal 2 MB");
-      expect(fileProblem(kind, "image/heic", 1000)).toContain("harus berupa JPG atau PNG atau PDF");
+      expect(fileProblem(kind, "image/heic", 1000)).toContain("harus berupa JPG, PNG, atau PDF");
     }
   });
 

@@ -1695,6 +1695,11 @@ body:has(.osd) .footer-bottom {
 .league-hero-eyebrow [data-color="green"] { --track: var(--green); }
 .league-hero h1 { font: 400 clamp(44px, 6vw, 96px)/.95 var(--font-vcr), var(--font-pixel), monospace; letter-spacing: 0; text-transform: uppercase; }
 .league-hero-lead { max-width: 50ch; color: var(--ink); font-size: clamp(14px, 1.2vw, 16px); line-height: 1.5; text-wrap: balance; }
+/* How many teams have registered (#854): a line like the eyebrow's, a green square before it. Its height is kept while the number loads or is 0, so the button below does not move. */
+.league-hero-registered { --size: clamp(12px, 1.1vw, 14px); display: flex; justify-content: center; min-height: calc(var(--size) * 1.2); color: var(--ink); font: 400 var(--size)/1.2 var(--font-vcr), var(--font-pixel), monospace; letter-spacing: .08em; text-transform: uppercase; }
+.league-hero-registered p { display: inline-flex; align-items: center; gap: 8px; }
+.league-hero-registered p::before { flex: none; width: 8px; height: 8px; background: var(--green); box-shadow: 1px 1px 0 var(--ink); content: ""; }
+.league-hero-registered strong { font-weight: 400; }
 .league-hero-action { display: flex; flex-direction: column; align-items: center; gap: 14px 28px; margin-top: clamp(2px, .8vh, 8px); }
 .league-hero-action .league-actions { justify-content: center; margin: 0; }
 .league-hero-action .button { min-width: 200px; font-size: 15px; }
@@ -2216,7 +2221,7 @@ body:has(.osd) .footer-bottom {
   /* Wide screens: the mark beside the copy, which reads from one left edge. */
   .league-hero-copy { grid-template-columns: auto minmax(0, 620px); justify-content: center; align-items: center; column-gap: clamp(32px, 4.4vw, 84px); text-align: left; }
   .league-hero-text { justify-items: start; }
-  .league-hero-eyebrow { justify-content: flex-start; }
+  .league-hero-eyebrow, .league-hero-registered { justify-content: flex-start; }
   .league-mark { width: clamp(170px, 17vw, 250px); }
   .league-hero-action { flex-direction: row; align-items: flex-end; }
   .league-countdown { justify-items: start; }

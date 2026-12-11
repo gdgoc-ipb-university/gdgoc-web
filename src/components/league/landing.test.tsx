@@ -1,10 +1,15 @@
 import axe from "axe-core";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, render, screen, within } from "@testing-library/react";
 import { categoryHref, leagueCategories } from "@/lib/league-categories";
 import { LeagueLanding, signDate } from "./landing";
+import { forgetCount } from "./registered-teams";
 
 vi.mock("@/components/header", () => ({ useNavViewer: () => null }));
+// The count of registered teams (#854) is read over HTTP; here it answers from memory.
+const convex = vi.hoisted(() => ({ query: vi.fn() }));
+vi.mock("convex/browser", () => ({ ConvexHttpClient: class { query = convex.query; } }));
+beforeEach(() => { forgetCount(); convex.query.mockReset(); convex.query.mockResolvedValue(0); });
 afterEach(() => { cleanup(); vi.useRealTimers(); });
 
 const clock = (wib: string) => vi.useFakeTimers({ now: Date.parse(`${wib}+07:00`), toFake: ["Date", "setInterval", "clearInterval"] });
@@ -22,6 +27,20 @@ describe("the league's home (#512)", () => {
       expect(part.querySelectorAll(".button").length).toBeLessThanOrEqual(1);
     }
     expect(within(screen.getByRole("status")).getByRole("link", { name: /^Daftar/ }).classList.contains("button")).toBe(true);
+  });
+
+  it("says in the hero, above the main button, how many teams have registered in all, once there are some (#854)", async () => {
+    convex.query.mockResolvedValue(128);
+    const { container } = render(<LeagueLanding />);
+    const hero = container.querySelector<HTMLElement>(".league-hero")!;
+    const line = await within(hero).findByText("tim sudah terdaftar", { exact: false });
+    expect(line.closest("p")!.textContent).toBe("128 tim sudah terdaftar");
+    // It sits between the lead and the button's group, and is not a second line under a heading or a second button.
+    const text = hero.querySelector(".league-hero-text")!;
+    const order = [...text.children].map((child) => child.className);
+    expect(order.indexOf("league-hero-registered")).toBe(order.indexOf("league-hero-lead") + 1);
+    expect(order.indexOf("league-hero-action")).toBe(order.indexOf("league-hero-registered") + 1);
+    expect(container.querySelectorAll(".league-story .league-hero-registered")).toHaveLength(0);
   });
 
   it("leads each category's scene to its page, the scene loaded when near with its size reserved", () => {

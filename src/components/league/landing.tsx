@@ -14,6 +14,7 @@ import { LeagueCountdown } from "./countdown";
 import { FeeHeadline } from "./fee-headline";
 import { LeagueActions } from "./main-action";
 import { PixelArt } from "./pixel-art";
+import { RegisteredTeams } from "./registered-teams";
 import { ThemeHero } from "./theme";
 import { trackLooks } from "./tracks";
 
@@ -46,7 +47,7 @@ function TrackEyebrow() {
 const homeQuestions = techLeagueFaq.filter((item) => item.home);
 
 /**
- * The league's home (#512), one idea per screen: the hero with the main button, the three categories as three large
+ * The league's home (#512), one idea per screen: the hero with the main button and, once teams have registered, how many (#854), the three categories as three large
  * scenes that lead to their pages (#549), the price per team now and the season's five dates as signposts on a road Gogo runs along, then the most
  * asked questions beside Gogo the detective (#548). It reads as one page; the portal after it leads to Daftar. The full
  * timeline and prices per wave, and every question, are on Jadwal and Tanya jawab.
@@ -55,6 +56,7 @@ export function LeagueLanding() {
   return <>
     <ThemeHero heading={<><TrackEyebrow /><h1>Tech League</h1></>}>
       <p className="league-hero-lead">Wujudkan ide, bangun solusi, dan unjukkan kemampuanmu di kompetisi teknologi dari GDGoC IPB.</p>
+      <RegisteredTeams />
       <HeroAction />
     </ThemeHero>
 

@@ -322,6 +322,23 @@ export const invite = query({
  */
 export const opensEarly = query({ args: {}, handler: async () => openEarly() });
 
+/**
+ * How many teams have registered this season (#854), for the league home, which shows it to anyone: teams that are
+ * "Terdaftar" to themselves, paid (an attempt paid, or the import says so) and not withdrawn. It is one number, with no
+ * team names and no split by category.
+ */
+export const teamsRegistered = query({
+  args: {},
+  handler: async (ctx) => {
+    const [teams, paid] = await Promise.all([
+      ctx.db.query("leagueTeams").withIndex("by_season", (q) => q.eq("season", leagueSeason)).collect(),
+      ctx.db.query("leaguePayments").withIndex("by_status", (q) => q.eq("status", "paid")).collect(),
+    ]);
+    const paidTeams = new Set(paid.filter((row) => row.season === leagueSeason).map((row) => row.teamId));
+    return teams.filter((team) => !team.withdrawnAt && (team.registration?.paid || paidTeams.has(team._id))).length;
+  },
+});
+
 /** What the server says while nobody can fill in a participant profile yet: the opening, to the minute. */
 export const profileClosed = `Pendaftaran Tech League dibuka ${wibLabel(opensAtTime(techLeague.registration))}. Profil peserta bisa diisi mulai saat itu.`;
 

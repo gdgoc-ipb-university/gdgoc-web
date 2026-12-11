@@ -33,13 +33,20 @@ function kindOf(key: string) {
   return kind;
 }
 
-/** The captain, inside the documents window on the server's clock, and the member of their team the document is about. */
+/** Why documents wait for payment (#857): the order is pay, then documents, then works. */
+const payFirst = "Dokumen bisa diunggah setelah timmu terdaftar. Selesaikan pembayaran di menu Pendaftaran.";
+
+/**
+ * The captain of a registered team (#857: paid, imported as paid or marked paid by staff), inside the documents window on
+ * the server's clock, and the member of their team the document is about.
+ */
 async function uploader(ctx: MutationCtx, memberId: Id<"leagueTeamMembers">) {
   const mine = await myTeam(ctx);
   if (mine.team.captainId !== mine.user._id) fail("FORBIDDEN", "Kapten timmu yang mengunggah dokumen semua anggota.");
   const closesAt = leagueDocumentsClosesAt();
   const state = documentsWindow(Date.now(), leagueTeamsOpenEarly(), closesAt);
   if (state !== "open") fail("CLOSED", documentsClosed(state, closesAt));
+  if (!(await isRegistered(ctx, mine.team))) fail("NOT_REGISTERED", payFirst);
   const member = await ctx.db.get(memberId);
   if (!member || member.teamId !== mine.team._id) fail("NOT_FOUND", "Anggota ini tidak ada di timmu.");
   return { ...mine, member };
@@ -54,8 +61,9 @@ const locked = "Dokumen ini sudah diterima panitia, jadi tidak bisa diganti.";
 /**
  * The caller's team's documents, for every member: per member and kind where it stands, the reason when the committee
  * asked for it again, and the file itself (`file`) only for the member it is about and for the captain. `early` and
- * `closesAt` are the window as this deployment has it; the page reads it on its own clock. `accepted` is "Diterima":
- * paid and every document accepted. Null without a participant profile or a team.
+ * `closesAt` are the window as this deployment has it; the page reads it on its own clock. `registered` says the team has
+ * paid, which uploading needs (#857), and `accepted` is "Diterima": paid and every document accepted. Null without a
+ * participant profile or a team.
  */
 export const current = query({
   args: {},
@@ -69,9 +77,10 @@ export const current = query({
     const rows = await ctx.db.query("leagueTeamMembers").withIndex("by_team", (q) => q.eq("teamId", team._id)).collect();
     const stored = await storedDocuments(ctx, team._id);
     const progress = await documentsOf(ctx, team._id, rows);
+    const registered = await isRegistered(ctx, team);
     return {
-      early: leagueTeamsOpenEarly(), closesAt: leagueDocumentsClosesAt(), uploadsReady: bucket() !== null, captain, progress,
-      accepted: progress.complete && await isRegistered(ctx, team),
+      early: leagueTeamsOpenEarly(), closesAt: leagueDocumentsClosesAt(), uploadsReady: bucket() !== null, captain, progress, registered,
+      accepted: progress.complete && registered,
       members: await Promise.all(rows.map(async (item) => ({
         _id: item._id, name: await profileName(ctx, item.ownerId), you: item._id === row._id, captain: item.ownerId === team.captainId,
         documents: leagueDocuments.kinds.map((kind) => {

@@ -24,12 +24,12 @@ async function account(t: Test, email: string) {
   return Object.assign(t.withIdentity({ subject: user._id, sessionId: session._id, email }), { id: user._id as string });
 }
 
-/** A team of a captain and two teammates, with each member's row id. */
-async function team(t: Test, tag = "a") {
+/** A team of a captain and two teammates, with each member's row id. It has paid (imported as paid), since documents wait for payment (#857); `paid: false` leaves it unpaid. */
+async function team(t: Test, tag = "a", { paid = true } = {}) {
   const people = [await account(t, `kapten-${tag}@example.com`), await account(t, `bima-${tag}@example.com`), await account(t, `citra-${tag}@example.com`)];
   const now = Date.now();
   const rows = await t.run(async (ctx) => {
-    const teamId = await ctx.db.insert("leagueTeams", { season: leagueSeason, name: `Tim ${tag}`, track: "software", code: `K7M2Q9X${tag.toUpperCase()}`, inviteToken: `INVITE2${tag}`, captainId: people[0].id, createdBy: people[0].id, createdAt: now, updatedAt: now });
+    const teamId = await ctx.db.insert("leagueTeams", { season: leagueSeason, name: `Tim ${tag}`, track: "software", code: `K7M2Q9X${tag.toUpperCase()}`, inviteToken: `INVITE2${tag}`, captainId: people[0].id, createdBy: people[0].id, createdAt: now, updatedAt: now, ...(paid ? { registration: { paid: true, importedAt: now, importedBy: "staff" } } : {}) });
     const ids: Id<"leagueTeamMembers">[] = [];
     for (const owner of people) ids.push(await ctx.db.insert("leagueTeamMembers", { teamId, season: leagueSeason, ownerId: owner.id, joinedAt: now }));
     return ids;
@@ -89,6 +89,37 @@ describe("Tech League registration documents", () => {
     const seen = (await bima.query(api.leagueDocuments.current, {}))!;
     expect(seen).toMatchObject({ captain: false, uploadsReady: true, accepted: false, progress: { needed: 9, waiting: 1, missing: 8, submitted: false } });
     expect(seen.members[1]).toMatchObject({ name: "Nama bima-a", you: true, documents: [{ kind: "pelajar", review: "waiting", file: { documentId, name: "ktm.jpg", size: 2048 } }, { kind: "instagram", review: null, file: null }, { kind: "twibbon", review: null, file: null }] });
+  });
+
+  it("takes documents only once the team has paid, by a paid attempt, staff's mark or the import, and keeps what it already stored (#857)", async () => {
+    const t = setup();
+    const store = fakeBucket();
+    const { captain, rows } = await team(t, "u", { paid: false });
+    const teamId = (await t.run((ctx) => ctx.db.query("leagueTeams").collect()))[0]._id;
+    const refusal = { data: { code: "NOT_REGISTERED", message: "Dokumen bisa diunggah setelah timmu terdaftar. Selesaikan pembayaran di menu Pendaftaran." } };
+    await expect(captain.action(api.leagueDocuments.request, card(rows[1]))).rejects.toMatchObject(refusal);
+    expect(await t.run((ctx) => ctx.db.query("leagueDocuments").collect())).toEqual([]);
+    expect(await captain.query(api.leagueDocuments.current, {})).toMatchObject({ registered: false, accepted: false });
+    // An attempt that is still pending is not a payment.
+    const now = Date.now();
+    const attempt = (status: "pending" | "paid", reference: string, method: "qris" | "transfer" = "qris") => t.run((ctx) => ctx.db.insert("leaguePayments", {
+      teamId, season: leagueSeason, reference, status, method, amount: 71281, price: 69000, fee: 2281, wave: "early", startedBy: captain.id, createdAt: now, updatedAt: now, ...(status === "paid" ? { paidAt: now } : {}),
+    }));
+    await attempt("pending", "TLpending");
+    await expect(captain.action(api.leagueDocuments.request, card(rows[1]))).rejects.toMatchObject(refusal);
+    // A paid attempt opens uploading; so does the import's record and staff's mark (a paid transfer).
+    const paid = await attempt("paid", "TLpaid");
+    const { documentId } = await upload(store, captain, card(rows[1]));
+    expect(await captain.query(api.leagueDocuments.current, {})).toMatchObject({ registered: true, progress: { waiting: 1 } });
+    // What was stored stays and can be read, though a team that is no longer registered can change nothing.
+    await t.run((ctx) => ctx.db.patch(paid, { status: "failed" }));
+    expect(await code(captain.mutation(api.leagueDocuments.remove, { documentId }))).toBe("NOT_REGISTERED");
+    expect(await code(captain.action(api.leagueDocuments.request, card(rows[1], { kind: "instagram" })))).toBe("NOT_REGISTERED");
+    expect(await captain.query(api.leagueDocuments.current, {})).toMatchObject({ registered: false, progress: { waiting: 1 } });
+    await attempt("paid", "TLstaff", "transfer");
+    expect(await code(captain.mutation(api.leagueDocuments.remove, { documentId }))).toBe("OK");
+    await t.run((ctx) => ctx.db.patch(teamId, { registration: { paid: true, importedAt: now, importedBy: "staff" } }));
+    expect(await captain.query(api.leagueDocuments.current, {})).toMatchObject({ registered: true });
   });
 
   it("refuses anyone but the captain, another team's member, a wrong kind or type, and a file whose bytes are not its type", async () => {
@@ -273,6 +304,8 @@ describe("Tech League registration documents", () => {
     const { captain, bima, rows } = await team(t);
     const mine = await upload(store, captain, card(rows[0]));
     const theirs = await upload(store, captain, card(rows[1]));
+    // A registered team's members leave only by a confirmed withdrawal (#589), so the team stands unpaid when Bima leaves.
+    await t.run(async (ctx) => { const team = (await ctx.db.query("leagueTeams").collect())[0]; await ctx.db.patch(team._id, { registration: undefined }); });
     await bima.mutation(api.league.leave, {});
     await settle(t);
     expect(store.deleted).toEqual([new URL(theirs.url).pathname]);
@@ -302,7 +335,7 @@ describe("Tech League registration documents", () => {
     await giveRole(t, owner, granted.id, "leagueDocumentReviewer");
     expect(await granted.query(api.dashboard.viewer, {})).toMatchObject({ role: "member", permissions: expect.arrayContaining(["league.documents.review"]) });
     const { rows: teams } = await granted.query(api.leagueDocuments.reviewTeams, waiting);
-    expect(teams.map((row) => [row.name, row.documents.waiting, row.paid])).toEqual([["Tim a", 2, false]]);
+    expect(teams.map((row) => [row.name, row.documents.waiting, row.paid])).toEqual([["Tim a", 2, true]]);
     expect((await granted.query(api.leagueDocuments.reviewTeam, { code: teams[0].code }))!.members[1].documents.map((item) => item.file?._id ?? null)).toEqual([first.documentId, null, second.documentId]);
     await granted.mutation(api.leagueDocuments.decide, { documentId: first.documentId, decision: "accepted" });
     expect(await code(granted.mutation(api.leagueDocuments.decide, { documentId: second.documentId, decision: "again", reason: "  " }))).toBe("VALIDATION");

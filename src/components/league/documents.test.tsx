@@ -118,7 +118,7 @@ describe("Dokumen", () => {
     // A wrong type never leaves the browser.
     calls.length = 0;
     fireEvent.change(field, { target: { files: [new File(["x"], "twibbon.heic", { type: "image/heic" })] } });
-    expect(screen.getByRole("alert").textContent).toBe("Bukti unggahan twibbon harus berupa JPG atau PNG atau PDF.");
+    expect(screen.getByRole("alert").textContent).toBe("Bukti unggahan twibbon harus berupa JPG, PNG, atau PDF.");
     expect(calls).toEqual([]);
   });
 
@@ -203,7 +203,7 @@ describe("Status Tim with documents", () => {
     status([["waiting", "waiting", "waiting"], ["accepted", "waiting", "waiting"]]);
     expect(screen.getByRole("region", { name: "Kumpulkan karya timmu" })).toBeTruthy();
     expect(step().dataset.done).toBe("true");
-    expect(step().textContent).toContain("Menunggu pemeriksaan");
+    expect(step().textContent).toContain("Terkumpul");
     expect(step().textContent).toContain("6 dari 6 dokumen diunggah · 1 diterima · 5 menunggu pemeriksaan");
     expect(screen.getByText("Belum diterima")).toBeTruthy();
     cleanup();
@@ -249,5 +249,65 @@ describe("Status Tim with documents", () => {
     cleanup();
     status([all, all], { paid: false });
     expect(screen.getByText("Status tim").parentElement?.textContent).toContain("Belum diterima");
+  });
+});
+
+describe("Dokumen, after payment (#857)", () => {
+  const heading = () => section().querySelector(".league-peserta-section-head .app-status")?.textContent;
+
+  it("tells a team that has not paid to pay first, with no file field, and names the formats at the top", async () => {
+    const { container } = show([none, none], { paid: false });
+    expect(heading()).toBe("Bayar dulu");
+    expect(section().querySelector('[role="status"].app-notice')?.textContent).toContain("Bayar pendaftaran dulu.");
+    expect(within(section()).getByRole("link", { name: "menu Pendaftaran" }).getAttribute("href")).toBe("/league/peserta/pendaftaran");
+    expect(section().querySelector('input[type="file"]')).toBeNull();
+    // The formats are in the description before and after payment, and at every point of the window.
+    expect(section().textContent).toContain("Berkas berformat JPG, PNG, atau PDF, maksimal 2 MB per dokumen.");
+    await accessible(container);
+    cleanup();
+    show([none, none]);
+    expect(heading()).toBe("Dibuka");
+    expect(section().textContent).not.toContain("Bayar pendaftaran dulu.");
+    expect(section().querySelectorAll('input[type="file"]')).toHaveLength(6);
+    expect(section().textContent).toContain("Berkas berformat JPG, PNG, atau PDF, maksimal 2 MB per dokumen.");
+    cleanup();
+    at("2027-01-05T09:00:00+07:00");
+    show([none, none]);
+    expect(section().textContent).not.toContain("Berkas berformat");
+  });
+
+  it("reads Terkumpul once every document is uploaded, waiting or not, unless the committee asked again or accepted them all", () => {
+    const waiting: States = ["waiting", "waiting", "waiting"];
+    show([waiting, waiting]);
+    expect(heading()).toBe("Terkumpul");
+    cleanup();
+    show([["accepted", "waiting", "accepted"], waiting]);
+    expect(heading()).toBe("Terkumpul");
+    cleanup();
+    show([["again", "waiting", "accepted"], waiting]);
+    expect(heading()).toBe("Diminta ulang");
+    cleanup();
+    const accepted: States = ["accepted", "accepted", "accepted"];
+    show([accepted, accepted]);
+    expect(heading()).toBe("Diterima");
+    cleanup();
+    show([["waiting", "waiting", null], waiting]);
+    expect(heading()).toBe("5 dari 6 diunggah");
+  });
+});
+
+describe("Status Tim's Dokumen step, before payment (#857)", () => {
+  afterEach(() => { pathname = "/league/peserta/dokumen"; });
+  it("reads Bayar dulu while the team has paid nothing and uploaded nothing, and Terkumpul once all is uploaded", () => {
+    pathname = "/league/peserta";
+    const step = () => document.getElementById("league-step-dokumen")!;
+    queries["league:mine"] = data([none, none], { paid: false }).mine;
+    render(<PesertaShell><PesertaStatus /></PesertaShell>);
+    expect(step().textContent).toContain("Bayar dulu");
+    expect(step().dataset.done).toBe("false");
+    cleanup();
+    queries["league:mine"] = data([none, none]).mine;
+    render(<PesertaShell><PesertaStatus /></PesertaShell>);
+    expect(step().textContent).toContain("Belum lengkap");
   });
 });

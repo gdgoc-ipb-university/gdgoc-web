@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { leagueTracks } from "./league-team";
 import {
-  acceptOf, declaredType, duplicateFiles, duplicateProblem, fileFormats, fileProblem, fileRule, imageProblem, leagueWorks, linkProblem, matchesFormat, megabytes, missingWorks, normalizeLink, storedFileName, submissionWindow, workField, type FileField, type LinkField,
+  acceptOf, declaredType, duplicateFiles, duplicateProblem, fileFormats, fileProblem, fileRule, formatsLabel, imageProblem, leagueWorks, linkProblem, matchesFormat, megabytes, missingWorks, normalizeLink, storedFileName, submissionWindow, workField, type FileField, type LinkField,
 } from "./league-submission";
 
 const fieldOf = <Kind extends "file" | "link">(track: keyof typeof leagueWorks, key: string) => workField(track, key) as Extract<FileField | LinkField, { kind: Kind }>;
@@ -9,6 +9,13 @@ const fieldOf = <Kind extends "file" | "link">(track: keyof typeof leagueWorks, 
 describe("what each Tech League category hands in", () => {
   it("writes an item's formats and size limit", () => {
     expect(fileRule(fieldOf<"file">("software", "poster"))).toBe("JPG atau PNG, maksimal 5 MB");
+  });
+
+  it("lists one format, two, or three or more the way people read them (#857)", () => {
+    expect(formatsLabel(fieldOf<"file">("software", "proposal"))).toBe("PDF");
+    expect(formatsLabel(fieldOf<"file">("software", "poster"))).toBe("JPG atau PNG");
+    expect(formatsLabel(fieldOf<"file">("uiux", "riwayat"))).toBe("JPG, PNG, atau PDF");
+    expect(fileRule(fieldOf<"file">("uiux", "riwayat"))).toBe("JPG, PNG, atau PDF, maksimal 5 MB");
   });
 
   it("gives every item of a category its own key, so a draft holds one value per item", () => {
@@ -22,7 +29,7 @@ describe("what each Tech League category hands in", () => {
     expect(fileProblem(proposal, "application/pdf", 12.5 * 1024 * 1024)).toBe("Proposal Teknis berukuran 12,5 MB. Maksimal 10 MB.");
     expect(fileProblem(proposal, "image/png", 1000)).toBe("Proposal Teknis harus berupa PDF.");
     expect(fileProblem(proposal, "application/pdf", 0)).toBe("Berkas ini kosong.");
-    expect(fileProblem(fieldOf<"file">("uiux", "riwayat"), "application/zip", 10)).toBe("Bukti riwayat pengerjaan terakhir harus berupa JPG atau PNG atau PDF.");
+    expect(fileProblem(fieldOf<"file">("uiux", "riwayat"), "application/zip", 10)).toBe("Bukti riwayat pengerjaan terakhir harus berupa JPG, PNG, atau PDF.");
   });
 
   it("declares a type from the extension when the browser gives none or another", () => {

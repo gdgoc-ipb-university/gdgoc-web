@@ -158,7 +158,7 @@ export function LeagueTeamHome({ mine, forming, onInvite, section }: { mine: Min
       <Step id="pendaftaran" index={3} title="Pendaftaran" done={registration === "paid"} open={false} status={registrationLabels[registration]} summary={registrationSummary}
         link={{ href: pendaftaranHref, label: "Buka Pendaftaran" }}>{null}</Step>
       {team && <Step id="dokumen" index={4} title="Dokumen" done={documentsDone} open={false} link={{ href: pesertaHref("dokumen"), label: "Buka Dokumen" }}
-        status={!team.documents.submitted ? "Belum lengkap" : team.documents.again ? `Diminta ulang (${team.documents.again})` : team.documents.complete ? "Diterima" : "Menunggu pemeriksaan"}
+        status={!team.documents.submitted ? (registration === "paid" ? "Belum lengkap" : "Bayar dulu") : team.documents.again ? `Diminta ulang (${team.documents.again})` : team.documents.complete ? "Diterima" : "Terkumpul"}
         summary={[`${team.documents.needed - team.documents.missing} dari ${team.documents.needed} dokumen diunggah`, team.documents.accepted ? `${team.documents.accepted} diterima` : "",
           team.documents.waiting ? `${team.documents.waiting} menunggu pemeriksaan` : "", team.documents.again ? `${team.documents.again} diminta ulang` : ""].filter(Boolean).join(" · ")}>{null}</Step>}
       {team && <Step id="karya" index={5} title="Karya" done={team.works.submittedAt !== null} open={false} link={{ href: pesertaHref("karya"), label: "Buka Karya" }}

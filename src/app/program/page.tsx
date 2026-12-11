@@ -7,7 +7,7 @@ import { JoinFooter } from "@/components/join-footer";
 import { breadcrumbJsonLd } from "@/lib/breadcrumb";
 import { communityLinks } from "@/lib/community";
 import { flagshipCount, programs } from "@/lib/programs";
-import { canonical } from "@/lib/site";
+import { canonical } from "@/lib/metadata";
 
 export const metadata: Metadata = {
   title: "Program",

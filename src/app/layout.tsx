@@ -3,7 +3,8 @@ import localFont from "next/font/local";
 import { vcr } from "./fonts";
 import { ExperienceProvider } from "@/components/experience-provider";
 import { motionBootScript } from "@/lib/motion";
-import { openGraph, siteDescription, siteName, siteUrl } from "@/lib/site";
+import { openGraph } from "@/lib/metadata";
+import { siteDescription, siteName, siteUrl } from "@/lib/site";
 import "lenis/dist/lenis.css";
 import "./globals.css";
 

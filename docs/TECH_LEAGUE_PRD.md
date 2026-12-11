@@ -21,7 +21,7 @@ The committee is 8 to 10 people, fully online, with no mentoring of its own; hel
 Shipped on the league host (README, "Tech League"; [DASHBOARD.md](DASHBOARD.md#tech-league-teams)):
 
 - `league.gdgocipb.com` (staging `league.gdgocipb.space`), served by this app with one login shared with the chapter site (ADR 0008).
-- A landing with the three tracks, the registration state for the current date, the full timeline by phase, and a FAQ.
+- A landing with the three tracks, the registration state for the current date, how many teams have registered in all (#854: paid and not withdrawn, never split by category, shown once there is at least one), the full timeline by phase, and a FAQ.
 - `/daftar`: Google sign-in, member onboarding on the main site, then create a team or join one with an invite code or link, confirmed before joining. Captains share, replace, hand over, remove, rename and change track.
 - Since #456 (29 November), forming and joining a team open only inside `techLeague.registration`, from 7 December; before that Daftar says when. `LEAGUE_TEAMS_OPEN=true` opens them early, and is only for staging's development deployment.
 - Every league function checks `requireMember` (`convex/access.ts`): signed in, member onboarding finished, account active. Finishing member onboarding makes the account a Member of the chapter (`/privasi`), so today only members can enter. Member open recruitment closed on 30 November 2026.

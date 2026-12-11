@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { Header } from "@/components/header";
 import { communityLinks } from "@/lib/community";
-import { canonical } from "@/lib/site";
+import { canonical } from "@/lib/metadata";
 
 /** When these terms last changed; shown at the top of the page. */
 const termsUpdated = "6 Desember 2026";

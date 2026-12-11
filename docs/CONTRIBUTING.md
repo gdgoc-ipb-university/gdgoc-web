@@ -30,6 +30,7 @@ The [project board](https://github.com/orgs/gdgoc-ipb-university/projects/1) rea
 
 - **Title.** `type(scope): description (#issue)`, for example `docs(repo): adopt the contribution SOP (#124)`. The squash commit on `main` takes this title.
 - **Size.** Keep a pull request under about 500 changed lines, not counting `pnpm-lock.yaml`, `convex/_generated/` or images. Larger work becomes a stack: each pull request is based on the previous one's branch, says in its body which part of the stack it is, and merges in order. GitHub retargets the next one to `main` when the branch below it is deleted.
+- **gdgoc-api twin.** Until the backend switches to [gdgoc-api](https://github.com/gdgoc-ipb-university/gdgoc-api) ([ADR 0025](decisions/0025-backend-on-elysia-bun-postgres.md)), a pull request that changes `convex/` or a `src/lib` file the backend imports gets the `needs-api-twin` label (`.github/labeler.yml`). Make the same change in gdgoc-api before the next release and link the twin in the body; gdgoc-api's CI fails while a shared file differs.
 - **Body.** Use the template in `.github/pull_request_template.md`:
   - **Summary:** what changed, `Closes #N`, and the Linear `GDG-xx` issue if there is one.
   - **Problem:** what was wrong or missing, and for whom.

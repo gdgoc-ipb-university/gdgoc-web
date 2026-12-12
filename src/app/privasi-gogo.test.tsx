@@ -48,6 +48,15 @@ describe("/privasi: Bot Discord Gogo", () => {
     { says: "how long Anthropic keeps messages, that it doesn't train on them by default, and the flagged exception", patterns: [
       /Anthropic menghapus pesan yang diterimanya beserta jawabannya dalam 30 hari/, /secara bawaan tidak memakainya untuk melatih model/, /dapat disimpan hingga 2 tahun/,
     ] },
+    { says: "that Gogo may move to Google's Gemini for a while, and what reaches Google then and what doesn't (gdgoc-bot #69)", patterns: [
+      /memindahkan Gogo sementara ke Gemini, model bahasa dari Google/, /lalu kembali ke Anthropic begitu bisa dipakai lagi/,
+      /Gogo hanya mengirim pesan ke Google saat ada yang me-mention atau membalasnya, atau mengirim DM kepadanya/, /pesan lain tidak ditimbang, dan Gogo tidak ikut menimpali/,
+      /Gambar, stiker, dan GIF tidak dikirim ke Google/, /Catatan Memori Gogo dan ingatan komunitas juga tidak dikirim/,
+    ] },
+    { says: "that Google uses what it gets on the free tier to improve its products, and people may review it", patterns: [
+      /Google memakai pesan yang diterimanya beserta jawabannya untuk menyediakan, meningkatkan, dan mengembangkan produk/,
+      /Peninjau manusia dari Google juga bisa membaca/, /tidak menyebutkan berapa lama Google menyimpannya/,
+    ] },
     { says: "that memory text goes to Voyage AI, which neither trains on it nor keeps it, and what never does (gdgoc-bot#159)", patterns: [
       /ke Voyage AI, perusahaan di Amerika Serikat/, /Voyage AI tidak memakai teks itu untuk melatih model dan tidak menyimpannya/,
       /Catatan Memori Gogo milik member dan data akun tidak pernah dikirim ke Voyage AI/,

@@ -323,20 +323,13 @@ export const invite = query({
 export const opensEarly = query({ args: {}, handler: async () => openEarly() });
 
 /**
- * How many teams have registered this season (#854), for the league home, which shows it to anyone: teams that are
- * "Terdaftar" to themselves, paid (an attempt paid, or the import says so) and not withdrawn. It is one number, with no
- * team names and no split by category.
+ * How many teams the season has (#854, #867), for the league home, which shows it to anyone: every team, as the staff
+ * Tim tab counts them, whatever its members, payment or withdrawal. It is one number, with no team names and no split by
+ * category.
  */
 export const teamsRegistered = query({
   args: {},
-  handler: async (ctx) => {
-    const [teams, paid] = await Promise.all([
-      ctx.db.query("leagueTeams").withIndex("by_season", (q) => q.eq("season", leagueSeason)).collect(),
-      ctx.db.query("leaguePayments").withIndex("by_status", (q) => q.eq("status", "paid")).collect(),
-    ]);
-    const paidTeams = new Set(paid.filter((row) => row.season === leagueSeason).map((row) => row.teamId));
-    return teams.filter((team) => !team.withdrawnAt && (team.registration?.paid || paidTeams.has(team._id))).length;
-  },
+  handler: async (ctx) => (await ctx.db.query("leagueTeams").withIndex("by_season", (q) => q.eq("season", leagueSeason)).collect()).length,
 });
 
 /** What the server says while nobody can fill in a participant profile yet: the opening, to the minute. */

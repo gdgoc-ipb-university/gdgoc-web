@@ -2,6 +2,7 @@ import { paginationOptsValidator } from "convex/server";
 import { ConvexError, v } from "convex/values";
 import { internalMutation, query, type MutationCtx, type QueryCtx } from "./_generated/server";
 import { mutation } from "./functions";
+import { scheduled } from "./cronTasks";
 import type { Doc, Id } from "./_generated/dataModel";
 import { authComponent, emailsOf, isOwner } from "./auth";
 import { can, forbidden, holdersOf, holdsByRole, ownerIds, requireMember, requireMemberPermissions, requirePermission } from "./access";
@@ -840,9 +841,9 @@ export const submit = mutation({
 
 // ——— Maintenance ———
 
-export const cleanupUploads = internalMutation({
+const cleanup = {
   args: {},
-  handler: async (ctx) => {
+  handler: async (ctx: MutationCtx) => {
     const cutoff = Date.now() - pendingFileLifetime;
     await removeFiles(ctx, await ctx.db.query("submissionFiles").withIndex("by_submission", (q) => q.eq("submissionId", undefined).lt("createdAt", cutoff)).take(200));
     // Uploads that were never registered (closed tab, failed request): assignment files and profile photos are the
@@ -852,4 +853,6 @@ export const cleanupUploads = internalMutation({
       if (!(await storedFileInUse(ctx, upload._id))) await ctx.storage.delete(upload._id);
     }
   },
-});
+};
+export const cleanupUploads = internalMutation(cleanup);
+export const scheduledCleanupUploads = internalMutation({ args: {}, handler: scheduled(cleanup.handler) });

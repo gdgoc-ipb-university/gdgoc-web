@@ -1,5 +1,6 @@
 import { v, type Infer } from "convex/values";
-import { httpAction, internalAction, internalMutation, internalQuery, type MutationCtx } from "./_generated/server";
+import { httpAction, internalAction, internalMutation, internalQuery, type ActionCtx, type MutationCtx } from "./_generated/server";
+import { scheduled } from "./cronTasks";
 import { internal } from "./_generated/api";
 import type { Doc } from "./_generated/dataModel";
 import { reply } from "./botApi";
@@ -175,9 +176,9 @@ export const settle = internalMutation({
  * Every minute (crons.ts): reads each pending payment at Ngonlenin until ten minutes after it expires, so a lost
  * webhook only delays "Terdaftar". Ten reads at a time.
  */
-export const poll = internalAction({
+const paymentPoll = {
   args: {},
-  handler: async (ctx) => {
+  handler: async (ctx: ActionCtx) => {
     const config = ngonlenin();
     if (!config) return;
     const rows = await ctx.runQuery(internal.ngonlenin.due, { now: Date.now() });
@@ -188,4 +189,6 @@ export const poll = internalAction({
       }));
     }
   },
-});
+};
+export const poll = internalAction(paymentPoll);
+export const scheduledPoll = internalAction({ args: {}, handler: scheduled(paymentPoll.handler) });

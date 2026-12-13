@@ -61,7 +61,8 @@ try {
   // Module inspection evaluates top-level code. Expose no operator environment.
   process.env = { PATH: process.env.PATH, HOME: work, SITE_URL: "http://127.0.0.1:1", CONVEX_SITE_URL: "http://127.0.0.1:1" };
   let baseline;
-  for (const mode of ["live", "preparing", "frozen"]) {
+  const modes = ["live", "holding", "preparing", "frozen"];
+  for (const mode of modes) {
     writeFileSync("convex/cutoverBuild.ts", `export const build = ${JSON.stringify({ target, revision, cycle, mode })} as const;`);
     if (mode === "preparing") {
       // Stop new ticks, not one-offs already accepted by cron handlers.
@@ -69,7 +70,7 @@ try {
       // Never open pnpm's store-backed inode for writing. Move the private link first.
       renameSync(file, `${sdk}/original.js`);
     }
-    if (mode !== "live") writeFileSync(file, `
+    if (mode === "preparing" || mode === "frozen") writeFileSync(file, `
       import * as sdk from "./original.js";
       import { ConvexError } from "../../values/index.js";
       export * from "./original.js";
@@ -91,6 +92,7 @@ try {
     const [auth] = components;
     assert(app.udfServerVersion === "1.46.0" && !app.unchangedModuleHashes.length && components.length === 1);
     assert(app.schema && auth.schema && auth.udfServerVersion === app.udfServerVersion);
+    assert(app.changedModules.some((m) => m.path === "cutover.js"));
     const [writes, schema] = await inventory(app.changedModules, app.schema, `${work}/${mode}-app`, mode);
     const [adapter, authSchema] = await inventory(auth.functions, auth.schema, `${work}/${mode}-auth`, mode);
     assert(writes.includes("viewAs.js:stop") && writes.includes("POST /api/auth/*") && adapter.includes("adapter.js:create"));
@@ -100,7 +102,7 @@ try {
     writeFileSync(`${work}/${mode}.json`, json, { flag: "wx" });
     console.log(target, revision, cycle, mode, sha(json), writes.length, adapter.length);
   }
-  for (const mode of ["live", "preparing", "frozen"]) renameSync(`${work}/${mode}.json`, `${out}/${mode}.json`);
+  for (const mode of modes) renameSync(`${work}/${mode}.json`, `${out}/${mode}.json`);
 } finally {
   process.chdir(out);
   rmSync(work, { recursive: true, force: true });

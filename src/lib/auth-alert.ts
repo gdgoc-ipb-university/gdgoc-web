@@ -1,16 +1,17 @@
+import { elysia } from "./backend/config";
 import {
   ALERTED_HEADER, alertKey, alertMessage, createThrottle, hostOf, isFailureStatus, pathOf, postAlert, responseError,
   thrownError, visitorIp, type Failure,
 } from "./incident-alert";
 
-/** Per server instance. Convex may be what's down, so the site's throttle can't live there (#303). */
+/** Per server instance. The backend may be what's down, so the site's throttle can't live there (#303). */
 const instanceThrottle = createThrottle();
 
 type Deps = { webhookUrl?: string; now?: () => number; post?: (url: string, content: string) => Promise<number>; throttle?: ReturnType<typeof createThrottle> };
 
 /**
- * Runs the auth route's call to Convex and posts to the incident channel when it can't reach Convex, or gets a 5xx or 429
- * that Convex didn't already alert on (no ALERTED_HEADER): a tunnel, proxy or runtime failure. The response, or the
+ * Posts to the incident channel when the site can't reach the backend, or gets a 5xx or 429 the backend didn't already
+ * alert on (no ALERTED_HEADER): a tunnel, proxy or runtime failure. The response, or the
  * error, is passed on unchanged. Only the request's method, URL and IP headers are read (#297, #621).
  */
 export async function withAuthAlert(request: Request, call: () => Promise<Response>, deps: Deps = {}) {
@@ -30,7 +31,8 @@ export async function withAuthAlert(request: Request, call: () => Promise<Respon
   try {
     response = await call();
   } catch (error) {
-    await report({ method: request.method, path, status: 502, error: `couldn't reach Convex: ${thrownError(error)}` });
+    const backend = elysia ? "the API" : "Convex";
+    await report({ method: request.method, path, status: 502, error: `couldn't reach ${backend}: ${thrownError(error)}` });
     throw error;
   }
   if (isFailureStatus(response.status) && !response.headers.has(ALERTED_HEADER)) {

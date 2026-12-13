@@ -675,39 +675,30 @@ describe("league registration, Daftar (#459)", () => {
   });
 });
 
-describe("the count of registered teams (#854)", () => {
-  /** A team of the season with no members; `paid` puts a paid attempt on it, `imported` the import's paid record, `season` another season. */
-  async function row(t: Test, name: string, { paid = false, status = "paid" as "paid" | "pending", imported = false, withdrawn = false, season = leagueSeason as string } = {}) {
+describe("the count of teams on the league home (#854, #867)", () => {
+  /** A team of the season with no members; `imported` gives it the import's paid record, `season` puts it in another season. */
+  async function row(t: Test, name: string, { imported = false, withdrawn = false, season = leagueSeason as string } = {}) {
     return t.run(async (ctx) => {
       const now = Date.now();
-      const teamId = await ctx.db.insert("leagueTeams", {
+      return ctx.db.insert("leagueTeams", {
         season, name, track: "software", code: name.toUpperCase().slice(0, 6), inviteToken: name, createdBy: "x", createdAt: now, updatedAt: now,
         ...(imported ? { registration: { paid: true, importedAt: now, importedBy: "staff" } } : {}),
         ...(withdrawn ? { withdrawnAt: now } : {}),
       });
-      if (paid) await ctx.db.insert("leaguePayments", { teamId, season, reference: `TL${name}`, status, method: "qris", amount: 71281, price: 69000, fee: 2281, wave: "early", startedBy: "x", createdAt: now, updatedAt: now });
-      return teamId;
     });
   }
 
-  it("counts the season's teams that paid or were imported as paid, without those that withdrew, never twice, and gives only the number", async () => {
+  it("counts every team of the season, as the staff list does, paid or not and withdrawn or not, and gives only the number", async () => {
     const t = setup();
-    await row(t, "lunas", { paid: true });
-    await row(t, "impor", { imported: true });
-    // Paid twice is still one team; paying and being imported is one too.
-    const twice = await row(t, "ganda", { paid: true, imported: true });
-    await t.run((ctx) => ctx.db.insert("leaguePayments", { teamId: twice, season: leagueSeason, reference: "TLganda2", status: "paid", method: "va", amount: 71281, wave: "early", startedBy: "x", createdAt: Date.now(), updatedAt: Date.now() }));
-    await row(t, "mundur", { paid: true, withdrawn: true });
-    await row(t, "menunggu", { paid: true, status: "pending" });
     await row(t, "belum");
-    await row(t, "lama", { paid: true, season: "2025/26" });
+    await row(t, "lunas", { imported: true });
+    await row(t, "mundur", { withdrawn: true });
+    await row(t, "lama", { season: "2025/26" });
     // No sign-in is needed, and what comes back is a bare number: no names, no split by category.
     expect(await t.query(api.league.teamsRegistered, {})).toBe(3);
   });
 
-  it("is 0 before any team has paid", async () => {
-    const t = setup();
-    await row(t, "belum");
-    expect(await t.query(api.league.teamsRegistered, {})).toBe(0);
+  it("is 0 before there is any team", async () => {
+    expect(await setup().query(api.league.teamsRegistered, {})).toBe(0);
   });
 });

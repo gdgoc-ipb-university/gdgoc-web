@@ -2,9 +2,9 @@
 
 import { useEffect, useRef, useState } from "react";
 import { Button, Dialog, Heading, Modal, ModalOverlay } from "react-aria-components/Modal";
-import { useMutation, useQuery } from "convex/react";
+import { useMutation, useQuery } from "@/lib/backend/hooks";
 import type { FunctionReturnType } from "convex/server";
-import { api } from "../../../convex/_generated/api";
+import { api } from "@/lib/backend/api";
 import { communityLinks } from "@/lib/community";
 import { readableError } from "@/lib/draft-session";
 import { clockLabel, gatheringTimeLabel } from "@/lib/gathering";

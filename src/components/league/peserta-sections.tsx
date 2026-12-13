@@ -2,8 +2,8 @@
 
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import Link from "next/link";
-import { useQuery } from "convex/react";
-import { api } from "../../../convex/_generated/api";
+import { useQuery } from "@/lib/backend/hooks";
+import { api } from "@/lib/backend/api";
 import { useNow } from "@/components/dashboard/shared";
 import { Arrow } from "@/components/icons";
 import { communityLinks } from "@/lib/community";

@@ -1,6 +1,7 @@
 "use client";
 
-import { useConvex } from "convex/react";
+import { useBackend } from "@/lib/backend/hooks";
+import { useLive } from "@/lib/backend/query";
 import { getFunctionName, makeFunctionReference, type FunctionArgs, type FunctionReference, type FunctionReturnType } from "convex/server";
 import { createContext, useCallback, useContext, useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
 
@@ -62,7 +63,7 @@ export function useReloadLoaded() {
  * the scope offers to try again, so a failed background reload doesn't take the page away.
  */
 export function useLoadedQuery<Q extends FunctionReference<"query">>(query: Q, args: FunctionArgs<Q> | "skip", { everyMs }: { everyMs?: number } = {}) {
-  const convex = useConvex();
+  const backend = useBackend();
   // `api.x.y` is a new object on every render, so the load keys on the function's name.
   const name = getFunctionName(query);
   const key = args === "skip" ? null : JSON.stringify(args);
@@ -72,17 +73,18 @@ export function useLoadedQuery<Q extends FunctionReference<"query">>(query: Q, a
   const [failed, setFailed] = useState<{ key: string; error: unknown } | null>(null);
   const [round, setRound] = useState(0);
   const lastLoad = useRef(0);
+  useLive(name, args, loaded?.value, () => setRound((value) => value + 1), true);
 
   useEffect(() => {
     if (key === null) return;
     let current = true;
     lastLoad.current = Date.now();
-    convex.query(makeFunctionReference<"query">(name), JSON.parse(key)).then(
+    backend.query(makeFunctionReference<"query">(name), JSON.parse(key)).then(
       (value) => { if (current) { setLoaded({ key, value, at: Date.now() }); setFailed(null); } },
       (error: unknown) => { if (current) setFailed({ key, error }); },
     );
     return () => { current = false; };
-  }, [convex, name, key, scope, round]);
+  }, [backend, name, key, scope, round]);
 
   useEffect(() => {
     if (key === null) return;

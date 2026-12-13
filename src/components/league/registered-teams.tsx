@@ -1,7 +1,6 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { api } from "../../../convex/_generated/api";
 
 /** How long a read of the count is reused, so moving between the league's pages does not ask again. */
 const fresh = 5 * 60_000;
@@ -16,16 +15,17 @@ export const forgetCount = () => { known = null; };
  */
 function readCount() {
   if (known && Date.now() - known.at < fresh) return known.count;
-  const count = import("convex/browser").then(({ ConvexHttpClient }) => new ConvexHttpClient(process.env.NEXT_PUBLIC_CONVEX_URL!, { logger: false }).query(api.league.teamsRegistered, {}));
+  const count = import("@/lib/backend/registered-teams").then(({ teamsRegistered }) => teamsRegistered());
   known = { at: Date.now(), count };
   count.catch(() => { if (known?.count === count) known = null; });
   return count;
 }
 
 /**
- * How many teams have registered (#854), the total of every category, in the hero above the main button. It says
- * nothing until the number is known and says nothing at 0, so a slow or failed read, or the days before the first team
- * pays, leave no empty claim; the line's height is kept either way, so the button does not move when it appears.
+ * How many teams have registered (#854), in the hero above the main button: every team of the season, the number the
+ * staff Tim tab counts (#867). It says nothing until the number is known and says nothing at 0, so a slow or failed read,
+ * or the days before the first team is formed, leave no empty claim; the line's height is kept either way, so the button
+ * does not move when it appears.
  */
 export function RegisteredTeams() {
   const [count, setCount] = useState<number | null>(null);

@@ -3,9 +3,9 @@
 import Link from "next/link";
 import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type KeyboardEvent, type ReactNode } from "react";
 import { flushSync } from "react-dom";
-import { useMutation, useQuery } from "convex/react";
+import { useMutation, useQuery } from "@/lib/backend/hooks";
 import type { FunctionReturnType } from "convex/server";
-import { api } from "../../../convex/_generated/api";
+import { api } from "@/lib/backend/api";
 import type { Id } from "../../../convex/_generated/dataModel";
 import { BOARD_SIZE, weekKey, weekLabel } from "@/lib/bogor-run/leaderboard";
 import { readableError } from "@/lib/draft-session";

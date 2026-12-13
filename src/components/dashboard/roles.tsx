@@ -3,9 +3,10 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useMemo, useRef, useState, type FormEvent } from "react";
-import { useMutation, useQuery } from "convex/react";
+import { useMutation, useQuery } from "@/lib/backend/hooks";
 import type { FunctionReturnType } from "convex/server";
-import { api } from "../../../convex/_generated/api";
+import { api } from "@/lib/backend/api";
+import { elysia } from "@/lib/backend/config";
 import { readableError } from "@/lib/draft-session";
 import { pageOf } from "@/lib/list-params";
 import { divisions } from "@/lib/onboarding";
@@ -85,7 +86,9 @@ export function RolesPage() {
     </ul>
     {shown.total > 0 && <Pagination label="Halaman peran" noun="peran" page={shown.page} pageCount={shown.pageCount} pageSize={shown.pageSize} total={shown.total}
       onPage={(next) => list.turnPage(next, top)} onPageSize={(size) => list.go({ pageSize: size, page: 1 })} />}</>}
-    {roles?.length === 0 && <div className="app-empty"><h2>Peran bawaan belum dibuat.</h2><p>Jalankan <code>npx convex run access:seedRoles</code> sekali di server ini untuk membuat peran yang meniru akses lama.</p></div>}
+    {roles?.length === 0 && <div className="app-empty"><h2>Peran bawaan belum dibuat.</h2><p>{elysia
+      ? "Pilih “Buat peran” untuk mengatur izin anggota."
+      : <>Jalankan <code>npx convex run access:seedRoles</code> sekali di server ini untuk membuat peran yang meniru akses lama.</>}</p></div>}
   </>;
 }
 

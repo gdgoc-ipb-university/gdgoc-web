@@ -1,9 +1,9 @@
 "use client";
 
 import { useRef, useState, type FormEvent } from "react";
-import { useMutation, useQuery } from "convex/react";
+import { useMutation, useQuery } from "@/lib/backend/hooks";
 import type { FunctionReturnType } from "convex/server";
-import { api } from "../../../convex/_generated/api";
+import { api } from "@/lib/backend/api";
 import { whatsappLabel, whatsappLink } from "@/lib/contact";
 import { readableError } from "@/lib/draft-session";
 import { memberTagLabel } from "@/lib/onboarding";

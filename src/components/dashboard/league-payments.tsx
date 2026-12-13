@@ -1,9 +1,9 @@
 "use client";
 
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { useConvex, useMutation } from "convex/react";
+import { useBackend, useMutation } from "@/lib/backend/hooks";
 import type { FunctionReturnType } from "convex/server";
-import { api } from "../../../convex/_generated/api";
+import { api } from "@/lib/backend/api";
 import { readableError } from "@/lib/draft-session";
 import { amountDue, payByExtension, statusLabels, type PaymentStatus } from "@/lib/league-payment";
 import { confirmedText, paymentMethodText, paymentsCsv, paymentsFileName } from "@/lib/league-payment-csv";
@@ -53,7 +53,7 @@ export function LeaguePayments() {
   const { data, reloading } = useKeptResult(result);
   useServerPage(list, data && !reloading ? data.page : undefined);
   const top = useRef<HTMLDivElement>(null);
-  const convex = useConvex();
+  const backend = useBackend();
   const exportPayments = useMutation(api.leaguePayments.exportPayments);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -63,7 +63,7 @@ export function LeaguePayments() {
     setBusy(true); setError("");
     try {
       await exportPayments({});
-      downloadCsv(paymentsCsv(await convex.query(api.leaguePayments.exportAttempts, {})), paymentsFileName(Date.now()));
+      downloadCsv(paymentsCsv(await backend.query(api.leaguePayments.exportAttempts, {})), paymentsFileName(Date.now()));
     } catch (cause) { setError(readableError(cause)); } finally { setBusy(false); }
   }
   const tabs = paymentFilters.map((value) => ({ value, label: paymentFilterLabels[value], count: data.counts[value] }));
@@ -224,7 +224,7 @@ export function ExtendAllPayBy({ open, onClose, onDone }: { open: boolean; onClo
 }
 
 function ExtendAll({ busy, onBusy, onClose, onDone }: { busy: boolean; onBusy: (busy: boolean) => void; onClose: () => void; onDone: () => void }) {
-  const convex = useConvex();
+  const backend = useBackend();
   const extendAll = useMutation(api.leaguePayments.extendPayByAll);
   const [now] = useState(() => Date.now());
   const [teams, setTeams] = useState<Extendable | null>(null);
@@ -237,9 +237,9 @@ function ExtendAll({ busy, onBusy, onClose, onDone }: { busy: boolean; onBusy: (
   const [error, setError] = useState("");
   useEffect(() => {
     let live = true;
-    convex.query(api.leaguePayments.payByExtendable, {}).then((rows) => { if (live) setTeams(rows); }, (cause) => { if (live) setError(readableError(cause)); });
+    backend.query(api.leaguePayments.payByExtendable, {}).then((rows) => { if (live) setTeams(rows); }, (cause) => { if (live) setError(readableError(cause)); });
     return () => { live = false; };
-  }, [convex]);
+  }, [backend]);
   const count = extendDays(days);
   async function submit() {
     if (!teams?.length) return;

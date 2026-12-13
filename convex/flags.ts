@@ -1,7 +1,8 @@
 import { v } from "convex/values";
 import { paginationOptsValidator } from "convex/server";
 import { internal } from "./_generated/api";
-import { internalAction, internalMutation, internalQuery, query, type MutationCtx, type QueryCtx } from "./_generated/server";
+import { internalAction, internalMutation, internalQuery, query, type ActionCtx, type MutationCtx, type QueryCtx } from "./_generated/server";
+import { scheduled } from "./cronTasks";
 import type { Doc, Id } from "./_generated/dataModel";
 import { requireMember, requirePermission } from "./access";
 import { flagMatches, flagPointsFor, flagPointsOf, nextTryAt, triesAvailable } from "../src/lib/flag-task";
@@ -319,9 +320,9 @@ export const removeTaskStats = internalMutation({
  * that also picks up renamed members. Not more often: each run reads every solve and solver, and on Convex Cloud those
  * reads are billed database I/O.
  */
-export const rebuildBoard = internalAction({
+const boardRebuild = {
   args: {},
-  handler: async (ctx) => {
+  handler: async (ctx: ActionCtx) => {
     await ctx.runMutation(internal.flags.startBoardRebuild, {});
     const solves: BoardSolve[] = [];
     for (let cursor: string | null = null, done = false; !done;) {
@@ -356,7 +357,9 @@ export const rebuildBoard = internalAction({
     // Last, so the first build's counts appear only once its rows exist: until then members get the board ranked live.
     await ctx.runMutation(internal.flags.saveBoardCounts, { players: ranked.length, solves: count });
   },
-});
+};
+export const rebuildBoard = internalAction(boardRebuild);
+export const scheduledRebuildBoard = internalAction({ args: {}, handler: scheduled(boardRebuild.handler) });
 
 /**
  * For `assignments.review`: one page of a flag task's solves in order (who, when, points, place) with each solver's wrong

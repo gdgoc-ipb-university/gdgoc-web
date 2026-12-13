@@ -1,9 +1,9 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { useMutation } from "convex/react";
+import { useMutation } from "@/lib/backend/hooks";
 import type { FunctionReturnType } from "convex/server";
-import { api } from "../../../convex/_generated/api";
+import { api } from "@/lib/backend/api";
 import { readableError } from "@/lib/draft-session";
 import { staffTabs, withdrawalFilterLabels, withdrawalFilters, type StaffTab, type WithdrawalFilter } from "@/lib/league-staff";
 import { megabytes, signedUrlSeconds } from "@/lib/league-submission";

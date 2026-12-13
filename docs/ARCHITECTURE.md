@@ -1,5 +1,9 @@
 # Architecture
 
+The diagram describes the default Convex build. In the alternative [ADR 0025](decisions/0025-backend-on-elysia-bun-postgres.md) build, the browser posts to the API origin with cookies. Next still serves `/api/auth/[...all]` on both hosts, forwarding the original browser origin, cookies and body to the fixed API auth mount and returning redirects without following them. It never forwards caller-supplied IP attestations. The public intake status uses the same API with one-minute revalidation and no session. See [backend selection](../README.md#backend-selection); building this option does not switch traffic.
+
+Components use `src/lib/backend` for function references and hooks. The API build scopes TanStack Query to the Better Auth session, with a separate cache while viewing another account. Writes invalidate reads. Authenticated `/live` notices trigger HTTP reads, never carry member data; staff reports also keep their timed reloads. When the payment socket is unavailable, the shared live client polls while a payment is in flight. Guest game tickets and the public league count omit cookies.
+
 One Next.js app and one Convex backend, both self-hosted for production, on two VMs since 26 November 2026, and Google sign-in through Better Auth. The app answers two hosts: the chapter site and Tech League's own (#179). The diagram shows production and the staging preview; the paragraphs below take one node each.
 
 ```mermaid
@@ -135,7 +139,7 @@ Successful requests run nothing extra. Without `INCIDENT_WEBHOOK_URL`, neither s
 
 ## Tech League home
 
-The home shows how many teams have registered (#854). `league.teamsRegistered` is a public query that returns one number: the season's teams that are paid, by a paid attempt or the import, and not withdrawn. It gives no names and no split by category, and it reads the season's teams and its paid attempts. The home is static and cached, so the number is not in the page: a small client component (`RegisteredTeams`) fetches `convex/browser` after the page is ready and asks once over HTTP, with no live connection and without the sign-in code, and remembers the answer for five minutes while the visitor moves between league pages. It shows nothing while it loads, when it fails, or at 0.
+The home shows how many teams have registered (#854). `league.teamsRegistered` is a public query that returns one number: every team of the season, as the staff Tim tab counts them (#867), whatever its members, payment or withdrawal. It gives no names and no split by category, and it reads only the season's teams. The home is static and cached, so the number is not in the page: a small client component (`RegisteredTeams`) fetches `convex/browser` after the page is ready and asks once over HTTP, with no live connection and without the sign-in code, and remembers the answer for five minutes while the visitor moves between league pages. It shows nothing while it loads, when it fails, or at 0.
 
 ## Tech League payments
 

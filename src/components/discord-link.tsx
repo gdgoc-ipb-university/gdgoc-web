@@ -1,9 +1,9 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { useMutation, useQuery } from "convex/react";
+import { useMutation, useQuery } from "@/lib/backend/hooks";
 import type { FunctionReturnType } from "convex/server";
-import { api } from "../../convex/_generated/api";
+import { api } from "@/lib/backend/api";
 import { authClient } from "@/lib/auth-client";
 import { readableError } from "@/lib/draft-session";
 import { discordLinkError, discordReturnUrls, linkRetryWait } from "@/lib/discord";

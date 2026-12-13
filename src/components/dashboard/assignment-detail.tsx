@@ -3,15 +3,15 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
-import { useConvex, useMutation, useQuery } from "convex/react";
+import { useBackend, useMutation, useQuery } from "@/lib/backend/hooks";
 import type { FunctionReturnType } from "convex/server";
-import { api } from "../../../convex/_generated/api";
+import { api } from "@/lib/backend/api";
 import type { Doc } from "../../../convex/_generated/dataModel";
 import { assignmentAudience, assignmentLimits, assignmentMaxScore, assignmentPath, matchesRubric, scoreLabel, submissionFilterLabels, submissionFilters, type RubricCriterion, type RubricScore, type SubmissionFilter } from "@/lib/assignment";
 import { exportFileName, submissionsCsv, type ExportRow } from "@/lib/assignment-export";
 import { readableError } from "@/lib/draft-session";
 import { editorDoc, richText, type RichDoc } from "@/lib/rich-text";
-import { sendFile } from "@/lib/upload";
+import { useAttachment } from "@/lib/backend/uploads";
 import { LoadingPanel, dateLabel } from "../appreciation/shared";
 import { Arrow } from "../icons";
 import { MissingAssignment } from "./assignments";
@@ -66,16 +66,11 @@ function MemberFlagTask({ assignment, challenge, now }: { assignment: Doc<"assig
 
 function MemberSubmission({ data, now }: { data: Detail; now: number }) {
   const { assignment, submission, files } = data;
-  const generateUploadUrl = useMutation(api.assignments.generateUploadUrl);
-  const attachFile = useMutation(api.assignments.attachFile);
+  const attach = useAttachment();
   const removeFile = useMutation(api.assignments.removeFile);
   const submit = useMutation(api.assignments.submit);
   const actions: SubmissionActions = {
-    async upload(file, { onProgress, signal }) {
-      const url = await generateUploadUrl({ assignmentId: assignment._id });
-      const storageId = await sendFile(url, file, onProgress, signal);
-      return attachFile({ assignmentId: assignment._id, storageId, name: file.name });
-    },
+    upload: (file, options) => attach({ assignmentId: assignment._id, file, ...options }),
     removeFile: (fileId) => removeFile({ fileId }),
     submit: (args) => submit({ assignmentId: assignment._id, ...args }),
   };
@@ -218,7 +213,7 @@ function SubmissionList({ assignment, now }: { assignment: Doc<"assignments">; n
 
 /** Downloads every submission with its score as CSV, read page by page so a large assignment stays within query limits. */
 function ExportButton({ assignment }: { assignment: Doc<"assignments"> }) {
-  const convex = useConvex();
+  const backend = useBackend();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   async function download() {
@@ -228,7 +223,7 @@ function ExportButton({ assignment }: { assignment: Doc<"assignments"> }) {
       let cursor: string | null = null;
       let includesEmail = false;
       for (;;) {
-        const page: FunctionReturnType<typeof api.assignments.exportPage> = await convex.query(api.assignments.exportPage, { id: assignment._id, paginationOpts: { numItems: 100, cursor } });
+        const page: FunctionReturnType<typeof api.assignments.exportPage> = await backend.query(api.assignments.exportPage, { id: assignment._id, paginationOpts: { numItems: 100, cursor } });
         rows.push(...page.page); includesEmail = page.includesEmail;
         if (page.isDone) break;
         cursor = page.continueCursor;
@@ -257,7 +252,7 @@ function MissingList({ assignment }: { assignment: Doc<"assignments"> }) {
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(DEFAULT_PAGE_SIZE);
   const { data, reloading } = useKeptResult(useQuery(api.assignments.missing, { id: assignment._id, page, pageSize }));
-  const convex = useConvex();
+  const backend = useBackend();
   const top = useRef<HTMLUListElement>(null);
   const who = assignment.cohortId ? "peserta" : "member";
   const [copied, setCopied] = useState<"idle" | "busy" | "copied" | "failed">("idle");
@@ -265,7 +260,7 @@ function MissingList({ assignment }: { assignment: Doc<"assignments"> }) {
   const [manual, setManual] = useState<string | null>(null);
   async function copy() {
     setCopied("busy"); setManual(null);
-    const text = convex.query(api.assignments.missingContacts, { id: assignment._id })
+    const text = backend.query(api.assignments.missingContacts, { id: assignment._id })
       .then((rows) => rows.map((row) => row.email ? `${row.name} — ${row.email}` : row.name).join("\n"));
     try {
       // Safari copies only during the click, so the text goes to the clipboard as a promise while it loads.

@@ -1,8 +1,8 @@
 "use client";
 
-import { usePaginatedQuery } from "convex/react";
+import { usePaginatedQuery } from "@/lib/backend/hooks";
 import type { FunctionReturnType } from "convex/server";
-import { api } from "../../../../convex/_generated/api";
+import { api } from "@/lib/backend/api";
 import { auditAreaLabels, auditAreas, livelinessLabels, type AuditArea, type Liveliness } from "@/lib/gogo";
 import type { ListSpec } from "@/lib/list-params";
 import { dateLabel, LoadingPanel } from "../../appreciation/shared";

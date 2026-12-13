@@ -11,6 +11,7 @@ Versions are the ones in `package.json`.
 | Framework | Next.js App Router | 16.3.5 |
 | UI | React | 19.2.8 |
 | Backend and database | Convex | ^1.46.0 |
+| Alternative API client | Eden Treaty and TanStack Query | 1.4.9, 5.108.7 |
 | Sign-in | Better Auth with Google, through `@convex-dev/better-auth` | ~1.6.33, ^0.12.5 |
 | 3D campus | Three.js | 0.186.0 |
 | Smooth scrolling | Lenis | 1.3.26 |
@@ -47,6 +48,14 @@ Node 24 and pnpm 11.22.0 are used; `.node-version` pins the major for fnm, nvm, 
 
 Before you change anything, read `docs/CONTRIBUTING.md`: how work starts on an issue, commits, pull requests, and what never gets committed.
 
+## Backend selection
+
+Convex remains the default. The alternative build uses [gdgoc-api](https://github.com/gdgoc-ipb-university/gdgoc-api) on Bun and Postgres ([ADR 0025](docs/decisions/0025-backend-on-elysia-bun-postgres.md)). `package.json` pins its public source archive by commit: Eden Treaty uses `packages/shared/api.ts` for the route types and the browser uses `packages/shared/live.ts`. Update the pin and lockfile together; no second checkout or API credentials are needed to install.
+
+For an isolated API build set `NEXT_PUBLIC_BACKEND=elysia` and `NEXT_PUBLIC_API_URL` to its HTTP(S) origin, e.g. `http://127.0.0.1:3340`. Rebuild to change backends. Configure the API's `SITE_URL` and `LEAGUE_URL` to trust the web origins and `AUTH_COOKIE_DOMAIN` to cover the site, league and API. For local testing use one hostname and different ports. Keep `AUTH_FORWARD_KEY` server-only, identical on Next and the API. Only trust Cloudflare's visitor IP behind an edge that overwrites it and blocks direct access. Without the key the API uses its own edge address.
+
+The API build needs no Convex deployment. Allow credentialed browser requests and `/live` upgrades from both web origins. Photo and assignment storage must permit signed `PUT` with the requested content type; assignments also require `If-None-Match`. Before switching traffic, verify OAuth, uploads and payments on staging and complete the rehearsal and rollback gates in ADR 0025.
+
 ## Environment variables
 
 `.env.example` lists them. The first group goes in `.env.local`; the second is set on each Convex deployment with `pnpm exec convex env set`, never in a `NEXT_PUBLIC_*` variable.
@@ -54,11 +63,15 @@ Before you change anything, read `docs/CONTRIBUTING.md`: how work starts on an i
 | Name | Where it is set | Purpose | Required |
 | --- | --- | --- | --- |
 | `CONVEX_DEPLOYMENT` | `.env.local`, written by `pnpm exec convex dev` | The development deployment the Convex CLI pushes to | Locally |
-| `NEXT_PUBLIC_CONVEX_URL` | `.env.local`, written by `pnpm exec convex dev`; in production, `web.env` on the VM | Convex client URL for queries and mutations | Yes |
-| `NEXT_PUBLIC_CONVEX_SITE_URL` | As above | Convex HTTP URL that the Better Auth handler forwards to | Yes |
+| `NEXT_PUBLIC_BACKEND` | Frontend build | `convex` (default) or `elysia` | Optional |
+| `NEXT_PUBLIC_API_URL` | Frontend build | API origin for HTTP, auth and WebSocket | Elysia only |
+| `AUTH_FORWARD_KEY` | Next server and API, never public | Attests the visitor IP on auth requests | Elysia behind Cloudflare |
+| `NEXT_PUBLIC_CONVEX_URL` | `.env.local`, written by `pnpm exec convex dev`; in production, `web.env` on the VM | Convex client URL for queries and mutations | Convex only |
+| `NEXT_PUBLIC_CONVEX_SITE_URL` | As above | Convex HTTP URL that the Better Auth handler forwards to | Convex only |
 | `NEXT_PUBLIC_SITE_URL` | `.env.local`; `web.env` in production | Origin for canonical URLs, the sitemap and Open Graph | Optional, falls back to `https://www.gdgocipb.com` |
 | `NEXT_PUBLIC_LEAGUE_URL` | `.env.local`; `web.env` in production | Tech League's own origin. Its host is served from `src/app/league` and `/program/tech-league` redirects there; unset, the league is previewed at `/league` | Optional |
 | `DEV_ALLOWED_ORIGINS` | `.env.local` | Comma-separated hostnames (for example a Cloudflare tunnel) allowed to reach `next dev` | Optional |
+| `CRONS_PAUSED` | Convex deployment | Only `true` skips scheduled crons and their queued follow-ups from the next run, without a redeploy. It does not interrupt a running job or block manual runs or site writes (#643) | Optional; unset or any other value runs crons normally |
 | `BETTER_AUTH_SECRET` | Convex deployment | Signs sessions and Bogor Run tokens; unique per deployment | Yes for sign-in; without it the game plays unranked |
 | `JWKS` | Convex deployment, from `pnpm exec convex run auth:getLatestJwks \| pnpm exec convex env set JWKS`. For the self-hosted production deployment, run both with `CONVEX_SELF_HOSTED_URL` and `CONVEX_SELF_HOSTED_ADMIN_KEY` set and `CONVEX_DEPLOYMENT` and `CONVEX_DEPLOY_KEY` empty | The key that signs Convex tokens, so Convex checks tokens without fetching it and minting reads no table; applies without a deploy (#269) | Optional; saves Convex function calls. Unset, the key is read from the database |
 | `SITE_URL` | Convex deployment | The origin Better Auth runs on; Google returns there | Yes for sign-in |

@@ -1,8 +1,8 @@
 "use client";
 
 import Link from "next/link";
-import { usePaginatedQuery, useQuery } from "convex/react";
-import { api } from "../../../convex/_generated/api";
+import { usePaginatedQuery, useQuery } from "@/lib/backend/hooks";
+import { api } from "@/lib/backend/api";
 import { assignmentPath } from "@/lib/assignment";
 import { catalyst } from "@/lib/catalyst";
 import { LoadingPanel } from "../appreciation/shared";

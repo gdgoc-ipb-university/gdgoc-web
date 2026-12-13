@@ -1,8 +1,8 @@
 "use client";
 
 import type { ReactNode } from "react";
-import { useConvexAuth, useQuery } from "convex/react";
-import { api } from "../../../convex/_generated/api";
+import { useBackendAuth, useQuery } from "@/lib/backend/hooks";
+import { api } from "@/lib/backend/api";
 import { useNow } from "@/components/dashboard/shared";
 import { MemberProvider } from "@/components/member-provider";
 import { leagueAction, type LeagueAction } from "@/lib/league-status";
@@ -18,7 +18,7 @@ export default function SignedInActions(props: Props) {
 
 /** The guest's button until `league.mine` answers, then the visitor's next step, kept current to the minute. */
 export function FollowVisitor({ guest, children }: Props) {
-  const { isAuthenticated } = useConvexAuth();
+  const { isAuthenticated } = useBackendAuth();
   const mine = useQuery(api.league.mine, isAuthenticated ? {} : "skip");
   const now = useNow();
   const visitor = mine === undefined ? null : visitorFromMine(mine, now);

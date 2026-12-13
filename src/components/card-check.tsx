@@ -2,9 +2,9 @@
 
 import Link from "next/link";
 import { useEffect, useState, type ReactNode } from "react";
-import { useConvexAuth, useMutation, useQuery } from "convex/react";
+import { useBackendAuth, useMutation, useQuery } from "@/lib/backend/hooks";
 import type { FunctionReturnType } from "convex/server";
-import { api } from "../../convex/_generated/api";
+import { api } from "@/lib/backend/api";
 import { readableError } from "@/lib/draft-session";
 import { clockLabel } from "@/lib/gathering";
 import { cardStatusLabels } from "@/lib/member-card";
@@ -82,7 +82,7 @@ const hiddenQr = <p className="member-card-notice" data-quiet><strong>QR tidak d
  * the back without its QR. Either way the front carries an "Aktif" or "Tidak berlaku" stamp under the role bar (#142).
  */
 export function CardCheck({ token }: { token: string }) {
-  const auth = useConvexAuth();
+  const auth = useBackendAuth();
   const result = useQuery(api.cards.verify, auth.isLoading ? "skip" : { token });
   if (!result) return <p className="card-check-loading" role="status">Memeriksa kartu…</p>;
   return <CardCheckView result={result} />;

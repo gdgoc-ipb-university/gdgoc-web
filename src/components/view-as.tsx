@@ -3,8 +3,8 @@
 import { createContext, useContext, useEffect, useId, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import type { FunctionReturnType } from "convex/server";
-import { useConvexAuth, useMutation, useQuery } from "convex/react";
-import { api } from "../../convex/_generated/api";
+import { useBackendAuth, useMutation, useQuery } from "@/lib/backend/hooks";
+import { api } from "@/lib/backend/api";
 import { readableError } from "@/lib/draft-session";
 import { leagueHref, leagueUrl, mainHref } from "@/lib/league";
 import { PixelIcon } from "./pixel-icons";
@@ -65,7 +65,7 @@ function chromeRoot() {
  * bar, and hands `onReadOnly` the refusal its client gives every write while the view runs (null when none runs).
  */
 export function ViewAsLayer({ children, onReadOnly }: { children: ReactNode; onReadOnly?: (tip: string | null) => void }) {
-  const { isAuthenticated } = useConvexAuth();
+  const { isAuthenticated } = useBackendAuth();
   const view = useQuery(api.viewAs.current, isAuthenticated ? {} : "skip") ?? null;
   const first = useFirstHolder();
   const tip = view ? readOnlyTip(view) : null;

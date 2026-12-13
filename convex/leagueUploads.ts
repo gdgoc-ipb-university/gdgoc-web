@@ -1,6 +1,6 @@
 import { ConvexError, v } from "convex/values";
 import { internalMutation, internalQuery } from "./_generated/server";
-import { action, fileOpenAction, requireUploadsOpen } from "./functions";
+import { action, fileOpenAction, grantUpload, requireUploadsOpen, signUpload } from "./functions";
 import { internal } from "./_generated/api";
 import type { Doc, Id } from "./_generated/dataModel";
 import { dashboardAccess, openedBy, permissionsOf } from "./access";
@@ -52,7 +52,7 @@ export const claim = internalMutation({
     const key = `${leagueSeason.replace(/\W+/g, "-")}/${team.code}/${field.key}/${crypto.randomUUID()}.${fileFormats[format].extension}`;
     const name = args.name.replace(/[\u0000-\u001f]/g, "").trim().slice(0, 200) || `${field.key}.${fileFormats[format].extension}`;
     const uploadId = await ctx.db.insert("leagueUploads", { teamId: team._id, season: leagueSeason, field: field.key, format, key, name, type: args.type, size: args.size, status: "pending", createdBy: user._id, createdAt: now });
-    return { uploadId, key };
+    return grantUpload(ctx, { uploadId, key });
   },
 });
 
@@ -64,10 +64,10 @@ export const request = action({
   args: { field: v.string(), name: v.string(), type: v.string(), size: v.number() },
   handler: async (ctx, args): Promise<{ uploadId: Id<"leagueUploads">; url: string }> => {
     requireUploadsOpen();
-    const { uploadId, key } = await ctx.runMutation(internal.leagueUploads.claim, args);
+    const { uploadId, key, grantedAt } = await ctx.runMutation(internal.leagueUploads.claim, args);
     const config = bucket();
     if (!config) fail("UPLOADS_OFF", notReady);
-    const url = await presign(config, { method: "PUT", key, expiresIn: signedUrlSeconds, now: Date.now(), headers: { "content-type": args.type, "content-length": String(args.size) } });
+    const url = await signUpload(config, key, args, grantedAt);
     return { uploadId, url };
   },
 });

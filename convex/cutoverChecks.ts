@@ -10,8 +10,7 @@ import { build, type Build } from "./cutoverBuild";
 export type Deployment = Build & { cronGuard: boolean; cronsPaused: boolean; paymentHeld: boolean };
 
 // Check the registrations actually installed by the bundle, not an environment mode.
-const publicProbes = [clock, request, stop, download, read];
-const internalProbes = [getLatestJwks, onCreate, onDelete];
+const probes = [clock, request, stop, download, read, getLatestJwks, onCreate, onDelete];
 
 export function deployment(): Deployment {
   if (!build || !/^[a-f0-9]{40}$/.test(build.revision) || !/^[a-f0-9]{64}$/.test(build.cycle)) throw Error("Unreviewed deployment");
@@ -21,9 +20,9 @@ export function deployment(): Deployment {
     production: ["https://convex.gdgocipb.com", "https://convex-site.gdgocipb.com"],
   }[target];
   if (process.env.CONVEX_CLOUD_URL !== cloud || process.env.CONVEX_SITE_URL !== site) throw Error("Wrong deployment");
-  const matches = (fn: object, expected?: string) => ("cutoverBarrier" in fn ? fn.cutoverBarrier : undefined) === expected;
-  if (!publicProbes.every((fn) => matches(fn, mode === "preparing" || mode === "frozen" ? mode : undefined)) ||
-      !internalProbes.every((fn) => matches(fn, mode === "frozen" ? mode : undefined))) throw Error("Incomplete barrier");
+  if (!probes.every((fn) => ("cutoverBarrier" in fn ? fn.cutoverBarrier : undefined) === (mode === "live" ? undefined : mode))) {
+    throw Error("Incomplete barrier");
+  }
   const cronsPaused = process.env.CRONS_PAUSED === "true";
   const paymentHeld = ["payment", "all"].includes(process.env.LEAGUE_MAINTENANCE ?? "") &&
     !process.env.LEAGUE_MAINTENANCE_FROM && !process.env.LEAGUE_MAINTENANCE_UNTIL;

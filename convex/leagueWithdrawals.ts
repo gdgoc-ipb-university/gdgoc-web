@@ -1,6 +1,6 @@
 import { ConvexError, v } from "convex/values";
 import { internalMutation, internalQuery, query, type MutationCtx, type QueryCtx } from "./_generated/server";
-import { action, fileOpenAction, mutation, requireUploadsOpen } from "./functions";
+import { action, fileOpenAction, grantUpload, mutation, requireUploadsOpen, signUpload } from "./functions";
 import { internal } from "./_generated/api";
 import type { Doc, Id } from "./_generated/dataModel";
 import { dashboardAccess, openedBy, participantAccess, permissionsOf, requirePermission } from "./access";
@@ -121,7 +121,7 @@ export const claim = internalMutation({
     const withdrawalId = await ctx.db.insert("leagueWithdrawals", {
       teamId: team._id, season: leagueSeason, ownerId: user._id, kind: args.kind, key, name, size: args.size, state: "pending", createdAt: now, ...(target && { targetId: target.ownerId, captainReason }),
     });
-    return { withdrawalId, key };
+    return grantUpload(ctx, { withdrawalId, key });
   },
 });
 
@@ -133,10 +133,10 @@ export const request = action({
   args: { kind: leagueWithdrawalKind, name: v.string(), type: v.string(), size: v.number(), ...removalArgs },
   handler: async (ctx, args): Promise<{ withdrawalId: Id<"leagueWithdrawals">; url: string }> => {
     requireUploadsOpen();
-    const { withdrawalId, key } = await ctx.runMutation(internal.leagueWithdrawals.claim, args);
+    const { withdrawalId, key, grantedAt } = await ctx.runMutation(internal.leagueWithdrawals.claim, args);
     const config = bucket();
     if (!config) fail("UPLOADS_OFF", notReady);
-    const url = await presign(config, { method: "PUT", key, expiresIn: signedUrlSeconds, now: Date.now(), headers: { "content-type": args.type, "content-length": String(args.size) } });
+    const url = await signUpload(config, key, args, grantedAt);
     return { withdrawalId, url };
   },
 });

@@ -2,9 +2,9 @@
 
 import { createContext, useContext, useEffect, type ReactNode } from "react";
 import { usePathname, useRouter } from "next/navigation";
-import { useConvexAuth, useQuery } from "convex/react";
+import { useBackendAuth, useQuery } from "@/lib/backend/hooks";
 import type { FunctionReturnType } from "convex/server";
-import { api } from "../../../convex/_generated/api";
+import { api } from "@/lib/backend/api";
 import { useNow } from "@/components/dashboard/shared";
 import { leagueHref } from "@/lib/league";
 import { pesertaSectionAt, pesertaSections } from "@/lib/league-peserta";
@@ -40,7 +40,7 @@ export function PesertaShell({ footer, children }: { footer?: ReactNode; childre
   const router = useRouter();
   const at = pesertaSectionAt(usePathname());
   const current = pesertaSections.find((section) => section.key === at);
-  const { isLoading, isAuthenticated } = useConvexAuth();
+  const { isLoading, isAuthenticated } = useBackendAuth();
   const mine = useQuery(api.league.mine, isAuthenticated ? {} : "skip");
   const forming = teamRegistrationState(useNow(), mine?.eligible === true && mine.openEarly);
   const waiting = isLoading || (isAuthenticated && mine === undefined);

@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import type { FunctionReturnType } from "convex/server";
-import { api } from "../../../../convex/_generated/api";
+import { api } from "@/lib/backend/api";
 import { listParamsString, type ListSpec } from "@/lib/list-params";
 import {
   levelFilterLabels, levelFilters, requestFilterLabels, requestFilters, reviewFilterLabels, reviewFilters, reviewKindLabels, reviewKinds,

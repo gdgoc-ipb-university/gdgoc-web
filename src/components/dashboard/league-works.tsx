@@ -1,7 +1,7 @@
 "use client";
 
 import { useRef } from "react";
-import { api } from "../../../convex/_generated/api";
+import { api } from "@/lib/backend/api";
 import { staffTabs } from "@/lib/league-staff";
 import { signedUrlSeconds } from "@/lib/league-submission";
 import { leagueTracks, trackName, type LeagueTrack } from "@/lib/league-team";

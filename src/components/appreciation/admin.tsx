@@ -1,9 +1,9 @@
 "use client";
 
 import { useRef, useState } from "react";
-import { useMutation, usePaginatedQuery, useQuery } from "convex/react";
+import { useMutation, usePaginatedQuery, useQuery } from "@/lib/backend/hooks";
 import type { FunctionReturnType } from "convex/server";
-import { api } from "../../../convex/_generated/api";
+import { api } from "@/lib/backend/api";
 import type { Id } from "../../../convex/_generated/dataModel";
 import { achievementLevels, isQueueFilterActive, queueSearchLimits, statusLabels, type QueueFilter } from "@/lib/appreciation";
 import { readableError } from "@/lib/draft-session";

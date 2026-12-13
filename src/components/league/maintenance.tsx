@@ -1,7 +1,7 @@
 "use client";
 
-import { useQuery } from "convex/react";
-import { api } from "../../../convex/_generated/api";
+import { useQuery } from "@/lib/backend/hooks";
+import { api } from "@/lib/backend/api";
 import { maintenanceWording, pausedAt, upcomingAt, upcomingMessage } from "@/lib/league-maintenance";
 import { countdownLabel } from "@/lib/league-time";
 import { useMinute } from "./clock";

@@ -3,9 +3,9 @@
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
-import { useConvexAuth, useMutation, useQuery } from "convex/react";
+import { useBackendAuth, useMutation, useQuery } from "@/lib/backend/hooks";
 import { I18nProvider } from "react-aria-components/I18nProvider";
-import { api } from "../../../convex/_generated/api";
+import { api } from "@/lib/backend/api";
 import type { Doc } from "../../../convex/_generated/dataModel";
 import { authClient } from "@/lib/auth-client";
 import { forgetNavViewer } from "@/lib/nav-viewer";
@@ -43,7 +43,7 @@ const descriptions = [
 ];
 
 export function OnboardingPage() {
-  const { isLoading, isAuthenticated } = useConvexAuth();
+  const { isLoading, isAuthenticated } = useBackendAuth();
   const viewer = useQuery(api.auth.viewer, isAuthenticated ? {} : "skip");
   const profile = useQuery(api.members.profile, isAuthenticated ? {} : "skip");
   // An accepted program participant (e.g. Catalyst) is greeted with their program and role on the first screen.

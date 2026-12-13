@@ -2,8 +2,8 @@
 
 import type { MemberType } from "@/lib/onboarding";
 import { useRef, useState } from "react";
-import { useMutation, usePaginatedQuery } from "convex/react";
-import { api } from "../../../convex/_generated/api";
+import { useMutation, usePaginatedQuery } from "@/lib/backend/hooks";
+import { api } from "@/lib/backend/api";
 import type { Id } from "../../../convex/_generated/dataModel";
 import { Arrow, PixelSpark } from "../icons";
 import { PixelIcon } from "../pixel-icons";

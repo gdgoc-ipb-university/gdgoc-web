@@ -1,5 +1,5 @@
 import type { FunctionReturnType } from "convex/server";
-import type { api } from "../../convex/_generated/api";
+import type { api } from "@/lib/backend/api";
 import { paymentReady, registrationState } from "./league-registration";
 import { guestVisitor, type LeagueVisitor } from "./league-status";
 

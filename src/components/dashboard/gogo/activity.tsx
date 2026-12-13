@@ -1,9 +1,9 @@
 "use client";
 
 import { useState } from "react";
-import { useQuery } from "convex/react";
+import { useQuery } from "@/lib/backend/hooks";
 import type { FunctionReturnType } from "convex/server";
-import { api } from "../../../../convex/_generated/api";
+import { api } from "@/lib/backend/api";
 import { startOfDay } from "@/lib/schedule";
 import { LoadingPanel } from "../../appreciation/shared";
 import { Select } from "../../select";

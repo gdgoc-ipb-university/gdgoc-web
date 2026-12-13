@@ -3,7 +3,7 @@ import { cleanup, render, screen, waitFor, within } from "@testing-library/react
 import userEvent from "@testing-library/user-event";
 import axe from "axe-core";
 import { getFunctionName, type FunctionReference, type FunctionReturnType } from "convex/server";
-import type { api } from "../../../convex/_generated/api";
+import type { api } from "@/lib/backend/api";
 import { instagramChangedLabel } from "@/lib/profile-edit";
 import { dateLabel } from "../appreciation/shared";
 import { MemberDetail } from "./member-detail";

@@ -1,7 +1,7 @@
 "use client";
 
-import { useConvexAuth, useQuery } from "convex/react";
-import { api } from "../../../convex/_generated/api";
+import { useBackendAuth, useQuery } from "@/lib/backend/hooks";
+import { api } from "@/lib/backend/api";
 import { MemberProvider } from "@/components/member-provider";
 import { TwibbonCaption } from "@/components/twibbon/twibbon-maker";
 import { leagueTwibbonCaption, twibbonAboutOf } from "@/lib/league-twibbon";
@@ -13,7 +13,7 @@ export default function SignedInCaption() {
 
 /** The league's caption until `league.mine` answers, then filled in with what the participant has. */
 function ParticipantCaption() {
-  const { isAuthenticated } = useConvexAuth();
+  const { isAuthenticated } = useBackendAuth();
   const mine = useQuery(api.league.mine, isAuthenticated ? {} : "skip");
   return <TwibbonCaption caption={leagueTwibbonCaption(twibbonAboutOf(mine))} />;
 }

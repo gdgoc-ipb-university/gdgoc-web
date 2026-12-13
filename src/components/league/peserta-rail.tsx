@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import type { FunctionReturnType } from "convex/server";
-import type { api } from "../../../convex/_generated/api";
+import type { api } from "@/lib/backend/api";
 import { useNow } from "@/components/dashboard/shared";
 import { pesertaHref } from "@/lib/league-peserta";
 import { countdownLabel, wibLabel } from "@/lib/league-time";

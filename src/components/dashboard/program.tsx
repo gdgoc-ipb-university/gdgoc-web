@@ -4,9 +4,9 @@ import Link from "next/link";
 import { useMemo, useRef, useState } from "react";
 import { Button } from "react-aria-components/Button";
 import { Menu, MenuItem, MenuTrigger, Popover, Text } from "react-aria-components/Menu";
-import { useConvex, useMutation, useQuery } from "convex/react";
+import { useBackend, useMutation, useQuery } from "@/lib/backend/hooks";
 import type { FunctionReturnType } from "convex/server";
-import { api } from "../../../convex/_generated/api";
+import { api } from "@/lib/backend/api";
 import type { Id } from "../../../convex/_generated/dataModel";
 import { bevyConsentNote, bevyCsv, bevyFileName } from "@/lib/bevy-export";
 import { cohortLimits, programPath, roleMix, type CohortRole } from "@/lib/cohort";
@@ -154,14 +154,14 @@ function Participants({ cohort, teams, participants }: { cohort: Roster["cohort"
  * members of the chapter on gdg.community.dev. Bevy asks the importer to confirm consent, so the dialog says where it comes from.
  */
 function BevyExport({ cohort, count, onDone }: { cohort: Roster["cohort"]; count: number; onDone: () => void }) {
-  const convex = useConvex();
+  const backend = useBackend();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const note = bevyConsentNote(cohort.name);
   async function download() {
     setBusy(true); setError("");
     try {
-      const rows = await convex.query(api.cohorts.exportBevy, { cohortId: cohort._id });
+      const rows = await backend.query(api.cohorts.exportBevy, { cohortId: cohort._id });
       const url = URL.createObjectURL(new Blob([bevyCsv(rows)], { type: "text/csv;charset=utf-8" }));
       const link = document.createElement("a");
       link.href = url; link.download = bevyFileName(cohort.slug, Date.now());

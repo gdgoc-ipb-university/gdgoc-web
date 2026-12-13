@@ -1,8 +1,8 @@
 "use client";
 
 import { useState, type ReactNode } from "react";
-import { useMutation, useQuery } from "convex/react";
-import { api } from "../../../convex/_generated/api";
+import { useMutation, useQuery } from "@/lib/backend/hooks";
+import { api } from "@/lib/backend/api";
 import { readableError } from "@/lib/draft-session";
 import { memberTagLabel } from "@/lib/onboarding";
 import { profileDraft } from "@/lib/profile-edit";

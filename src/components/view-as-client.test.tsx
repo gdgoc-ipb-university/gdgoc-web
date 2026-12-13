@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { ConvexReactClient } from "convex/react";
-import { api } from "../../convex/_generated/api";
-import { ViewAwareClient } from "./view-as-client";
+import { api } from "@/lib/backend/api";
+import { ViewAwareClient } from "@/lib/backend/view-as-client";
 
 /** The browser's own refusal during a view (#804): nothing but ending the view leaves the page. */
 const tip = "Hanya baca: kamu sedang melihat sebagai Rania Putri.";

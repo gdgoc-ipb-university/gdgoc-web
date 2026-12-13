@@ -2,8 +2,8 @@
 
 import Link from "next/link";
 import { useEffect, useRef, useState, type FormEvent } from "react";
-import { useMutation, useQuery } from "convex/react";
-import { api } from "../../../convex/_generated/api";
+import { useMutation, useQuery } from "@/lib/backend/hooks";
+import { api } from "@/lib/backend/api";
 import { toJakartaInput } from "@/lib/assignment";
 import { whatsappLabel } from "@/lib/contact";
 import { readableError } from "@/lib/draft-session";

@@ -2,7 +2,7 @@
 
 import { Fragment, useRef, useState, type RefObject } from "react";
 import type { FunctionReturnType } from "convex/server";
-import { api } from "../../../convex/_generated/api";
+import { api } from "@/lib/backend/api";
 import type { Id } from "../../../convex/_generated/dataModel";
 import {
   logActorLabels, logDays, logEventText, logKindLabels, logKinds, logMethods, logProblemFilters, logProblemLabels, logSourceLabels, logStatusLabels, logStatuses,

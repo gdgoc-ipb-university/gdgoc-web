@@ -4,7 +4,7 @@
  */
 import { ConvexHttpClient } from "convex/browser";
 import type { FunctionReturnType } from "convex/server";
-import { api } from "../../../convex/_generated/api";
+import { api } from "@/lib/backend/api";
 import { authClient } from "@/lib/auth-client";
 import { ENGINE_VERSION } from "./engine";
 import { packInputs, weekKey, weekStart } from "./leaderboard";

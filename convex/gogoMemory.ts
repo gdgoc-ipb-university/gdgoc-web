@@ -1,5 +1,6 @@
 import { v } from "convex/values";
 import { httpAction, internalAction, internalMutation, internalQuery, type ActionCtx } from "./_generated/server";
+import { scheduled } from "./cronTasks";
 import { internal } from "./_generated/api";
 import type { Doc, Id } from "./_generated/dataModel";
 import { admitRead, reply } from "./botApi";
@@ -102,13 +103,12 @@ export const embedMissing = internalAction({
 });
 
 /** The daily run: drops stray vectors, then embeds whatever is still missing. */
-export const daily = internalAction({
-  args: {},
-  handler: async (ctx): Promise<EmbedRun & { dropped: number }> => {
-    const dropped: number = await ctx.runMutation(internal.gogoMemory.dropOrphans, {});
-    return { dropped, ...(await embedAll(ctx, retryDelaysMs.length)) };
-  },
-});
+async function dailyRun(ctx: ActionCtx): Promise<EmbedRun & { dropped: number }> {
+  const dropped: number = await ctx.runMutation(internal.gogoMemory.dropOrphans, {});
+  return { dropped, ...(await embedAll(ctx, retryDelaysMs.length)) };
+}
+export const daily = internalAction({ args: {}, handler: dailyRun });
+export const scheduledDaily = internalAction({ args: {}, handler: scheduled(dailyRun) });
 
 /** A match as the bot gets it, field by field: never the teacher's Discord id, the bot's ref or who added it. */
 function matchView(fact: Doc<"gogoFacts">, score: number | null, match: "meaning" | "words" | "both") {

@@ -2,6 +2,7 @@ import { ConvexError, v } from "convex/values";
 import { paginationOptsValidator } from "convex/server";
 import { internalMutation, query, type MutationCtx } from "./_generated/server";
 import { mutation } from "./functions";
+import { scheduled } from "./cronTasks";
 import type { Doc, Id } from "./_generated/dataModel";
 import { can, requirePermission } from "./access";
 import { linkOf } from "./discordLinks";
@@ -354,9 +355,9 @@ export const activity = query({
  * year; and daily counts, limit use and channels gone from the server for more than 90 days. A few hundred at a time; the
  * next run takes the rest.
  */
-export const purge = internalMutation({
+const maintenance = {
   args: {},
-  handler: async (ctx) => {
+  handler: async (ctx: MutationCtx) => {
     const now = Date.now(), cutoff = now - TOMBSTONE_MS;
     let floor = (await gogoState(ctx)).floor;
     for (const row of await ctx.db.query("gogoFacts").withIndex("by_deleted", (q) => q.gte("deletedAt", 0).lt("deletedAt", cutoff)).take(500)) {
@@ -374,4 +375,6 @@ export const purge = internalMutation({
     for (const row of await ctx.db.query("gogoDays").withIndex("by_day", (q) => q.lt("day", oldDay)).take(500)) await ctx.db.delete(row._id);
     for (const row of await ctx.db.query("gogoChannels").collect()) if (row.gone && row.goneAt !== undefined && row.goneAt < now - ACTIVITY_MS) await ctx.db.delete(row._id);
   },
-});
+};
+export const purge = internalMutation(maintenance);
+export const scheduledPurge = internalMutation({ args: {}, handler: scheduled(maintenance.handler) });

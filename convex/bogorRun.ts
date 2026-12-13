@@ -2,6 +2,7 @@ import { ConvexError, v } from "convex/values";
 import { internal } from "./_generated/api";
 import { internalMutation, query, type MutationCtx, type QueryCtx } from "./_generated/server";
 import { mutation } from "./functions";
+import { scheduled } from "./cronTasks";
 import type { Doc } from "./_generated/dataModel";
 import { authComponent } from "./auth";
 import { can, isActive, protectedAccounts, protectedRefusal, requireMemberPermissions, requirePermission, roleOf, sessionUser } from "./access";
@@ -292,12 +293,11 @@ export const setHidden = mutation({
 });
 
 /** Daily: deletes per-run records older than RUN_RETENTION, a batch at a time, rescheduling itself while more remain. */
-export const pruneRuns = internalMutation({
-  args: {},
-  handler: async (ctx): Promise<null> => {
-    const old = await ctx.db.query("gameRuns").withIndex("by_submitted", (q) => q.lt("submittedAt", Date.now() - RUN_RETENTION)).take(PRUNE_BATCH);
-    for (const run of old) await ctx.db.delete(run._id);
-    if (old.length === PRUNE_BATCH) await ctx.scheduler.runAfter(0, internal.bogorRun.pruneRuns, {});
-    return null;
-  },
-});
+async function pruneBatch(ctx: MutationCtx, fromCron: boolean): Promise<null> {
+  const old = await ctx.db.query("gameRuns").withIndex("by_submitted", (q) => q.lt("submittedAt", Date.now() - RUN_RETENTION)).take(PRUNE_BATCH);
+  for (const run of old) await ctx.db.delete(run._id);
+  if (old.length === PRUNE_BATCH) await ctx.scheduler.runAfter(0, fromCron ? internal.bogorRun.scheduledPruneRuns : internal.bogorRun.pruneRuns, {});
+  return null;
+}
+export const pruneRuns = internalMutation({ args: {}, handler: (ctx) => pruneBatch(ctx, false) });
+export const scheduledPruneRuns = internalMutation({ args: {}, handler: scheduled((ctx: MutationCtx) => pruneBatch(ctx, true)) });

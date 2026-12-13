@@ -9,6 +9,7 @@
 
 import type { WithoutSystemFields } from "convex/server";
 import { internalMutation, type MutationCtx, type QueryCtx } from "./_generated/server";
+import { scheduled } from "./cronTasks";
 import type { Doc, Id } from "./_generated/dataModel";
 import { divisions } from "../src/lib/onboarding";
 import { audienceGroups, type AudienceGroup } from "../src/lib/assignment";
@@ -122,9 +123,9 @@ export async function countedStats(ctx: QueryCtx, owners: Set<string>): Promise<
  * under the per-transaction limit). Run it once after the deploy that adds the table; the daily cron repeats it, and
  * logs any count it had to correct so a write that skipped the helpers shows up.
  */
-export const rebuild = internalMutation({
+const recount = {
   args: {},
-  handler: async (ctx) => {
+  handler: async (ctx: MutationCtx) => {
     const counts = new Map<string, number>();
     for await (const profile of ctx.db.query("memberProfiles").withIndex("by_completed", (q) => q.gt("completedAt", 0))) {
       for (const key of countKeys(profile)) counts.set(key, (counts.get(key) ?? 0) + 1);
@@ -138,4 +139,6 @@ export const rebuild = internalMutation({
     else if (drift.length) await ctx.db.patch(row._id, { counts: rows, rebuiltAt: Date.now() });
     return { members: counts.get("members") ?? 0, drift };
   },
-});
+};
+export const rebuild = internalMutation(recount);
+export const scheduledRebuild = internalMutation({ args: {}, handler: scheduled(recount.handler) });

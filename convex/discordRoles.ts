@@ -1,6 +1,7 @@
 import { ConvexError, v, type Infer } from "convex/values";
 import { internalAction, internalMutation, internalQuery, query, type MutationCtx, type QueryCtx } from "./_generated/server";
 import { mutation } from "./functions";
+import { skipCron } from "./cronTasks";
 import { internal } from "./_generated/api";
 import type { Doc, Id } from "./_generated/dataModel";
 import { authComponent } from "./auth";
@@ -20,6 +21,11 @@ import { leagueSeason } from "../src/lib/league-team";
  * and a change during a run gets one more run after it. A link that goes takes its roles with it (`removeRoles`), and a
  * daily reconcile heals whatever a missed call or a hand in Discord changed.
  */
+
+// Only the daily reconcile marks its work. Unmarked requests from the site or a manual reconcile take precedence.
+const cronOrigin = v.optional(v.literal(true));
+type SyncOptions = { delayMs?: number; now?: boolean; fromCron?: true };
+type PendingArgs = { attempt?: number; fromCron?: true };
 
 /** Discord's settings and a usable role map, or null: then nothing here calls Discord. */
 export function roleSettings(env: DiscordEnv) {
@@ -41,19 +47,26 @@ export function roleSetup(env: DiscordEnv) {
  * it stays, unless this one is due sooner and the waiting one isn't a retry Discord asked for (`now`, from an owner, moves
  * even that). A run in progress is marked to run once more when it ends. Returns whether it scheduled a new run.
  */
-export async function requestRoleSync(ctx: MutationCtx, link: Doc<"discordLinks">, { delayMs = 0, now = false } = {}) {
+export async function requestRoleSync(ctx: MutationCtx, link: Doc<"discordLinks">, { delayMs = 0, now = false, fromCron }: SyncOptions = {}) {
   if (link.joinStatus !== "joined" || !roleSettings(process.env)) return false;
   const job = link.roleJobId ? await ctx.db.system.get(link.roleJobId) : null;
   if (job?.state.kind === "inProgress") {
-    if (!link.roleRerun) await ctx.db.patch(link._id, { roleRerun: true });
+    if (!fromCron && !link.roleRerun) await ctx.db.patch(link._id, { roleRerun: true });
     return false;
   }
+  let attempt = 0;
   if (job?.state.kind === "pending") {
-    const retry = Boolean((job.args[0] as { attempt?: number } | undefined)?.attempt);
-    if ((retry && !now) || job.scheduledTime <= Date.now() + delayMs) return false;
+    const pending = job.args[0] as PendingArgs;
+    if ((pending.attempt && !now) || job.scheduledTime <= Date.now() + delayMs) {
+      if (!pending.fromCron || fromCron) return false;
+      // Promote a cron job rather than losing a manual request on pause. Keep Discord's retry deadline.
+      delayMs = Math.max(0, job.scheduledTime - Date.now());
+      attempt = pending.attempt ?? 0;
+    }
+    if (!pending.fromCron) fromCron = undefined;
     await ctx.scheduler.cancel(job._id);
   }
-  const roleJobId = await ctx.scheduler.runAfter(delayMs, internal.discordRoles.sync, { linkId: link._id, attempt: 0 });
+  const roleJobId = await ctx.scheduler.runAfter(delayMs, internal.discordRoles.sync, { linkId: link._id, attempt, fromCron });
   await ctx.db.patch(link._id, { roleJobId, roleRerun: undefined });
   return true;
 }
@@ -162,8 +175,8 @@ async function applyRoles(settings: RoleSettings, userId: string, wanted: Discor
 
 /** Records one run on the link and schedules what follows it: a retry Discord asked for, or the rerun a change asked for. */
 export const recordSync = internalMutation({
-  args: { linkId: v.id("discordLinks"), discordId: v.string(), attempt: v.number(), outcome },
-  handler: async (ctx, { linkId, discordId, attempt, outcome }) => {
+  args: { linkId: v.id("discordLinks"), discordId: v.string(), attempt: v.number(), outcome, fromCron: cronOrigin },
+  handler: async (ctx, { linkId, discordId, attempt, outcome, fromCron }) => {
     const link = await ctx.db.get(linkId);
     if (!link) {
       // Unlinked while this run gave roles, perhaps after the unlink's removal ran: take them off again.
@@ -172,7 +185,7 @@ export const recordSync = internalMutation({
     }
     const roles = "roles" in outcome && outcome.roles ? { roles: outcome.roles } : {};
     if (outcome.kind === "retry") {
-      const roleJobId = await ctx.scheduler.runAfter(outcome.delayMs, internal.discordRoles.sync, { linkId, attempt: attempt + 1 });
+      const roleJobId = await ctx.scheduler.runAfter(outcome.delayMs, internal.discordRoles.sync, { linkId, attempt: attempt + 1, fromCron: link.roleRerun ? undefined : fromCron });
       await ctx.db.patch(linkId, { ...roles, roleError: outcome.error, roleJobId, roleRerun: undefined });
       return;
     }
@@ -187,13 +200,14 @@ export const recordSync = internalMutation({
 
 /** One sync of a linked member's roles. Scheduled by `requestRoleSync`, and by itself to retry or rerun. */
 export const sync = internalAction({
-  args: { linkId: v.id("discordLinks"), attempt: v.number() },
-  handler: async (ctx, { linkId, attempt }): Promise<void> => {
+  args: { linkId: v.id("discordLinks"), attempt: v.number(), fromCron: cronOrigin },
+  handler: async (ctx, { linkId, attempt, fromCron }): Promise<void> => {
+    if (fromCron && skipCron()) return;
     const target = await ctx.runQuery(internal.discordRoles.syncTarget, { linkId });
     if (!target) return;
     const settings = roleSettings(process.env);
     const result: Outcome = settings ? await applyRoles(settings, target.discordId, target.wanted, attempt) : { kind: "off" };
-    await ctx.runMutation(internal.discordRoles.recordSync, { linkId, discordId: target.discordId, attempt, outcome: result });
+    await ctx.runMutation(internal.discordRoles.recordSync, { linkId, discordId: target.discordId, attempt, outcome: result, fromCron });
   },
 });
 
@@ -215,15 +229,15 @@ export const removalTarget = internalQuery({
  * the variable is unset, the site manages no roles and the row goes.
  */
 export const recordRemoval = internalMutation({
-  args: { removalId: v.id("discordRoleRemovals"), requestedAt: v.number(), attempt: v.number(), outcome },
-  handler: async (ctx, { removalId, requestedAt, attempt, outcome }) => {
+  args: { removalId: v.id("discordRoleRemovals"), requestedAt: v.number(), attempt: v.number(), outcome, fromCron: cronOrigin },
+  handler: async (ctx, { removalId, requestedAt, attempt, outcome, fromCron }) => {
     const removal = await ctx.db.get(removalId);
     if (removal?.requestedAt !== requestedAt) return;
     const link = await ctx.db.query("discordLinks").withIndex("by_discord", (q) => q.eq("discordId", removal.discordId)).unique();
     const relinked = link?.joinStatus === "joined" ? link : null;
     if (relinked || outcome.kind === "synced" || (outcome.kind === "failed" && outcome.error === notInServer)) {
       await ctx.db.delete(removalId);
-      if (relinked) await requestRoleSync(ctx, relinked);
+      if (relinked) await requestRoleSync(ctx, relinked, { fromCron });
       return;
     }
     if (outcome.kind === "off") {
@@ -232,7 +246,7 @@ export const recordRemoval = internalMutation({
       else await ctx.db.delete(removalId);
       return;
     }
-    const jobId = outcome.kind === "retry" ? await ctx.scheduler.runAfter(outcome.delayMs, internal.discordRoles.removeRoles, { removalId, requestedAt, attempt: attempt + 1 }) : undefined;
+    const jobId = outcome.kind === "retry" ? await ctx.scheduler.runAfter(outcome.delayMs, internal.discordRoles.removeRoles, { removalId, requestedAt, attempt: attempt + 1, fromCron }) : undefined;
     await ctx.db.patch(removalId, { attempts: removal.attempts + 1, lastError: outcome.error, jobId });
   },
 });
@@ -242,13 +256,14 @@ export const recordRemoval = internalMutation({
  * has nothing to take off. Scheduled by `discordLinks.scheduleRoleRemoval` and the reconcile, and by itself to retry.
  */
 export const removeRoles = internalAction({
-  args: { removalId: v.id("discordRoleRemovals"), requestedAt: v.number(), attempt: v.number() },
-  handler: async (ctx, { removalId, requestedAt, attempt }): Promise<void> => {
+  args: { removalId: v.id("discordRoleRemovals"), requestedAt: v.number(), attempt: v.number(), fromCron: cronOrigin },
+  handler: async (ctx, { removalId, requestedAt, attempt, fromCron }): Promise<void> => {
+    if (fromCron && skipCron()) return;
     const target = await ctx.runQuery(internal.discordRoles.removalTarget, { removalId, requestedAt });
     if (!target) return;
     const settings = roleSettings(process.env);
     const result: Outcome = target.relinked ? { kind: "synced", roles: [] } : settings ? await applyRoles(settings, target.discordId, [], attempt) : { kind: "off" };
-    await ctx.runMutation(internal.discordRoles.recordRemoval, { removalId, requestedAt, attempt, outcome: result });
+    await ctx.runMutation(internal.discordRoles.recordRemoval, { removalId, requestedAt, attempt, outcome: result, fromCron });
   },
 });
 
@@ -267,22 +282,36 @@ const reconcileRemovals = 200;
  * second, so a missed call or a managed role changed by hand in Discord heals on its own. It pages through the links,
  * scheduling itself for the next page when this page's runs are due.
  */
-export const reconcile = internalMutation({
-  args: { cursor: v.optional(v.union(v.string(), v.null())) },
-  handler: async (ctx, { cursor = null }) => {
-    if (!roleSettings(process.env)) return;
-    let delayMs = 0;
-    if (cursor === null) for (const removal of await ctx.db.query("discordRoleRemovals").collect()) {
-      if (delayMs >= reconcileRemovals * reconcileSpacingMs) break;
-      const job = removal.jobId ? await ctx.db.system.get(removal.jobId) : null;
-      if (job?.state.kind === "pending" || job?.state.kind === "inProgress") continue;
-      const jobId = await ctx.scheduler.runAfter(delayMs, internal.discordRoles.removeRoles, { removalId: removal._id, requestedAt: removal.requestedAt, attempt: 0 });
-      await ctx.db.patch(removal._id, { jobId });
-      delayMs += reconcileSpacingMs;
+async function reconcileFrom(ctx: MutationCtx, cursor: string | null, fromCron?: true): Promise<void> {
+  if (!roleSettings(process.env)) return;
+  let delayMs = 0;
+  if (cursor === null) for (const removal of await ctx.db.query("discordRoleRemovals").collect()) {
+    if (delayMs >= reconcileRemovals * reconcileSpacingMs) break;
+    const job = removal.jobId ? await ctx.db.system.get(removal.jobId) : null;
+    if (job?.state.kind === "inProgress") continue;
+    let delay = delayMs, attempt = 0;
+    if (job?.state.kind === "pending") {
+      const pending = job.args[0] as PendingArgs;
+      if (fromCron || !pending.fromCron) continue;
+      await ctx.scheduler.cancel(job._id);
+      delay = Math.max(0, job.scheduledTime - Date.now());
+      attempt = pending.attempt ?? 0;
     }
-    const page = await ctx.db.query("discordLinks").paginate({ numItems: reconcilePage, cursor });
-    for (const link of page.page) if (await requestRoleSync(ctx, link, { delayMs })) delayMs += reconcileSpacingMs;
-    if (!page.isDone) await ctx.scheduler.runAfter(delayMs, internal.discordRoles.reconcile, { cursor: page.continueCursor });
+    const jobId = await ctx.scheduler.runAfter(delay, internal.discordRoles.removeRoles, { removalId: removal._id, requestedAt: removal.requestedAt, attempt, fromCron });
+    await ctx.db.patch(removal._id, { jobId });
+    delayMs += reconcileSpacingMs;
+  }
+  const page = await ctx.db.query("discordLinks").paginate({ numItems: reconcilePage, cursor });
+  for (const link of page.page) if (await requestRoleSync(ctx, link, { delayMs, fromCron })) delayMs += reconcileSpacingMs;
+  if (!page.isDone) await ctx.scheduler.runAfter(delayMs, fromCron ? internal.discordRoles.scheduledReconcile : internal.discordRoles.reconcile, { cursor: page.continueCursor });
+}
+
+const reconcileArgs = { cursor: v.optional(v.union(v.string(), v.null())) };
+export const reconcile = internalMutation({ args: reconcileArgs, handler: (ctx, { cursor = null }) => reconcileFrom(ctx, cursor) });
+export const scheduledReconcile = internalMutation({
+  args: reconcileArgs,
+  handler: async (ctx, { cursor = null }) => {
+    if (!skipCron()) await reconcileFrom(ctx, cursor, true);
   },
 });
 

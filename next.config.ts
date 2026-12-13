@@ -7,6 +7,7 @@ function leagueHostname() {
 
 const nextConfig: NextConfig = {
   poweredByHeader: false,
+  transpilePackages: ["gdgoc-api"], // The shared live client ships as TypeScript.
   // Extra hostnames (e.g. a dev tunnel) that may load dev-only assets and HMR.
   allowedDevOrigins: process.env.DEV_ALLOWED_ORIGINS?.split(",").map((host) => host.trim()).filter(Boolean),
   images: { qualities: [75, 90] },

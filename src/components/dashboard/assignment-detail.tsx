@@ -11,7 +11,7 @@ import { assignmentAudience, assignmentLimits, assignmentMaxScore, assignmentPat
 import { exportFileName, submissionsCsv, type ExportRow } from "@/lib/assignment-export";
 import { readableError } from "@/lib/draft-session";
 import { editorDoc, richText, type RichDoc } from "@/lib/rich-text";
-import { sendFile } from "@/lib/upload";
+import { useAttachment } from "@/lib/backend/uploads";
 import { LoadingPanel, dateLabel } from "../appreciation/shared";
 import { Arrow } from "../icons";
 import { MissingAssignment } from "./assignments";
@@ -66,16 +66,11 @@ function MemberFlagTask({ assignment, challenge, now }: { assignment: Doc<"assig
 
 function MemberSubmission({ data, now }: { data: Detail; now: number }) {
   const { assignment, submission, files } = data;
-  const generateUploadUrl = useMutation(api.assignments.generateUploadUrl);
-  const attachFile = useMutation(api.assignments.attachFile);
+  const attach = useAttachment();
   const removeFile = useMutation(api.assignments.removeFile);
   const submit = useMutation(api.assignments.submit);
   const actions: SubmissionActions = {
-    async upload(file, { onProgress, signal }) {
-      const url = await generateUploadUrl({ assignmentId: assignment._id });
-      const storageId = await sendFile(url, file, onProgress, signal);
-      return attachFile({ assignmentId: assignment._id, storageId, name: file.name });
-    },
+    upload: (file, options) => attach({ assignmentId: assignment._id, file, ...options }),
     removeFile: (fileId) => removeFile({ fileId }),
     submit: (args) => submit({ assignmentId: assignment._id, ...args }),
   };

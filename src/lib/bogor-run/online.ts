@@ -6,6 +6,9 @@ import { ConvexHttpClient } from "convex/browser";
 import type { FunctionReturnType } from "convex/server";
 import { api } from "@/lib/backend/api";
 import { authClient } from "@/lib/auth-client";
+import { apiOrigin, elysia } from "@/lib/backend/config";
+import { request } from "@/lib/backend/eden";
+import { createLiveClient } from "gdgoc-api/packages/shared/live";
 import { ENGINE_VERSION } from "./engine";
 import { packInputs, weekKey, weekStart } from "./leaderboard";
 import type { FinishedRun, Ticket } from "./runtime";
@@ -54,6 +57,7 @@ export function signedIn(fresh = false) {
   const signedIn = (async () => {
     const session = await authClient.getSession();
     if (session.error) throw new Error("Session unavailable");
+    if (elysia) return Boolean(session.data?.user);
     if (!session.data?.user) { convex().clearAuth(); return false; }
     const token = (await authClient.convex.token({ fetchOptions: { throw: false } })).data?.token;
     if (!token) throw new Error("Convex token unavailable");
@@ -71,7 +75,8 @@ export const isOutdated = () => outdated;
 
 /** A signed seed for the next run, or null when the server cannot rank runs (then the game plays unranked). */
 export async function issueRun(): Promise<FreshTicket | null> {
-  const ticket = await tickets().mutation(api.bogorRun.issueRun, { engine: ENGINE_VERSION });
+  const args = { engine: ENGINE_VERSION };
+  const ticket = elysia ? await request(api.bogorRun.issueRun, args, { credentials: "omit" }) : await tickets().mutation(api.bogorRun.issueRun, args);
   if (ticket && "outdated" in ticket) { outdated = true; return null; }
   return ticket && { ...ticket, fetchedAt: Date.now() };
 }
@@ -135,13 +140,19 @@ export async function submitRun(run: FinishedRun): Promise<SubmitResult> {
   if (!run.token) return { ok: false, code: "INVALID", message: "Putaran ini tidak punya tiket papan skor." };
   if (!await signedIn(true)) return { ok: false, code: "UNAUTHENTICATED", message: "Masuk dengan akun Google untuk menyimpan skor." };
   // Always packed: shorter than the JSON array and never over Convex's 8192-element argument limit.
-  return convex().mutation(api.bogorRun.submitRun, { token: run.token, inputs: packInputs(run.inputs), endTick: run.endTick, score: run.score });
+  const args = { token: run.token, inputs: packInputs(run.inputs), endTick: run.endTick, score: run.score };
+  return elysia ? request(api.bogorRun.submitRun, args) : convex().mutation(api.bogorRun.submitRun, args);
 }
 
 export async function leaderboard(period: Period): Promise<Board> {
   await signedIn().catch(() => false); // guests and an unreachable auth server still see the public board
   // Pass the week explicitly: a query's default week would not roll over on Monday while the page stays open.
-  return convex().query(api.bogorRun.leaderboard, period === "week" ? { period, week: weekKey(Date.now()) } : { period });
+  const args = period === "week" ? { period, week: weekKey(Date.now()) } : { period };
+  return elysia ? request(api.bogorRun.leaderboard, args) : convex().query(api.bogorRun.leaderboard, args);
+}
+
+export function watchBoard(refetch: () => void) {
+  return createLiveClient(apiOrigin())("board:run", "bogorRun.leaderboard", refetch);
 }
 
 /** Keeps the run for the round trip through Google, then leaves the page. Resolves only when sign-in fails to start. */

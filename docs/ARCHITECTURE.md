@@ -2,6 +2,8 @@
 
 The diagram describes the default Convex build. In the alternative [ADR 0025](decisions/0025-backend-on-elysia-bun-postgres.md) build, the browser posts to the API origin with cookies. Next still serves `/api/auth/[...all]` on both hosts, forwarding the original browser origin, cookies and body to the fixed API auth mount and returning redirects without following them. It never forwards caller-supplied IP attestations. The public intake status uses the same API with one-minute revalidation and no session. See [backend selection](../README.md#backend-selection); building this option does not switch traffic.
 
+Components use `src/lib/backend` for function references and hooks. The API build scopes TanStack Query to the Better Auth session, with a separate cache while viewing another account. Writes invalidate reads. Authenticated `/live` notices trigger HTTP reads, never carry member data; staff reports also keep their timed reloads. When the payment socket is unavailable, the shared live client polls while a payment is in flight. Guest game tickets and the public league count omit cookies.
+
 One Next.js app and one Convex backend, both self-hosted for production, on two VMs since 26 November 2026, and Google sign-in through Better Auth. The app answers two hosts: the chapter site and Tech League's own (#179). The diagram shows production and the staging preview; the paragraphs below take one node each.
 
 ```mermaid

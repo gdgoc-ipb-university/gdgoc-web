@@ -18,6 +18,7 @@ import type * as bogorRunToken from "../bogorRunToken.js";
 import type * as botApi from "../botApi.js";
 import type * as cards from "../cards.js";
 import type * as cohorts from "../cohorts.js";
+import type * as cronTasks from "../cronTasks.js";
 import type * as crons from "../crons.js";
 import type * as dashboard from "../dashboard.js";
 import type * as discord from "../discord.js";
@@ -70,6 +71,7 @@ declare const fullApi: ApiFromModules<{
   botApi: typeof botApi;
   cards: typeof cards;
   cohorts: typeof cohorts;
+  cronTasks: typeof cronTasks;
   crons: typeof crons;
   dashboard: typeof dashboard;
   discord: typeof discord;

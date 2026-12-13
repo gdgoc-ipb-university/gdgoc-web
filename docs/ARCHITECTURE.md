@@ -94,6 +94,8 @@ Both hosts reach the same deployment ([ADR 0008](decisions/0008-league-subdomain
 
 The queries, mutations and crons in `convex/` are the application API: the frontend calls them by name through the generated `api` object, and each checks access itself (`convex/access.ts`). Actions call outside services: Discord's REST API, only through `convex/discordApi.ts`, to add a linked member to the chapter server and keep their roles in step ([Discord](DISCORD.md#roles)). `convex/schema.ts` defines every table, and file uploads use Convex storage. Tests run them against `convex-test` with no deployment.
 
+Only the [E20 procedure](../deploy/evergarden/README.md#e20-convex-barrier) builds a source write barrier. The timer always ships ordinary writable functions. A cron pause alone does not stop clients, sign-in, HTTP actions or outstanding uploads.
+
 ## Convex production
 
 Since 13 November 2026, production's Convex backend runs self-hosted instead of on Convex Cloud ([ADR 0010](decisions/0010-convex-production-self-hosted.md)): on Evergarden at first, and since 26 November on `aws-dev`, an AWS EC2 VM (`t4g.xlarge`, arm64) in `ap-southeast-2` ([ADR 0016](decisions/0016-production-on-mitya-and-aws.md)). Convex's open-source backend and dashboard images, pinned by digest, run under Docker Compose in `/srv/convex-prod`, limited to 6 GiB and 256 MiB of memory, and the data lives in SQLite on the VM's disk. Their ports listen only on the VM's loopback, and the Cloudflare tunnel "AWS Dev" publishes two hosts, plus the dashboard behind Cloudflare Access:

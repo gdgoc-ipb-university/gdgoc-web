@@ -139,7 +139,7 @@ Successful requests run nothing extra. Without `INCIDENT_WEBHOOK_URL`, neither s
 
 ## Tech League home
 
-The home shows how many teams have registered (#854). `league.teamsRegistered` is a public query that returns one number: the season's teams that are paid, by a paid attempt or the import, and not withdrawn. It gives no names and no split by category, and it reads the season's teams and its paid attempts. The home is static and cached, so the number is not in the page: a small client component (`RegisteredTeams`) fetches `convex/browser` after the page is ready and asks once over HTTP, with no live connection and without the sign-in code, and remembers the answer for five minutes while the visitor moves between league pages. It shows nothing while it loads, when it fails, or at 0.
+The home shows how many teams have registered (#854). `league.teamsRegistered` is a public query that returns one number: every team of the season, as the staff Tim tab counts them (#867), whatever its members, payment or withdrawal. It gives no names and no split by category, and it reads only the season's teams. The home is static and cached, so the number is not in the page: a small client component (`RegisteredTeams`) fetches `convex/browser` after the page is ready and asks once over HTTP, with no live connection and without the sign-in code, and remembers the answer for five minutes while the visitor moves between league pages. It shows nothing while it loads, when it fails, or at 0.
 
 ## Tech League payments
 

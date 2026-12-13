@@ -55,7 +55,7 @@ export function ProgramsPage() {
     <div className="dash-intro"><h1>Program.</h1>
       <p>Peserta program dengan pendaftaran sendiri, seperti GDGoC Catalyst. Impor daftar peserta yang diterima dari hasil oprec; peserta terhubung ke akunnya saat masuk dengan email yang sama.</p></div>
     {shown === undefined ? <LoadingPanel label="Memuat program…" />
-      : !shown.total ? <div className="app-empty"><h2>Belum ada program.</h2><p>Program dibuat lewat konfigurasi server, misalnya <code>npx backend run cohorts:seedCatalyst</code>.</p></div>
+      : !shown.total ? <div className="app-empty"><h2>Belum ada program.</h2><p>Program dibuat lewat konfigurasi server, misalnya <code>npx convex run cohorts:seedCatalyst</code>.</p></div>
       : <><ul ref={top} className="dash-program-list">{shown.rows.map((cohort) => <li key={cohort._id}><Link className="app-panel dash-program-card" href={programPath(cohort.slug)}>
         <span className="dash-badges"><span className="dash-role">{cohortStatusLabels[cohort.status]}</span></span>
         <h2>{cohort.name}</h2>

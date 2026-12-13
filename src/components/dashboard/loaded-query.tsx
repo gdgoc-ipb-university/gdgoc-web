@@ -1,6 +1,7 @@
 "use client";
 
 import { useBackend } from "@/lib/backend/hooks";
+import { useLive } from "@/lib/backend/query";
 import { getFunctionName, makeFunctionReference, type FunctionArgs, type FunctionReference, type FunctionReturnType } from "convex/server";
 import { createContext, useCallback, useContext, useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
 
@@ -72,6 +73,7 @@ export function useLoadedQuery<Q extends FunctionReference<"query">>(query: Q, a
   const [failed, setFailed] = useState<{ key: string; error: unknown } | null>(null);
   const [round, setRound] = useState(0);
   const lastLoad = useRef(0);
+  useLive(name, args, loaded?.value, () => setRound((value) => value + 1), true);
 
   useEffect(() => {
     if (key === null) return;

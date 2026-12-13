@@ -2,12 +2,12 @@
 
 import Image from "next/image";
 import { useEffect, useRef, useState, type KeyboardEvent, type PointerEvent } from "react";
-import { useAction, useMutation } from "@/lib/backend/hooks";
+import { useMutation } from "@/lib/backend/hooks";
 import { api } from "@/lib/backend/api";
 import { chapterPeriod } from "@/lib/chapter";
 import { readableError } from "@/lib/draft-session";
 import { clampCrop, cropPlacement, cropSide, initialCrop, maxZoom, photoLimits, photoTypes, sizeProblem, type Crop } from "@/lib/profile-photo";
-import { sendFile } from "@/lib/upload";
+import { usePhoto } from "@/lib/backend/uploads";
 import { MemberCardFront } from "../member-card-face";
 import { PixelIcon } from "../pixel-icons";
 import { ConfirmDialog } from "./data-table";
@@ -149,8 +149,7 @@ function PhotoCropper({ source, progress, error, onCancel, onSave }: {
  */
 export function ProfilePhotoPanel() {
   const viewer = useDashboardViewer();
-  const uploadUrl = useMutation(api.photos.uploadUrl);
-  const attach = useAction(api.photos.set);
+  const upload = usePhoto();
   const removePhoto = useMutation(api.photos.remove);
   const input = useRef<HTMLInputElement>(null);
   const controller = useRef<AbortController | null>(null);
@@ -181,9 +180,8 @@ export function ProfilePhotoPanel() {
     setError(""); setProgress(0);
     try {
       const blob = await exportCrop(source, crop);
-      const storageId = await sendFile(await uploadUrl({}), blob, setProgress, abort.signal);
+      const result = await upload({ file: blob, onProgress: setProgress, signal: abort.signal });
       setProgress(1);
-      const result = await attach({ storageId });
       if (result.error) { setError(result.error); setProgress(null); return; }
       setSource(null); setProgress(null); setSaved("Foto profil tersimpan. Kartu anggotamu langsung memakai foto ini.");
     } catch (cause) {

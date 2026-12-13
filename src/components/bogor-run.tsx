@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useEffect, useEffectEvent, useId, useRef, useState, type ReactNode } from "react";
 import { useExperience } from "./experience-provider";
+import { elysia } from "@/lib/backend/config";
 import { Arrow } from "./icons";
 import { PixelIcon } from "./pixel-icons";
 import { formatRunTime, isoRunTime, spokenRunTime, weekKey, weekLabel } from "@/lib/bogor-run/leaderboard";
@@ -142,6 +143,11 @@ export function BogorRun({ invitation, children }: { invitation?: ReactNode; chi
   if (closedFor !== phase) { setClosedFor(phase); setClosed(false); }
   const panelOpen = (phase === "paused" || phase === "over") && !closed;
   const shown = boards[period];
+  const refreshBoard = useEffectEvent(() => fetchBoard(period, true));
+  const live = elysia && panelOpen && shown?.board?.signedIn;
+  useEffect(() => {
+    if (live) return online?.watchBoard(() => refreshBoard());
+  }, [live]);
 
   function fetchBoard(which: Period, force = false) {
     if (!force && Date.now() - boardAt.current[which] < BOARD_TTL) return;

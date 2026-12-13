@@ -264,5 +264,6 @@ describe("the Program list (#787)", () => {
     programs = [];
     render(<ViewerContext.Provider value={{ ...viewer, role: roleFor("admin"), permissions: keysFor("admin") }}><ProgramsPage /></ViewerContext.Provider>);
     expect(screen.getByRole("heading", { name: "Belum ada program." })).toBeTruthy();
+    expect(screen.getByText("npx convex run cohorts:seedCatalyst")).toBeTruthy();
   });
 });

@@ -24,7 +24,7 @@ export function ConvexMemberProvider({ children }: { children: ReactNode }) {
 
 // Same-origin Next.js auth: obtain the Convex JWT on each requested refresh.
 // Convex verifies it before exposing authenticated queries and mutations.
-function useMemberAuth() {
+export function useMemberAuth() {
   const { data, isPending, error, refetch } = authClient.useSession();
   const sessionId = data?.session.id;
   const [tries, setTries] = useState(0);
@@ -48,5 +48,5 @@ function useMemberAuth() {
       await new Promise((resolve) => setTimeout(resolve, RETRY_WAITS_MS[attempt]));
     }
   }, [sessionId]);
-  return { isLoading: isPending || retrying, isAuthenticated: Boolean(sessionId), fetchAccessToken };
+  return { isLoading: isPending || retrying, isAuthenticated: Boolean(sessionId), sessionId, userId: data?.user.id, fetchAccessToken };
 }

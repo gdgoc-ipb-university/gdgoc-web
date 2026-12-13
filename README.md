@@ -11,6 +11,7 @@ Versions are the ones in `package.json`.
 | Framework | Next.js App Router | 16.3.5 |
 | UI | React | 19.2.8 |
 | Backend and database | Convex | ^1.46.0 |
+| Alternative API client | Eden Treaty and TanStack Query | 1.4.9, 5.108.7 |
 | Sign-in | Better Auth with Google, through `@convex-dev/better-auth` | ~1.6.33, ^0.12.5 |
 | 3D campus | Three.js | 0.186.0 |
 | Smooth scrolling | Lenis | 1.3.26 |
@@ -52,6 +53,8 @@ Before you change anything, read `docs/CONTRIBUTING.md`: how work starts on an i
 Convex remains the default. The alternative build uses [gdgoc-api](https://github.com/gdgoc-ipb-university/gdgoc-api) on Bun and Postgres ([ADR 0025](docs/decisions/0025-backend-on-elysia-bun-postgres.md)). `package.json` pins its public source archive by commit: Eden Treaty uses `packages/shared/api.ts` for the route types and the browser uses `packages/shared/live.ts`. Update the pin and lockfile together; no second checkout or API credentials are needed to install.
 
 For an isolated API build set `NEXT_PUBLIC_BACKEND=elysia` and `NEXT_PUBLIC_API_URL` to its HTTP(S) origin, e.g. `http://127.0.0.1:3340`. Rebuild to change backends. Configure the API's `SITE_URL` and `LEAGUE_URL` to trust the web origins and `AUTH_COOKIE_DOMAIN` to cover the site, league and API. For local testing use one hostname and different ports. Keep `AUTH_FORWARD_KEY` server-only, identical on Next and the API. Only trust Cloudflare's visitor IP behind an edge that overwrites it and blocks direct access. Without the key the API uses its own edge address.
+
+The API build needs no Convex deployment. Allow credentialed browser requests and `/live` upgrades from both web origins. Photo and assignment storage must permit signed `PUT` with the requested content type; assignments also require `If-None-Match`. Before switching traffic, verify OAuth, uploads and payments on staging and complete the rehearsal and rollback gates in ADR 0025.
 
 ## Environment variables
 

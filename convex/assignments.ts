@@ -1,7 +1,7 @@
 import { paginationOptsValidator } from "convex/server";
 import { ConvexError, v } from "convex/values";
 import { internalMutation, query, type MutationCtx, type QueryCtx } from "./_generated/server";
-import { mutation } from "./functions";
+import { mutation, requireUploadsOpen } from "./functions";
 import { scheduled } from "./cronTasks";
 import type { Doc, Id } from "./_generated/dataModel";
 import { authComponent, emailsOf, isOwner } from "./auth";
@@ -749,6 +749,7 @@ export const submitFlag = mutation({
 export const generateUploadUrl = mutation({
   args: { assignmentId: v.id("assignments") },
   handler: async (ctx, { assignmentId }) => {
+    requireUploadsOpen();
     await openAssignment(ctx, assignmentId, await requireMemberPermissions(ctx));
     return ctx.storage.generateUploadUrl();
   },

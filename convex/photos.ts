@@ -1,6 +1,6 @@
 import { ConvexError, v } from "convex/values";
 import { internalMutation, type MutationCtx, type QueryCtx } from "./_generated/server";
-import { action, mutation } from "./functions";
+import { action, mutation, requireUploadsOpen } from "./functions";
 import { internal } from "./_generated/api";
 import type { Doc, Id } from "./_generated/dataModel";
 import { authComponent } from "./auth";
@@ -37,6 +37,7 @@ const notFound = () => new ConvexError("Foto tidak ditemukan. Unggah ulang fotom
 export const uploadUrl = mutation({
   args: {},
   handler: async (ctx) => {
+    requireUploadsOpen();
     await requireMember(ctx);
     return ctx.storage.generateUploadUrl();
   },

@@ -1,6 +1,6 @@
 import { ConvexError, v } from "convex/values";
 import { internalAction, internalMutation, internalQuery, query, type MutationCtx } from "./_generated/server";
-import { action, fileOpenAction, mutation } from "./functions";
+import { action, fileOpenAction, mutation, requireUploadsOpen } from "./functions";
 import { internal } from "./_generated/api";
 import type { Doc, Id } from "./_generated/dataModel";
 import { can, dashboardAccess, openedBy, participantAccess, permissionsOf, requirePermission } from "./access";
@@ -125,6 +125,7 @@ export const claim = internalMutation({
 export const request = action({
   args: { memberId: v.id("leagueTeamMembers"), kind: v.string(), name: v.string(), type: v.string(), size: v.number() },
   handler: async (ctx, args): Promise<{ documentId: Id<"leagueDocuments">; url: string }> => {
+    requireUploadsOpen();
     const { documentId, key } = await ctx.runMutation(internal.leagueDocuments.claim, args);
     const config = bucket();
     if (!config) fail("UPLOADS_OFF", notReady);

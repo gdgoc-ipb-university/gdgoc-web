@@ -1,6 +1,12 @@
 import { action as convexAction, mutation as convexMutation, type ActionCtx, type MutationCtx } from "./_generated/server";
 import { internal } from "./_generated/api";
 import { readOnly, viewOf } from "./access";
+import { ConvexError } from "convex/values";
+import { build } from "./cutoverBuild";
+
+export function requireUploadsOpen() {
+  if (build && build.mode !== "live") throw new ConvexError({ code: "CUTOVER", message: "Unggahan dijeda. Muat ulang halaman nanti." });
+}
 
 // The builders every public write is made with (#803, ADR 0024). While the caller's session views the site as someone,
 // they refuse before the handler runs, so nothing is sent, decided, paid, uploaded or edited in another account's name.

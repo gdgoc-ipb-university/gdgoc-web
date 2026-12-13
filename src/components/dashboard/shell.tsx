@@ -3,8 +3,8 @@
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { useConvexAuth, useMutation, useQuery } from "convex/react";
-import { api } from "../../../convex/_generated/api";
+import { useBackendAuth, useMutation, useQuery } from "@/lib/backend/hooks";
+import { api } from "@/lib/backend/api";
 import { authClient } from "@/lib/auth-client";
 import { forgetNavViewer } from "@/lib/nav-viewer";
 import type { Permission } from "@/lib/permissions";
@@ -26,7 +26,7 @@ function Standalone({ children }: { children: ReactNode }) {
 }
 
 export function DashboardShell({ children }: { children: ReactNode }) {
-  const { isLoading, isAuthenticated } = useConvexAuth();
+  const { isLoading, isAuthenticated } = useBackendAuth();
   const viewer = useQuery(api.dashboard.viewer, isAuthenticated ? {} : "skip");
   // Links cohort enrolments imported for this email (e.g. Catalyst participants) to the account; a no-op once claimed.
   const claimEnrolments = useMutation(api.cohorts.claimMine);

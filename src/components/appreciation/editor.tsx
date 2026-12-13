@@ -2,8 +2,8 @@
 
 import type { MemberType } from "@/lib/onboarding";
 import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
-import { useMutation, useQuery } from "convex/react";
-import { api } from "../../../convex/_generated/api";
+import { useMutation, useQuery } from "@/lib/backend/hooks";
+import { api } from "@/lib/backend/api";
 import type { Doc, Id } from "../../../convex/_generated/dataModel";
 import { chapterPeriod } from "@/lib/chapter";
 import { achievementLevels, fieldLimits, memberTypes, participationTypes, todayInWib, validateAppreciation, type AppreciationField, type AppreciationValues, type FieldErrors } from "@/lib/appreciation";

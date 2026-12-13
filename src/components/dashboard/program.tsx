@@ -4,9 +4,9 @@ import Link from "next/link";
 import { useMemo, useRef, useState } from "react";
 import { Button } from "react-aria-components/Button";
 import { Menu, MenuItem, MenuTrigger, Popover, Text } from "react-aria-components/Menu";
-import { useConvex, useMutation, useQuery } from "convex/react";
+import { useBackend, useMutation, useQuery } from "@/lib/backend/hooks";
 import type { FunctionReturnType } from "convex/server";
-import { api } from "../../../convex/_generated/api";
+import { api } from "@/lib/backend/api";
 import type { Id } from "../../../convex/_generated/dataModel";
 import { bevyConsentNote, bevyCsv, bevyFileName } from "@/lib/bevy-export";
 import { cohortLimits, programPath, roleMix, type CohortRole } from "@/lib/cohort";
@@ -55,7 +55,7 @@ export function ProgramsPage() {
     <div className="dash-intro"><h1>Program.</h1>
       <p>Peserta program dengan pendaftaran sendiri, seperti GDGoC Catalyst. Impor daftar peserta yang diterima dari hasil oprec; peserta terhubung ke akunnya saat masuk dengan email yang sama.</p></div>
     {shown === undefined ? <LoadingPanel label="Memuat program…" />
-      : !shown.total ? <div className="app-empty"><h2>Belum ada program.</h2><p>Program dibuat lewat konfigurasi server, misalnya <code>npx convex run cohorts:seedCatalyst</code>.</p></div>
+      : !shown.total ? <div className="app-empty"><h2>Belum ada program.</h2><p>Program dibuat lewat konfigurasi server, misalnya <code>npx backend run cohorts:seedCatalyst</code>.</p></div>
       : <><ul ref={top} className="dash-program-list">{shown.rows.map((cohort) => <li key={cohort._id}><Link className="app-panel dash-program-card" href={programPath(cohort.slug)}>
         <span className="dash-badges"><span className="dash-role">{cohortStatusLabels[cohort.status]}</span></span>
         <h2>{cohort.name}</h2>
@@ -154,14 +154,14 @@ function Participants({ cohort, teams, participants }: { cohort: Roster["cohort"
  * members of the chapter on gdg.community.dev. Bevy asks the importer to confirm consent, so the dialog says where it comes from.
  */
 function BevyExport({ cohort, count, onDone }: { cohort: Roster["cohort"]; count: number; onDone: () => void }) {
-  const convex = useConvex();
+  const backend = useBackend();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const note = bevyConsentNote(cohort.name);
   async function download() {
     setBusy(true); setError("");
     try {
-      const rows = await convex.query(api.cohorts.exportBevy, { cohortId: cohort._id });
+      const rows = await backend.query(api.cohorts.exportBevy, { cohortId: cohort._id });
       const url = URL.createObjectURL(new Blob([bevyCsv(rows)], { type: "text/csv;charset=utf-8" }));
       const link = document.createElement("a");
       link.href = url; link.download = bevyFileName(cohort.slug, Date.now());

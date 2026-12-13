@@ -2,8 +2,8 @@
 
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import { useConvexAuth, useQuery } from "convex/react";
-import { api } from "../../../convex/_generated/api";
+import { useBackendAuth, useQuery } from "@/lib/backend/hooks";
+import { api } from "@/lib/backend/api";
 import { GoogleMark } from "@/components/appreciation/shared";
 import { useNow } from "@/components/dashboard/shared";
 import { Arrow } from "@/components/icons";
@@ -41,7 +41,7 @@ function inviteInUrl() {
  */
 export function LeagueRegistration() {
   const router = useRouter();
-  const { isLoading, isAuthenticated } = useConvexAuth();
+  const { isLoading, isAuthenticated } = useBackendAuth();
   const viewer = useQuery(api.auth.viewer, isAuthenticated ? {} : "skip");
   const mine = useQuery(api.league.mine, isAuthenticated ? {} : "skip");
   const early = useQuery(api.league.opensEarly);

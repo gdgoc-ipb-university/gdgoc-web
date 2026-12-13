@@ -1,8 +1,8 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { useMutation } from "convex/react";
-import { api } from "../../../convex/_generated/api";
+import { useMutation } from "@/lib/backend/hooks";
+import { api } from "@/lib/backend/api";
 
 /** How far the server's clock is ahead of this phone's, in milliseconds: somewhere from `low` to `high`. */
 export type Skew = { low: number; high: number };

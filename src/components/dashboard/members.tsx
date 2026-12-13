@@ -5,9 +5,9 @@ import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { Button } from "react-aria-components/Button";
 import { Header, Menu, MenuItem, MenuSection, MenuTrigger, Popover, Separator, Text } from "react-aria-components/Menu";
-import { useConvex, useMutation, useQuery } from "convex/react";
+import { useBackend, useMutation, useQuery } from "@/lib/backend/hooks";
 import type { FunctionReturnType } from "convex/server";
-import { api } from "../../../convex/_generated/api";
+import { api } from "@/lib/backend/api";
 import { roleLabels } from "@/lib/assignment";
 import { divisions, memberTagLabel, memberTypeLabels, type MemberType } from "@/lib/onboarding";
 import { instagramChangedLabel } from "@/lib/profile-edit";
@@ -247,7 +247,7 @@ function PickBar({ picked, rows, onChange, onDone, onPrint }: { picked: string[]
 
 /** Owners: the members CSV and the access log, beside the page title. */
 function OwnerTools({ log, csv }: { log: boolean; csv: boolean }) {
-  const convex = useConvex();
+  const backend = useBackend();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   // Owners download every onboarded member as CSV, read page by page. Personal data, so admins do not get it.
@@ -257,7 +257,7 @@ function OwnerTools({ log, csv }: { log: boolean; csv: boolean }) {
       const rows: MemberExportRow[] = [];
       let cursor: string | null = null;
       for (;;) {
-        const page: FunctionReturnType<typeof api.dashboard.exportMembers> = await convex.query(api.dashboard.exportMembers, { paginationOpts: { numItems: 100, cursor } });
+        const page: FunctionReturnType<typeof api.dashboard.exportMembers> = await backend.query(api.dashboard.exportMembers, { paginationOpts: { numItems: 100, cursor } });
         rows.push(...page.page);
         if (page.isDone) break;
         cursor = page.continueCursor;

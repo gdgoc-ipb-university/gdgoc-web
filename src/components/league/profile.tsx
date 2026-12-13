@@ -1,9 +1,9 @@
 "use client";
 
 import { useEffect, useRef, useState, type FormEvent } from "react";
-import { useMutation } from "convex/react";
+import { useMutation } from "@/lib/backend/hooks";
 import { I18nProvider } from "react-aria-components/I18nProvider";
-import { api } from "../../../convex/_generated/api";
+import { api } from "@/lib/backend/api";
 import { Arrow } from "@/components/icons";
 import { campusOptions, loadCampusOptions, loadSchoolOptions, schoolProgramOptions, studyProgramOptions, type EducationOption } from "@/lib/education-options";
 import { readableError } from "@/lib/draft-session";

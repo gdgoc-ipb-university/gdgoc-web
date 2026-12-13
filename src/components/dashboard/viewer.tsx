@@ -2,7 +2,7 @@
 
 import { createContext, useContext } from "react";
 import type { FunctionReturnType } from "convex/server";
-import type { api } from "../../../convex/_generated/api";
+import type { api } from "@/lib/backend/api";
 import type { Permission } from "@/lib/permissions";
 
 export type DashboardViewer = NonNullable<FunctionReturnType<typeof api.dashboard.viewer>>;

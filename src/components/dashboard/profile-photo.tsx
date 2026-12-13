@@ -2,8 +2,8 @@
 
 import Image from "next/image";
 import { useEffect, useRef, useState, type KeyboardEvent, type PointerEvent } from "react";
-import { useAction, useMutation } from "convex/react";
-import { api } from "../../../convex/_generated/api";
+import { useAction, useMutation } from "@/lib/backend/hooks";
+import { api } from "@/lib/backend/api";
 import { chapterPeriod } from "@/lib/chapter";
 import { readableError } from "@/lib/draft-session";
 import { clampCrop, cropPlacement, cropSide, initialCrop, maxZoom, photoLimits, photoTypes, sizeProblem, type Crop } from "@/lib/profile-photo";

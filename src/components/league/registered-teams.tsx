@@ -1,7 +1,6 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { api } from "../../../convex/_generated/api";
 
 /** How long a read of the count is reused, so moving between the league's pages does not ask again. */
 const fresh = 5 * 60_000;
@@ -16,7 +15,7 @@ export const forgetCount = () => { known = null; };
  */
 function readCount() {
   if (known && Date.now() - known.at < fresh) return known.count;
-  const count = import("convex/browser").then(({ ConvexHttpClient }) => new ConvexHttpClient(process.env.NEXT_PUBLIC_CONVEX_URL!, { logger: false }).query(api.league.teamsRegistered, {}));
+  const count = import("@/lib/backend/registered-teams").then(({ teamsRegistered }) => teamsRegistered());
   known = { at: Date.now(), count };
   count.catch(() => { if (known?.count === count) known = null; });
   return count;

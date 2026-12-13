@@ -3,9 +3,9 @@
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
-import { useConvex, useMutation } from "convex/react";
+import { useBackend, useMutation } from "@/lib/backend/hooks";
 import type { FunctionReturnType } from "convex/server";
-import { api } from "../../../convex/_generated/api";
+import { api } from "@/lib/backend/api";
 import { readableError } from "@/lib/draft-session";
 import { batches, byName, excluded, PICKED_PARAM, photoSourceLabels, printSummary, type PrintCandidate } from "@/lib/card-print";
 import { readListState, type MemberFilters } from "@/lib/member-table";
@@ -26,11 +26,11 @@ import { Breadcrumbs } from "./breadcrumbs";
 type Selection = { kind: "filters"; search: string; filters: MemberFilters } | { kind: "picked"; ownerIds: string[] };
 
 /** Every chosen member, read page by page as the members CSV is. */
-async function loadSelection(convex: ReturnType<typeof useConvex>, selection: Selection) {
+async function loadSelection(backend: ReturnType<typeof useBackend>, selection: Selection) {
   const rows: PrintCandidate[] = [];
   let cursor: string | null = null;
   for (;;) {
-    const page: FunctionReturnType<typeof api.cards.printSelection> = await convex.query(api.cards.printSelection, { selection, paginationOpts: { numItems: 100, cursor } });
+    const page: FunctionReturnType<typeof api.cards.printSelection> = await backend.query(api.cards.printSelection, { selection, paginationOpts: { numItems: 100, cursor } });
     rows.push(...page.page);
     if (page.isDone) return rows;
     cursor = page.continueCursor;
@@ -50,15 +50,15 @@ function CardPrint() {
   const list = readListState(params);
   const selection: Selection = params.get(PICKED_PARAM) === "1" ? { kind: "picked", ownerIds: picked } : { kind: "filters", search: list.search, filters: list.filters };
   const key = JSON.stringify(selection);
-  const convex = useConvex();
+  const backend = useBackend();
   const [loaded, setLoaded] = useState<{ key: string; rows: PrintCandidate[] } | null>(null);
   const [error, setError] = useState("");
   const [reload, setReload] = useState(0);
   useEffect(() => {
     let current = true;
-    loadSelection(convex, JSON.parse(key) as Selection).then((rows) => { if (current) { setLoaded({ key, rows }); setError(""); } }, (cause) => { if (current) setError(readableError(cause)); });
+    loadSelection(backend, JSON.parse(key) as Selection).then((rows) => { if (current) { setLoaded({ key, rows }); setError(""); } }, (cause) => { if (current) setError(readableError(cause)); });
     return () => { current = false; };
-  }, [convex, key, reload]);
+  }, [backend, key, reload]);
 
   const chips = selection.kind === "filters" ? filterChips(selection.filters).map((chip) => chip.label) : [];
   const source = selection.kind === "picked" ? `${picked.length} anggota yang kamu pilih di tabel anggota.`
@@ -122,7 +122,7 @@ const sizeLabel = (bytes: number) => `${(bytes / 1048576).toLocaleString("id-ID"
  * replaced after the summary prints current; the drawing code loads only when staff press "Buat PDF".
  */
 function PrintOutput({ rows }: { rows: PrintCandidate[] }) {
-  const convex = useConvex();
+  const backend = useBackend();
   const [understood, setUnderstood] = useState(false);
   const [progress, setProgress] = useState<{ done: number; total: number } | null>(null);
   const [output, setOutput] = useState<Output | null>(null);
@@ -134,7 +134,7 @@ function PrintOutput({ rows }: { rows: PrintCandidate[] }) {
     setError(""); setOutput(null); cancelled.current = false;
     setProgress({ done: 0, total: rows.length });
     try {
-      const read = (await Promise.all(batches(rows).map((part) => convex.query(api.cards.printCards, { ownerIds: part.map((row) => row.ownerId) })))).flat();
+      const read = (await Promise.all(batches(rows).map((part) => backend.query(api.cards.printCards, { ownerIds: part.map((row) => row.ownerId) })))).flat();
       const byOwner = new Map(read.map((card) => [card.ownerId, card]));
       const cards: PrintCard[] = rows.flatMap((row) => {
         const card = byOwner.get(row.ownerId);

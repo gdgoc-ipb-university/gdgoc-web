@@ -3,8 +3,8 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, type FormEvent } from "react";
-import { useMutation, useQuery } from "convex/react";
-import { api } from "../../../convex/_generated/api";
+import { useMutation, useQuery } from "@/lib/backend/hooks";
+import { api } from "@/lib/backend/api";
 import type { Doc, Id } from "../../../convex/_generated/dataModel";
 import { assignmentAudience, assignmentLimits, assignmentListFilterLabels, assignmentListFilters, assignmentMaxScore, assignmentPath, audienceGroups, audienceLabels, defaultAudience, defaultMaxScore, maxSlugLength, memberTaskTabLabels, memberTaskTabs, normalizeAssignment, rubricTotal, slugify, toJakartaInput, validateAssignment, type AssignmentListFilter, type AssignmentErrors, type AssignmentValues, type AudienceGroup, type RubricInput } from "@/lib/assignment";
 import { readableError } from "@/lib/draft-session";

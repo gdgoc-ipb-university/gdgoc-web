@@ -3,9 +3,9 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useRef, useState, type FormEvent } from "react";
-import { useConvex, useMutation, useQuery } from "convex/react";
+import { useBackend, useMutation, useQuery } from "@/lib/backend/hooks";
 import type { FunctionReturnType } from "convex/server";
-import { api } from "../../../convex/_generated/api";
+import { api } from "@/lib/backend/api";
 import { audienceGroups, audienceLabels, toJakartaInput, type AudienceGroup } from "@/lib/assignment";
 import { readableError } from "@/lib/draft-session";
 import type { ListSpec } from "@/lib/list-params";
@@ -192,13 +192,13 @@ function DoorHelpers({ gathering }: { gathering: Detail }) {
 
 /** "Unduh CSV": every check-in of the gathering, read from the server when pressed. */
 function ExportCheckIns({ gathering }: { gathering: Detail }) {
-  const convex = useConvex();
+  const backend = useBackend();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   async function download() {
     setBusy(true); setError("");
     try {
-      const csv = checkInsCsv(await convex.query(api.gatherings.exportCheckIns, { id: gathering._id }));
+      const csv = checkInsCsv(await backend.query(api.gatherings.exportCheckIns, { id: gathering._id }));
       const link = Object.assign(document.createElement("a"), { href: URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8" })), download: checkInsFileName(gathering) });
       link.click();
       setTimeout(() => URL.revokeObjectURL(link.href), 1000);

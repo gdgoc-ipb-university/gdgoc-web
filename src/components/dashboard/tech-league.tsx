@@ -2,9 +2,9 @@
 
 import Link from "next/link";
 import { useMemo, useRef, useState } from "react";
-import { useConvex, useMutation } from "convex/react";
+import { useBackend, useMutation } from "@/lib/backend/hooks";
 import type { FunctionReturnType } from "convex/server";
-import { api } from "../../../convex/_generated/api";
+import { api } from "@/lib/backend/api";
 import { readableError } from "@/lib/draft-session";
 import { importLimits, parseDelimited } from "@/lib/enrolment-import";
 import { NO_COLUMN, guessRegistrationColumns, planRegistrations, registrationBatch, type RegistrationColumns } from "@/lib/league-import";
@@ -175,13 +175,13 @@ function Teams({ list, removalsHref, manages }: { list: List; removalsHref: stri
 
 /** "Unduh CSV": every team of the season, read from the server when pressed. */
 function ExportTeams({ disabled }: { disabled: boolean }) {
-  const convex = useConvex();
+  const backend = useBackend();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   async function download() {
     setBusy(true); setError("");
     try {
-      const teams = await convex.query(api.leagueStaff.exportTeams, {});
+      const teams = await backend.query(api.leagueStaff.exportTeams, {});
       const now = Date.now();
       downloadCsv(teamsCsv(teams, now), teamsFileName(now));
     } catch (cause) { setError(readableError(cause)); } finally { setBusy(false); }

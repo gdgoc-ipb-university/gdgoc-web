@@ -1,8 +1,8 @@
 "use client";
 
 import Link from "next/link";
-import { usePaginatedQuery } from "convex/react";
-import { api } from "../../../convex/_generated/api";
+import { usePaginatedQuery } from "@/lib/backend/hooks";
+import { api } from "@/lib/backend/api";
 import { accessAreaLabels, accessAreas, accessSentence, type AccessArea } from "@/lib/access-log";
 import { assignmentPath } from "@/lib/assignment";
 import { programPath } from "@/lib/cohort";

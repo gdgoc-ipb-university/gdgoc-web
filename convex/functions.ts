@@ -3,9 +3,30 @@ import { internal } from "./_generated/api";
 import { readOnly, viewOf } from "./access";
 import { ConvexError } from "convex/values";
 import { build } from "./cutoverBuild";
+import { signedUrlSeconds } from "../src/lib/league-submission";
+import { presign, type BucketConfig } from "../src/lib/s3-sign";
+
+function uploadsPaused() {
+  return new ConvexError({ code: "CUTOVER", message: "Unggahan dijeda. Muat ulang halaman nanti." });
+}
 
 export function requireUploadsOpen() {
-  if (build && build.mode !== "live") throw new ConvexError({ code: "CUTOVER", message: "Unggahan dijeda. Muat ulang halaman nanti." });
+  if (build && build.mode !== "live" && build.mode !== "holding") throw uploadsPaused();
+}
+
+// A denied grant rolls back the pending row and its quota charge in the same claim transaction.
+export async function grantUpload<T extends { key: string }>(ctx: MutationCtx, claim: T): Promise<T & { grantedAt?: number }> {
+  requireUploadsOpen();
+  if (build?.mode !== "holding") return claim;
+  const grantedAt = await ctx.runMutation(internal.cutover.grant, { cycle: build.cycle, kind: "r2" });
+  if (signedUrlSeconds !== 300 || !Number.isSafeInteger(grantedAt) || grantedAt > Date.now() + 180_000) throw uploadsPaused();
+  return { ...claim, grantedAt };
+}
+
+export function signUpload(config: BucketConfig, key: string, file: { type: string; size: number }, grantedAt: number | undefined): Promise<string> {
+  // A delayed action must not extend a reservation made before hold.
+  if (build?.mode === "holding" && !Number.isSafeInteger(grantedAt)) throw uploadsPaused();
+  return presign(config, { method: "PUT", key, expiresIn: signedUrlSeconds, now: grantedAt ?? Date.now(), headers: { "content-type": file.type, "content-length": String(file.size) } });
 }
 
 // The builders every public write is made with (#803, ADR 0024). While the caller's session views the site as someone,

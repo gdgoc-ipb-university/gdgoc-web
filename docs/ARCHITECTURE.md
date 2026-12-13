@@ -94,7 +94,7 @@ Both hosts reach the same deployment ([ADR 0008](decisions/0008-league-subdomain
 
 The queries, mutations and crons in `convex/` are the application API: the frontend calls them by name through the generated `api` object, and each checks access itself (`convex/access.ts`). Actions call outside services: Discord's REST API, only through `convex/discordApi.ts`, to add a linked member to the chapter server and keep their roles in step ([Discord](DISCORD.md#roles)). `convex/schema.ts` defines every table, and file uploads use Convex storage. Tests run them against `convex-test` with no deployment.
 
-Only the [E20 procedure](../deploy/evergarden/README.md#e20-convex-barrier) builds a source write barrier. The timer always ships ordinary writable functions. A cron pause alone does not stop clients, sign-in, HTTP actions or outstanding uploads.
+Only the [E20 procedure](../deploy/evergarden/README.md#e20-convex-barrier) builds a source write barrier. The timer always ships ordinary writable functions. Protocol 2 observes new work during a writable warm-up, seals upload issuance, then closes public ingress transactionally when accepted work and grant deadlines allow. A cron pause alone does not stop clients, sign-in, HTTP actions or outstanding uploads.
 
 ## Convex production
 

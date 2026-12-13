@@ -115,6 +115,11 @@ export const gogoAction = v.union(
 const gogoLimit = v.object({ used: v.number(), cap: v.number() });
 
 export default defineSchema({
+  // Deployment-local receipt, preserved from the destination on reverse import (#866).
+  cutoverControl: defineTable({
+    cycle: v.string(), target: v.string(), revision: v.string(), heldAt: v.number(),
+    closedAt: v.optional(v.number()), evidence: v.optional(v.string()),
+  }),
   memberProfiles: defineTable({
     ownerId: v.string(), fullName: v.string(), campus: v.string(), studyProgram: v.string(),
     // Onboarding screen ids (src/lib/onboarding.ts); 3 was the role screen and is the Instagram screen since #212.

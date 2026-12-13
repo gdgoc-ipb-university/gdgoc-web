@@ -14,7 +14,10 @@
     "jsx": "react-jsx",
     "incremental": true,
     "plugins": [{ "name": "next" }],
-    "paths": { "@/*": ["./src/*"] }
+    "paths": {
+      "@/*": ["./src/*"],
+      "bun": ["./node_modules/bun-types/bun.d.ts"]
+    }
   },
   "include": [
     "next-env.d.ts",

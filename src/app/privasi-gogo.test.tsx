@@ -15,38 +15,50 @@ function gogoSection() {
 /** The chapter's Discord bot on /privasi (#260): what it reads and keeps, who processes it, and whom to ask. */
 describe("/privasi: Bot Discord Gogo", () => {
   it.each([
-    { says: "where Gogo reads, messages that don't mention it included (gdgoc-bot #92)", patterns: [
-      /channel yang dipilih GDGoC IPB untuknya/, /DM jika fitur itu dinyalakan/, /membaca semua pesan, termasuk yang tidak me-mention/,
+    { says: "where Gogo reads and why a bystander's message can reach the model", patterns: [
+      /channel yang dipilih GDGoC IPB untuknya dan di thread di dalamnya/, /meski kamu tidak pernah me-mention atau membalas Gogo/, /fitur obrolan lewat DM mati/,
     ] },
-    { says: "that Anthropic's Claude decides and answers, and what reaches it for each (gdgoc-bot #86, #92)", patterns: [
-      /Claude, model bahasa dari Anthropic, perusahaan di Amerika Serikat/, /nama tampilan penulisnya/,
-      /Untuk menimbang pesan yang tidak me-mention-nya, Gogo mengirim ke Anthropic/, /pesan dari orang yang belum pernah mengobrol dengan Gogo juga ikut terkirim/,
-      /Untuk menjawab, Gogo mengirim pesan itu/,
+    { says: "what DeepSeek receives through ExosAI for answers and optional triage", patterns: [
+      /DeepSeek V4\.1 Flash lewat ExosAI/, /tidak mencari di internet/, /nama tampilan penulisnya/,
+      /12 tanya jawab dengan Gogo dan 30 pesan terakhir/, /hingga 5 pesanmu yang beruntun/, /berapa pun umurnya/,
+      /secara bawaan Gogo hanya menanggapi mention dan balasan untuknya/, /DeepSeek memutuskan apakah Gogo perlu menjawab/,
+      /hingga 10 pesan sebelumnya/, /tanpa gambar, info website, atau catatan memori/,
     ] },
-    { says: "which images go to Anthropic, that videos don't, and that none are kept (gdgoc-bot #110)", patterns: [
-      /Gambar, stiker, dan GIF juga ikut dikirim ke Anthropic/, /Video tidak pernah dikirim\. Gambar tidak disimpan/,
+    { says: "which additional messages can reach ExosAI and where the answer can continue", patterns: [
+      /hingga 20 pesan sebelum pertanyaanmu di channel atau thread yang sama, paling banyak dua kali per jawaban/,
+      /bisa lebih lama dari 24 jam/, /Hasilnya ikut dikirim ke ExosAI/, /membuka thread publik/,
     ] },
-    { says: "what it keeps, where and for how long", patterns: [
-      /hanya ada di memori Gogo/, /disimpan di server Gogo paling lama 24 jam/, /Tanda itu hanya ada di memori, paling lama 30 detik/,
+    { says: "which images reach ExosAI, what is not masked and what Gogo never sends or keeps", patterns: [
+      /ke ExosAI paling banyak 4 gambar dalam ukuran kecil, termasuk stiker dan GIF/, /hanya dari pesan yang sedang dijawab/,
+      /kalau kamu membalas Gogo atau pesanmu sendiri, dari pesan yang kamu balas/, /Video tidak pernah dikirim/, /Gogo tidak menyimpan gambar/,
+      /tidak bisa menyamarkan data di dalam gambar/,
     ] },
-    { says: "that the Discord user ID stays on Gogo's server, and that usernames, roles and profiles are never kept", patterns: [
-      /ID pengguna Discord hanya disimpan di server Gogo sendiri/, /tidak pernah menyimpan atau mengirim username, peran, atau profil Discord/, /disamarkan, termasuk di nama tampilan/,
+    { says: "what stays in memory, what is saved and when it is deleted", patterns: [
+      /hanya ada di memori Gogo/, /dihapus otomatis setelah 24 jam/, /paling lama 30 detik/, /Tanda itu tidak dikirim ke ExosAI/,
     ] },
-    { says: "what the community memory learns and from where, what it never keeps, and how long it keeps it (gdgoc-bot #118)", patterns: [
-      /dikirim ke Anthropic tanpa nama penulisnya/, /Gogo tidak belajar dari DM/, /Gogo tidak menyimpan siapa yang mengatakan sebuah fakta/,
+    { says: "what identifies a speaker and what is masked or withheld", patterns: [
+      /ID pengguna Discord, bukan nama tampilan/, /tidak menyimpan username, daftar peran, atau profil Discord dalam riwayat/,
+      /ID pengguna Discord tidak dikirim ke ExosAI/, /menyamarkan email, nomor telepon/, /termasuk di nama tampilan/,
+    ] },
+    { says: "how Gogo learns during answers, selects facts for ExosAI and forgets them", patterns: [
+      /Gogo tidak belajar dari DM dan saat ini tidak membaca ulang obrolan secara berkala/, /Pengurus juga bisa mengajarkan fakta resmi/,
+      /Untuk fakta dari member, Gogo tidak menyimpan siapa yang menyampaikannya/, /mengirim ke ExosAI semua aturan/, /sampai totalnya 80 fakta/,
       /Sebuah fakta dihapus 90 hari setelah terakhir dipakai Gogo/, /fakta yang ingin kamu hapus/,
       /Gogo menyimpan ID pengguna Discord member yang diizinkan/, /Gogo mencatat ID pengguna Discord-mu selama 90 hari/,
     ] },
     { says: "what staff see on the dashboard, what the site never receives, and how long it keeps its records (#406)", patterns: [
-      /Pemilik dan admin GDGoC IPB bisa melihat semua fakta dan aturan/, /Website tidak menerima isi pesan/, /Hitungan ini disimpan 90 hari/,
-      /catatan itu disimpan setahun/, /Catatan Memori Gogo milik member tetap hanya di server Gogo/,
+      /bisa melihat semua fakta dan aturan/, /mengirim permintaan ke ExosAI/, /Website tidak menerima isi obrolan/, /Hitungan ini disimpan 90 hari/,
+      /catatan itu disimpan setahun/, /Catatan Memori Gogo milik member tidak pernah dikirim ke website/,
     ] },
-    { says: "that Memori Gogo is off by default, when it reaches Anthropic, who can read it and when it is deleted (gdgoc-bot #100)", patterns: [
-      /Memori Gogo bersifat opsional dan secara bawaan mati/, /ikut dikirim ke Anthropic hanya saat Gogo menjawab pesanmu sendiri/,
+    { says: "when the asker's optional note reaches ExosAI, who can read it and when it is deleted", patterns: [
+      /Memori Gogo bersifat opsional dan secara bawaan mati/, /ikut dikirim ke ExosAI hanya saat Gogo menjawab pesanmu sendiri/,
+      /Catatan tidak ikut saat Gogo menimbang pesan atau menjawab orang lain/, /berasal dari DM tidak ikut dikirim/,
       /Tidak ada perintah pengurus yang bisa membacanya/, /Catatan dihapus 90 hari setelah kamu terakhir mengobrol dengan Gogo/, /\/memori hapus/,
     ] },
-    { says: "how long Anthropic keeps messages, that it doesn't train on them by default, and the flagged exception", patterns: [
-      /Anthropic menghapus pesan yang diterimanya beserta jawabannya dalam 30 hari/, /secara bawaan tidak memakainya untuk melatih model/, /dapat disimpan hingga 2 tahun/,
+    { says: "how ExosAI's API records differ from the unnamed model host's possible retention and training", patterns: [
+      /ExosAI tidak menyimpan pesan dan jawaban yang lewat API dan tidak menjual data/, /model, jumlah token, biaya, status, dan waktu respons/,
+      /ExosAI tidak menyebutkan siapa penyedia untuk model ini/, /bisa menyimpan pesan atau memakainya untuk melatih model sesuai aturannya sendiri/,
+      /Jangan kirim data pribadi atau hal rahasia di channel Gogo/,
     ] },
     { says: "that memory text goes to Voyage AI, which neither trains on it nor keeps it, and what never does (gdgoc-bot#159)", patterns: [
       /ke Voyage AI, perusahaan di Amerika Serikat/, /Voyage AI tidak memakai teks itu untuk melatih model dan tidak menyimpannya/,
@@ -55,6 +67,12 @@ describe("/privasi: Bot Discord Gogo", () => {
   ])("says $says", ({ patterns }) => {
     const text = gogoSection().textContent!;
     for (const pattern of patterns) expect(text).toMatch(pattern);
+  });
+
+  it("lists ExosAI alongside the separate community memory search service", () => {
+    render(<PrivacyPage />);
+    const storage = screen.getByRole("heading", { level: 2, name: "Penyimpanan dan layanan" }).closest("section")!;
+    expect(storage.textContent).toMatch(/obrolan Gogo melalui ExosAI, dan pencarian di ingatan komunitas Gogo melalui Voyage AI/);
   });
 
   it("points questions and deletion requests to the page's Instagram contact", () => {

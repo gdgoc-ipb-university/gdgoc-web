@@ -32,6 +32,7 @@ describe("/ketentuan", () => {
     { rule: "a team is accepted once paid with every document accepted", pattern: /diterima setelah pembayarannya lunas dan semua dokumen anggotanya diterima panitia/ },
     { rule: "members keep their own work", pattern: /tetap milikmu/ },
     { rule: "Apresiasi submissions are published only with consent", pattern: /hanya kalau kamu memberi persetujuan/ },
+    { rule: "which model and service answer for Gogo", pattern: /DeepSeek V4\.1 Flash lewat ExosAI/ },
     { rule: "Gogo's answers can be wrong and are not official", pattern: /bukan keputusan resmi GDGoC IPB/ },
   ])("says $rule", ({ pattern }) => {
     render(<TermsPage />);

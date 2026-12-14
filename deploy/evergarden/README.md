@@ -53,6 +53,45 @@ Every minute the timer fetches the branch. When its tip differs from the live bu
 
 This is the order `convex deploy --cmd 'pnpm build'` used on Vercel: build, push functions, go live. A failed install, build or push stops before anything changes. A failure posts one line to the incident channel (`INCIDENT_WEBHOOK_URL` in `web.env`), opening with "Production" or "Staging", and the timer skips that commit until the branch moves or someone deploys it by hand. Runs never overlap: the script holds `~/.local/state/gdgoc-web/deploy.lock`.
 
+## E20 web pair (#848)
+
+**Preparation only.** Follow gdgoc-api's `tools/migration/CUTOVER.md`. Get separate approvals to prepare, install the pair and activate the Convex baseline. None authorizes a backend push or switch. An ordinary build, even at the same commit, is **not** a baseline: never add labels to it.
+
+### Prepare offline
+
+As the host's deploy user, use a clean checkout of the reviewed web commit. Set `target` to `staging` or `production` and `sha` to its full 40-character lowercase hex SHA. Use the root and branch above. Separately refresh `refs/remotes/origin/<branch>` in `<root>/repo.git` from the trusted origin and verify the remote tip equals `sha`. Freeze branch movement. The helper checks the local tip before and after; it never fetches.
+
+Use default XDG config and state paths, no `GDGOC_WEB_*` overrides. Require `~/.config/gdgoc-web/deploy.env` byte-for-byte identical to [staging/deploy.env](staging/deploy.env) on Tsukuru and absent on Mitya. Check `~/credentials/gdgoc-web/web.env` privately (0600, literal unquoted `NAME=value` lines). Each public name below occurs once except the optional API URL. No other public names, including `NEXT_PUBLIC_BACKEND`.
+
+| Name | Staging | Production |
+| --- | --- | --- |
+| `NEXT_PUBLIC_SITE_URL` | `https://www.gdgocipb.space` | `https://www.gdgocipb.com` |
+| `NEXT_PUBLIC_LEAGUE_URL` | `https://league.gdgocipb.space` | `https://league.gdgocipb.com` |
+| `NEXT_PUBLIC_CONVEX_URL` | `https://proficient-bandicoot-256.convex.cloud` | `https://convex.gdgocipb.com` |
+| `NEXT_PUBLIC_CONVEX_SITE_URL` | `https://proficient-bandicoot-256.convex.site` | `https://convex-site.gdgocipb.com` |
+| `NEXT_PUBLIC_API_URL` (optional) | `https://api.gdgocipb.space` | `https://api.gdgocipb.com` |
+
+Preload trusted Node 24, pnpm 11.22.0 and the complete frozen offline store separately. **Require full network isolation throughout preparation.** Even public pages can call `memberOprec.status` during Next prerendering; the read fails closed offline. Neither pnpm's offline mode nor the scope below blocks that request. Allow room for two independent installs and enforce this memory and swap cap externally (or equivalent):
+
+```bash
+systemd-run --user --scope -p MemoryMax=3500M -p MemorySwapMax=0 \
+  env -i HOME="$HOME" PATH="$HOME/.nvm/versions/node/v24.20.0/bin:/usr/bin:/bin" \
+  bash deploy/evergarden/prepare-cutover.sh "$target" "$sha"
+```
+
+The helper takes `~/.local/state/gdgoc-web/deploy.lock` without waiting. It ignores private assignments, builds clean archives serially with `NEXT_PUBLIC_BACKEND=convex` then `elysia` (API URL only for Elysia), and probes each compiled `/api/auth/get-session` with intercepted fetch and no public environment. Require the Convex site then API origin, not just matching labels. This is not a live health check.
+
+Only success publishes `<root>/cutover-<sha>/` without replacement. Record the target, SHA and both build IDs. On failure or interruption stop and reconcile under lock; never salvage scratch, overwrite an earlier pair or retry online.
+
+### Install and establish the baseline before T0
+
+1. With installation approval, stop and disable **both** deploy timers, drain running deploys and exclude manual deploys, pushes, `convex dev` and pruning. Keep exclusion through recovery and the two-week retention window. Preserve the previous healthy `current` target, its runtime settings and both new builds.
+2. Hold the same exclusive `deploy.lock` for the manual install. Verify the web timer is inactive and disabled, the tip unchanged and both directories from this one publication intact. Set plan basenames `OLD=<sha>-convex`, `NEW=<sha>-elysia`. Require each `.deploy-commit` to equal `sha`, `.backend` to match its suffix, nonempty `.next/BUILD_ID` matching the record and no `.deploy-ok`.
+3. Require **both** destinations absent, including dangling links. Move each directory unchanged into `<root>/builds/` by same-filesystem no-clobber rename (`RENAME_NOREPLACE`). Verify both moves and recheck the pair. On any collision or partial move stop under exclusion, leave `current` alone and reconcile; never mix runs.
+4. **Only with distinct baseline activation approval**, under the same lock recheck exclusion, the pair, previous link and compatible live Convex backend. Supply server-only settings to `gdgoc-web.service` via a dedicated 0600 `EnvironmentFile` outside the builds: `AUTH_FORWARD_KEY` matching the API for Elysia and `INCIDENT_WEBHOOK_URL` for alerts. Reload the user manager after unit changes. Never source or link `web.env`, add dotenv files, pass public overrides or expose secrets in build inputs, arguments or logs.
+5. Atomically rename a temporary relative symlink to `builds/OLD` over `<root>/current`. Restart `gdgoc-web.service`; verify active, serving OLD, and HTTP 200 within 90 seconds on loopback at the host's port with the correct Host headers: www `/` and `/api/auth/get-session`, league `/`. Only then create `builds/OLD/.deploy-ok` and record success. Never premark NEW.
+6. On baseline failure restore the saved runtime settings and atomically restore the previous link, restart, recheck and stop. Resolve any uncertainty under exclusion. On success release the lock before controller checks. From here only the approved API procedure switches or recovers the pair (`tools/cutover/web.sh`); never use ordinary deploy, rollback or forward. A link change cannot undo writes.
+
 ## E20 Convex barrier
 
 **Not a deploy command.** Follow the API's `tools/migration/CUTOVER.md` gates, including separate preparation approval. Neither a frontend rollback nor `CRONS_PAUSED` installs a write barrier.

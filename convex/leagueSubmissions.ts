@@ -1,6 +1,6 @@
 import { ConvexError, v } from "convex/values";
 import { query, type MutationCtx, type QueryCtx } from "./_generated/server";
-import { mutation } from "./functions";
+import { mutation, pagedQuery } from "./functions";
 import type { Doc, Id } from "./_generated/dataModel";
 import { participantAccess, requirePermission } from "./access";
 import { documentsOf, leagueSubmissionsClosesAt, leagueSubmissionsOpenEarly, myTeam, paidAttempt, profileName } from "./league";
@@ -174,20 +174,32 @@ export const save = mutation({
  * A save stamps its team's `submittedAt`, so the season's teams, one index range, say which teams handed in and when;
  * the saves, their files and who made them are read only for the page's teams.
  */
-export const staffSubmissions = query({
+export const staffSubmissions = pagedQuery({
   args: { search: v.string(), track: v.string(), page: v.number(), pageSize: v.number() },
-  handler: async (ctx, { search, track, page, pageSize }) => {
+  load: async (ctx) => {
     await requirePermission(ctx, "league.view");
-    const teams = (await ctx.db.query("leagueTeams").withIndex("by_season", (q) => q.eq("season", leagueSeason)).collect())
-      .filter((team): team is typeof team & { submittedAt: number } => team.submittedAt !== undefined);
+    return ctx.db.query("leagueTeams").withIndex("by_season", (q) => q.eq("season", leagueSeason)).collect();
+  },
+  legacy: async (ctx, all) => {
+    // The old list used the latest version, even without a submittedAt stamp on the team.
+    const rows = await submissionRows(ctx, all);
+    return rows.map((row) => ({ ...row, at: row.final.submittedAt })).sort((a, b) => b.at - a.at);
+  },
+  page: async (ctx, all, { search, track, page, pageSize }) => {
+    const teams = all.filter((team): team is typeof team & { submittedAt: number } => team.submittedAt !== undefined);
     const term = search.slice(0, 80);
     const found = teams.filter((team) => (track === "all" || team.track === track) && matchesSearch(term, team.name, team.code))
       .sort((a, b) => b.submittedAt - a.submittedAt);
     const slice = pageSlice(found.length, page, pageSize);
-    const rows = await Promise.all(found.slice(slice.start, slice.end).map(async (team) => {
-      const [final, ...history] = await Promise.all((await versionsOf(ctx, team._id)).map((row) => versionView(ctx, row)));
-      return final ? { _id: team._id, name: team.name, code: team.code, track: team.track, trackName: trackName(team.track), final, history } : null;
-    }));
-    return { rows: rows.filter((row) => row !== null), all: teams.length, total: found.length, page: slice.page, pageSize: slice.pageSize, pageCount: slice.pageCount };
+    const rows = await submissionRows(ctx, found.slice(slice.start, slice.end));
+    return { rows, all: teams.length, total: found.length, page: slice.page, pageSize: slice.pageSize, pageCount: slice.pageCount };
   },
 });
+
+async function submissionRows(ctx: QueryCtx, teams: Doc<"leagueTeams">[]) {
+  const rows = await Promise.all(teams.map(async (team) => {
+    const [final, ...history] = await Promise.all((await versionsOf(ctx, team._id)).map((row) => versionView(ctx, row)));
+    return final ? { _id: team._id, name: team.name, code: team.code, track: team.track, trackName: trackName(team.track), final, history } : null;
+  }));
+  return rows.filter((row) => row !== null);
+}

@@ -360,6 +360,11 @@ describe("Tech League submissions, saved whole", () => {
     expect(names(first)).toEqual(["Tim Hujan", "Tim Senja"]);
     expect(first.rows[0]).toMatchObject({ code: "HUJAN234", final: { receipt: "KR2HUJAN234", submittedBy: "Nama owner" }, history: [{ receipt: "KR1HUJAN234" }] });
     expect(names(await page({ page: 2 }))).toEqual(["Tim Pelangi"]);
+    const saved = [...first.rows, ...(await page({ page: 2 })).rows];
+    await t.run((ctx) => ctx.db.patch(saved[0]._id, { submittedAt: undefined }));
+    // @ts-expect-error Old clients read every versioned team, with at, even without the team's stamp.
+    expect(await staff.query(api.leagueSubmissions.staffSubmissions, {})).toEqual(saved.map((row) => ({ ...row, at: row.final.submittedAt })));
+    await t.run((ctx) => ctx.db.patch(saved[0]._id, { submittedAt: saved[0].final.submittedAt }));
     // A page past the end comes back as the last one, and a page size outside 1–100 is kept inside it.
     expect(await page({ page: 9 })).toMatchObject({ page: 2, pageCount: 2, rows: [{ name: "Tim Pelangi" }] });
     expect(await page({ pageSize: 500 })).toMatchObject({ pageSize: 100, pageCount: 1 });

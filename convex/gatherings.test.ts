@@ -190,6 +190,12 @@ describe("gatherings", () => {
     expect(last).toMatchObject({ page: 3, pageCount: 3 });
     expect(last.rows.map((row) => row.title)).toEqual(Array.from({ length: 10 }, (_, index) => `Kumpul ${10 - index}`));
     expect((await read(1, 500)).pageSize).toBe(100);
+    const newest = (await read(1, 50)).rows;
+    // @ts-expect-error Only the old Convex client sends {}.
+    expect(await core.query(api.gatherings.mine, {})).toEqual(newest);
+    await t.run(async (ctx) => { await ctx.db.delete((await ctx.db.get(newest[0]._id))!.gatheringId); });
+    // @ts-expect-error Cap before dropping deleted gatherings; don't pull in the 51st.
+    expect(await core.query(api.gatherings.mine, {})).toEqual(newest.slice(1));
     expect(await member.query(api.gatherings.mine, { page: 1, pageSize: 25 })).toMatchObject({ rows: [], total: 0 });
     await expect(t.query(api.gatherings.mine, { page: 1, pageSize: 25 })).rejects.toThrow();
   });

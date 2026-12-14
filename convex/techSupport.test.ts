@@ -315,6 +315,19 @@ describe("a member's own requests a page at a time (#787)", () => {
     expect(last).toMatchObject({ page: 4, pageCount: 4 });
     expect(last.rows.map((row) => row.competition)).toEqual(["Gemastik 2026"]);
     expect((await read(1, 500)).pageSize).toBe(100);
+    const recent = (await read(1, 25)).rows;
+    await t.run(async (ctx) => {
+      const base = fieldsOf((await ctx.db.get(first))!);
+      for (let i = 1; i <= 25; i++) await ctx.db.insert("techSupportRequests", {
+        ...base, competition: `Baru ${i}`, submittedAt: recent[0].submittedAt + i,
+      });
+    });
+    const expected = [
+      ...(await read(1, 25)).rows.map((row) => ({ ...row, whatsapp: "+6285700000001", discord: null })),
+      ...recent.map((row) => ({ ...row, whatsapp: null, discord: null })),
+    ];
+    // @ts-expect-error Only the old Convex client sends {}.
+    expect(await member.query(api.techSupport.mine, {})).toEqual(expected);
     expect(await other.query(api.techSupport.mine, ownRequests)).toMatchObject({ rows: [], total: 0, open: 0, contact: null });
     await expect(t.query(api.techSupport.mine, ownRequests)).rejects.toThrow();
   });

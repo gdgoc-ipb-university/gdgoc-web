@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import localFont from "next/font/local";
 import { vcr } from "./fonts";
 import { ExperienceProvider } from "@/components/experience-provider";
+import { BackendNotice } from "@/components/backend-notice";
 import { motionBootScript } from "@/lib/motion";
 import { openGraph } from "@/lib/metadata";
 import { siteDescription, siteName, siteUrl } from "@/lib/site";
@@ -68,6 +69,7 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
       <body>
         <script dangerouslySetInnerHTML={{ __html: motionBootScript }} />
         <ExperienceProvider>{children}</ExperienceProvider>
+        <BackendNotice />
       </body>
     </html>
   );

@@ -575,6 +575,8 @@ describe("payments for staff", () => {
     const { rows: attempts, unmatched } = await owner.query(api.leaguePayments.staffPayments, allPayments);
     expect(attempts).toMatchObject([{ team: { name: "Tim Hujan" }, wave: "regular", amount: qris.total, price: 150000, fee: qris.fee, method: "qris", status: "paid", paymentTransactionId: id, confirmedVia: "webhook", paidAt: Date.now() }]);
     expect(unmatched).toMatchObject([{ paymentTransactionId: "tx-lost", outcome: "unmatched", amount: 150000, status: "paid", team: null, expected: null }]);
+    // @ts-expect-error Only the old Convex client sends {}. No paidTwice on the old attempts.
+    expect(await owner.query(api.leaguePayments.staffPayments, {})).toEqual({ attempts: await owner.query(api.leaguePayments.exportAttempts, {}), unmatched });
   });
 
   it("shows a payment for another amount with the team and the amount expected", async () => {

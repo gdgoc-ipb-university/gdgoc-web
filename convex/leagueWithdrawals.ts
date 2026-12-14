@@ -1,6 +1,6 @@
 import { ConvexError, v } from "convex/values";
 import { internalMutation, internalQuery, query, type MutationCtx, type QueryCtx } from "./_generated/server";
-import { action, fileOpenAction, grantUpload, mutation, requireUploadsOpen, signUpload } from "./functions";
+import { action, fileOpenAction, grantUpload, mutation, pagedQuery, requireUploadsOpen, signUpload } from "./functions";
 import { internal } from "./_generated/api";
 import type { Doc, Id } from "./_generated/dataModel";
 import { dashboardAccess, openedBy, participantAccess, permissionsOf, requirePermission } from "./access";
@@ -255,44 +255,56 @@ async function participantNames(ctx: QueryCtx) {
  * The three states and the season's teams are four index ranges, plus the participants' names while searching; who
  * asked, who decided and each team's size and payment are read only for the page's rows.
  */
-export const staffList = query({
+export const staffList = pagedQuery({
   args: { search: v.string(), state: v.union(...withdrawalFilters.map((value) => v.literal(value))), page: v.number(), pageSize: v.number() },
-  handler: async (ctx, { search, state, page, pageSize }) => {
+  load: async (ctx) => {
     await requirePermission(ctx, "league.withdrawals.review");
-    const term = search.slice(0, 80);
     const [teams, ...byState] = await Promise.all([
       ctx.db.query("leagueTeams").withIndex("by_season", (q) => q.eq("season", leagueSeason)).collect(),
       ...(["waiting", "confirmed", "refused"] as const).map((key) => ctx.db.query("leagueWithdrawals").withIndex("by_state", (q) => q.eq("season", leagueSeason).eq("state", key)).collect()),
     ]);
     const teamOf = new Map(teams.map((team) => [team._id, team]));
     const requests = byState.flat().filter((row) => teamOf.has(row.teamId));
+    return { teamOf, requests, waiting: byState[0] };
+  },
+  legacy: async (ctx, { teamOf, requests }) => withdrawalRows(ctx, teamOf, requests.sort(requestOrder)),
+  page: async (ctx, { teamOf, requests, waiting }, { search, state, page, pageSize }) => {
+    const term = search.slice(0, 80);
     const names = term ? await participantNames(ctx) : new Map<string, string>();
     const found = requests.filter((row) => {
       const team = teamOf.get(row.teamId)!;
       return matchesSearch(term, team.name, team.code, names.get(row.ownerId), row.targetId && names.get(row.targetId));
     });
-    const askedAt = (row: Doc<"leagueWithdrawals">) => row.checkedAt ?? row.createdAt;
-    const matching = found.filter((row) => state === "all" || row.state === state)
-      .sort((a, b) => Number(b.state === "waiting") - Number(a.state === "waiting") || (a.state === "waiting" ? askedAt(a) - askedAt(b) : (b.decidedAt ?? 0) - (a.decidedAt ?? 0)));
+    const matching = found.filter((row) => state === "all" || row.state === state).sort(requestOrder);
     const slice = pageSlice(matching.length, page, pageSize);
-    const rows = await Promise.all(matching.slice(slice.start, slice.end).map(async (row) => {
-      const team = teamOf.get(row.teamId)!;
-      return {
-        _id: row._id, kind: row.kind, state: row.state as Exclude<WithdrawalFilter, "all">, reason: row.reason ?? null, askedAt: askedAt(row), name: row.name, size: row.size, member: await profileName(ctx, row.ownerId),
-        // A captain's request to remove a member (#672): that member, and the captain's reason.
-        target: row.targetId ? await profileName(ctx, row.targetId) : null, captainReason: row.captainReason ?? null,
-        team: { name: team.name, code: team.code, trackName: trackName(team.track), paid: await isRegistered(ctx, team), members: (await ctx.db.query("leagueTeamMembers").withIndex("by_team", (q) => q.eq("teamId", team._id)).collect()).length },
-        decidedAt: row.decidedAt ?? null, decidedBy: row.decidedBy ? await profileName(ctx, row.decidedBy) : null,
-      };
-    }));
+    const rows = await withdrawalRows(ctx, teamOf, matching.slice(slice.start, slice.end));
     const count = (key: WithdrawalFilter) => key === "all" ? found.length : found.filter((row) => row.state === key).length;
     return {
       rows, counts: Object.fromEntries(withdrawalFilters.map((key) => [key, count(key)])) as Record<WithdrawalFilter, number>,
-      requests: requests.length, waiting: byState[0].filter((row) => teamOf.has(row.teamId)).length,
+      requests: requests.length, waiting: waiting.filter((row) => teamOf.has(row.teamId)).length,
       total: matching.length, page: slice.page, pageSize: slice.pageSize, pageCount: slice.pageCount,
     };
   },
 });
+
+const askedAt = (row: Doc<"leagueWithdrawals">) => row.checkedAt ?? row.createdAt;
+
+function requestOrder(a: Doc<"leagueWithdrawals">, b: Doc<"leagueWithdrawals">) {
+  return Number(b.state === "waiting") - Number(a.state === "waiting") || (a.state === "waiting" ? askedAt(a) - askedAt(b) : (b.decidedAt ?? 0) - (a.decidedAt ?? 0));
+}
+
+function withdrawalRows(ctx: QueryCtx, teamOf: Map<Id<"leagueTeams">, Doc<"leagueTeams">>, rows: Doc<"leagueWithdrawals">[]) {
+  return Promise.all(rows.map(async (row) => {
+    const team = teamOf.get(row.teamId)!;
+    return {
+      _id: row._id, kind: row.kind, state: row.state as Exclude<WithdrawalFilter, "all">, reason: row.reason ?? null, askedAt: askedAt(row), name: row.name, size: row.size, member: await profileName(ctx, row.ownerId),
+      // A captain's request to remove a member (#672): that member, and the captain's reason.
+      target: row.targetId ? await profileName(ctx, row.targetId) : null, captainReason: row.captainReason ?? null,
+      team: { name: team.name, code: team.code, trackName: trackName(team.track), paid: await isRegistered(ctx, team), members: (await ctx.db.query("leagueTeamMembers").withIndex("by_team", (q) => q.eq("teamId", team._id)).collect()).length },
+      decidedAt: row.decidedAt ?? null, decidedBy: row.decidedBy ? await profileName(ctx, row.decidedBy) : null,
+    };
+  }));
+}
 
 /**
  * Staff's decision on a waiting request: "Konfirmasi", or "Tolak" with a reason the one who asked reads. Confirming a

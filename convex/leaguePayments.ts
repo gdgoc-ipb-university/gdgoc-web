@@ -1,6 +1,6 @@
 import { ConvexError, v } from "convex/values";
 import { internalAction, internalMutation, internalQuery, query, type MutationCtx, type QueryCtx } from "./_generated/server";
-import { mutation } from "./functions";
+import { mutation, pagedQuery } from "./functions";
 import { internal } from "./_generated/api";
 import type { Doc, Id } from "./_generated/dataModel";
 import { participantAccess, requirePermission } from "./access";
@@ -281,7 +281,14 @@ async function seasonPayments(ctx: QueryCtx) {
     ctx.db.query("leagueTeams").withIndex("by_season", (q) => q.eq("season", leagueSeason)).collect(),
   ]);
   const byId = new Map(teams.map((team) => [team._id, { _id: team._id, name: team.name, code: team.code }]));
-  return { rows, teamOf: (id: Id<"leagueTeams">) => byId.get(id) ?? null };
+  const teamOf = (id: Id<"leagueTeams">) => byId.get(id) ?? null;
+  function allAttempts() {
+    // Only attempts staff marked paid name who did; one read per person.
+    const names = new Map<string, Promise<string>>();
+    const nameOf = (ownerId: string) => { if (!names.has(ownerId)) names.set(ownerId, profileName(ctx, ownerId)); return names.get(ownerId)!; };
+    return Promise.all(rows.map(async (row) => staffAttempt(row, teamOf(row.teamId), row.confirmedBy ? await nameOf(row.confirmedBy) : null)));
+  }
+  return { rows, teamOf, allAttempts };
 }
 
 /**
@@ -294,15 +301,27 @@ async function seasonPayments(ctx: QueryCtx) {
  * The attempts and the season's teams are two index ranges and the payments to check two more; who confirmed an attempt
  * is read only for the page's rows.
  */
-export const staffPayments = query({
+export const staffPayments = pagedQuery({
   args: { search: v.string(), status: v.union(...paymentFilters.map((value) => v.literal(value))), page: v.number(), pageSize: v.number() },
-  handler: async (ctx, { search, status, page, pageSize }) => {
+  load: async (ctx) => {
     await requirePermission(ctx, "league.view");
-    const term = search.slice(0, 80);
-    const [{ rows, teamOf }, ...events] = await Promise.all([
+    const [season, ...events] = await Promise.all([
       seasonPayments(ctx),
       ...(["unmatched", "mismatch"] as const).map((outcome) => ctx.db.query("leaguePaymentEvents").withIndex("by_outcome", (q) => q.eq("outcome", outcome)).collect()),
     ]);
+    const unmatched = await Promise.all(events.flat().sort((a, b) => b.receivedAt - a.receivedAt).map(async (event) => {
+      const attempt = event.paymentId ? await ctx.db.get(event.paymentId) : null;
+      return {
+        _id: event._id, paymentTransactionId: event.paymentTransactionId, receivedAt: event.receivedAt, outcome: event.outcome,
+        amount: event.readAmount ?? event.amount ?? null, status: event.readStatus ?? null, team: attempt ? season.teamOf(attempt.teamId) : null,
+        expected: attempt?.amount ?? null,
+      };
+    }));
+    return { season, unmatched };
+  },
+  legacy: async (_, { season, unmatched }) => ({ attempts: await season.allAttempts(), unmatched }),
+  page: async (ctx, { season: { rows, teamOf }, unmatched }, { search, status, page, pageSize }) => {
+    const term = search.slice(0, 80);
     const paid = rows.filter((row) => row.status === "paid");
     const paidTimes = new Map<Id<"leagueTeams">, number>();
     for (const row of paid) paidTimes.set(row.teamId, (paidTimes.get(row.teamId) ?? 0) + 1);
@@ -319,14 +338,7 @@ export const staffPayments = query({
       total: matching.length, page: slice.page, pageSize: slice.pageSize, pageCount: slice.pageCount,
       summary: { attempts: rows.length, paid: paid.length, price: paid.reduce((sum, row) => sum + chargeOf(row).price, 0) },
       twice: [...paidTimes].filter(([, times]) => times > 1).flatMap(([teamId]) => teamOf(teamId) ?? []),
-      unmatched: await Promise.all(events.flat().sort((a, b) => b.receivedAt - a.receivedAt).map(async (event) => {
-        const attempt = event.paymentId ? await ctx.db.get(event.paymentId) : null;
-        return {
-          _id: event._id, paymentTransactionId: event.paymentTransactionId, receivedAt: event.receivedAt, outcome: event.outcome,
-          amount: event.readAmount ?? event.amount ?? null, status: event.readStatus ?? null, team: attempt ? teamOf(attempt.teamId) : null,
-          expected: attempt?.amount ?? null,
-        };
-      })),
+      unmatched,
     };
   },
 });
@@ -336,11 +348,7 @@ export const exportAttempts = query({
   args: {},
   handler: async (ctx) => {
     await requirePermission(ctx, "league.view");
-    const { rows, teamOf } = await seasonPayments(ctx);
-    // Only attempts staff marked paid name who did; one read per person.
-    const names = new Map<string, Promise<string>>();
-    const nameOf = (ownerId: string) => { if (!names.has(ownerId)) names.set(ownerId, profileName(ctx, ownerId)); return names.get(ownerId)!; };
-    return Promise.all(rows.map(async (row) => staffAttempt(row, teamOf(row.teamId), row.confirmedBy ? await nameOf(row.confirmedBy) : null)));
+    return (await seasonPayments(ctx)).allAttempts();
   },
 });
 

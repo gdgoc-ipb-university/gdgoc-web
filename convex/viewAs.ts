@@ -93,6 +93,8 @@ export const start = mutation({
   args: { target: viewTarget, reason: v.string(), minutes: v.optional(v.union(...viewAsLengths.map((length) => v.literal(length)))) },
   handler: async (ctx, { target, reason, minutes = defaultViewAsLength }) => {
     const actor = await requirePermission(ctx, "impersonate.view");
+    // Drain before handing off to a frontend without the view banner. Stop and expiry stay available.
+    if (process.env.VIEW_AS_STARTS_PAUSED === "true") throw new ConvexError({ code: "PAUSED", message: "Lihat sebagai sedang dijeda. Coba lagi nanti." });
     const sessionId = await sessionIdOf(ctx);
     if (!sessionId) throw unauthenticated();
     const problem = reasonProblem(reason);

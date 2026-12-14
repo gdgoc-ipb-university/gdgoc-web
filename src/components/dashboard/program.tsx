@@ -73,7 +73,9 @@ export function ProgramsPage() {
 /** Staff: one cohort's participants a page at a time (#685), with the import, teams, mentors and per-participant fixes. */
 export function ProgramRoster({ slug }: { slug: string }) {
   const viewer = useDashboardViewer();
-  const data = useQuery(api.cohorts.roster, can(viewer, "programs.view") ? { slug } : "skip");
+  // Only Convex also serves the pre-teamList client, which needs members on a slug-only request.
+  const rosterArgs = elysia ? { slug } : { slug, summaryOnly: true };
+  const data = useQuery(api.cohorts.roster, can(viewer, "programs.view") ? rosterArgs : "skip");
   const [importing, setImporting] = useState(false);
   const [exporting, setExporting] = useState(false);
   const back = (page?: string) => <Breadcrumbs trail={[{ label: "Program", href: "/dashboard/program" }, ...(page ? [{ label: page }] : [])]} />;

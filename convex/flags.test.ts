@@ -254,6 +254,20 @@ describe("the Challenge board, staff solves and deletion", () => {
     expect(await t.run((ctx) => ctx.db.query("flagSolves").collect())).toHaveLength(6);
   });
 
+  it("keeps the top 100 for a board without paging controls, not for an explicit page", async () => {
+    const t = setup();
+    const member = await account(t, "member@example.com");
+    await t.run(async (ctx) => {
+      await ctx.db.insert("flagBoard", { players: 101, solves: 101, builtAt: 1 });
+      for (let rank = 1; rank <= 101; rank++) await ctx.db.insert("flagBoardRanks", {
+        ownerId: `player${rank}`, name: `Player ${rank}`, rank, points: 101 - rank, tasks: 1, firstBloods: 0, reachedAt: rank,
+      });
+    });
+    const board = await member.query(api.flags.board, {});
+    expect(board.entries.map((row) => row.rank)).toEqual(Array.from({ length: 100 }, (_, i) => i + 1));
+    expect((await member.query(api.flags.board, { page: 2 })).entries[0].rank).toBe(26);
+  });
+
   it("stores the board in the background and pages it, the same ranking as before (#624)", async () => {
     const t = setup();
     const owner = await account(t, "owner@example.com");

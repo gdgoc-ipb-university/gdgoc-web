@@ -346,7 +346,17 @@ describe("roster and import (#104)", () => {
     // The roster gives the counts, and the team section's page (#787) the teams and who has none, by name, without emails.
     const roster = (await owner.query(api.cohorts.roster, { slug: "catalyst-2026" }))!;
     expect(roster.counts).toEqual({ participants: 5, active: 4, claimed: 1 });
-    expect(roster).not.toHaveProperty("members");
+    const members = [
+      { _id: all.rows[0]._id, name: "budi", role: "hacker", teamId: null },
+      { _id: dina, name: "dina", role: "hustler", teamId: team },
+      { _id: all.rows[3]._id, name: "eka", role: "hacker", teamId: null },
+      { _id: all.rows[4]._id, name: "Nama rania", role: "hipster", teamId: null },
+    ];
+    // @ts-expect-error Convex-only opt-in, not a shared filter.
+    const summary = await owner.query(api.cohorts.roster, { slug: "catalyst-2026", summaryOnly: true });
+    expect(summary).not.toHaveProperty("members");
+    expect(roster).toEqual({ ...summary, members });
+    await expect(rania.query(api.cohorts.roster, { slug: "catalyst-2026" })).rejects.toThrow(/hanya untuk/);
     const teamPage = await owner.query(api.cohorts.teamList, { cohortId: cohort, page: 1, pageSize: 25 });
     expect(teamPage).toMatchObject({ rows: [{ _id: team, name: "Tim Kopi", members: [{ name: "dina", role: "hustler" }] }], active: 4, assigned: 1, total: 1 });
     expect(teamPage.unassigned.map((row) => [row.name, row.role])).toEqual([["budi", "hacker"], ["eka", "hacker"], ["rania", "hipster"]]);

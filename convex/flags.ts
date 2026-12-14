@@ -6,7 +6,7 @@ import { scheduled } from "./cronTasks";
 import type { Doc, Id } from "./_generated/dataModel";
 import { requireMember, requirePermission } from "./access";
 import { flagMatches, flagPointsFor, flagPointsOf, nextTryAt, triesAvailable } from "../src/lib/flag-task";
-import { shortName } from "../src/lib/bogor-run/leaderboard";
+import { BOARD_SIZE, shortName } from "../src/lib/bogor-run/leaderboard";
 import { DEFAULT_PAGE_SIZE, pageSizes, pageSlice } from "../src/lib/member-table";
 
 /** What a member's flag got: a solve with its locked points, or a refusal that still had to be written (#240). */
@@ -167,7 +167,8 @@ export const board = query({
   args: { page: v.optional(v.number()), pageSize: v.optional(v.number()) },
   handler: async (ctx, args) => {
     const { user } = await requireMember(ctx);
-    const pageSize = pageSizeOf(args.pageSize);
+    // The pre-pager Convex client sends {} and has no way to request the rest of the top 100.
+    const pageSize = args.page === undefined && args.pageSize === undefined ? BOARD_SIZE : pageSizeOf(args.pageSize);
     const page = Math.max(1, Math.floor(args.page ?? 1));
     const [first, last] = [(page - 1) * pageSize + 1, page * pageSize];
     const stored = await ctx.db.query("flagBoard").first();

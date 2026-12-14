@@ -212,3 +212,4 @@ Never force-push this branch, and never open a pull request from it.
 | `issue-848/elysia` | #848 program and role empty states at 390 and 1280 wide (local Elysia build with a synthetic staff session and disposable database) | #865 |
 | `issue-860/gogo-fallbacks` | #860 Gogo on Gemini and ExosAI, `/privasi` at 390 and 1280 wide | #861 |
 | `issue-876/exosai` | #876 Gogo on DeepSeek V4.1 Flash through ExosAI, `/privasi` and `/ketentuan` excerpts on phone and desktop | #877 |
+| `issue-878/elysia-backend-notice` | #878 the one-time Elysia backend notice on the www and league landings at 1440 × 900 and 390 × 844 (local Elysia build, placeholder API URL, no credentials) | #879 |

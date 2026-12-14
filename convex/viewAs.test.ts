@@ -63,6 +63,21 @@ describe("who may view as whom (#802)", () => {
     await expect(owner.mutation(api.viewAs.start, { target: user(member.id), reason })).resolves.toEqual({ expiresAt: expect.any(Number), home: "dashboard" });
   });
 
+  it("can drain views before a frontend rollback without losing the actor or the audit", async () => {
+    const t = setup();
+    const { owner, member } = await people(t);
+    const args = { target: user(member.id), reason };
+    await owner.mutation(api.viewAs.start, args);
+    vi.stubEnv("VIEW_AS_STARTS_PAUSED", "true");
+    expect((await owner.query(api.auth.viewer, {}))?.id).toBe(member.id);
+    await owner.mutation(api.viewAs.stop, {});
+    expect(await owner.query(api.auth.viewer, {})).toMatchObject({ id: owner.id, owner: true });
+    await expect(owner.mutation(api.viewAs.start, args)).rejects.toThrow("sedang dijeda");
+    await expect(owner.mutation(api.viewAs.start, { target: role(null), reason })).rejects.toThrow("sedang dijeda");
+    expect(await owner.query(api.viewAs.current, {})).toBeNull();
+    expect((await log(t)).map((row) => [row.change, row.actorId])).toEqual([["viewAsStarted", owner.id], ["viewAsEnded", owner.id]]);
+  });
+
   it("never shows an owner or yourself", async () => {
     const t = setup();
     const { owner, support } = await people(t);

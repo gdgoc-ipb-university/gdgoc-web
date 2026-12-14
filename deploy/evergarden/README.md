@@ -92,6 +92,16 @@ Only success publishes `<root>/cutover-<sha>/` without replacement. Record the t
 5. Atomically rename a temporary relative symlink to `builds/OLD` over `<root>/current`. Restart `gdgoc-web.service`; verify active, serving OLD, and HTTP 200 within 90 seconds on loopback at the host's port with the correct Host headers: www `/` and `/api/auth/get-session`, league `/`. Only then create `builds/OLD/.deploy-ok` and record success. Never premark NEW.
 6. On baseline failure restore the saved runtime settings and atomically restore the previous link, restart, recheck and stop. Resolve any uncertainty under exclusion. On success release the lock before controller checks. From here only the approved API procedure switches or recovers the pair (`tools/cutover/web.sh`); never use ordinary deploy, rollback or forward. A link change cannot undo writes.
 
+## Frontend-only rollback
+
+For the December 7 frontend, **keep the upgraded writable Convex functions, schema and data**. The old schema cannot represent newer access-log entries, including `viewAsStarted`, `viewAsEnded`, `leaguePayBy` and file-view context. Do not push old functions or restore a snapshot.
+
+1. Before handing off either host, set `VIEW_AS_STARTS_PAUSED=true` on Convex. Confirm an authorized new `viewAs:start` is refused with `PAUSED`. Keep starts blocked throughout the rollback, including for tabs still running the newer frontend.
+2. December 7 has neither the banner nor **Selesai**. Use **Selesai** on the newer frontend for every active session or let it expire (up to 60 minutes). Wait for scheduled ends. Verify the `viewAs` table is empty, `viewAs:current` is null and `auth:viewer` shows the real actor again in affected sessions. Match starts to ends by view ID in `accessLog` and retain the export. **Stop if any check fails.**
+3. Switch only the frontend. Recheck real identities, permissions and the retained audit export. Use the export for new audit types the old UI cannot label. Restore the prior pause setting only after both hosts and affected clients are back on a build with the banner and stop control.
+
+Deploy compatible functions **before** new Convex clients send `summaryOnly` to `cohorts:roster`. Both earlier builds send just the slug and receive active members without email. The pre-pager `flags:board` call (`{}`) returns the top 100 on Convex, not the API's default page. Today's clients send an explicit page and size to both. These legacy wire formats belong only to Convex; the December 7 client never called Elysia.
+
 ## E20 Convex barrier
 
 **Not a deploy command.** Follow the API's `tools/migration/CUTOVER.md` gates, including separate preparation approval. Neither a frontend rollback nor `CRONS_PAUSED` installs a write barrier.

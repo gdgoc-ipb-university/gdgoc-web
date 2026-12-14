@@ -144,20 +144,22 @@ export const list = query({
 });
 
 /**
- * One cohort for staff: its teams' names, mentors and counts. The participants table reads `participants` a page at a
- * time (#685), and the team section `teamList` (#787), so nothing here is read per participant.
+ * Both deployed builds send just the slug. Before #787 the team section needs every active member here.
+ * Convex clients using `teamList` can opt out of those profile reads with `summaryOnly`.
  */
 export const roster = query({
-  args: { slug: v.string() },
-  handler: async (ctx, { slug }) => {
+  args: { slug: v.string(), summaryOnly: v.optional(v.literal(true)) },
+  // Keep the shared API slug-only; summaryOnly is a Convex wire option, not an Elysia filter.
+  handler: async (ctx, args: { slug: string }) => {
     await requirePermission(ctx, "programs.view");
+    const { slug } = args;
     const cohort = await ctx.db.query("cohorts").withIndex("by_slug", (q) => q.eq("slug", slug)).first();
     if (!cohort) return null;
     const rows = await ctx.db.query("enrolments").withIndex("by_cohort_email", (q) => q.eq("cohortId", cohort._id)).collect();
     const mentorRows = await ctx.db.query("cohortMentors").withIndex("by_cohort_role", (q) => q.eq("cohortId", cohort._id)).collect();
     const teams = await ctx.db.query("teams").withIndex("by_cohort", (q) => q.eq("cohortId", cohort._id)).collect();
     const active = rows.filter((row) => row.status === "active");
-    return {
+    const summary = {
       cohort: { _id: cohort._id, slug: cohort.slug, name: cohort.name, status: cohort.status, roles: cohort.roles },
       teams: teams.map((team) => ({ _id: team._id, name: team.name })).sort((a, b) => a.name.localeCompare(b.name, "id", { numeric: true })),
       mentors: await Promise.all(mentorRows.map(async (row) => {
@@ -169,6 +171,14 @@ export const roster = query({
       })),
       counts: { participants: rows.length, active: active.length, claimed: active.filter((row) => row.ownerId).length },
     };
+    if ("summaryOnly" in args && args.summaryOnly) return summary;
+    const members = await Promise.all(active.map(async (row) => {
+      const profile = row.ownerId ? await ctx.db.query("memberProfiles").withIndex("by_owner", (q) => q.eq("ownerId", row.ownerId!)).unique() : null;
+      return { _id: row._id, name: profile?.fullName ?? row.name, role: row.role, teamId: row.teamId ?? null };
+    }));
+    // Attach the legacy field on the wire, without adding it to the shared roster return type.
+    Object.assign(summary, { members });
+    return summary;
   },
 });
 

@@ -1,11 +1,12 @@
 "use client";
 
-import { useEffect, useId, useRef, useState } from "react";
+import { usePathname } from "next/navigation";
+import { lazy, Suspense, useCallback, useEffect, useState, useSyncExternalStore } from "react";
 import { elysia } from "@/lib/backend/config";
-import { backendNotice, backendNoticeDue } from "@/lib/backend-notice";
-import { communityLinks } from "@/lib/community";
-import { Arrow } from "./icons";
-import "./backend-notice.css";
+import { backendNotice, backendNoticeDue, backendNoticeQuiet } from "@/lib/backend-notice";
+
+// The dialog, with react-aria, is downloaded only for a visitor who is going to see it.
+const BackendNoticeDialog = lazy(() => import("./backend-notice-dialog").then(({ BackendNoticeDialog }) => ({ default: BackendNoticeDialog })));
 
 function closedBefore() {
   try { return localStorage.getItem(backendNotice.seenKey) !== null; } catch { return false; }
@@ -15,73 +16,51 @@ function rememberClosed() {
   try { localStorage.setItem(backendNotice.seenKey, "1"); } catch { /* storage blocked: it shows again on the next page load */ }
 }
 
+/** A native modal `<dialog>` is open, such as the landing's loading screen or the league's pause notices. */
+const nativeModalOpen = () => document.querySelector("dialog[open]") !== null;
+const assumeOpen = () => true;
+
 /**
  * Tells visitors once that the site moved to the Elysia backend (#878). Only an Elysia build renders it: on switch night
  * a Convex build of the same commit serves until the switch, and must say nothing. Mounted once in the root layout, so
  * it covers both hosts and every page; `challengeUrl` defaults to `backendNotice.challengeUrl`.
  */
 export function BackendNotice({ challengeUrl = backendNotice.challengeUrl }: { challengeUrl?: string | null }) {
-  return elysia ? <Notice challengeUrl={challengeUrl} /> : null;
+  return elysia ? <Popup challengeUrl={challengeUrl} /> : null;
 }
 
 /**
- * A card in the corner, decided in the browser after hydration from the clock and localStorage, so the prerendered page
- * never contains it and nothing moves when it appears. Not modal: the page stays usable around it (payments, uploads,
- * forms). It takes focus only when nothing else has it; Escape inside it or "Mengerti" closes it for good in this
- * browser, and focus goes back to where it came from.
+ * The member intake popup's pattern (#211): decided in the browser after hydration, from the clock and localStorage, so
+ * the prerendered page never contains it. However it is closed, localStorage remembers it. It waits on pages where a
+ * participant is mid-task (`backendNoticeQuiet`) and opens on the next other page, and waits while a native modal
+ * dialog is open, which would otherwise sit above it and make it inert.
  */
-function Notice({ challengeUrl }: { challengeUrl: string | null }) {
-  const id = useId();
-  const [open, setOpen] = useState(false);
-  const card = useRef<HTMLElement>(null);
-  const returnTo = useRef<HTMLElement | null>(null);
-
+function Popup({ challengeUrl }: { challengeUrl: string | null }) {
+  const pathname = usePathname();
+  const [due, setDue] = useState(false);
+  const [closed, setClosed] = useState(false);
   useEffect(() => {
     const frame = requestAnimationFrame(() => {
-      if (backendNoticeDue(Date.now()) && !closedBefore()) setOpen(true);
+      if (backendNoticeDue(Date.now()) && !closedBefore()) setDue(true);
     });
     return () => cancelAnimationFrame(frame);
   }, []);
-  useEffect(() => {
-    const active = document.activeElement;
-    if (open && (!active || active === document.body)) card.current?.focus({ preventScroll: true });
-  }, [open]);
+  // Watched only until the notice is closed.
+  const watching = due && !closed;
+  const subscribe = useCallback((notify: () => void) => {
+    if (!watching) return () => {};
+    const observer = new MutationObserver(notify);
+    observer.observe(document.body, { subtree: true, childList: true, attributes: true, attributeFilter: ["open"] });
+    return () => observer.disconnect();
+  }, [watching]);
+  const blocked = useSyncExternalStore(subscribe, nativeModalOpen, assumeOpen);
 
-  if (!open) return null;
-  const close = () => {
-    rememberClosed();
-    if (card.current?.contains(document.activeElement) && returnTo.current?.isConnected) returnTo.current.focus({ preventScroll: true });
-    setOpen(false);
-  };
-
-  return <section
-    ref={card}
-    className="backend-notice"
-    role="dialog"
-    aria-labelledby={`${id}-title`}
-    aria-describedby={`${id}-body`}
-    tabIndex={-1}
-    onFocus={(event) => {
-      const from = event.relatedTarget;
-      if (from instanceof HTMLElement && !event.currentTarget.contains(from)) returnTo.current = from;
-    }}
-    onKeyDown={(event) => {
-      if (event.key !== "Escape") return;
-      event.stopPropagation();
-      close();
-    }}
-  >
-    <p className="eyebrow">GDGoC IPB · Pembaruan situs</p>
-    <h2 id={`${id}-title`} className="backend-notice-title">Situs kami pindah ke backend baru</h2>
-    <p id={`${id}-body`} className="backend-notice-text">
-      Situs GDGoC IPB sekarang berjalan di backend baru yang dibangun dengan Elysia, Bun, dan PostgreSQL, supaya halaman terbuka dan data tersimpan lebih cepat dan lebih efisien.
-    </p>
-    <p className="backend-notice-text">
-      Kalau ada yang terasa janggal, kabari kami di <a href={communityLinks.discord} target="_blank" rel="noreferrer">Discord<span className="sr-only"> (buka tab baru)</span></a>.
-    </p>
-    <div className="backend-notice-actions">
-      <button type="button" className="button button-blue" onClick={close}>Mengerti</button>
-      {challengeUrl && <a className="text-link" href={challengeUrl} target="_blank" rel="noreferrer">Ikut Challenge-nya <Arrow external size={18} /><span className="sr-only"> (buka tab baru)</span></a>}
-    </div>
-  </section>;
+  if (!due) return null;
+  return <Suspense fallback={null}>
+    <BackendNoticeDialog
+      isOpen={!closed && !blocked && !backendNoticeQuiet(pathname)}
+      challengeUrl={challengeUrl}
+      onClose={() => { rememberClosed(); setClosed(true); }}
+    />
+  </Suspense>;
 }

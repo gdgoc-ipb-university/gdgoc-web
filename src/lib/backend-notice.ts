@@ -1,3 +1,5 @@
+import { pesertaSections } from "./league-peserta";
+
 /**
  * The one-time notice that the site moved to the Elysia backend (#878, E20 #846). Only builds with
  * NEXT_PUBLIC_BACKEND=elysia show it; see components/backend-notice.tsx.
@@ -13,3 +15,15 @@ export const backendNotice = {
 
 /** Whether the notice is still worth showing at `now`, before the visitor's own dismissal is considered. */
 export const backendNoticeDue = (now: number) => now <= backendNotice.lastShownAt;
+
+/** Pages where a participant is mid-task: the payment step, and the Dokumen and Karya uploads in Dashboard Peserta. */
+const quietPaths = pesertaSections.filter(({ key }) => key === "pendaftaran" || key === "dokumen" || key === "karya").map(({ path }) => path);
+
+/**
+ * Whether the notice waits on this page and opens on the next one instead. Dashboard Peserta's paths are the same on the
+ * league host (`/peserta/…`) and under `/league` on the main host, where the league is previewed without its own host.
+ */
+export function backendNoticeQuiet(pathname: string | null) {
+  const path = (pathname ?? "").replace(/^\/league(?=\/|$)/, "");
+  return quietPaths.some((quiet) => path === quiet || path.startsWith(`${quiet}/`));
+}

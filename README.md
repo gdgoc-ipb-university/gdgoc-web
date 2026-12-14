@@ -210,3 +210,4 @@ Never force-push this branch, and never open a pull request from it.
 | `issue-838/log-pembayaran` | #838 the staff Log pembayaran tab: grouped by team, a team's Riwayat timeline, Semua kejadian, Hanya masalah with a date chip, and the filter dialog, at 1440 and 390 (`next dev`, a temporary page serving convex-test answers over made-up teams) | #844 |
 | `issue-854/registered-teams` | #854 the Tech League home's hero with "128 tim sudah terdaftar" above the main button, at 799 and 360 wide (`next dev`, a local stand-in answering the count, no real team data) | #855 |
 | `issue-848/elysia` | #848 program and role empty states at 390 and 1280 wide (local Elysia build with a synthetic staff session and disposable database) | #865 |
+| `issue-860/gogo-fallbacks` | #860 Gogo on Gemini and ExosAI, `/privasi` at 390 and 1280 wide | #861 |

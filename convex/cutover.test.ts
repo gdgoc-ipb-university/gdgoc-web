@@ -81,6 +81,71 @@ it("warms while writable, closes in observing and certifies without another time
   expect(await status()).toMatchObject({ drained: false, evidence: null, heldAt: null, armedAt: null });
 });
 
+it.each([["convex", 65], ["r2", 8]] as const)("seals the last %s grant across hold", async (kind, minutes) => {
+  const { t, state, status, begin } = fixture();
+  await t.mutation(ctl.arm, {});
+  vi.advanceTimersByTime(warmup);
+  const upload = { ...ingress, upload: true };
+  const id = await t.mutation(ctl.enter, upload);
+  const issued = await t.mutation(ctl.grant, { cycle, kind });
+  expect(issued).toBe(Date.now());
+  await t.mutation(ctl.grant, { cycle, kind: "r2" });
+  state.paymentHeld = true;
+  await t.mutation(ctl.hold, {});
+  expect(await status()).toMatchObject({ storageUntil: issued + minutes * 60000, workClear: false });
+  expect(await t.mutation(ctl.enter, upload)).toBeNull();
+  await expect(t.mutation(ctl.grant, { cycle, kind })).rejects.toMatchObject({ data: { code: "CUTOVER" } });
+  await t.mutation(ctl.leave, { cycle, nonce: upload.nonce, id: id! });
+  vi.advanceTimersByTime(minutes * 60000 - 1);
+  await expect(begin()).rejects.toThrow(/unsettled/);
+  vi.advanceTimersByTime(1);
+  await begin();
+  expect(await status()).toMatchObject({ closedAt: Date.now() });
+});
+
+it("never clears another request or loses ambiguous work across abort", async () => {
+  const { t, state, status, begin } = fixture();
+  await t.mutation(ctl.arm, {});
+  expect(await t.mutation(ctl.enter, { ...ingress, cycle: other })).toBeNull();
+  await expect(t.mutation(ctl.grant, { cycle: other, kind: "r2" })).rejects.toMatchObject({ data: { code: "CUTOVER" } });
+  state.paymentHeld = true;
+  vi.advanceTimersByTime(warmup);
+  await t.mutation(ctl.hold, {});
+  const first = (await t.mutation(ctl.enter, ingress))!;
+  const second = (await t.mutation(ctl.enter, { ...ingress, nonce: "second" }))!;
+  const leave = { cycle, nonce: ingress.nonce, id: first };
+  await expect(t.mutation(ctl.leave, { ...leave, id: second })).rejects.toThrow(/lease/);
+  await expect(t.mutation(ctl.leave, { ...leave, cycle: other })).rejects.toThrow(/lease/);
+  await t.mutation(ctl.leave, leave);
+  await expect(t.mutation(ctl.leave, leave)).rejects.toThrow(/lease/);
+  vi.advanceTimersByTime(86400000);
+  await expect(begin()).rejects.toThrow(/unsettled/);
+  state.cycle = other;
+  await expect(t.mutation(ctl.arm, {})).rejects.toThrow(/stale/);
+  state.cycle = cycle;
+  state.mode = "live";
+  expect(await status()).toMatchObject({ workClear: false });
+  await t.mutation(ctl.leave, { cycle, nonce: "second", id: second });
+  expect(await status()).toMatchObject({ workClear: true });
+});
+
+it("rejects invalid clocks, bindings and partial proof even when replacing a past cycle", async () => {
+  const { t, state, status } = fixture();
+  const now = Date.now();
+  const row = { protocol: 2 as const, target: state.target, cycle, revision: state.revision, armedAt: now - warmup, storageUntil: now };
+  const id = await t.run((ctx) => ctx.db.insert("cutoverControl", row));
+  for (const patch of [{ revision: "f".repeat(40) }, { target: "production" }, { armedAt: now + 1 }, { storageUntil: now + 65 * 60000 + 1 },
+    { heldAt: now - 1 }, { heldAt: now, closedAt: now - 1 }, { heldAt: now, closedAt: now, evidence: "invalid" }, { evidence: proof.evidence }]) {
+    await t.run((ctx) => ctx.db.replace(id, { ...row, ...patch }));
+    await expect(status()).rejects.toThrow(/receipt/);
+  }
+  state.cycle = other;
+  await expect(t.mutation(ctl.arm, {})).rejects.toThrow(/receipt/);
+  await t.run((ctx) => ctx.db.replace(id, row));
+  await t.mutation(ctl.arm, {});
+  expect(await status()).toMatchObject({ armedAt: now, cycle: other });
+});
+
 it("waits for future one-offs and replacements, not superseded canceled jobs", async () => {
   vi.useFakeTimers();
   const t = convexTest(schema, modules);

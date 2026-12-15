@@ -211,5 +211,6 @@ Never force-push this branch, and never open a pull request from it.
 | `issue-854/registered-teams` | #854 the Tech League home's hero with "128 tim sudah terdaftar" above the main button, at 799 and 360 wide (`next dev`, a local stand-in answering the count, no real team data) | #855 |
 | `issue-848/elysia` | #848 program and role empty states at 390 and 1280 wide (local Elysia build with a synthetic staff session and disposable database) | #865 |
 | `issue-860/gogo-fallbacks` | #860 Gogo on Gemini and ExosAI, `/privasi` at 390 and 1280 wide | #861 |
+| `issue-860/gogo-auto-join` | #860 Gogo’s chime-ins, quiet request and ExosAI data on `/privasi` at 390 and 1280 wide | #861 |
 | `issue-876/exosai` | #876 Gogo on DeepSeek V4.1 Flash through ExosAI, `/privasi` and `/ketentuan` excerpts on phone and desktop | #877 |
 | `issue-878/elysia-backend-notice` | #878 the one-time Elysia backend notice, a centred modal like the member intake popup, on the www and league landings at 1440 × 900 and 390 × 844 (local Elysia build, placeholder API URL, no credentials) | #879 |

@@ -48,6 +48,32 @@ describe("/privasi: Bot Discord Gogo", () => {
     { says: "how long Anthropic keeps messages, that it doesn't train on them by default, and the flagged exception", patterns: [
       /Anthropic menghapus pesan yang diterimanya beserta jawabannya dalam 30 hari/, /secara bawaan tidak memakainya untuk melatih model/, /dapat disimpan hingga 2 tahun/,
     ] },
+    { says: "that Claude is usual and ExosAI may assess unaddressed messages before Gogo joins in (#860)", patterns: [
+      /Biasanya, keputusan dan jawaban Gogo dibuat oleh Claude/, /Kalau Anthropic sedang tidak bisa dipakai/,
+      /sementara ke Gemini dari Google atau ke DeepSeek V4\.1 Flash lewat ExosAI/,
+      /pesan yang tidak me-mention atau membalas Gogo pun bisa dikirim ke ExosAI beserta hingga 10 pesan sebelumnya/,
+      /ikut menimpali dengan balasan atau reaksi emoji/, /batas harian terpisah untuk menimbang pesan dan ikut menimpali/,
+    ] },
+    { says: "how members can pause chime-ins locally without stopping assessment or direct replies", patterns: [
+      /Baik dengan Gemini maupun ExosAI, Gogo hanya bisa ikut menimpali tanpa dipanggil kalau pengaturan layanan dan channel mengizinkannya/,
+      /selama satu jam di channel atau thread itu, kirim "Gogo diam dulu" sebagai pesan tersendiri/,
+      /tetap bisa membaca dan mengirim pesan untuk ditimbang serta menjawab kalau dipanggil/,
+    ] },
+    { says: "what both fallbacks get as context and what else ExosAI can receive for an answer", patterns: [
+      /teks pesanmu, instruksi Gogo, info publik dari website, dan obrolan terbaru ke Google atau ExosAI/,
+      /nama tampilan penulisnya tapi tanpa ID pengguna Discord/, /Pesan orang lain .*bisa ikut terkirim sebagai konteks meski mereka tidak me-mention Gogo/,
+      /Gemini hanya menerima teks, tanpa catatan Memori Gogo atau ingatan komunitas/,
+      /ExosAI juga bisa menerima gambar, stiker, GIF, catatan Memori Gogo milik penanya, ingatan komunitas/,
+      /tidak mencari di web atau merangkum obrolan secara berkala/,
+    ] },
+    { says: "that Google uses what it gets on the free tier to improve its products, and people may review it", patterns: [
+      /layanan gratis Gemini API, Google memakai pesan dan jawaban untuk meningkatkan produk/,
+      /Peninjau manusia bisa membaca/, /tidak menyebutkan berapa lama Google menyimpannya/,
+    ] },
+    { says: "what ExosAI records and why its policy doesn't cover external services", patterns: [
+      /ExosAI menyatakan tidak menyimpan pesan dan jawaban yang lewat API langsung/, /mencatat data pemakaian seperti model, jumlah token, dan waktu respons/,
+      /Layanan lain yang dilibatkan ExosAI .*bisa punya aturan sendiri soal penyimpanan data dan pemakaiannya untuk meningkatkan model/,
+    ] },
     { says: "that memory text goes to Voyage AI, which neither trains on it nor keeps it, and what never does (gdgoc-bot#159)", patterns: [
       /ke Voyage AI, perusahaan di Amerika Serikat/, /Voyage AI tidak memakai teks itu untuk melatih model dan tidak menyimpannya/,
       /Catatan Memori Gogo milik member dan data akun tidak pernah dikirim ke Voyage AI/,

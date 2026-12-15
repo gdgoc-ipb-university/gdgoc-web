@@ -146,9 +146,14 @@ it("rejects invalid clocks, bindings and partial proof even when replacing a pas
   expect(await status()).toMatchObject({ armedAt: now, cycle: other });
 });
 
-it("waits for future one-offs and replacements, not superseded canceled jobs", async () => {
+it("ignores old successes but blocks on recent pending jobs, including replacements", async () => {
   vi.useFakeTimers();
   const t = convexTest(schema, modules);
+  const old = await t.run((ctx) => ctx.scheduler.runAfter(0, internal.memberCounts.rebuild, {}));
+  await t.finishAllScheduledFunctions(vi.runAllTimers);
+  vi.advanceTimersByTime(6 * 60 * 60_000 + 1);
+  expect(await t.run((ctx) => ctx.db.system.get(old))).toMatchObject({ state: { kind: "success" } });
+  expect(await t.run(jobsClear)).toBe(true);
   const job = await t.run((ctx) => ctx.scheduler.runAfter(86400000, internal.memberCounts.rebuild, {}));
   expect(await t.run(jobsClear)).toBe(false);
   await t.run(async (ctx) => {
@@ -171,10 +176,15 @@ it("does not certify a failed one-off after its lease is gone", async () => {
   state.mode = "preparing";
   const id = await t.mutation(ctl.enter, { ...ingress, ingress: false });
   await t.mutation(ctl.leave, { cycle, nonce: ingress.nonce, id: id! });
-  await t.run((ctx) => ctx.scheduler.runAfter(0, ctl.leave, { cycle, nonce: ingress.nonce, id: id! }));
+  const job = await t.run((ctx) => ctx.scheduler.runAfter(0, ctl.leave, { cycle, nonce: ingress.nonce, id: id! }));
   await t.finishAllScheduledFunctions(vi.runAllTimers);
+  const failed = await t.run((ctx) => ctx.db.system.get(job));
+  expect(failed?.state.kind).toBe("failed");
+  vi.setSystemTime(failed!._creationTime + 6 * 60 * 60_000 - 1);
   expect(await status()).toMatchObject({ jobsClear: false, workClear: true });
   await expect(certify()).rejects.toThrow(/Drain/);
+  vi.advanceTimersByTime(2);
+  expect(await t.run(jobsClear)).toBe(true);
 });
 
 it("does not ignore unresolved payments until a certified freeze, even past expiry", async () => {

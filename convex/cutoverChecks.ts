@@ -29,12 +29,20 @@ export function deployment(): Deployment {
   return { ...build, cronGuard: skipCron() === cronsPaused, cronsPaused, paymentHeld };
 }
 
-// No due-time cutoff: retries, running actions and tomorrow's one-offs count too.
+// Longest delay: 1h (Discord 429 cap and view expiry). Discord backoff and Gogo retries
+// take at most 30m per hop, role reconcile 220s, board refresh 10s, payment retry 5s;
+// other jobs run immediately. Each retry creates a fresh row. Six hours leaves room
+// for action runtime and queueing; operators must check older history separately.
+const jobWindowMs = 6 * 60 * 60_000;
+
+// Check creation time, not due time: future jobs still block.
 // A read-limit error stops the controller; never infer idle from a partial page.
 export async function jobsClear(ctx: QueryCtx) {
-  const work = await ctx.db.system.query("_scheduled_functions").filter((q) => q.and(
-    q.neq(q.field("state.kind"), "success"), q.neq(q.field("state.kind"), "canceled"),
-  )).first();
+  const work = await ctx.db.system.query("_scheduled_functions")
+    .withIndex("by_creation_time", (q) => q.gt("_creationTime", Date.now() - jobWindowMs))
+    .filter((q) => q.and(
+      q.neq(q.field("state.kind"), "success"), q.neq(q.field("state.kind"), "canceled"),
+    )).first();
   return !work;
 }
 

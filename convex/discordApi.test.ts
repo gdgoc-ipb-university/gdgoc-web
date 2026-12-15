@@ -71,7 +71,15 @@ describe("Discord REST calls", () => {
     expect(vi.mocked(fetch)).toHaveBeenCalledTimes(2);
   });
 
-  it("waits as a 429 asks, backs off after other passing failures, and gives up on the rest", () => {
+  it("caps each long 429 at one hour without resetting the retry budget", () => {
+    const hour = 60 * 60_000;
+    const limited = { ok: false, status: 429, message: "", retryAfterMs: 13 * hour } as const;
+    expect(retryAfter(limited, 0)).toBe(hour);
+    expect(retryAfter(limited, 1)).toBe(hour);
+    expect(retryAfter(limited, retryDelays.length)).toBeNull();
+  });
+
+  it("honors short 429 waits, backs off after other transient failures, and gives up on the rest", () => {
     expect(retryAfter({ ok: false, status: 429, message: "", retryAfterMs: 2500 }, 0)).toBe(2500);
     expect(retryAfter({ ok: false, status: 429, message: "" }, 0)).toBe(1000);
     expect(retryAfter({ ok: false, status: 502, message: "" }, 1)).toBe(retryDelays[1]);

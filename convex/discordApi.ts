@@ -21,13 +21,14 @@ export function isRetryable(failure: DiscordFailure) {
 /** Waits before each automatic retry after a 5xx or a network failure; after the last, the work is marked failed. */
 export const retryDelays = [5_000, 30_000, 120_000, 600_000, 1_800_000];
 
-/**
- * How long to wait before trying again after a failure on try `attempt` (0 for the first): as long as a 429 asks, or the
- * next of `retryDelays`. Null when the failure needs a person or the retries ran out.
- */
+// Keep each scheduled retry inside the cutover scheduler window, even for a longer Retry-After.
+const maxRateLimitDelayMs = 60 * 60_000;
+
+/** A 429 uses Discord's wait, bounded to one second through one hour. All retries share the same attempt budget. */
 export function retryAfter(failure: DiscordFailure, attempt: number) {
   if (!isRetryable(failure) || attempt >= retryDelays.length) return null;
-  return failure.status === 429 ? Math.max(failure.retryAfterMs ?? 0, 1_000) : retryDelays[attempt];
+  if (failure.status === 429) return Math.min(maxRateLimitDelayMs, Math.max(failure.retryAfterMs ?? 0, 1_000));
+  return retryDelays[attempt];
 }
 
 /** Shown in the server's audit log beside each role change the site makes. */

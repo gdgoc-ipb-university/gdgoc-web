@@ -53,6 +53,78 @@ Every minute the timer fetches the branch. When its tip differs from the live bu
 
 This is the order `convex deploy --cmd 'pnpm build'` used on Vercel: build, push functions, go live. A failed install, build or push stops before anything changes. A failure posts one line to the incident channel (`INCIDENT_WEBHOOK_URL` in `web.env`), opening with "Production" or "Staging", and the timer skips that commit until the branch moves or someone deploys it by hand. Runs never overlap: the script holds `~/.local/state/gdgoc-web/deploy.lock`.
 
+## E20 web pair (#848)
+
+**Preparation only.** Follow gdgoc-api's `tools/migration/CUTOVER.md`. Get separate approvals to prepare, install the pair and activate the Convex baseline. None authorizes a backend push or switch. An ordinary build, even at the same commit, is **not** a baseline: never add labels to it.
+
+### Prepare offline
+
+As the host's deploy user, use a clean checkout of the reviewed web commit. Set `target` to `staging` or `production` and `sha` to its full 40-character lowercase hex SHA. Use the root and branch above. Separately refresh `refs/remotes/origin/<branch>` in `<root>/repo.git` from the trusted origin and verify the remote tip equals `sha`. Freeze branch movement. The helper checks the local tip before and after; it never fetches.
+
+Use default XDG config and state paths, no `GDGOC_WEB_*` overrides. Require `~/.config/gdgoc-web/deploy.env` byte-for-byte identical to [staging/deploy.env](staging/deploy.env) on Tsukuru and absent on Mitya. Check `~/credentials/gdgoc-web/web.env` privately (0600, literal unquoted `NAME=value` lines). Each public name below occurs once except the optional API URL. No other public names, including `NEXT_PUBLIC_BACKEND`.
+
+| Name | Staging | Production |
+| --- | --- | --- |
+| `NEXT_PUBLIC_SITE_URL` | `https://www.gdgocipb.space` | `https://www.gdgocipb.com` |
+| `NEXT_PUBLIC_LEAGUE_URL` | `https://league.gdgocipb.space` | `https://league.gdgocipb.com` |
+| `NEXT_PUBLIC_CONVEX_URL` | `https://proficient-bandicoot-256.convex.cloud` | `https://convex.gdgocipb.com` |
+| `NEXT_PUBLIC_CONVEX_SITE_URL` | `https://proficient-bandicoot-256.convex.site` | `https://convex-site.gdgocipb.com` |
+| `NEXT_PUBLIC_API_URL` (optional) | `https://api.gdgocipb.space` | `https://api.gdgocipb.com` |
+
+Preload trusted Node 24, pnpm 11.22.0 and the complete frozen offline store separately. **Require full network isolation throughout preparation.** Even public pages can call `memberOprec.status` during Next prerendering; the read fails closed offline. Neither pnpm's offline mode nor the scope below blocks that request. Allow room for two independent installs and enforce this memory and swap cap externally (or equivalent):
+
+```bash
+systemd-run --user --scope -p MemoryMax=3500M -p MemorySwapMax=0 \
+  env -i HOME="$HOME" PATH="$HOME/.nvm/versions/node/v24.20.0/bin:/usr/bin:/bin" \
+  bash deploy/evergarden/prepare-cutover.sh "$target" "$sha"
+```
+
+The helper takes `~/.local/state/gdgoc-web/deploy.lock` without waiting. It ignores private assignments, builds clean archives serially with `NEXT_PUBLIC_BACKEND=convex` then `elysia` (API URL only for Elysia), and probes each compiled `/api/auth/get-session` with intercepted fetch and no public environment. Require the Convex site then API origin, not just matching labels. This is not a live health check.
+
+Only success publishes `<root>/cutover-<sha>/` without replacement. Record the target, SHA and both build IDs. On failure or interruption stop and reconcile under lock; never salvage scratch, overwrite an earlier pair or retry online.
+
+### Install and establish the baseline before T0
+
+1. With installation approval, stop and disable **both** deploy timers, drain running deploys and exclude manual deploys, pushes, `convex dev` and pruning. Keep exclusion through recovery and the two-week retention window. Preserve the previous healthy `current` target, its runtime settings and both new builds.
+2. Hold the same exclusive `deploy.lock` for the manual install. Verify the web timer is inactive and disabled, the tip unchanged and both directories from this one publication intact. Set plan basenames `OLD=<sha>-convex`, `NEW=<sha>-elysia`. Require each `.deploy-commit` to equal `sha`, `.backend` to match its suffix, nonempty `.next/BUILD_ID` matching the record and no `.deploy-ok`.
+3. Require **both** destinations absent, including dangling links. Move each directory unchanged into `<root>/builds/` by same-filesystem no-clobber rename (`RENAME_NOREPLACE`). Verify both moves and recheck the pair. On any collision or partial move stop under exclusion, leave `current` alone and reconcile; never mix runs.
+4. **Only with distinct baseline activation approval**, under the same lock recheck exclusion, the pair, previous link and compatible live Convex backend. Supply server-only settings to `gdgoc-web.service` via a dedicated 0600 `EnvironmentFile` outside the builds: `AUTH_FORWARD_KEY` matching the API for Elysia and `INCIDENT_WEBHOOK_URL` for alerts. Reload the user manager after unit changes. Never source or link `web.env`, add dotenv files, pass public overrides or expose secrets in build inputs, arguments or logs.
+5. Atomically rename a temporary relative symlink to `builds/OLD` over `<root>/current`. Restart `gdgoc-web.service`; verify active, serving OLD, and HTTP 200 within 90 seconds on loopback at the host's port with the correct Host headers: www `/` and `/api/auth/get-session`, league `/`. Only then create `builds/OLD/.deploy-ok` and record success. Never premark NEW.
+6. On baseline failure restore the saved runtime settings and atomically restore the previous link, restart, recheck and stop. Resolve any uncertainty under exclusion. On success release the lock before controller checks. From here only the approved API procedure switches or recovers the pair (`tools/cutover/web.sh`); never use ordinary deploy, rollback or forward. A link change cannot undo writes.
+
+## Frontend-only rollback
+
+For the December 7 frontend, **keep the upgraded writable Convex functions, schema and data**. The old schema cannot represent newer access-log entries, including `viewAsStarted`, `viewAsEnded`, `leaguePayBy` and file-view context. Do not push old functions or restore a snapshot.
+
+1. Before handing off either host, set `VIEW_AS_STARTS_PAUSED=true` on Convex. Confirm an authorized new `viewAs:start` is refused with `PAUSED`. Keep starts blocked throughout the rollback, including for tabs still running the newer frontend.
+2. December 7 has neither the banner nor **Selesai**. Use **Selesai** on the newer frontend for every active session or let it expire (up to 60 minutes). Wait for scheduled ends. Verify the `viewAs` table is empty, `viewAs:current` is null and `auth:viewer` shows the real actor again in affected sessions. Match starts to ends by view ID in `accessLog` and retain the export. **Stop if any check fails.**
+3. Switch only the frontend. Recheck real identities, permissions and the retained audit export. Use the export for new audit types the old UI cannot label. Restore the prior pause setting only after both hosts and affected clients are back on a build with the banner and stop control.
+
+Deploy compatible functions **before** new Convex clients send `summaryOnly` to `cohorts:roster`. Both earlier builds send just the slug and receive active members without email. The pre-pager `flags:board` call (`{}`) returns the top 100 on Convex, not the API's default page. Today's clients send an explicit page and size to both. These legacy wire formats belong only to Convex; the December 7 client never called Elysia.
+
+## E20 Convex barrier
+
+**Not a deploy command.** Follow the API's `tools/migration/CUTOVER.md` gates, including separate preparation approval. Neither a frontend rollback nor `CRONS_PAUSED` installs a write barrier.
+
+From the root of a clean checkout of the reviewed web revision on a credential-free, network-isolated build host with Node 24, the pinned pnpm and a populated offline store, run `node deploy/evergarden/bundles.mjs staging /private/new-cycle` (or `production`). Use a new directory on private encrypted storage. Never transfer the working directory: the CLI writes a throwaway admin key there. Destroy it on interruption. Only after success, review `live.json`, `holding.json`, `preparing.json`, `frozen.json` and bind **all four** SHA-256s, the unique cycle and full revision to the plan. Never reuse a cycle after thaw, a conflicting push or a gap in custody.
+
+The builder archives HEAD and uses Convex 1.46.0's complete deploy2 request, targeting a dead loopback port. It strips the key and compares evaluated schemas, indexes, Better Auth component path and entry points. The private copy wraps Convex's registration module for both app and component; no installed package on the operator's host changes. Preparation removes recurring ticks, not accepted one-offs. It refuses new public and HTTP calls but permits continuations, including an old request's component writes. Frozen refuses even internal mutations and actions. Inspect the module inventory and rehearse the exact hashes on an isolated backend matching each target version. Missing version proof, SDK drift, new components, component scheduling or new upload paths require review before proceeding.
+
+Require the matching gdgoc-api #16 controller and migration tools **before T0**. Protocol 2 is incompatible with old plans, journals, receipts and approvals. Do not upgrade an active cycle. Resolve any legacy receipt under separate change control before installing the schema. Exclude ordinary deploys, `convex dev`, manual/internal calls, imports, dashboard, database and storage writes and other workers except as explicitly authorized in the procedure. Maintain exclusive administrative custody continuously through recovery. A gap, conflicting push, clock jump, unknown limit or mismatch invalidates the run.
+
+Install reviewed live (`writable`) with crons running. Require one complete `cutover:status {}` reply per check, bound to protocol 2, target, revision, cycle, actual mode and pause. Record prior settings. Take T0 **before arm**, with files and components, no current-cycle receipt and empty `cutoverWork`. This is the conversion and rollback baseline until confirmed delta commit, not a snapshot taken after maintenance. Include both deployment-local tables in the native inventory, never PG data. T1 and frozen reverse TARGET must have empty `cutoverWork` and the exact certified `cutoverControl` singleton; preserve TARGET's receipt on reverse.
+
+Approve each action separately. Use synchronized clocks; wait past boundaries if clock resolution or skew would make the controller early. Do not round down the required durations.
+
+1. **Arm** installs holding (`observing`) and calls `cutover:arm {}`. Keep normal writes, uploads, payment, polling, HTTP and crons running for **at least 105 minutes from server `armedAt`**. This covers old untracked [actions](https://docs.convex.dev/production/state/limits) (30 minutes plus system allowance, budget 40) followed by [upload capabilities](https://docs.convex.dev/file-storage/upload-files) (60 minutes plus two for POST, budget 65), including calls begun before the stamp. Check actual deployment overrides; extend the observation period for longer limits. Never count earlier live time.
+2. **Hold** only after warm-up. Set `LEAGUE_MAINTENANCE=payment` (or `all`) without start or expiry. `cutover:hold {}` seals new grants at `heldAt` without a push. Ordinary writes continue. Wait until server `storageUntil`, the maximum recorded grant deadline (initially `armedAt`; Convex 65 minutes, R2 PUT five plus three minutes skew). Check actual signing, provider and server skew and extend for any excess. Prove no in-flight transfers independently; signature expiry does not end a PUT. Keep webhook and poll running until every claim, pending attempt and received event clears. Reconcile failures, late payments and unmatched receipts **before** removing either channel.
+3. **Prepare** still unpaused. Require `paymentsClear`, `jobsClear` and `workClear`. Even a future view expiry, retry, failed job or unfinished action blocks. `cutover:begin {}` in observing repeats the checks and closes public ingress and fresh cron ticks atomically at `closedAt`. Only then install preparing, removing recurring ticks. Allow accepted work to finish; never cancel it to meet a window. HTTP including auth, bot, webhook and public writes including file opens and end-view are unavailable from closure.
+4. **Certify** in preparing after rechecking the ledger, queue, payments and storage. No fixed extra wait. Require independent evidence of continuous custody, actual bounds, completed transfers, scheduler history (including failures beyond retention), auth, action and provider outcomes. Missing evidence or an ambiguous effect stops the switch. Bind the review to this plan, cycle, all stamps and storage deadline. `cutover:certify {cycle,evidence}` records its SHA-256, not proof of its contents. Compare it independently with approval.
+5. **Switch** only with fresh window approval from drained preparing. Pause, recheck, install frozen and require all barriers, pause and drain before export. Measure upload and payment interruptions separately from general closure through verified service restoration. The ten-minute target includes the real switch and recovery gates; a quiet local bundle rehearsal is neither a timing guarantee nor either required staging run.
+
+A committed R2 claim reserves its signature time before hold, even if its response arrives later. A losing claim rolls back with its quota charge. Count every committed grant, even on lost replies. A completed validation denial or HTTP 4xx with no uncertain writes can release its own lease. A missing leave, unknown write outcome or HTTP 5xx blocks closure; confirm actual request and provider outcomes under exclusion, not just the absence of further traffic.
+On interruption stop, preserve the journal, fence PG and establish terminal RPC state. Never infer success or repeat an uncertain push or mutation. Check both sides of an interrupted arm, seal, closure or certification against the journal. Abort before freeze only after proving PG unchanged against T0. Restore reviewed live even if arm never stamped; do not require or introduce payment maintenance for an abort before hold. Respect a committed seal even if its acknowledgement was lost. Let admitted calls finish and release their own leases; never clear an orphan by age or bulk deletion. A lost leave requires independent reconciliation and separately approved repair before another T0. Never import into preparation. After switching require verified frozen reverse import before thaw; PG-origin pending payments do not invalidate that original drain. Verify live before resuming crons and reconcile deliveries before separately releasing maintenance.
+
 ## By hand
 
 Run these as `arisu` on Mitya or `durin` on Tsukuru (from another account: `sudo -u arisu XDG_RUNTIME_DIR=/run/user/$(id -u arisu) …`).

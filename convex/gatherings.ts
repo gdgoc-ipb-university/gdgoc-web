@@ -1,6 +1,6 @@
 import { ConvexError, v } from "convex/values";
 import { query, type MutationCtx, type QueryCtx } from "./_generated/server";
-import { mutation } from "./functions";
+import { mutation, pagedQuery } from "./functions";
 import type { Doc, Id } from "./_generated/dataModel";
 import { authComponent, isOwner } from "./auth";
 import { can, holdsByRole, isActive, requireMember, requireMemberPermissions, requirePermission, roleOf } from "./access";
@@ -320,16 +320,24 @@ export const removeCheckIn = mutation({
  * One page of the caller's own check-ins (#787), newest first, for their card page: one `by_owner` range, with each
  * gathering read for the page's rows only. It used to stop at the newest 50.
  */
-export const mine = query({
+export const mine = pagedQuery({
   args: { page: v.number(), pageSize: v.number() },
-  handler: async (ctx, { page, pageSize }) => {
+  load: async (ctx) => {
     const { user } = await requireMember(ctx);
-    const checkIns = await ctx.db.query("checkIns").withIndex("by_owner", (q) => q.eq("ownerId", user._id)).order("desc").collect();
+    return ctx.db.query("checkIns").withIndex("by_owner", (q) => q.eq("ownerId", user._id)).order("desc");
+  },
+  legacy: async (ctx, history) => checkInRows(ctx, await history.take(50)),
+  page: async (ctx, history, { page, pageSize }) => {
+    const checkIns = await history.collect();
     const slice = pageSlice(checkIns.length, page, pageSize);
-    const rows = (await Promise.all(checkIns.slice(slice.start, slice.end).map(async (row) => {
-      const gathering = await ctx.db.get(row.gatheringId);
-      return gathering && { _id: row._id, title: gathering.title, venue: gathering.venue, startsAt: gathering.startsAt, endsAt: gathering.endsAt, checkedInAt: row.checkedInAt };
-    }))).filter((row) => row !== null);
+    const rows = await checkInRows(ctx, checkIns.slice(slice.start, slice.end));
     return { rows, total: checkIns.length, page: slice.page, pageSize: slice.pageSize, pageCount: slice.pageCount };
   },
 });
+
+async function checkInRows(ctx: QueryCtx, rows: Doc<"checkIns">[]) {
+  return (await Promise.all(rows.map(async (row) => {
+    const gathering = await ctx.db.get(row.gatheringId);
+    return gathering && { _id: row._id, title: gathering.title, venue: gathering.venue, startsAt: gathering.startsAt, endsAt: gathering.endsAt, checkedInAt: row.checkedInAt };
+  }))).filter((row) => row !== null);
+}

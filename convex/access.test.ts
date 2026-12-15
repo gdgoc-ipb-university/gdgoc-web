@@ -207,6 +207,8 @@ const queries: [string, Any, Role[], (ids: Ids) => object][] = [
   ["appreciations.search", api.appreciations.search, APRESIASI, () => ({ status: "submitted", search: "", level: "", campus: "" })],
   ["appreciations.history", api.appreciations.history, APRESIASI, (ids) => ({ id: ids.appreciation })],
   ["techSupport.queue", api.techSupport.queue, HANDLERS, () => ({ search: "", status: "open", page: 1, pageSize: 25 })],
+  ["gatherings.mine", api.gatherings.mine, MEMBERS, () => ({ page: 1, pageSize: 25 })],
+  ["techSupport.mine", api.techSupport.mine, MEMBERS, () => ({ page: 1, pageSize: 25 })],
   ["assignments.list", api.assignments.list, MEMBERS, () => ({})],
   ["assignments.mine", api.assignments.mine, MEMBERS, () => ({ status: "published", page: 1, pageSize: 25 })],
   ["assignments.reviewing", api.assignments.reviewing, MEMBERS, () => ({})],
@@ -359,7 +361,6 @@ const OPEN: Record<string, string> = {
   "cohorts.myInvitation": "own: the caller's active enrolment by verified email",
   "cards.mine": "own card, active members", "cards.ensure": "own card, active members", "cards.reissue": "own card, active members",
   "cards.verify": "public: a scanned card, with more for its holder, staff and door helpers (cards.test.ts, gatherings.test.ts)",
-  "gatherings.mine": "own check-ins, active members",
   "photos.uploadUrl": "own photo, active members", "photos.set": "own photo, active members (photos.test.ts)", "photos.remove": "own photo, active members",
   "league.mine": "own team, or why the caller can't take part yet",
   "league.opensEarly": "public: whether this deployment opens the league before registration does (staging's LEAGUE_TEAMS_OPEN)",
@@ -386,7 +387,7 @@ const OPEN: Record<string, string> = {
   "leaguePayments.pay": "own team, its captain (leaguePayments.test.ts)", "leaguePayments.current": "own team's latest attempt, its captain only (leaguePayments.test.ts)",
   "leaguePayments.banks": "public: the virtual account banks the deployment's Ngonlenin API takes (leaguePayments.test.ts)",
   "leaguePayments.clock": "public: the server's time, for the payment step's countdown (leaguePayments.test.ts)",
-  "techSupport.mine": "own requests, active members", "techSupport.submit": "own request, active members (techSupport.test.ts)",
+  "techSupport.submit": "own request, active members (techSupport.test.ts)",
   "discord.mine": "own Discord link, during onboarding too", "discord.unlink": "own Discord link, any signed-in account (discord.test.ts)",
   "discord.retryJoin": "own Discord link, active accounts (discord.test.ts)",
   "viewAs.current": "the caller's own session's view, or null (viewAs.test.ts)", "viewAs.stop": "ends the caller's own session's view (viewAs.test.ts)",
@@ -402,7 +403,7 @@ afterEach(() => vi.unstubAllEnvs());
 describe("access matrix", () => {
   it("covers every public function, so a new one has to be placed in the matrix or on the open list", () => {
     const found = readdirSync(__dirname).filter((file) => file.endsWith(".ts") && !file.endsWith(".test.ts")).flatMap((file) =>
-      [...readFileSync(`${__dirname}/${file}`, "utf8").matchAll(/^export const (\w+) = (?:query|mutation|action|endViewMutation|fileOpenAction)\(/gm)].map((match) => `${file.slice(0, -3)}.${match[1]}`));
+      [...readFileSync(`${__dirname}/${file}`, "utf8").matchAll(/^export const (\w+) = (?:query|pagedQuery|mutation|action|endViewMutation|fileOpenAction)\(/gm)].map((match) => `${file.slice(0, -3)}.${match[1]}`));
     const placed = [...queries, ...mutations].map(([name]) => name).concat(Object.keys(OPEN));
     expect(found.filter((name) => !placed.includes(name)), "not in the matrix or OPEN").toEqual([]);
     expect(placed.filter((name) => !found.includes(name)), "listed but gone").toEqual([]);
@@ -421,7 +422,7 @@ describe("access matrix", () => {
     for (const [name, [key]] of Object.entries(KEYS)) {
       const [file, fn] = name.split(".");
       const source = readFileSync(`${__dirname}/${file}.ts`, "utf8");
-      const start = source.search(new RegExp(`^export const ${fn} = (?:query|mutation|action)\\(`, "m"));
+      const start = source.search(new RegExp(`^export const ${fn} = (?:query|pagedQuery|mutation|action)\\(`, "m"));
       expect(start, name).toBeGreaterThanOrEqual(0);
       const end = source.indexOf("\nexport const ", start + 1);
       expect(source.slice(start, end < 0 ? undefined : end), name).toContain(`"${key}"`);
@@ -435,6 +436,25 @@ describe("access matrix", () => {
       if (allowed.includes(role)) await expect(call, role).resolves.not.toThrow();
       else await expect(call, role).rejects.toThrow(DENIED);
     }
+  });
+
+  const paged = ["gatherings.mine", "techSupport.mine", "gogo.teachers", "gogo.channels", "leaguePayments.staffPayments", "leagueSubmissions.staffSubmissions", "leagueWithdrawals.staffList"];
+  it.each(queries.filter(([name]) => paged.includes(name)))("%s accepts only a full page or authorized legacy read", async (_, fn, allowed, args) => {
+    const { callers, ids } = await fixture();
+    for (const role of ROLES.filter((role) => !allowed.includes(role))) await expect(callers[role].query(fn, {}), role).rejects.toThrow(DENIED);
+    const full = Object.entries(args(ids));
+    for (const [key] of full) {
+      const partial = Object.fromEntries(full.filter(([field]) => field !== key));
+      await expect(callers.owner.query(fn, partial)).rejects.toThrow(/Filter halaman tidak lengkap/);
+    }
+    await expect(callers.owner.query(fn, { ...args(ids), page: "1" })).rejects.toThrow(/Validator error/);
+    await expect(callers.owner.query(fn, { ...args(ids), legacy: true })).rejects.toThrow(/Validator error/);
+    await callers.owner.mutation(api.viewAs.start, { target: { kind: "user", ownerId: ids.member }, reason: "Pemeriksaan tampilan" });
+    for (const input of [{}, args(ids)]) {
+      if (allowed === MEMBERS) expect(await callers.owner.query(fn, input)).toEqual(await callers.member.query(fn, input));
+      else await expect(callers.owner.query(fn, input)).rejects.toThrow(DENIED);
+    }
+    await callers.owner.mutation(api.viewAs.stop, {});
   });
 
   it.each(mutations)("%s turns away every other role", async (_name, fn, allowed, args) => {

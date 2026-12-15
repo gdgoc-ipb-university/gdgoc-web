@@ -197,6 +197,8 @@ describe("Tech League withdrawals", () => {
     const first = await page({});
     expect(first).toMatchObject({ requests: 3, waiting: 2, counts: { all: 3, waiting: 2, confirmed: 0, refused: 1 }, total: 3, page: 1, pageSize: 2, pageCount: 2 });
     expect(ids(first)).toEqual([asked[0], asked[2]]);
+    // @ts-expect-error Only the old Convex client sends {}.
+    expect(await owner.query(api.leagueWithdrawals.staffList, {})).toEqual([...first.rows, ...(await page({ page: 2 })).rows]);
     expect(await page({ page: 2 })).toMatchObject({ page: 2, rows: [{ _id: asked[1], state: "refused", decidedBy: "Nama owner", team: { name: "Tim b", members: 3, paid: true } }] });
     // A page past the end comes back as the last one.
     expect(await page({ page: 7 })).toMatchObject({ page: 2, pageCount: 2 });

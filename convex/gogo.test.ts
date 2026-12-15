@@ -266,6 +266,8 @@ describe("a page of teachers (#787)", () => {
       await ctx.db.insert("discordLinks", { ownerId: member.id, discordId: id(3), username: "rania", linkedAt: 1, joinStatus: "joined", attempts: 1 });
     });
     const read = (args: Partial<typeof allTeachers>) => admin.query(api.gogo.teachers, { ...allTeachers, ...args });
+    // @ts-expect-error Only the old Convex client sends {}.
+    expect(await admin.query(api.gogo.teachers, {})).toEqual({ teachers: (await read({ pageSize: 100 })).rows });
     const second = await read({ page: 2, pageSize: 5 });
     expect(second).toMatchObject({ all: 12, total: 12, page: 2, pageSize: 5, pageCount: 3 });
     expect(second.rows.map((row) => row.name)).toEqual(["guru7", "guru6", "guru5", "guru4", "Rania Member"]);
@@ -293,6 +295,8 @@ describe("a page of channels (#787)", () => {
     const read = (args: Partial<ReturnType<typeof allChannels>>) => admin.query(api.gogo.channels, { ...allChannels(), now, ...args });
     const all = await read({});
     expect(all).toMatchObject({ configured: false, all: 9, total: 9, counts: { all: 9, read: 5, unread: 4, paused: 1 } });
+    // @ts-expect-error Only the old Convex client sends {}.
+    expect(await admin.query(api.gogo.channels, {})).toEqual({ configured: false, channels: all.rows });
     // By category, then position.
     expect(all.rows.map((row) => row.name)).toEqual(["kanal-5", "kanal-6", "kanal-7", "kanal-8", "kanal-1", "kanal-2", "kanal-3", "kanal-4", "dijeda"]);
     const readTab = await read({ show: "read", page: 2, pageSize: 3 });

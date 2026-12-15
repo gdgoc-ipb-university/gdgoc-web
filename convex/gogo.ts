@@ -1,7 +1,7 @@
 import { ConvexError, v } from "convex/values";
 import { paginationOptsValidator } from "convex/server";
-import { internalMutation, query, type MutationCtx } from "./_generated/server";
-import { mutation } from "./functions";
+import { internalMutation, query, type MutationCtx, type QueryCtx } from "./_generated/server";
+import { mutation, pagedQuery } from "./functions";
 import { scheduled } from "./cronTasks";
 import type { Doc, Id } from "./_generated/dataModel";
 import { can, requirePermission } from "./access";
@@ -168,28 +168,35 @@ export const auditLog = query({
  * Discord ID, plus the members found by name through the search index who linked that Discord account; names are read
  * for the page's rows only. `all` is how many teachers there are before the search.
  */
-export const teachers = query({
+export const teachers = pagedQuery({
   args: { search: v.string(), page: v.number(), pageSize: v.number() },
-  handler: async (ctx, { search, page, pageSize }) => {
+  load: async (ctx) => {
     await requirePermission(ctx, "gogo.manage");
-    const all = (await ctx.db.query("gogoTeachers").withIndex("by_removed", (q) => q.eq("removedAt", undefined)).collect()).sort((a, b) => b.allowedAt - a.allowedAt);
+    return (await ctx.db.query("gogoTeachers").withIndex("by_removed", (q) => q.eq("removedAt", undefined)).collect()).sort((a, b) => b.allowedAt - a.allowedAt);
+  },
+  legacy: async (ctx, all) => ({ teachers: await teacherRows(ctx, all) }),
+  page: async (ctx, all, { search, page, pageSize }) => {
     const term = search.trim().slice(0, 80);
     const members = term.length >= 2 ? await ctx.db.query("memberProfiles").withSearchIndex("search_name", (q) => q.search("fullName", term)).take(50) : [];
     const linked = new Set((await Promise.all(members.map((profile) => linkOf(ctx, profile.ownerId)))).flatMap((link) => (link ? [link.discordId] : [])));
     const found = term ? all.filter((row) => linked.has(row.discordId) || matchesSearch(term, row.name, row.discordId)) : all;
     const slice = pageSlice(found.length, page, pageSize);
-    const discordName = discordNames(ctx), accountName = accountNames(ctx);
-    const rows = await Promise.all(found.slice(slice.start, slice.end).map(async (row) => {
-      const admin = row.allowedBy.startsWith("discord:") ? row.allowedBy.slice("discord:".length) : null;
-      return {
-        discordId: row.discordId, name: await discordName(row.discordId), allowedAt: row.allowedAt,
-        // An import may not know who allowed a teacher: "discord:" without an id.
-        allowedBy: admin !== null ? { via: "discord" as const, name: admin ? (await discordName(admin)) ?? admin : null } : { via: "dashboard" as const, name: await accountName(row.allowedBy) },
-      };
-    }));
+    const rows = await teacherRows(ctx, found.slice(slice.start, slice.end));
     return { rows, all: all.length, total: found.length, page: slice.page, pageSize: slice.pageSize, pageCount: slice.pageCount };
   },
 });
+
+function teacherRows(ctx: QueryCtx, teachers: Doc<"gogoTeachers">[]) {
+  const discordName = discordNames(ctx), accountName = accountNames(ctx);
+  return Promise.all(teachers.map(async (row) => {
+    const admin = row.allowedBy.startsWith("discord:") ? row.allowedBy.slice("discord:".length) : null;
+    return {
+      discordId: row.discordId, name: await discordName(row.discordId), allowedAt: row.allowedAt,
+      // An import may not know who allowed a teacher: "discord:" without an id.
+      allowedBy: admin !== null ? { via: "discord" as const, name: admin ? (await discordName(admin)) ?? admin : null } : { via: "dashboard" as const, name: await accountName(row.allowedBy) },
+    };
+  }));
+}
 
 /**
  * Owners and moderators: members found by their name or their Discord username (#673) who linked Discord, joined the
@@ -257,16 +264,20 @@ export const removeTeacher = mutation({
  * the channels changed while a tab or search is on, which stay on it so the rows don't shift under the pointer. `now`
  * comes from the page, rounded to its minute, so a pause that ends moves its channel off Dijeda while the page is open.
  */
-export const channels = query({
+export const channels = pagedQuery({
   args: {
     search: v.string(), show: v.union(...channelFilters.map((value) => v.literal(value))), keep: v.array(v.string()), now: v.number(),
     page: v.number(), pageSize: v.number(),
   },
-  handler: async (ctx, { search, show, keep, now, page, pageSize }) => {
+  load: async (ctx) => {
     await requirePermission(ctx, "gogo.manage");
     const state = await gogoState(ctx);
     const all = (await ctx.db.query("gogoChannels").collect()).filter((row) => !row.gone)
       .sort((a, b) => (a.category ?? "").localeCompare(b.category ?? "", "id") || a.position - b.position);
+    return { configured: state.channelsConfigured, all };
+  },
+  legacy: async (_, { configured, all }) => ({ configured, channels: all.map(channelView) }),
+  page: async (_, { configured, all }, { search, show, keep, now, page, pageSize }) => {
     const term = search.trim().slice(0, 80).replace(/^#/, "");
     const found = all.filter((row) => matchesSearch(term, row.name, row.category));
     const counts = Object.fromEntries(channelFilters.map((value) => [value, found.filter((row) => inChannelFilter(row, value, now)).length])) as Record<ChannelFilter, number>;
@@ -274,15 +285,18 @@ export const channels = query({
     const matching = found.filter((row) => inChannelFilter(row, show, now) || kept.has(row.channelId));
     const slice = pageSlice(matching.length, page, pageSize);
     return {
-      configured: state.channelsConfigured, all: all.length, counts,
-      rows: matching.slice(slice.start, slice.end).map((row) => ({
-        channelId: row.channelId, name: row.name, category: row.category ?? null, envChat: row.envChat,
-        reads: row.reads, chimes: row.chimes, liveliness: row.liveliness, paused: row.paused, pausedUntil: row.pausedUntil ?? null,
-      })),
+      configured, all: all.length, counts, rows: matching.slice(slice.start, slice.end).map(channelView),
       total: matching.length, page: slice.page, pageSize: slice.pageSize, pageCount: slice.pageCount,
     };
   },
 });
+
+function channelView(row: Doc<"gogoChannels">) {
+  return {
+    channelId: row.channelId, name: row.name, category: row.category ?? null, envChat: row.envChat,
+    reads: row.reads, chimes: row.chimes, liveliness: row.liveliness, paused: row.paused, pausedUntil: row.pausedUntil ?? null,
+  };
+}
 
 const onOff = (value: boolean) => (value ? "on" : "off");
 

@@ -28,8 +28,13 @@ it("keeps null, ordinary ids, and field errors distinct from transport failures"
     .mockResolvedValueOnce(Response.json(data, { status: 400 })).mockRejectedValueOnce(new Error("offline"));
   expect(await request(api.auth.viewer, {})).toBeNull();
   expect((await request(api.auth.viewer, {}))?.id).toBe("member");
-  await expect(request(api.auth.viewer, {})).rejects.toMatchObject({ data });
+  await expect(request(api.auth.viewer, {})).rejects.toMatchObject({ data, status: 400 });
   await expect(request(api.auth.viewer, {})).rejects.toThrow("offline");
+});
+
+it("keeps the status of a plain-text gateway error for the upload retry decision", async () => {
+  send.mockResolvedValueOnce(new Response("Gateway unavailable", { status: 503 }));
+  await expect(request(api.auth.viewer, {})).rejects.toMatchObject({ status: 503 });
 });
 
 it.each([undefined, "file:///tmp/", "https://api.example.test/other"])('refuses an invalid API origin %s', async (url) => {

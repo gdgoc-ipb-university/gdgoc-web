@@ -13,14 +13,14 @@ export function eden() {
   }) satisfies Routes;
 }
 
-type Result<T> = { data: T; error: null } | { data: null; error: { value: unknown } };
+type Result<T> = { data: T; error: null } | { data: null; error: { value: unknown; status?: number } };
 export function unwrap<T>(result: Result<T>): T {
   if (!result.error) return result.data;
-  const data = result.error.value;
+  const { value: data, status } = result.error;
   if (data && typeof data === "object" && "code" in data && "message" in data && typeof data.message === "string") {
-    throw Object.assign(new Error(data.message), { data });
+    throw Object.assign(new Error(data.message), { data, status });
   }
-  throw data instanceof Error ? data : new Error("API request failed");
+  throw Object.assign(data instanceof Error ? data : new Error("API request failed"), { status });
 }
 
 // PORTING.md: Postgres documents have id/creationTime and null for absent optional columns. Keep deliberate

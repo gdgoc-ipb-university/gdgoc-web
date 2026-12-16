@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { putFile } from "@/lib/upload";
 import axe from "axe-core";
 import { getFunctionName, type FunctionReference } from "convex/server";
 import { techLeague } from "@/lib/tech-league";
@@ -172,6 +173,62 @@ describe("the captain's form", () => {
     press(/^Hapus Proposal Teknis/);
     expect(section().textContent).not.toContain("Proposal Tim Hujan.pdf");
     expect(calls).toHaveLength(2);
+  });
+
+  it("keeps the file and progress through backoff, then checks the same upload without a second grant", async () => {
+    vi.useFakeTimers({ toFake: ["Date", "setTimeout", "clearTimeout"] });
+    at("2026-12-22T10:00:00+07:00");
+    const selected = new File(["%PDF-1.7"], "proposal.pdf", { type: "application/pdf" });
+    const pending = Promise.withResolvers<unknown>();
+    answers["leagueUploads:request"] = () => ({ uploadId: "first", url: "https://bucket.example/first" });
+    answers["leagueUploads:confirm"] = () => pending.promise;
+    const attempts: Blob[] = [];
+    vi.mocked(putFile).mockImplementationOnce(async (_url, body, _type, progress) => {
+      attempts.push(body); progress(0.6); throw Object.assign(new Error(), { status: 0 });
+    }).mockImplementationOnce(async (_url, body) => { attempts.push(body); throw Object.assign(new Error(), { status: 502 }); })
+      .mockImplementationOnce(async (_url, body, _type, progress) => { attempts.push(body); progress(1); });
+    show();
+    await act(async () => { choose(/^Proposal Teknis/, selected); });
+    expect(section().textContent).toContain("Mencoba lagi (1/3)");
+    expect(screen.getByRole("progressbar").getAttribute("value")).toBe("0.6");
+    await act(() => vi.advanceTimersByTimeAsync(1000));
+    expect(section().textContent).toContain("Mencoba lagi (2/3)");
+    await act(() => vi.advanceTimersByTimeAsync(1999));
+    expect(attempts).toHaveLength(2);
+    await act(() => vi.advanceTimersByTimeAsync(1));
+    expect(attempts.every((file) => file === selected)).toBe(true);
+    expect(section().textContent).toContain("Berkas sedang diperiksa");
+    expect((screen.getByLabelText(/^Proposal Teknis/) as HTMLInputElement).disabled).toBe(true);
+    await act(async () => pending.resolve({ file: stored("proposal") }));
+    expect(section().textContent).toContain("proposal.pdf · 1,2 MB");
+    expect(calls.map(([name]) => name)).toEqual(["leagueUploads:request", "leagueUploads:confirm"]);
+  });
+
+  it("lets the captain retry a lost confirmation without reselecting or sending the file again", async () => {
+    vi.useFakeTimers({ toFake: ["Date", "setTimeout", "clearTimeout"] });
+    at("2026-12-22T10:00:00+07:00");
+    answers["leagueUploads:request"] = () => ({ uploadId: "sent", url: "https://bucket.example/put" });
+    answers["leagueUploads:confirm"] = () => { throw new TypeError("offline"); };
+    show();
+    await act(async () => { choose(/^Proposal Teknis/, new File(["%PDF"], "proposal.pdf", { type: "application/pdf" })); });
+    await act(() => vi.advanceTimersByTimeAsync(7000));
+    expect(calls.slice(1)).toEqual(Array(4).fill(["leagueUploads:confirm", { uploadId: "sent" }]));
+    answers["leagueUploads:confirm"] = () => ({ file: stored("proposal") });
+    await act(async () => { press(/Coba lagi tanpa memilih ulang/); });
+    expect(calls.at(-1)).toEqual(["leagueUploads:confirm", { uploadId: "sent" }]);
+    expect(puts).toHaveLength(1);
+    expect(section().textContent).toContain("proposal.pdf · 1,2 MB");
+    expect(within(section()).queryByRole("alert")).toBeNull();
+  });
+
+  it.each([403, 409, 429])("does not retry a %i refusal or submit the form", async (status) => {
+    answers["leagueUploads:request"] = () => { throw Object.assign(new Error(), { status, data: { message: "Ditolak." } }); };
+    show();
+    choose(/^Proposal Teknis/, new File(["%PDF"], "proposal.pdf", { type: "application/pdf" }));
+    await waitFor(() => expect(alerts()).toEqual(["Ditolak."]));
+    expect(calls).toHaveLength(1);
+    expect(puts).toEqual([]);
+    expect(section().textContent).not.toContain("Coba lagi tanpa memilih ulang");
   });
 
   it("refuses a wrong type or size in the browser, and shows what the server refused, under the field", async () => {

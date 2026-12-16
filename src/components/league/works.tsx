@@ -16,6 +16,7 @@ import { pesertaHref } from "@/lib/league-peserta";
 import type { LeagueTrack } from "@/lib/league-team";
 import { wibLabel } from "@/lib/league-time";
 import { putFile } from "@/lib/upload";
+import { transientUploadError, uploadStep } from "@/lib/league-upload";
 
 type Submission = NonNullable<FunctionReturnType<typeof api.leagueSubmissions.current>>;
 type Works = Pick<NonNullable<Submission["final"]>, "links" | "files">;
@@ -190,40 +191,66 @@ function FileItem({ field, file, ready, disabled, sameAs, onChange, onBusy }: { 
   const request = useAction(api.leagueUploads.request);
   const confirm = useAction(api.leagueUploads.confirm);
   const [progress, setProgress] = useState<number | "checking" | null>(null);
+  const [waiting, setWaiting] = useState(0);
+  const [retry, setRetry] = useState<(() => void) | null>(null);
+  const active = useRef<AbortController | null>(null);
+  useEffect(() => () => active.current?.abort(), []);
   const [error, setError] = useState("");
   const id = `league-work-${field.key}`;
   const busy = progress !== null;
 
-  async function upload(input: HTMLInputElement) {
+  async function upload(input: HTMLInputElement, sent?: Id<"leagueUploads">) {
     const chosen = input.files?.[0];
-    if (!chosen || busy) return;
+    if (!chosen || active.current) return;
+    setRetry(null);
     const type = declaredType(field, chosen.name, chosen.type);
     const problem = fileProblem(field, type, chosen.size);
     setError(problem ?? "");
     if (problem) { input.value = ""; return; }
-    setProgress(0); onBusy(true);
+    active.current = new AbortController();
+    const { signal } = active.current;
+    setProgress(sent ? "checking" : 0); onBusy(true);
+    let keep = false;
     try {
-      const { uploadId, url } = await request({ field: field.key, name: chosen.name, type, size: chosen.size });
-      await putFile(url, chosen, type, setProgress);
-      setProgress("checking");
-      const result = await confirm({ uploadId });
+      if (!sent) {
+        const { uploadId, url } = await uploadStep(() => request({ field: field.key, name: chosen.name, type, size: chosen.size }), signal, setWaiting);
+        await uploadStep(() => putFile(url, chosen, type, setProgress, signal), signal, setWaiting);
+        sent = uploadId;
+        setProgress("checking");
+      }
+      const uploadId = sent;
+      const result = await uploadStep(() => confirm({ uploadId }), signal, setWaiting);
+      if (signal.aborted) return;
       if (result.file) onChange(result.file); else setError(result.error ?? "Berkas ini ditolak. Unggah ulang.");
-    } catch (cause) { setError(cause instanceof Error && !("data" in cause) && cause.message.startsWith("Unggahan") ? cause.message : readableError(cause)); } finally { setProgress(null); onBusy(false); input.value = ""; }
+    } catch (cause) {
+      if (signal.aborted) return;
+      keep = transientUploadError(cause);
+      if (keep) setRetry(() => () => void upload(input, sent));
+      setError(cause instanceof Error && !("data" in cause) && cause.message.startsWith("Unggahan") ? cause.message : readableError(cause));
+    } finally {
+      active.current = null;
+      if (!signal.aborted) {
+        setProgress(null); setWaiting(0); onBusy(false);
+        if (!keep) input.value = "";
+      }
+    }
   }
 
   return <div className="app-field league-work-file">
     <label htmlFor={id}>{field.label} {field.required && required}</label>
     {file && <p className="league-work-stored"><span>{file.name} · {megabytes(file.size)} · diunggah {wibLabel(file.uploadedAt)}</span>
       <Download file={file} label={field.label} />
-      <button type="button" className="text-button league-danger" aria-label={`Hapus ${field.label}`} disabled={busy || disabled} onClick={() => { setError(""); onChange(undefined); }}>Hapus</button></p>}
+      <button type="button" className="text-button league-danger" aria-label={`Hapus ${field.label}`} disabled={busy || disabled} onClick={() => { setError(""); setRetry(null); onChange(undefined); }}>Hapus</button></p>}
     <input id={id} type="file" accept={acceptOf(field)} disabled={!ready || busy || disabled} onChange={(event) => void upload(event.target)}
       aria-invalid={Boolean(error || sameAs)} aria-describedby={`${id}-hint${sameAs ? ` ${id}-same` : ""}${error ? ` ${id}-error` : ""}`} />
     <p className="field-hint" id={`${id}-hint`}>{fileRule(field)}. {field.hint}{file && " Memilih berkas baru mengganti yang ini."}</p>
     {busy && <p className="league-work-progress" role="status">
       <progress aria-label={`Unggahan ${field.label}`} max={1} value={progress === "checking" ? 1 : progress} />
-      <span>{progress === "checking" ? "Memeriksa berkas…" : `Mengunggah… ${Math.round(progress * 100)}%`}</span>
+      <span>{waiting ? `Koneksi terganggu. Mencoba lagi (${waiting}/3)…`
+        : progress === "checking" ? "Berkas sedang diperiksa. Tunggu hasilnya di sini." : `Mengunggah… ${Math.round(progress * 100)}%`}</span>
     </p>}
     {sameAs && <p className="field-error" id={`${id}-same`} role="alert">Berkas ini sama persis dengan {sameAs}. Tiap butir perlu berkasnya sendiri.</p>}
     {error && <p className="field-error" id={`${id}-error`} role="alert">{error}</p>}
+    {retry && <button type="button" className="text-button" disabled={disabled} onClick={retry}>Coba lagi tanpa memilih ulang</button>}
   </div>;
 }

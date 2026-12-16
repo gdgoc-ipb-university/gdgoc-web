@@ -27,15 +27,17 @@ export function putFile(url: string, file: Blob, type: string, onProgress: (frac
   return new Promise<void>((resolve, reject) => {
     if (signal?.aborted) return reject(signal.reason);
     const request = new XMLHttpRequest();
-    const failed = () => reject(new Error("Unggahan gagal. Periksa koneksi, lalu coba lagi."));
+    const failed = () => reject(Object.assign(new Error("Unggahan gagal. Periksa koneksi, lalu coba lagi."), { status: request.status }));
     request.open("PUT", url);
     request.setRequestHeader("Content-Type", type);
     if (createOnly) request.setRequestHeader("If-None-Match", "*");
     request.upload.onprogress = (event) => { if (event.lengthComputable) onProgress(event.loaded / event.total); };
     request.onload = () => request.status >= 200 && request.status < 300 ? resolve() : failed();
-    request.onerror = failed;
+    request.onerror = request.ontimeout = failed;
     request.onabort = () => reject(new DOMException("Unggahan dibatalkan.", "AbortError"));
-    signal?.addEventListener("abort", () => request.abort(), { once: true });
+    const cancel = () => request.abort();
+    signal?.addEventListener("abort", cancel, { once: true });
+    request.onloadend = () => signal?.removeEventListener("abort", cancel);
     request.send(file);
   });
 }

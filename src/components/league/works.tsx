@@ -108,8 +108,8 @@ export function WorksForm({ track, submission, verification, onSaved, onCancel }
   // One file in two items (the same SHA-256) is almost always a slip, so each item says so and the save waits.
   const same = duplicateFiles(chosen.filter((file) => !file.checking));
   const action = opened.edit ? "Simpan perubahan" : "Kumpulkan karya";
-  // Only advance the edit base if the very hand-in we opened just earned its receipt.
-  const published = submission.final?.submittedAt === opened.pendingAt && submission.final.version === opened.base + 1;
+  // The pending form or an earlier passing fallback can earn the next receipt while we edit.
+  const published = opened.pendingAt !== null && submission.final?.version === opened.base + 1 && submission.final.submittedAt <= opened.pendingAt;
   const base = published ? opened.base + 1 : opened.base;
   const stale = (submission.final?.version ?? 0) !== base;
 

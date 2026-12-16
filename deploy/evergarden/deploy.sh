@@ -12,13 +12,17 @@
 #
 # A host's settings come from ~/.config/gdgoc-web/deploy.env; without one, they are production's (README.md).
 # A deploy unpacks the commit into its own directory under builds/, installs and builds it
-# there while the live build keeps serving, pushes the Convex functions when anything they are
-# built from (FUNCTION_PATHS) changed since the last push, switches the `current` link, restarts
-# gdgoc-web.service and checks both hosts. A failed check switches back. This is the order
-# `convex deploy --cmd 'pnpm build'` used on Vercel: build, push, go live.
+# there while the live build keeps serving, switches the `current` link, restarts gdgoc-web.service
+# and checks both hosts. A failed check switches back. The build is for one backend (GDGOC_WEB_BACKEND):
+# Elysia's, the default since the 16 December 2026 switch (ADR 0026), is built as prepare-cutover.sh
+# builds it and never pushes Convex functions. Convex's pushes the functions when anything they are built
+# from (FUNCTION_PATHS) changed since the last push, before going live, the order `convex deploy --cmd
+# 'pnpm build'` used on Vercel. A deploy never changes the live build's backend: gdgoc-api's
+# tools/cutover/web.sh does that.
 #
-# Rollback and forward only switch the link: they never push Convex functions. After either,
-# or after deploying a commit that is not the branch's tip, the timer holds until the branch moves.
+# Rollback and forward only switch the link, between builds of the host's backend: they never push Convex
+# functions. After either, or after deploying a commit that is not the branch's tip, the timer holds until
+# the branch moves.
 set -euo pipefail
 
 # The value of NAME in an env file, without quotes; empty when missing. Never printed.
@@ -62,6 +66,9 @@ SITE_HOST=$(setting SITE_HOST www.gdgocipb.com)
 LEAGUE_HOST=$(setting LEAGUE_HOST league.gdgocipb.com)
 # The GitHub deployment environment, which also opens each incident message: Production or Staging.
 ENVIRONMENT=$(setting ENVIRONMENT Production)
+# The backend the frontend is built for: elysia (gdgoc-api, at API_URL) or convex (ADR 0025, ADR 0026).
+BACKEND=$(setting BACKEND elysia)
+API_URL=$(setting API_URL "https://api.${SITE_HOST#www.}")
 # Where this host's units sit in the repository, for the warning when a deploy ships new ones.
 UNITS=$(setting UNITS deploy/evergarden)
 # The host's name, for incident messages and GitHub deployments, so they name the machine to look at (#447).
@@ -80,14 +87,31 @@ short() { git_ log -1 --format='%h %s' "$1" 2>/dev/null || echo "${1:0:7}"; }
 
 live_build() { readlink "$ROOT/current" 2>/dev/null || true; }
 live_commit() { cat "$ROOT/current/.deploy-commit" 2>/dev/null || true; }
+# A build's backend, from the .backend file this script and prepare-cutover.sh write; older builds are Convex's.
+backend_of() {
+  local backend
+  backend=$(cat "$1/.backend" 2>/dev/null || true)
+  printf '%s' "${backend:-convex}"
+}
 
-# Kept builds, oldest first; `finished` limits them to builds that have passed a health check.
+# Kept builds, oldest first by when each was unpacked (its .deploy-commit), since the cutover pair's names
+# carry no time. `finished` limits them to builds that have passed a health check; a second argument, to
+# builds for that backend.
 builds() {
   local dir
   for dir in "$ROOT"/builds/*/; do
     [[ -d $dir ]] || continue
-    [[ ${1:-} != finished || -f $dir.deploy-ok ]] && basename "$dir"
-  done | sort
+    [[ ${1:-} != finished || -f $dir.deploy-ok ]] || continue
+    [[ -z ${2:-} || $(backend_of "$dir") == "$2" ]] || continue
+    printf '%s %s\n' "$(stat -c %Y "$dir.deploy-commit" 2>/dev/null || echo 0)" "$(basename "$dir")"
+  done | sort -k1,1n -k2,2 | cut -d' ' -f2
+}
+
+# Half of the cutover pair, <sha>-convex and <sha>-elysia from prepare-cutover.sh: gdgoc-api's
+# tools/cutover/web.sh needs both to switch back to Convex, so pruning leaves them to an operator.
+cutover_pair() {
+  [[ $1 =~ ^([0-9a-f]{40})-(convex|elysia)$ ]] &&
+    [[ -d $ROOT/builds/${BASH_REMATCH[1]}-convex && -d $ROOT/builds/${BASH_REMATCH[1]}-elysia ]]
 }
 
 fetch() {
@@ -206,12 +230,15 @@ activate() {
   return 1
 }
 
+# Keeps the newest KEEP builds besides the cutover pair, the pair, the live build and $1, the one live
+# before this deploy.
 prune() {
-  local live keep name
+  local previous=$1 live keep name
   live=$(basename "$(live_build)")
-  keep=$(builds | tail -n "$KEEP")
+  keep=$(for name in $(builds); do cutover_pair "$name" || echo "$name"; done | tail -n "$KEEP")
   for name in $(builds); do
-    [[ $name == "$live" ]] && continue
+    [[ $name == "$live" || $name == "$previous" ]] && continue
+    cutover_pair "$name" && continue
     grep -qxF "$name" <<<"$keep" && continue
     rm -rf "${ROOT:?}/builds/$name"
   done
@@ -282,18 +309,50 @@ push_functions() {
   esac
 }
 
+# The Elysia build's environment, as prepare-cutover.sh builds it: only the backend, the API's origin and the
+# four public origins, read from web.env as data, so no private value reaches the build.
+elysia_env() {
+  local name value
+  ELYSIA_ENV=(env -i "HOME=$HOME" "PATH=$PATH" NEXT_PUBLIC_BACKEND=elysia "NEXT_PUBLIC_API_URL=$API_URL")
+  for name in NEXT_PUBLIC_SITE_URL NEXT_PUBLIC_LEAGUE_URL NEXT_PUBLIC_CONVEX_URL NEXT_PUBLIC_CONVEX_SITE_URL; do
+    value=$(env_value "$name" "$WEB_ENV")
+    [[ -n $value ]] || { echo "no $name in $WEB_ENV" >&2; return 1; }
+    ELYSIA_ENV+=("$name=$value")
+  done
+}
+
 deploy() {
-  local commit=$1 name dir live
+  local commit=$1 name dir live previous build
   live=$(live_commit)
+  previous=$(live_build)
   name=$(date -u +%Y%m%dT%H%M%SZ)-${commit:0:12}
   dir=$ROOT/builds/$name
-  echo "deploying $(short "$commit") (live: ${live:0:7})"
+  echo "deploying $(short "$commit") for $BACKEND (live: ${live:0:7})"
+
+  # Switching backends is gdgoc-api's tools/cutover/web.sh's alone, and after it the Convex functions are frozen.
+  if [[ -n $previous && $(backend_of "$ROOT/current") != "$BACKEND" ]]; then
+    fail "$commit" "" "the backend check: the live build is for $(backend_of "$ROOT/current"), GDGOC_WEB_BACKEND is $BACKEND"
+  fi
+  if [[ $BACKEND == convex && $(cat "$STATE/functions" 2>/dev/null) == frozen ]]; then
+    fail "$commit" "" "the functions check: the Convex functions are frozen since the switch to Elysia"
+  fi
+  if [[ $BACKEND == elysia ]]; then
+    elysia_env || fail "$commit" "" "the Elysia build settings"
+    build=("${ELYSIA_ENV[@]}")
+  else
+    build=(env -u NODE_ENV)
+  fi
   gh_start "$commit" "${HOST_LABEL}, ${commit:0:7}"
 
   mkdir -p "$dir"
   git_ archive --format=tar "$commit" | tar -x -C "$dir"
   echo "$commit" >"$dir/.deploy-commit"
-  ln -s "$WEB_ENV" "$dir/.env.production.local"
+  echo "$BACKEND" >"$dir/.backend"
+  # A Convex build reads the public settings, and its server the private ones, from web.env. An Elysia build
+  # has no env file: its server's come from gdgoc-web.service, as for the cutover pair (README.md).
+  if [[ $BACKEND == convex ]]; then
+    ln -s "$WEB_ENV" "$dir/.env.production.local"
+  fi
   # Next's build cache from the live build, when there is one, so the build starts warm.
   if [[ -d $ROOT/current/.next/cache ]]; then
     mkdir -p "$dir/.next" && cp -a "$ROOT/current/.next/cache" "$dir/.next/" || true
@@ -304,10 +363,15 @@ deploy() {
   (unset NODE_ENV; CI=true pnpm install --frozen-lockfile --reporter=append-only) || fail "$commit" "$name" "install"
   # The scope is its own unit, so its output goes through cat to stay in this service's log.
   systemd-run --user --scope --quiet -p MemoryMax=3500M -p MemorySwapMax=0 \
-    env -u NODE_ENV NODE_OPTIONS=--max-old-space-size=2560 NEXT_TELEMETRY_DISABLED=1 pnpm exec next build 2>&1 | cat ||
+    "${build[@]}" NODE_OPTIONS=--max-old-space-size=2560 NEXT_TELEMETRY_DISABLED=1 pnpm exec next build 2>&1 | cat ||
     fail "$commit" "$name" "next build"
 
-  if needs_functions_push "$commit"; then
+  if [[ $BACKEND == elysia ]]; then
+    # The compiled auth route must forward to the API, with no public setting at run time (prepare-cutover.sh).
+    env -i "HOME=$HOME" "PATH=$PATH" node deploy/evergarden/verify-cutover.mjs "$API_URL" </dev/null ||
+      fail "$commit" "$name" "the auth route probe"
+    echo "backend elysia: the Convex functions stay as they are ($(cat "$STATE/functions" 2>/dev/null || echo unknown))"
+  elif needs_functions_push "$commit"; then
     echo "${FUNCTION_PATHS[*]} changed since $(cut -c1-7 "$STATE/functions" 2>/dev/null || echo 'an unknown push'); pushing functions"
     push_functions "$commit" || fail "$commit" "$name" "Convex functions push"
     echo "$commit" >"$STATE/functions"
@@ -327,22 +391,22 @@ deploy() {
   record deployed "$commit" "$name"
   gh_status success "Live on ${HOST_LABEL}"
   update_hold
-  prune
+  prune "$(basename "$previous")"
   echo "deployed $(short "$commit") as builds/$name"
   warn_on_changed_install
 }
 
-# Switches to the finished build before (-1) or after (+1) the live one. No Convex push.
+# Switches to the finished build for this host's backend before (-1) or after (+1) the live one. No Convex push.
 step() {
   local offset=$1 live builds i target commit status=0
   live=$(basename "$(live_build)")
-  mapfile -t builds < <(builds finished)
+  mapfile -t builds < <(builds finished "$BACKEND")
   target=
   for i in "${!builds[@]}"; do
     [[ ${builds[$i]} == "$live" ]] || continue
     ((i + offset >= 0 && i + offset < ${#builds[@]})) && target=${builds[$((i + offset))]}
   done
-  [[ -n $target ]] || { echo "no finished build $([[ $offset == -1 ]] && echo before || echo after) $live; kept: ${builds[*]:-none}" >&2; exit 1; }
+  [[ -n $target ]] || { echo "no finished $BACKEND build $([[ $offset == -1 ]] && echo before || echo after) $live; kept: ${builds[*]:-none}" >&2; exit 1; }
   commit=$(cat "$ROOT/builds/$target/.deploy-commit")
   echo "switching from $live to $target ($(short "$commit"))"
   gh_start "$commit" "${HOST_LABEL}, ${commit:0:7} ($2)"
@@ -361,7 +425,8 @@ step() {
 
 status() {
   local name
-  echo "live:      $(live_build) $(short "$(live_commit)")"
+  echo "live:      $(live_build) $(short "$(live_commit)"), for $(backend_of "$ROOT/current")"
+  echo "backend:   $BACKEND"
   printf '%-10s %s\n' "$BRANCH:" "$(short "$(git_ rev-parse "refs/remotes/origin/$BRANCH" 2>/dev/null)")"
   echo "functions: $(short "$(cat "$STATE/functions" 2>/dev/null)")"
   [[ -f $STATE/hold ]] && echo "hold:      until $BRANCH moves past $(cut -c1-7 "$STATE/hold")"
@@ -393,6 +458,7 @@ show_config() {
     root: "$ROOT" \
     state: "$STATE" \
     service: "$SERVICE on 127.0.0.1:$PORT" \
+    backend: "$BACKEND$([[ $BACKEND == elysia ]] && echo ", API $API_URL, never pushes Convex functions")" \
     checks: "$SITE_HOST/ $SITE_HOST/api/auth/get-session $LEAGUE_HOST/" \
     web.env: "$WEB_ENV, INCIDENT_WEBHOOK_URL $(have "$(env_value INCIDENT_WEBHOOK_URL "$WEB_ENV")")" \
     convex: "$convex, from $CONVEX_ENV" \
@@ -405,6 +471,8 @@ main() {
   local tip commit
   [[ $CONVEX_PUSH == self-hosted || $CONVEX_PUSH == cloud-dev ]] ||
     { echo "GDGOC_WEB_CONVEX_PUSH is self-hosted or cloud-dev, not \"$CONVEX_PUSH\"" >&2; exit 2; }
+  [[ $BACKEND == elysia || $BACKEND == convex ]] ||
+    { echo "GDGOC_WEB_BACKEND is elysia or convex, not \"$BACKEND\"" >&2; exit 2; }
   case ${1:-auto} in
     auto)
       lock now || exit 0
@@ -426,7 +494,7 @@ main() {
     forward) lock wait; fetch >/dev/null; step 1 forward ;;
     status) status ;;
     config) show_config ;;
-    *) sed -n '2,21p' "$0" | sed 's/^# \{0,1\}//' >&2; exit 2 ;;
+    *) sed -n '2,25p' "$0" | sed 's/^# \{0,1\}//' >&2; exit 2 ;;
   esac
 }
 

@@ -393,16 +393,63 @@ describe("what was handed in", () => {
     expect(within(section()).queryByRole("button", { name: /Kumpulkan karya/ })).toBeNull();
   });
 
-  it("locks a pending replacement and keeps the old receipt with a reason if it fails", () => {
-    const verification = { submittedAt: Date.now(), error: null };
+  it("keeps the old receipt and the reason if a pending replacement fails", () => {
+    const verification = { submittedAt: Date.now(), error: null, form: { files: softwareFiles, links: softwareLinks } };
     const view = show(mine(), handed({ verification }));
     expect(section().textContent).toContain("Karya ini tetap berlaku sampai perubahan lolos pemeriksaan.");
-    expect(within(section()).queryByRole("button", { name: "Ubah karya" })).toBeNull();
+    expect(within(section()).getByRole("button", { name: "Ubah formulir" })).toBeTruthy();
     queries["leagueSubmissions:current"] = handed({ verification: { ...verification, error: "Poster terlalu kecil." } });
     view.rerender(<PesertaShell><PesertaWorks /></PesertaShell>);
     expect(alerts()[0]).toContain("Poster terlalu kecil. Karya sebelumnya tetap berlaku.");
     expect(section().textContent).toContain(final.receipt);
     expect(within(section()).getByRole("button", { name: "Ubah karya" })).toBeTruthy();
+  });
+
+  it.each([false, true])("recovers accepted files and edited links, never the refused poster (previous receipt: %s)", async (previous) => {
+    const passing = { ...stored("proposal", "proposal-baru.pdf"), uploadId: "u-baru" };
+    const links = [...softwareLinks.slice(0, 2), { field: "video", url: "https://youtu.be/perbaikan" }];
+    const verification = { submittedAt: Date.now(), error: "Poster terlalu kecil.", form: { files: [passing, softwareFiles[2]], links } };
+    show(mine(), previous ? handed({ verification }) : submission({ verification }));
+    if (previous) press("Ubah karya");
+    const form = within(section().querySelector("form")!);
+    expect(form.getByText(/proposal-baru.pdf/)).toBeTruthy();
+    expect(form.queryByRole("button", { name: "Unduh Poster karya" })).toBeNull();
+    expect((form.getByLabelText(/^Tautan video demonstrasi/) as HTMLInputElement).value).toBe(links[2].url);
+    expect((form.getByRole("checkbox") as HTMLInputElement).checked).toBe(false);
+    answers["leagueUploads:request"] = () => ({ uploadId: "u-fixed", url: "/put" });
+    answers["leagueUploads:confirm"] = () => ({ file: { ...stored("poster", "fixed.png"), uploadId: "u-fixed" } });
+    answers["leagueSubmissions:save"] = () => ({ pending: true, submittedAt: Date.now() });
+    await act(async () => { choose(/^Poster karya/, new File(["png"], "fixed.png", { type: "image/png" })); });
+    expect(puts).toHaveLength(1);
+    expect(calls).toHaveLength(2);
+    fireEvent.click(form.getByRole("checkbox"));
+    await act(async () => { press(previous ? /^Simpan perubahan/ : /^Kumpulkan karya/); });
+    expect(calls.at(-1)).toEqual(["leagueSubmissions:save", { base: previous ? 1 : 0, accepted: true, links, files: [
+      { field: "proposal", uploadId: "u-baru" }, { field: "poster", uploadId: "u-fixed" }, { field: "orisinalitas", uploadId: "u-orisinalitas" },
+    ] }]);
+  });
+
+  it.each([false, true])("lets a captain replace a pending hand-in even if it passes while editing (published: %s)", async (published) => {
+    const verification = { submittedAt: Date.now(), error: null, form: { files: softwareFiles, links: softwareLinks } };
+    const view = show(mine(), submission({ verification }));
+    press("Ubah formulir");
+    const url = "https://youtu.be/updated";
+    fireEvent.change(screen.getByLabelText(/^Tautan video demonstrasi/), { target: { value: url } });
+    if (published) {
+      queries["leagueSubmissions:current"] = handed({ final: { ...final, submittedAt: verification.submittedAt } });
+      view.rerender(<PesertaShell><PesertaWorks /></PesertaShell>);
+    }
+    fireEvent.click(screen.getByRole("checkbox"));
+    await act(async () => { press(/^Kumpulkan karya/); });
+    expect(calls).toEqual([["leagueSubmissions:save", expect.objectContaining({ base: published ? 1 : 0, links: [...softwareLinks.slice(0, 2), { field: "video", url }] })]]);
+  });
+
+  it("never renders the recovery form for a failed hand-in after close", () => {
+    at("2027-01-07T00:00:00+07:00");
+    show(mine(), submission({ verification: { submittedAt: Date.now() - 1, error: "Poster terlalu kecil.", form: { files: softwareFiles.slice(0, 1), links: softwareLinks } } }));
+    expect(section().querySelector("form")).toBeNull();
+    expect(alerts()[0]).toContain("Poster terlalu kecil.");
+    expect(section().textContent).not.toContain("kumpulkan ulang");
   });
 
   it("shows every member the time, the receipt number and each item, never a version number", async () => {

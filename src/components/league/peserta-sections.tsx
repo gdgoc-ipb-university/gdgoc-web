@@ -20,7 +20,7 @@ import { DocumentsBoard, KindHint } from "./documents";
 import { GuidebookLinks, LeagueGuidebooks, LeagueLinks } from "./links";
 import { usePeserta } from "./peserta";
 import { gogoMoods, PesertaArt } from "./peserta-art";
-import { WorksForm, WorksReceipt } from "./works";
+import { WorksForm, WorksReceipt, type Verification } from "./works";
 
 /**
  * Dashboard Peserta's sections beside Status Tim and Pendaftaran (#512). Dokumen takes each member's registration
@@ -119,7 +119,7 @@ export function PesertaWorks() {
   const book = team ? guidebookFor(team.track) : null;
   const fields = team ? leagueWorks[team.track] : [];
   const final = submission?.final ?? null;
-  const verification = (submission as typeof submission & { verification?: { submittedAt: number; error: string | null } | null })?.verification;
+  const verification = (submission as typeof submission & { verification?: Verification | null })?.verification;
   const pending = verification?.error === null;
   const [editing, setEditing] = useState(false);
   const heading = useRef<HTMLHeadingElement>(null);
@@ -136,7 +136,8 @@ export function PesertaWorks() {
     if (submission) seen.current = receipt;
   }, [editing, receipt, submission, team?.captain]);
   const status = pending ? "Sedang diperiksa" : final ? "Terkumpul" : state === "upcoming" ? `Dibuka ${dayLabel(techLeague.submission.opensAt)}` : state === "closed" ? "Tidak terkumpul" : "Dibuka";
-  const canWrite = Boolean(!pending && team && !team.withdrawnAt && registered && state === "open" && submission);
+  const canWrite = Boolean(team && !team.withdrawnAt && registered && state === "open" && submission && (!pending || verification.form));
+  const revising = Boolean(final || pending);
   return <Section id="peserta-karya-title" title="Pengumpulan karya" art={final ? gogoMoods.done : state === "open" ? leagueArt.objectHourglass : leagueArt.objectRocket} status={status}>
     <p>{state === "upcoming" ? `Timmu mengumpulkan karya dan posternya di sini. Pengumpulan ditutup ${closes}.`
       : state === "open" ? `Kumpulkan karya dan poster timmu di sini sebelum ${closes}. Jam server yang berlaku; terlambat satu menit pun ditolak.`
@@ -154,19 +155,19 @@ export function PesertaWorks() {
     </p>}
     {verification?.error && <p className="app-notice league-works-unsent" role="alert">
       <strong>Pemeriksaan gagal.</strong> {verification.error} {final ? "Karya sebelumnya tetap berlaku." : "Belum ada karya yang terkumpul."}
-      {canWrite && " Kapten bisa memperbaiki dan mengumpulkan ulang sebelum batas waktu."}
+      {canWrite && (verification.form ? " Berkas yang lolos tetap ada di formulir. Perbaiki lalu kumpulkan ulang sebelum batas waktu." : " Kapten bisa memperbaiki dan mengumpulkan ulang sebelum batas waktu.")}
     </p>}
     {team && submission && <WorksReceipt track={team.track} submission={submission} open={state === "open" && !team.withdrawnAt} captain={team.captain} pending={pending} />}
     {team?.withdrawnAt && <p className="app-notice" role="status"><strong>{team.name} sudah mengundurkan diri.</strong> Karya tidak bisa lagi dikumpulkan atau diubah.</p>}
     {team && submission && canWrite && (!team.captain ? !final && <p>Kapten timmu yang mengumpulkan karya. Belum ada yang dikumpulkan.</p>
-      : final && !editing ? <div className="league-actions league-works-again">
-        <button type="button" className="button button-quiet" onClick={() => setEditing(true)}>Ubah karya</button>
+      : revising && !editing ? <div className="league-actions league-works-again">
+        <button type="button" className="button button-quiet" onClick={() => setEditing(true)}>{pending ? "Ubah formulir" : "Ubah karya"}</button>
       </div> : <>
-        {final && <>
-          <h3 ref={heading} tabIndex={-1}>Ubah karya</h3>
-          <p>Ganti berkas atau tautan di bawah ini, lalu tekan Simpan perubahan. Batal mengembalikan semuanya seperti yang sudah terkumpul.</p>
+        {revising && <>
+          <h3 ref={heading} tabIndex={-1}>{pending ? "Ubah formulir" : "Ubah karya"}</h3>
+          {!verification && <p>Ganti berkas atau tautan di bawah ini, lalu tekan Simpan perubahan. Batal mengembalikan semuanya seperti yang sudah terkumpul.</p>}
         </>}
-        <WorksForm track={team.track} submission={submission} onSaved={() => setEditing(false)} onCancel={final ? () => setEditing(false) : undefined} />
+        <WorksForm track={team.track} submission={submission} verification={verification} onSaved={() => setEditing(false)} onCancel={revising ? () => setEditing(false) : undefined} />
       </>)}
     {team && state === "closed" && submission && !verification && !final && <p className="app-notice" role="status"><strong>Tidak ada karya yang terkumpul.</strong> {team.name} tidak mengumpulkan karya sampai batas waktu.</p>}
     {team && !pending && !(registered && state === "open") && !submission?.final && <>

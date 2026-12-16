@@ -166,7 +166,10 @@ a new request. After PUT succeeds only the upload ID is needed to check the resu
 **Elysia.** Once the server secures a private copy, the file can be included in Kumpulkan while it
 is still being checked. The captain must still submit the complete form. A pending acknowledgement
 shows the server's arrival time, not a receipt. Passing all checks issues a receipt at that time.
-A refusal names the problem and leaves any previous receipt in force. No edits after close.
+Before close the captain can replace a pending form. The last complete on-time save wins, not
+the last file check to finish. A refusal names the problem and leaves any previous receipt in
+force. The captain reopens the latest form with its links and accepted files, not a copy of the
+older receipt. Replace the refused file and explicitly save again. No edits after close.
 
 **Convex (frozen).** The original synchronous flow is described below.
 

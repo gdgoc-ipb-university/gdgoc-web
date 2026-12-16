@@ -22,6 +22,7 @@ import { transientUploadError, uploadStep } from "@/lib/league-upload";
 type Submission = NonNullable<FunctionReturnType<typeof api.leagueSubmissions.current>>;
 type Works = Pick<NonNullable<Submission["final"]>, "links" | "files">;
 type StoredFile = Works["files"][number] & { checking?: boolean };
+export type Verification = { submittedAt: number; error: string | null; form: Works | null };
 type Verdict = FunctionReturnType<typeof api.leagueUploads.confirm> & { checking?: boolean };
 const required = <span className="field-required" aria-hidden="true">*</span>;
 const noWorks: Works = { links: [], files: [] };
@@ -80,13 +81,18 @@ export function WorksReceipt({ track, submission, open, captain, pending }: { tr
  * which sends the whole form in one save. A refusal names the item. "Batal" drops the pending edits, and leaving the
  * page with pending edits asks first. Without a bucket (`uploadsReady` false) the file items say so.
  */
-export function WorksForm({ track, submission, onSaved, onCancel }: { track: LeagueTrack; submission: Submission; onSaved?: () => void; onCancel?: () => void }) {
+export function WorksForm({ track, submission, verification, onSaved, onCancel }: { track: LeagueTrack; submission: Submission; verification?: Verification | null; onSaved?: () => void; onCancel?: () => void }) {
   const save = useMutation(api.leagueSubmissions.save);
   const fields = leagueWorks[track];
   const book = guidebookFor(track);
   const links = fields.filter((field): field is LinkField => field.kind === "link");
-  // What the form opened on: the submission, or what a team saved before saving became one step and never handed in.
-  const [opened] = useState(() => ({ works: submission.final ?? submission.draft ?? noWorks, base: submission.final?.version ?? 0, edit: Boolean(submission.final) }));
+  // The latest attempted form takes precedence over the receipt. Never silently fill a rejected field
+  // from the previous version, or replace the captain's local edits on a live refresh.
+  const [opened] = useState(() => ({
+    works: verification?.form ?? submission.final ?? submission.draft ?? noWorks,
+    base: submission.final?.version ?? 0, edit: Boolean(submission.final),
+    pendingAt: verification?.error === null ? verification.submittedAt : null,
+  }));
   const [typed, setTyped] = useState<Record<string, string>>(() => Object.fromEntries(opened.works.links.map((item) => [item.field, item.url])));
   const [files, setFiles] = useState<Record<string, StoredFile | undefined>>(() => Object.fromEntries(opened.works.files.map((file) => [file.field, file])));
   const [errors, setErrors] = useState<Record<string, string>>({});
@@ -102,9 +108,10 @@ export function WorksForm({ track, submission, onSaved, onCancel }: { track: Lea
   // One file in two items (the same SHA-256) is almost always a slip, so each item says so and the save waits.
   const same = duplicateFiles(chosen.filter((file) => !file.checking));
   const action = opened.edit ? "Simpan perubahan" : "Kumpulkan karya";
-  // Another device saved while this form was open: its edits are on an older submission, so it says so at once and
-  // sends nothing (the server refuses such a save too).
-  const stale = (submission.final?.version ?? 0) !== opened.base;
+  // Only advance the edit base if the very hand-in we opened just earned its receipt.
+  const published = submission.final?.submittedAt === opened.pendingAt && submission.final.version === opened.base + 1;
+  const base = published ? opened.base + 1 : opened.base;
+  const stale = (submission.final?.version ?? 0) !== base;
 
   // Pending edits live only here, so leaving asks first: the browser's own question on reload or close, ours on a link.
   useEffect(() => {
@@ -139,7 +146,7 @@ export function WorksForm({ track, submission, onSaved, onCancel }: { track: Lea
     if (!accepted) { setError(`Centang pernyataan di atas tombol ${action}.`); return; }
     setBusy(true);
     try {
-      await save({ base: opened.base, accepted, links: links.map((field) => ({ field: field.key, url: value(field) })), files: chosen.map((file) => ({ field: file.field, uploadId: file.uploadId as Id<"leagueUploads"> })) });
+      await save({ base, accepted, links: links.map((field) => ({ field: field.key, url: value(field) })), files: chosen.map((file) => ({ field: file.field, uploadId: file.uploadId as Id<"leagueUploads"> })) });
       onSaved?.();
     } catch (cause) {
       const fromServer = serverErrors(cause);
@@ -165,7 +172,8 @@ export function WorksForm({ track, submission, onSaved, onCancel }: { track: Lea
       </div>)}
     <fieldset className="league-works-submit" disabled={busy}>
       <legend>{opened.edit ? "Simpan" : "Kumpulkan"}</legend>
-      <p>{opened.edit ? "Karya yang terkumpul baru berganti setelah kamu menekan Simpan perubahan. Sebelum itu, yang berlaku tetap yang sudah terkumpul."
+      <p>{verification?.error === null ? `Tekan ${action} untuk mengganti formulir yang sedang diperiksa. Yang berlaku adalah formulir terakhir yang diterima tepat waktu.`
+        : opened.edit ? "Karya yang terkumpul baru berganti setelah kamu menekan Simpan perubahan. Sebelum itu, yang berlaku tetap yang sudah terkumpul."
         : "Isian di atas baru tersimpan setelah kamu menekan Kumpulkan karya, jadi isi semua butir bertanda * dulu. Setelah terkumpul, karya masih bisa diubah sampai batas waktu."}</p>
       {submission.documentsMissing > 0 && <p className="app-notice league-works-unsent" role="status">
         <strong>Dokumen pendaftaran dulu.</strong> {submission.documentsMissing} dokumen anggota timmu belum diunggah. Karya baru bisa dikumpulkan setelah semuanya diunggah di <Link href={pesertaHref("dokumen")}>menu Dokumen</Link>.

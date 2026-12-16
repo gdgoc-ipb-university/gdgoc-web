@@ -215,3 +215,4 @@ Never force-push this branch, and never open a pull request from it.
 | `issue-876/exosai` | #876 Gogo on DeepSeek V4.1 Flash through ExosAI, `/privasi` and `/ketentuan` excerpts on phone and desktop | #877 |
 | `issue-878/elysia-backend-notice` | #878 the one-time Elysia backend notice, a centred modal like the member intake popup, on the www and league landings at 1440 × 900 and 390 × 844 (local Elysia build, placeholder API URL, no credentials) | #879 |
 | `issue-876/gogo-terms` | #876 Gogo’s providers and channel messages on `/ketentuan` at 360 and 1280 wide | #886 |
+| `issue-890/league-upload-retries` | #890 Karya form retry and verification states at 360 and 1280 wide | #891 |

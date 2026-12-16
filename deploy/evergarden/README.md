@@ -8,14 +8,15 @@ The frontend deploys itself on two hosts, with the same script and units, each f
 | Branch | `release` | `main` |
 | Published as | `www.gdgocipb.com`, `league.gdgocipb.com` and the apex, by the tunnel "Fatir Mitya" | `www.gdgocipb.space` and `league.gdgocipb.space`, by the tunnel on Tsukuru |
 | Server | `next start` on 127.0.0.1:3320 from `~/gdgoc-web-prod/current` | `next start` on 127.0.0.1:3104 from `~/gdgoc-web-staging/current` |
-| Convex functions go to | the self-hosted backend on `aws-dev`, through `https://convex.gdgocipb.com` | the Convex Cloud development deployment `proficient-bandicoot-256` |
+| Backend | Elysia (gdgoc-api at `https://api.gdgocipb.com`) since 16 December 2026; Convex frozen for the rollback ([Elysia releases](#elysia-releases)) | the script's default, Elysia at `https://api.gdgocipb.space`, unless its `deploy.env` says `GDGOC_WEB_BACKEND=convex` |
+| Convex functions go to (Convex builds only) | the self-hosted backend on `aws-dev`, through `https://convex.gdgocipb.com` | the Convex Cloud development deployment `proficient-bandicoot-256` |
 | Settings and units | none (the script's defaults) and the units in this directory | [`staging/`](staging/) |
 
 Production's frontend runs on Mitya since 26 November 2026 ([ADR 0016](../../docs/decisions/0016-production-on-mitya-and-aws.md)). From 18 November it ran on Evergarden, beside the Convex backend, which gave this directory its name ([ADR 0011](../../docs/decisions/0011-frontend-self-hosted-on-evergarden.md), [ADR 0013](../../docs/decisions/0013-frontend-on-evergarden-vercel-not-used.md)). Staging has followed `main` on its own since #465; before that someone ran `~/dev/gdgoc-web-refresh.sh` on Tsukuru by hand.
 
 | File | Installed as | Does |
 | --- | --- | --- |
-| `deploy.sh` | `~/.local/bin/gdgoc-web-deploy` | Fetches the branch, builds, pushes Convex functions when needed, switches, checks, rolls back |
+| `deploy.sh` | `~/.local/bin/gdgoc-web-deploy` | Fetches the branch, builds for the host's backend, pushes Convex functions when a Convex build needs them, switches, checks, rolls back |
 | `gdgoc-web.service` | `~/.config/systemd/user/` | `next start` from `<root>/current` |
 | `gdgoc-web-deploy.service` | `~/.config/systemd/user/` | Runs `gdgoc-web-deploy` once |
 | `gdgoc-web-deploy.timer` | `~/.config/systemd/user/` | Starts the deploy service every minute |
@@ -34,24 +35,37 @@ The script reads its settings from `~/.config/gdgoc-web/deploy.env`, one `NAME=v
 | `GDGOC_WEB_SITE_HOST`, `GDGOC_WEB_LEAGUE_HOST` | `www.gdgocipb.com`, `league.gdgocipb.com` | `www.gdgocipb.space`, `league.gdgocipb.space` | The hosts the health check asks for |
 | `GDGOC_WEB_ROOT` | `~/gdgoc-web-prod` | `~/gdgoc-web-staging` | Where the builds, `current` and the fetched repository live |
 | `GDGOC_WEB_PORT`, `GDGOC_WEB_SERVICE` | `3320`, `gdgoc-web.service` | `3104`, the same | The server to restart and check; they must match the installed `gdgoc-web.service` |
-| `GDGOC_WEB_ENV` | `~/credentials/gdgoc-web/web.env` | the same | The build environment, linked into each build as `.env.production.local`, and `INCIDENT_WEBHOOK_URL` |
+| `GDGOC_WEB_ENV` | `~/credentials/gdgoc-web/web.env` | the same | The build environment, linked into each Convex build as `.env.production.local`, the four public origins an Elysia build reads, and `INCIDENT_WEBHOOK_URL` |
+| `GDGOC_WEB_BACKEND` | `elysia` | the same | The backend the frontend is built for: `elysia` (gdgoc-api) or `convex`. A deploy refuses when it differs from the live build's, and a Convex deploy refuses while the functions are `frozen` ([Elysia releases](#elysia-releases)) |
+| `GDGOC_WEB_API_URL` | `https://api.gdgocipb.com` | `https://api.gdgocipb.space` | gdgoc-api's origin, built into an Elysia build as `NEXT_PUBLIC_API_URL`; by default `api.` and the site host without `www.` |
 | `GDGOC_WEB_CONVEX_PUSH` | `self-hosted` | `cloud-dev` | `self-hosted`: `convex deploy` with `CONVEX_SELF_HOSTED_URL` and `CONVEX_SELF_HOSTED_ADMIN_KEY`. `cloud-dev`: `convex deploy` with a development deploy key, `CONVEX_DEPLOY_KEY=dev:…`; the script refuses any other kind |
 | `GDGOC_WEB_CONVEX_ENV` | `~/credentials/convex/gdgoc-web-prod.env` | `~/credentials/convex/gdgoc-web-staging.env` | The file holding those credentials |
 | `GDGOC_WEB_UNITS` | `deploy/evergarden` | `deploy/evergarden/staging` | Where the reinstall warning finds this host's units and `deploy.env` |
 
-Both hosts share everything else: `FUNCTION_PATHS`, the build's 3500M memory cap with no swap, three kept builds, the 90-second health check, `~/.local/state/gdgoc-web/` for state, and `~/credentials/gdgoc-web/` for the deploy key and `github.env`. `gdgoc-web-deploy config` prints the settings a host deploys with and whether each credential is in place, without deploying; it names the Convex deployment and never prints a key.
+Both hosts share everything else: `FUNCTION_PATHS`, the build's 3500M memory cap with no swap, three kept builds besides the cutover pair, the 90-second health check, `~/.local/state/gdgoc-web/` for state, and `~/credentials/gdgoc-web/` for the deploy key and `github.env`. `gdgoc-web-deploy config` prints the settings a host deploys with and whether each credential is in place, without deploying; it names the Convex deployment and never prints a key.
 
 ## How a deploy works
 
 Every minute the timer fetches the branch. When its tip differs from the live build, the script:
 
-1. Unpacks the commit into `<root>/builds/<UTC time>-<commit>/` and links `~/credentials/gdgoc-web/web.env` there as `.env.production.local`. The live build keeps serving.
-2. Runs `pnpm install --frozen-lockfile` and `next build` under a scope capped at 3500M with no swap.
-3. Pushes Convex functions with `convex deploy`, only when `convex/`, `src/lib/` (the shared code the functions import) or `pnpm-lock.yaml` changed since the last push (`~/.local/state/gdgoc-web/functions`; the list is `FUNCTION_PATHS`, and `convex/function-sources.test.ts` fails when a function imports from outside it, #445). Production pushes with the self-hosted pair from `~/credentials/convex/gdgoc-web-prod.env`, staging with the development deploy key from `~/credentials/convex/gdgoc-web-staging.env`. Every push makes each open tab rerun its queries, so a deploy without backend changes skips it.
-4. Switches `<root>/current` to the new build, restarts `gdgoc-web.service` (a few seconds), and checks the site host's `/` and `/api/auth/get-session` and the league host's `/` on the server's port. If any fails within 90 seconds, it switches back and restarts the previous build.
-5. Keeps the newest three builds (and the live one) and deletes the rest.
+1. Refuses before building when `GDGOC_WEB_BACKEND` differs from the live build's `.backend` (a build without one is Convex's), or when it is `convex` and `~/.local/state/gdgoc-web/functions` says `frozen`.
+2. Unpacks the commit into `<root>/builds/<UTC time>-<commit>/` and writes `.deploy-commit` and `.backend` there. A Convex build links `~/credentials/gdgoc-web/web.env` as `.env.production.local`; an Elysia build has no env file. The live build keeps serving.
+3. Runs `pnpm install --frozen-lockfile` and `next build` under a scope capped at 3500M with no swap. An Elysia build runs as `prepare-cutover.sh` built the cutover pair's: in an empty environment with only `NEXT_PUBLIC_BACKEND=elysia`, `NEXT_PUBLIC_API_URL` (`GDGOC_WEB_API_URL`) and the four public origins read from `web.env`. Then the build's own `verify-cutover.mjs` checks that the compiled `/api/auth/get-session` forwards to the API.
+4. Convex builds only: pushes Convex functions with `convex deploy`, only when `convex/`, `src/lib/` (the shared code the functions import) or `pnpm-lock.yaml` changed since the last push (`~/.local/state/gdgoc-web/functions`; the list is `FUNCTION_PATHS`, and `convex/function-sources.test.ts` fails when a function imports from outside it, #445). Production pushes with the self-hosted pair from `~/credentials/convex/gdgoc-web-prod.env`, staging with the development deploy key from `~/credentials/convex/gdgoc-web-staging.env`. Every push makes each open tab rerun its queries, so a deploy without backend changes skips it.
+5. Switches `<root>/current` to the new build, restarts `gdgoc-web.service` (a few seconds), and checks the site host's `/` and `/api/auth/get-session` and the league host's `/` on the server's port. If any fails within 90 seconds, it switches back and restarts the previous build.
+6. Keeps the newest three builds by when they were unpacked, the live one, the one live before it and both halves of a cutover pair (`<sha>-convex` and `<sha>-elysia`), and deletes the rest.
 
-This is the order `convex deploy --cmd 'pnpm build'` used on Vercel: build, push functions, go live. A failed install, build or push stops before anything changes. A failure posts one line to the incident channel (`INCIDENT_WEBHOOK_URL` in `web.env`), opening with "Production" or "Staging", and the timer skips that commit until the branch moves or someone deploys it by hand. Runs never overlap: the script holds `~/.local/state/gdgoc-web/deploy.lock`.
+This is the order `convex deploy --cmd 'pnpm build'` used on Vercel: build, push functions, go live. A refusal or a failed install, build, probe or push stops before anything changes. A failure posts one line to the incident channel (`INCIDENT_WEBHOOK_URL` in `web.env`), opening with "Production" or "Staging", and the timer skips that commit until the branch moves or someone deploys it by hand. Runs never overlap: the script holds `~/.local/state/gdgoc-web/deploy.lock`.
+
+## Elysia releases
+
+Production switched to Elysia on 16 December 2026 at 01:26 WIB. The same day Aldio (Web Tech) allowed frontend-only releases during the two-week Convex retention window ([ADR 0026](../../docs/decisions/0026-frontend-only-elysia-releases-after-the-switch.md)). Every other exclusion from the cutover still holds: no Convex push, no `convex dev` against production, and no backend switch outside gdgoc-api's `tools/cutover/web.sh`.
+
+- **Install.** Reinstall `deploy.sh` on Mitya (see [Install on Mitya](#install-on-mitya)), then check that `gdgoc-web-deploy config` shows `backend: elysia, API https://api.gdgocipb.com`. An Elysia build has no `.env.production.local`, so `gdgoc-web.service` must keep the dedicated `EnvironmentFile` from the cutover (step 4 below) for its server-only settings. `web.env` still supplies the four public origins and `INCIDENT_WEBHOOK_URL`.
+- **Release.** `gdgoc-web-deploy deploy` (or the timer, once it is enabled again) builds `release`'s tip for Elysia, probes it, switches and checks it as above. `~/.local/state/gdgoc-web/functions` stays `frozen`. A release that needs a gdgoc-api change waits until the API has shipped it.
+- **Rollback.** `gdgoc-web-deploy rollback` and `forward` only move between finished Elysia builds. They order builds by when they were unpacked, so a rollback can land on the cutover pair's Elysia half, never on its Convex half. The rollback to Convex is `web.sh`'s `convex` action. It needs the timer stopped and disabled, and both halves of the pair kept. From a later release it also needs the matching gdgoc-api change that accepts any Elysia build as live.
+- **After the window.** Pruning never deletes the cutover pair. Remove `builds/<sha>-convex` and `builds/<sha>-elysia` by hand once the Convex rollback is retired.
+- **Staging.** Tsukuru takes the default, `elysia`, unless its `deploy.env` says `GDGOC_WEB_BACKEND=convex`. If its live build is for the other backend, its deploys refuse and report until the setting matches.
 
 ## E20 web pair (#848)
 
@@ -85,12 +99,12 @@ Only success publishes `<root>/cutover-<sha>/` without replacement. Record the t
 
 ### Install and establish the baseline before T0
 
-1. With installation approval, stop and disable **both** deploy timers, drain running deploys and exclude manual deploys, pushes, `convex dev` and pruning. Keep exclusion through recovery and the two-week retention window. Preserve the previous healthy `current` target, its runtime settings and both new builds.
+1. With installation approval, stop and disable **both** deploy timers, drain running deploys and exclude manual deploys, pushes, `convex dev` and pruning. Keep exclusion through recovery and the two-week retention window, except for frontend-only [Elysia releases](#elysia-releases) once production has switched (ADR 0026). Preserve the previous healthy `current` target, its runtime settings and both new builds.
 2. Hold the same exclusive `deploy.lock` for the manual install. Verify the web timer is inactive and disabled, the tip unchanged and both directories from this one publication intact. Set plan basenames `OLD=<sha>-convex`, `NEW=<sha>-elysia`. Require each `.deploy-commit` to equal `sha`, `.backend` to match its suffix, nonempty `.next/BUILD_ID` matching the record and no `.deploy-ok`.
 3. Require **both** destinations absent, including dangling links. Move each directory unchanged into `<root>/builds/` by same-filesystem no-clobber rename (`RENAME_NOREPLACE`). Verify both moves and recheck the pair. On any collision or partial move stop under exclusion, leave `current` alone and reconcile; never mix runs.
 4. **Only with distinct baseline activation approval**, under the same lock recheck exclusion, the pair, previous link and compatible live Convex backend. Supply server-only settings to `gdgoc-web.service` via a dedicated 0600 `EnvironmentFile` outside the builds: `AUTH_FORWARD_KEY` matching the API for Elysia and `INCIDENT_WEBHOOK_URL` for alerts. Reload the user manager after unit changes. Never source or link `web.env`, add dotenv files, pass public overrides or expose secrets in build inputs, arguments or logs.
 5. Atomically rename a temporary relative symlink to `builds/OLD` over `<root>/current`. Restart `gdgoc-web.service`; verify active, serving OLD, and HTTP 200 within 90 seconds on loopback at the host's port with the correct Host headers: www `/` and `/api/auth/get-session`, league `/`. Only then create `builds/OLD/.deploy-ok` and record success. Never premark NEW.
-6. On baseline failure restore the saved runtime settings and atomically restore the previous link, restart, recheck and stop. Resolve any uncertainty under exclusion. On success release the lock before controller checks. From here only the approved API procedure switches or recovers the pair (`tools/cutover/web.sh`); never use ordinary deploy, rollback or forward. A link change cannot undo writes.
+6. On baseline failure restore the saved runtime settings and atomically restore the previous link, restart, recheck and stop. Resolve any uncertainty under exclusion. On success release the lock before controller checks. From here only the approved API procedure switches or recovers the pair (`tools/cutover/web.sh`); never use ordinary deploy, rollback or forward for that. A link change cannot undo writes.
 
 ## Frontend-only rollback
 
@@ -139,7 +153,7 @@ gdgoc-web-deploy forward            # switch to the kept build after the live on
 journalctl --user -u gdgoc-web-deploy   # what the timer did
 ```
 
-`rollback` and `forward` only switch the link and restart: no build, no Convex push, so the functions stay at the newest push. After a rollback, or a deploy of a commit that is not the branch's tip, the timer holds until the branch moves; `forward` or `deploy` to the tip ends the hold. Deploying an older commit with `deploy` pushes its functions if `FUNCTION_PATHS` differ, so prefer `rollback` while the build is kept.
+`rollback` and `forward` only switch the link and restart, between finished builds of the host's backend: no build, no Convex push, so the functions stay at the newest push. After a rollback, or a deploy of a commit that is not the branch's tip, the timer holds until the branch moves; `forward` or `deploy` to the tip ends the hold. Deploying an older commit with `deploy` pushes its functions if `FUNCTION_PATHS` differ, so prefer `rollback` while the build is kept.
 
 ## Returning to Vercel
 

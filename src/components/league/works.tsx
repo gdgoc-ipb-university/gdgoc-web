@@ -22,7 +22,7 @@ import { transientUploadError, uploadStep } from "@/lib/league-upload";
 type Submission = NonNullable<FunctionReturnType<typeof api.leagueSubmissions.current>>;
 type Works = Pick<NonNullable<Submission["final"]>, "links" | "files">;
 type StoredFile = Works["files"][number] & { checking?: boolean };
-export type Verification = { submittedAt: number; error: string | null; form: Works | null };
+export type Verification = { submittedAt: number; error: string | null; refused?: string; form: Works | null };
 type Verdict = FunctionReturnType<typeof api.leagueUploads.confirm> & { checking?: boolean };
 const required = <span className="field-required" aria-hidden="true">*</span>;
 const noWorks: Works = { links: [], files: [] };
@@ -172,7 +172,7 @@ export function WorksForm({ track, submission, verification, onSaved, onCancel }
       </div>)}
     <fieldset className="league-works-submit" disabled={busy}>
       <legend>{opened.edit ? "Simpan" : "Kumpulkan"}</legend>
-      <p>{verification?.error === null ? `Tekan ${action} untuk mengganti formulir yang sedang diperiksa. Yang berlaku adalah formulir terakhir yang diterima tepat waktu.`
+      <p>{verification?.error === null ? `Tekan ${action} untuk mengirim perubahan. Jika perubahan ini gagal, formulir sebelumnya masih bisa lolos.`
         : opened.edit ? "Karya yang terkumpul baru berganti setelah kamu menekan Simpan perubahan. Sebelum itu, yang berlaku tetap yang sudah terkumpul."
         : "Isian di atas baru tersimpan setelah kamu menekan Kumpulkan karya, jadi isi semua butir bertanda * dulu. Setelah terkumpul, karya masih bisa diubah sampai batas waktu."}</p>
       {submission.documentsMissing > 0 && <p className="app-notice league-works-unsent" role="status">

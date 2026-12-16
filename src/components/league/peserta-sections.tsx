@@ -151,7 +151,9 @@ export function PesertaWorks() {
         : state === "upcoming" ? <p>{team.name} sudah terdaftar. Sambil menunggu, kerjakan karya {team.trackName} timmu.</p> : null}
     {team && submission === undefined && <p role="status">Memuat karya timmu…</p>}
     {pending && <p className="app-notice" role="status">
-      <strong>Formulir diterima {wibLabel(verification.submittedAt)}.</strong> Berkas sedang diperiksa. Jika semua berkas lolos, tanda terima akan muncul di sini dengan waktu pengumpulan tersebut.
+      {verification.refused && <>Formulir terbaru gagal: {verification.refused} Formulir sebelumnya sedang diperiksa. </>}
+      <strong>Formulir diterima {wibLabel(verification.submittedAt)}.</strong> {!verification.refused && "Berkas sedang diperiksa. "}
+      Yang berlaku adalah formulir terakhir yang lolos pemeriksaan dan diterima tepat waktu. Tanda terima akan mencantumkan waktu pengumpulan formulir itu.
     </p>}
     {verification?.error && <p className="app-notice league-works-unsent" role="alert">
       <strong>Pemeriksaan gagal.</strong> {verification.error} {final ? "Karya sebelumnya tetap berlaku." : "Belum ada karya yang terkumpul."}

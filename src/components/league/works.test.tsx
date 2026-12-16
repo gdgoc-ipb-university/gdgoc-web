@@ -393,6 +393,15 @@ describe("what was handed in", () => {
     expect(within(section()).queryByRole("button", { name: /Kumpulkan karya/ })).toBeNull();
   });
 
+  it("names the refusal and the earlier form still in contention after close", () => {
+    at("2027-01-07T00:00:00+07:00");
+    show(mine(), submission({ verification: { submittedAt: Date.now() - 60_001, refused: "Poster terlalu kecil.", error: null } }));
+    expect(section().textContent).toContain("Formulir terbaru gagal: Poster terlalu kecil. Formulir sebelumnya sedang diperiksa.");
+    expect(section().textContent).toContain("23.58 WIB");
+    expect(section().textContent).toContain("formulir terakhir yang lolos pemeriksaan dan diterima tepat waktu");
+    expect(within(section()).queryByRole("button", { name: "Ubah formulir" })).toBeNull();
+  });
+
   it("keeps the old receipt and the reason if a pending replacement fails", () => {
     const verification = { submittedAt: Date.now(), error: null, form: { files: softwareFiles, links: softwareLinks } };
     const view = show(mine(), handed({ verification }));

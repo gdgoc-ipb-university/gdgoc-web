@@ -95,6 +95,8 @@ export function useWrite<Args, T>(name: string, send: (args: Args) => Promise<T>
       return send(args);
     },
     onSuccess: (result) => {
+      // Karya grants and private file verdicts belong to the open form. Only save changes the team's reads.
+      if (name === "leagueUploads:request" || name === "leagueUploads:confirm") return;
       // The dashboard checks enrolments on every mount. A zero count means nothing changed.
       if (name === "leaguePayments:clock" || (name === "cohorts:claimMine" && result === 0)) return;
       // The server already switched identity. Let Viewer replace the subtree; never replay the previous user's reads.

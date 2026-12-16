@@ -157,11 +157,21 @@ Teams pay their registration through Ngonlenin (`ngonlenin.id`, merchant `gdgoci
 
 ## Tech League submissions
 
-On the Karya form each upload step retries network failures and HTTP 5xx after 1, 2 and 4 seconds.
-A PUT retry uses the same file and signed URL; R2 receives a fresh PUT, not a byte-range resume.
-The progress bar stays visible during backoff. While the server checks the file, retries use its
-upload ID and never repeat the PUT. After the last transient failure the captain can retry without
-choosing the file again. HTTP 4xx and file refusals are final. This never submits the form.
+On the Karya form each upload step retries network failures and HTTP 5xx after roughly 1, 2 and 4
+seconds (±25%). The file and progress stay visible. A PUT starts from byte zero. Only a 400 or 403
+from the bucket renews the signed address, once. API refusals are final. On Elysia a selection keeps
+its request ID through grant retries, including manual retries. A new selection or page reload starts
+a new request. After PUT succeeds only the upload ID is needed to check the result.
+
+**Elysia.** Once the server secures a private copy, the file can be included in Kumpulkan while it
+is still being checked. The captain must still submit the complete form. A pending acknowledgement
+shows the server's arrival time, not a receipt. Passing all checks issues a receipt at that time.
+Before close the captain can replace a pending form. The last complete on-time save wins, not
+the last file check to finish. A refusal names the problem and leaves any previous receipt in
+force. The captain reopens the latest form with its links and accepted files, not a copy of the
+older receipt. Replace the refused file and explicitly save again. No edits after close.
+
+**Convex (frozen).** The original synchronous flow is described below.
 
 A registered team hands in its preliminary works on Dashboard Peserta, section Karya (#180, PRD 8.6). What each category hands in is `leagueWorks` in `src/lib/league-submission.ts`, taken from Program & Development's guidebooks: per item a link or a file, the formats, the size limit and whether it is required. The window is `techLeague.submission`: from 21 December 2026 to 6 January 2027, 23.59 WIB. `LEAGUE_SUBMISSIONS_OPEN=true` opens it early on staging only; the deadline still closes it. `LEAGUE_SUBMISSIONS_CLOSES_AT`, an ISO date-time with its offset, moves the close on staging only, to test the deadline: every write passes one check (`writer` in `convex/leagueSubmissions.ts`) that reads it, and `league.mine` returns the close in force (`submissionsClosesAt`), which the page shows. Production sets neither.
 

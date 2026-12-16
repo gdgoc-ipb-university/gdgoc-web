@@ -32,7 +32,12 @@ describe("/ketentuan", () => {
     { rule: "a team is accepted once paid with every document accepted", pattern: /diterima setelah pembayarannya lunas dan semua dokumen anggotanya diterima panitia/ },
     { rule: "members keep their own work", pattern: /tetap milikmu/ },
     { rule: "Apresiasi submissions are published only with consent", pattern: /hanya kalau kamu memberi persetujuan/ },
-    { rule: "Gogo's answers can be wrong and are not official", pattern: /bukan keputusan resmi GDGoC IPB/ },
+    { rule: "which model Gogo usually uses", pattern: /biasanya menjawab dengan Claude dari Anthropic/ },
+    { rule: "which providers can temporarily answer instead", pattern: /sementara ke Gemini dari Google atau DeepSeek V4\.1 Flash lewat ExosAI/ },
+    { rule: "messages can reach the provider even without a mention or reply", pattern: /dikirim ke penyedia model meski kamu tidak me-mention atau membalas Gogo/ },
+    { rule: "a message can trigger a chime-in or give context for someone else's answer", pattern: /menimbang apakah Gogo perlu ikut menimpali atau sebagai konteks saat menjawab orang lain/ },
+    { rule: "what else ExosAI can receive for an answer", pattern: /ExosAI juga bisa menerima gambar, catatan Memori Gogo milik penanya, ingatan komunitas, dan hasil pencarian di website ini/ },
+    { rule: "Gogo's answers can be wrong and are not official", pattern: /bisa keliru atau tidak terbaru, dan bukan keputusan resmi GDGoC IPB/ },
   ])("says $rule", ({ pattern }) => {
     render(<TermsPage />);
     expect(document.body.textContent).toMatch(pattern);
@@ -53,6 +58,8 @@ describe("/ketentuan", () => {
     const privacy = screen.getAllByRole("link", { name: "Privasi" });
     expect(privacy.length).toBeGreaterThan(0);
     for (const link of privacy) expect(link.getAttribute("href")).toBe("/privasi");
+    const gogo = screen.getByRole("heading", { level: 2, name: "Bot Discord Gogo" }).closest("section")!;
+    expect(within(gogo).getByRole("link", { name: "Privasi" }).getAttribute("href")).toBe("/privasi");
     const contact = within(screen.getByRole("heading", { level: 2, name: "Kontak" }).closest("section")!).getByRole("link", { name: "@gdgoc.ipb" });
     expect(contact.getAttribute("href")).toBe(communityLinks.instagram);
   });

@@ -5,7 +5,7 @@
  * deploy without deploying, so these tests run it against a temporary home.
  */
 import { execFileSync, spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, readlinkSync, rmSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
 import { hostname, tmpdir, userInfo } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
@@ -145,6 +145,22 @@ describe("deploy.sh", () => {
     expect(units(join(dir, "staging"))).toEqual(units(dir));
   });
 
+  it("builds for Elysia by default, against the API beside the site", () => {
+    expect(config(home()).backend).toBe("elysia, API https://api.gdgocipb.com, never pushes Convex functions");
+    expect(config(home({ ".config/gdgoc-web/deploy.env": hostEnv })).backend)
+      .toBe("elysia, API https://api.gdgocipb.space, never pushes Convex functions");
+    expect(config(home(), { GDGOC_WEB_BACKEND: "convex" }).backend).toBe("convex");
+  });
+
+  it("refuses an unknown backend before doing anything", () => {
+    const result = spawnSync("bash", [script, "status"], {
+      env: clean(home(), { GDGOC_WEB_BACKEND: "postgres" }),
+      encoding: "utf8",
+    });
+    expect(result.status).toBe(2);
+    expect(result.stderr).toContain('GDGOC_WEB_BACKEND is elysia or convex, not "postgres"');
+  });
+
   it("refuses an unknown way to push the functions before doing anything", () => {
     const result = spawnSync("bash", [script, "status"], {
       env: clean(home(), { GDGOC_WEB_CONVEX_PUSH: "cloud" }),
@@ -152,5 +168,192 @@ describe("deploy.sh", () => {
     });
     expect(result.status).toBe(2);
     expect(result.stderr).toContain('GDGOC_WEB_CONVEX_PUSH is self-hosted or cloud-dev, not "cloud"');
+  });
+});
+
+/**
+ * A production host after the switch to Elysia, with stand-ins for pnpm, systemd and curl. The fake build
+ * records its environment and compiles an auth route that forwards to the API, or to Convex's site when
+ * `wrong-route` exists, so the real verify-cutover.mjs probes it.
+ */
+const pnpm = `#!/bin/bash
+set -e
+echo "pnpm $*" >> "$HOME/calls"
+if [[ $1 == install ]]; then mkdir -p node_modules; exit 0; fi
+[[ $* == 'exec next build' ]]
+env | grep -vE '^(PWD|OLDPWD|SHLVL|_)=' | sort > "$HOME/build-env"
+if [[ -e .env.production.local ]]; then echo linked >> "$HOME/build-env"; fi
+origin=$NEXT_PUBLIC_API_URL
+if [[ -e $HOME/wrong-route ]]; then origin=$NEXT_PUBLIC_CONVEX_SITE_URL; fi
+route='.next/server/app/api/auth/[...all]'
+mkdir -p "$route"
+echo built > .next/BUILD_ID
+echo "exports.routeModule = { userland: { GET: request => fetch('$origin' + new URL(request.url).pathname) } };" > "$route/route.js"
+`;
+const stubs: Record<string, string> = {
+  pnpm,
+  "systemd-run": '#!/bin/bash\nwhile [[ $1 == -* ]]; do [[ $1 == -p ]] && shift; shift; done\nexec "$@"\n',
+  systemctl: '#!/bin/bash\necho "systemctl $*" >> "$HOME/calls"\n',
+  curl: "#!/bin/bash\nexit 0\n",
+  sleep: "#!/bin/bash\nexit 0\n",
+};
+const publicSettings = [
+  "NEXT_PUBLIC_SITE_URL=https://www.gdgocipb.com",
+  "NEXT_PUBLIC_LEAGUE_URL=https://league.gdgocipb.com",
+  "NEXT_PUBLIC_CONVEX_URL=https://convex.gdgocipb.com",
+  "NEXT_PUBLIC_CONVEX_SITE_URL=https://convex-site.gdgocipb.com",
+];
+const pair = "1".repeat(40);
+const lone = `${"f".repeat(40)}-elysia`;
+
+function productionHost() {
+  const h = home({
+    "credentials/gdgoc-web/web.env": [...publicSettings, "PRIVATE_KEY=not-a-real-secret", ""].join("\n"),
+    ".local/state/gdgoc-web/functions": "frozen\n",
+  });
+  const bin = join(h, "bin");
+  mkdirSync(bin);
+  for (const [name, content] of Object.entries(stubs)) writeFileSync(join(bin, name), content, { mode: 0o755 });
+  symlinkSync(process.execPath, join(bin, "node"));
+  const env = clean(h, { PATH: `${bin}:${process.env.PATH}`, PRIVATE_KEY: "inherited" });
+  const git = (cwd: string, ...args: string[]) => execFileSync("git", ["-c", "user.name=Fixture", "-c", "user.email=test@example.invalid", ...args], { cwd, env, encoding: "utf8" }).trim();
+
+  const upstream = join(h, "upstream");
+  mkdirSync(join(upstream, "deploy/evergarden"), { recursive: true });
+  writeFileSync(join(upstream, "deploy/evergarden/verify-cutover.mjs"), readFileSync(join(dir, "verify-cutover.mjs")));
+  git(upstream, "init", "-q", "-b", "release");
+  git(upstream, "add", ".");
+  git(upstream, "commit", "-q", "-m", "release");
+  const tip = git(upstream, "rev-parse", "HEAD");
+  const root = join(h, "gdgoc-web-prod");
+  mkdirSync(join(root, "builds"), { recursive: true });
+  git(h, "init", "-q", "--bare", join(root, "repo.git"));
+  git(join(root, "repo.git"), "remote", "add", "origin", upstream);
+
+  const builds = join(root, "builds");
+  /** A finished build for `backend` whose .deploy-commit was written `age` seconds ago. */
+  function build(name: string, backend: string | null, age: number) {
+    mkdirSync(join(builds, name, ".next"), { recursive: true });
+    writeFileSync(join(builds, name, ".deploy-commit"), `${"0".repeat(40)}\n`);
+    if (backend) writeFileSync(join(builds, name, ".backend"), `${backend}\n`);
+    writeFileSync(join(builds, name, ".deploy-ok"), "");
+    const time = Date.now() / 1000 - age;
+    utimesSync(join(builds, name, ".deploy-commit"), time, time);
+  }
+  function live(name: string) {
+    symlinkSync(`builds/${name}`, join(root, "current"));
+  }
+  function run(args: string[], extra: Record<string, string> = {}) {
+    return spawnSync("bash", [script, ...args], { env: { ...env, ...extra }, encoding: "utf8", timeout: 20_000 });
+  }
+  const read = (path: string) => readFileSync(join(h, path), "utf8");
+  const kept = () => readdirSync(builds).sort();
+  const current = () => readlinkSync(join(root, "current"));
+  return { h, root, tip, build, live, run, read, kept, current };
+}
+
+describe("deploy.sh after the switch to Elysia", () => {
+  it("builds as prepare-cutover.sh does, probes the auth route and never pushes Convex functions", () => {
+    const host = productionHost();
+    host.build(`${pair}-convex`, "convex", 600);
+    host.build(`${pair}-elysia`, "elysia", 590);
+    host.live(`${pair}-elysia`);
+
+    const result = host.run(["deploy"]);
+    expect(result.stderr).not.toContain("failed");
+    expect(result.status).toBe(0);
+    const name = host.current().replace(/^builds\//, "");
+    expect(name).toMatch(new RegExp(`^\\d{8}T\\d{6}Z-${host.tip.slice(0, 12)}$`));
+    const buildEnv = host.read("build-env").trimEnd().split("\n");
+    expect(buildEnv.filter((line) => !line.startsWith("PATH="))).toEqual([
+      `HOME=${host.h}`,
+      "NEXT_PUBLIC_API_URL=https://api.gdgocipb.com",
+      "NEXT_PUBLIC_BACKEND=elysia",
+      ...publicSettings,
+      "NEXT_TELEMETRY_DISABLED=1",
+      "NODE_OPTIONS=--max-old-space-size=2560",
+    ].sort());
+    const built = join(host.root, "builds", name);
+    expect(existsSync(join(built, ".env.production.local"))).toBe(false);
+    expect(readFileSync(join(built, ".backend"), "utf8")).toBe("elysia\n");
+    expect(readFileSync(join(built, ".deploy-commit"), "utf8")).toBe(`${host.tip}\n`);
+    expect(existsSync(join(built, ".deploy-ok"))).toBe(true);
+    expect(host.read("calls")).not.toContain("convex");
+    expect(host.read(".local/state/gdgoc-web/functions")).toBe("frozen\n");
+  });
+
+  it("keeps the live build when the compiled auth route does not reach the API", () => {
+    const host = productionHost();
+    host.build(lone, "elysia", 60);
+    host.live(lone);
+    writeFileSync(join(host.h, "wrong-route"), "");
+
+    const result = host.run(["deploy"]);
+    expect(result.status).toBe(1);
+    expect(result.stderr).toContain("failed at the auth route probe");
+    expect(host.current()).toBe(`builds/${lone}`);
+    expect(host.kept()).toEqual([lone]);
+  });
+
+  it("refuses a Convex deploy while the functions are frozen, before building", () => {
+    const host = productionHost();
+    host.build("20261210T000000Z-aaaaaaaaaaaa", null, 60);
+    host.live("20261210T000000Z-aaaaaaaaaaaa");
+
+    const result = host.run(["deploy"], { GDGOC_WEB_BACKEND: "convex" });
+    expect(result.status).toBe(1);
+    expect(result.stderr).toContain("failed at the functions check");
+    expect(existsSync(join(host.h, "calls"))).toBe(false);
+    expect(host.kept()).toEqual(["20261210T000000Z-aaaaaaaaaaaa"]);
+    expect(host.read(".local/state/gdgoc-web/failed")).toBe(`${host.tip}\n`);
+  });
+
+  it("refuses to change the live build's backend", () => {
+    const host = productionHost();
+    host.build("20261210T000000Z-aaaaaaaaaaaa", null, 60);
+    host.live("20261210T000000Z-aaaaaaaaaaaa");
+
+    const result = host.run(["deploy"]);
+    expect(result.status).toBe(1);
+    expect(result.stderr).toContain("failed at the backend check: the live build is for convex, GDGOC_WEB_BACKEND is elysia");
+    expect(existsSync(join(host.h, "calls"))).toBe(false);
+  });
+
+  it("prunes by age, never the cutover pair or the build that was live", () => {
+    const host = productionHost();
+    host.build(`${pair}-convex`, "convex", 600);
+    host.build(`${pair}-elysia`, "elysia", 590);
+    host.build(lone, "elysia", 900);
+    for (const n of [1, 2, 3]) host.build(`20261201T00000${n}Z-bbbbbbbbbbbb`, "elysia", 100 - n);
+    host.live(lone);
+
+    expect(host.run(["deploy"]).status).toBe(0);
+    const name = host.current().replace(/^builds\//, "");
+    expect(host.kept()).toEqual([
+      `${pair}-convex`,
+      `${pair}-elysia`,
+      "20261201T000002Z-bbbbbbbbbbbb",
+      "20261201T000003Z-bbbbbbbbbbbb",
+      name,
+      lone,
+    ].sort());
+  });
+
+  it("rolls back to the Elysia build live before, never to the Convex half of the pair", () => {
+    const host = productionHost();
+    host.build(`${pair}-convex`, "convex", 600);
+    host.build(`${pair}-elysia`, "elysia", 590);
+    host.build(lone, "elysia", 60);
+    host.live(lone);
+    expect(host.run(["deploy"]).status).toBe(0);
+
+    const back = host.run(["rollback"]);
+    expect(back.status).toBe(0);
+    expect(host.current()).toBe(`builds/${lone}`);
+    expect(host.run(["rollback"]).status).toBe(0);
+    expect(host.current()).toBe(`builds/${pair}-elysia`);
+    const last = host.run(["rollback"]);
+    expect(last.status).toBe(1);
+    expect(last.stderr).toContain(`no finished elysia build before ${pair}-elysia`);
   });
 });

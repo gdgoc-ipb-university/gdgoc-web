@@ -72,6 +72,6 @@ describe("league proxy", () => {
     const { config } = await load(LEAGUE);
     const matches = (url: string) => unstable_doesMiddlewareMatch({ config, url });
     for (const url of ["/", "/daftar", "/program/tech-league", "/league/daftar", "/dashboard"]) expect(matches(url), url).toBe(true);
-    for (const url of ["/api/auth/get-session", "/_next/static/chunks/a.js", "/robots.txt", "/sitemap.xml", "/icon.svg", "/brand/og-image.jpg"]) expect(matches(url), url).toBe(false);
+    for (const url of ["/api/auth/get-session", "/api/g.js", "/api/g", "/_next/static/chunks/a.js", "/robots.txt", "/sitemap.xml", "/icon.svg", "/brand/og-image.jpg"]) expect(matches(url), url).toBe(false);
   });
 });

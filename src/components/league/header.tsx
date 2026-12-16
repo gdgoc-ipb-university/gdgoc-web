@@ -80,7 +80,7 @@ export function LeagueHeader() {
     </Link>
     <Link href={PARTNER.href} className="league-header-link" aria-current={pathname.replace(/\/$/, "").endsWith(PARTNER.path) ? "page" : undefined}>{PARTNER.label}</Link>
     {/* A narrow phone has room for the first word only; the link's name stays whole. */}
-    {action && <Link href={action.href} className="button button-blue league-header-action" aria-label={viewer ? `Buka Dashboard Peserta, masuk sebagai ${viewer.firstName}` : undefined} aria-current={viewer && /\/peserta(\/|$)/.test(pathname) ? "page" : undefined}>
+    {action && <Link href={action.href} className="button button-blue league-header-action" data-umami-event={action.label === "Daftar" ? "register_cta" : undefined} aria-label={viewer ? `Buka Dashboard Peserta, masuk sebagai ${viewer.firstName}` : undefined} aria-current={viewer && /\/peserta(\/|$)/.test(pathname) ? "page" : undefined}>
       {viewer ? <span>Dashboard<span className="league-header-wide"> Peserta</span></span> : action.label} <Arrow />
     </Link>}
     <details ref={menu} className="league-menu">

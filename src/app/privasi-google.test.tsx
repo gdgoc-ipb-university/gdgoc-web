@@ -43,11 +43,11 @@ describe("/privasi: Data dari akun Google", () => {
     expect(text).toMatch(/Bot Discord Gogo tidak bisa membacanya/);
   });
 
-  it("says how it is protected, kept and deleted, with backups gone within 30 days", () => {
+  it("explains protection and the separate lifetime of backup copies", () => {
     const text = googleSection().textContent!;
     expect(text).toMatch(/token dari Google disimpan terenkripsi/);
     expect(text).toMatch(/Data disimpan selama akunmu ada/);
-    expect(text).toMatch(/salinan cadangan yang memuatnya ikut terhapus paling lama 30 hari kemudian/);
+    expect(text).toContain("salinan cadangan yang memuatnya ikut terhapus saat masa simpannya berakhir");
   });
 
   it("gives the email and Instagram for deletion, and Google's page for revoking access", () => {
@@ -69,16 +69,19 @@ describe("/privasi: Data dari akun Google", () => {
     expect(text).toMatch(/do not use it for advertising, do not sell it, and do not use it to train AI models/);
     expect(text).toMatch(/The Gogo Discord bot cannot read it/);
     expect(text).toMatch(/the tokens from Google are stored encrypted/);
-    expect(text).toMatch(/backups that contain it are deleted within 30 days/);
+    expect(text).toContain("backups that contain it are deleted when their retention period ends");
     expect(within(english).getByRole("link", { name: "your Google Account" }).getAttribute("href")).toBe("https://myaccount.google.com/connections");
   });
 });
 
 describe("/privasi: contact for data requests", () => {
-  it("says backups in R2 are deleted 30 days after they are made", () => {
+  it("distinguishes the AWS database, web host, private backups and anonymous measurements", () => {
     render(<PrivacyPage />);
-    const storage = screen.getByRole("heading", { level: 2, name: "Penyimpanan dan layanan" }).closest("section")!;
-    expect(storage.textContent).toMatch(/Cloudflare R2 lalu dihapus otomatis 30 hari setelah dibuat/);
+    const section = (name: string) => screen.getByRole("heading", { level: 2, name }).closest("section")!.textContent;
+    expect(section("Penyimpanan dan layanan")).toMatch(/PostgreSQL.*AWS.*Sydney.*server terpisah.*privat Cloudflare R2/);
+    const visits = section("Statistik kunjungan");
+    expect(visits).toMatch(/Umami tidak memakai cookie.*Do Not Track.*UTM.*Web Vitals/);
+    expect(visits).toMatch(/tidak menyimpan alamat IP.*negara dan kota.*berganti setiap hari.*tidak kami bagikan atau jual/);
   });
 
 

@@ -1,6 +1,7 @@
 "use client";
 
-import { createContext, useContext, useEffect, useId, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
+import { createContext, useContext, useEffect, useId, useLayoutEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
+import { pauseVisits } from "@/lib/visits";
 import { createPortal } from "react-dom";
 import type { FunctionReturnType } from "convex/server";
 import { useBackendAuth, useMutation, useQuery } from "@/lib/backend/hooks";
@@ -65,8 +66,11 @@ function chromeRoot() {
  * bar, and hands `onReadOnly` the refusal its client gives every write while the view runs (null when none runs).
  */
 export function ViewAsLayer({ children, onReadOnly }: { children: ReactNode; onReadOnly?: (tip: string | null) => void }) {
-  const { isAuthenticated } = useBackendAuth();
-  const view = useQuery(api.viewAs.current, isAuthenticated ? {} : "skip") ?? null;
+  const { isAuthenticated, isLoading } = useBackendAuth();
+  const current = useQuery(api.viewAs.current, isAuthenticated ? {} : "skip");
+  const blocked = isLoading || (isAuthenticated && current !== null);
+  useLayoutEffect(() => blocked ? pauseVisits() : undefined, [blocked]);
+  const view = current ?? null;
   const first = useFirstHolder();
   const tip = view ? readOnlyTip(view) : null;
   useEffect(() => {

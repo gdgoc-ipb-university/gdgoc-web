@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { useMutation } from "@/lib/backend/hooks";
+import { record } from "@/lib/visits";
 import { I18nProvider } from "react-aria-components/I18nProvider";
 import { api } from "@/lib/backend/api";
 import { Arrow } from "@/components/icons";
@@ -80,6 +81,7 @@ export function ParticipantProfileForm({ initial, fromMember = false, submitLabe
     setBusy(true);
     try {
       await save({ fullName: clean.fullName, institutionKind, campus: clean.campus, studyProgram: clean.studyProgram });
+      record("participant_profile_saved");
       setValues(clean);
       onSaved?.();
     } catch (cause) {

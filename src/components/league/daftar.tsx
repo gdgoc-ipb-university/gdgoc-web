@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
+import { record } from "@/lib/visits";
 import { useBackendAuth, useQuery } from "@/lib/backend/hooks";
 import { api } from "@/lib/backend/api";
 import { GoogleMark } from "@/components/appreciation/shared";
@@ -127,6 +128,7 @@ function SignIn({ invite }: { invite: string | null }) {
     setBusy(true); setError("");
     try {
       const here = returnUrl(invite);
+      record("google_sign_in_start");
       const result = await authClient.signIn.social({ provider: "google", callbackURL: here, errorCallbackURL: `${here}${here.includes("?") ? "&" : "?"}authError=1` });
       if (result.error) { setError("Google login belum berhasil. Coba lagi dengan akun yang ingin kamu pakai."); setBusy(false); }
     } catch { setError("Belum bisa membuka Google login. Periksa koneksi dan coba lagi."); setBusy(false); }

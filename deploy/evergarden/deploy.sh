@@ -50,6 +50,7 @@ setting() {
 ROOT=$(setting ROOT "$HOME/gdgoc-web-prod")
 STATE=${XDG_STATE_HOME:-$HOME/.local/state}/gdgoc-web
 WEB_ENV=$(setting ENV "$HOME/credentials/gdgoc-web/web.env")
+ANALYTICS_ENV=$(setting ANALYTICS_ENV "$HOME/credentials/gdgoc-web/analytics.env")
 # How the Convex functions are pushed. self-hosted: the CONVEX_SELF_HOSTED_* pair in CONVEX_ENV (production,
 # ADR 0010). cloud-dev: a Convex Cloud development deploy key, CONVEX_DEPLOY_KEY=dev:…, in CONVEX_ENV (staging).
 CONVEX_PUSH=$(setting CONVEX_PUSH self-hosted)
@@ -310,7 +311,7 @@ push_functions() {
 }
 
 # The Elysia build's environment, as prepare-cutover.sh builds it: only the backend, the API's origin and the
-# four public origins, read from web.env as data, so no private value reaches the build.
+# four public origins and optional website IDs, read as data so no private value reaches the build.
 elysia_env() {
   local name value
   ELYSIA_ENV=(env -i "HOME=$HOME" "PATH=$PATH" NEXT_PUBLIC_BACKEND=elysia "NEXT_PUBLIC_API_URL=$API_URL")
@@ -319,6 +320,12 @@ elysia_env() {
     [[ -n $value ]] || { echo "no $name in $WEB_ENV" >&2; return 1; }
     ELYSIA_ENV+=("$name=$value")
   done
+  if [[ -r $ANALYTICS_ENV ]]; then
+    for name in NEXT_PUBLIC_ANALYTICS_WWW_ID NEXT_PUBLIC_ANALYTICS_LEAGUE_ID; do
+      value=$(env_value "$name" "$ANALYTICS_ENV")
+      if [[ -n $value ]]; then ELYSIA_ENV+=("$name=$value"); fi
+    done
+  fi
 }
 
 deploy() {

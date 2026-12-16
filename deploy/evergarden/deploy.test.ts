@@ -253,6 +253,21 @@ function productionHost() {
 }
 
 describe("deploy.sh after the switch to Elysia", () => {
+  it.each(["default", "override", "partial"])("passes only configured website IDs to the build (%s)", (mode) => {
+    const override = mode === "override";
+    const host = productionHost();
+    host.build(lone, "elysia", 100);
+    host.live(lone);
+    const file = join(host.h, override ? "custom.env" : "credentials/gdgoc-web/analytics.env");
+    const ids = ["NEXT_PUBLIC_ANALYTICS_WWW_ID=fixture-www", "NEXT_PUBLIC_ANALYTICS_LEAGUE_ID=fixture-league"];
+    if (mode === "partial") ids.pop();
+    writeFileSync(file, [...ids, "ANALYTICS_ORIGIN=https://example.org", "ANALYTICS_ACCESS_CLIENT_SECRET=fixture-private"].join("\n"));
+    const result = host.run(["deploy"], override ? { GDGOC_WEB_ANALYTICS_ENV: file } : {});
+    expect(result.status).toBe(0);
+    expect(host.read("build-env").split("\n").filter((line) => line.includes("ANALYTICS")).sort()).toEqual(ids.sort());
+    expect(result.stdout + result.stderr).not.toContain("fixture-");
+  });
+
   it("builds as prepare-cutover.sh does, probes the auth route and never pushes Convex functions", () => {
     const host = productionHost();
     host.build(`${pair}-convex`, "convex", 600);

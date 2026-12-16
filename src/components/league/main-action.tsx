@@ -33,7 +33,7 @@ export function LeagueActionsView({ action, children }: { action: LeagueAction |
       {action && (action.href === null
         // Before registration opens: text in the button's place, never a control (Aldio, 7 December 2026).
         ? <span className="button league-action-soon">{action.label}</span>
-        : <Link className="button button-blue" href={action.href}>{action.label} <Arrow /></Link>)}
+        : <Link className="button button-blue" href={action.href} data-umami-event={action.state === "signIn" ? "register_cta" : undefined}>{action.label} <Arrow /></Link>)}
       {children}
     </div>
   </>;

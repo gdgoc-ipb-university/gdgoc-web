@@ -217,3 +217,4 @@ Never force-push this branch, and never open a pull request from it.
 | `issue-876/gogo-terms` | #876 Gogo’s providers and channel messages on `/ketentuan` at 360 and 1280 wide | #886 |
 | `issue-890/league-upload-retries` | #890 Karya form retry and verification states at 360 and 1280 wide | #891 |
 | `issue-892/league-pending-handoff` | #892 Karya upload renewal, checking, replacing a pending form and keeping accepted files after refusal at 360 and 1280 wide | #893 |
+| `issue-895/league-passing-form` | #895 Karya before and after a replacement fails, including the earlier form's arrival at 360 and 1280 wide | #896 |

@@ -393,6 +393,15 @@ describe("what was handed in", () => {
     expect(within(section()).queryByRole("button", { name: /Kumpulkan karya/ })).toBeNull();
   });
 
+  it("names the refusal and the earlier form still in contention after close", () => {
+    at("2027-01-07T00:00:00+07:00");
+    show(mine(), submission({ verification: { submittedAt: Date.now() - 60_001, refused: "Poster terlalu kecil.", error: null } }));
+    expect(section().textContent).toContain("Formulir terbaru gagal: Poster terlalu kecil. Formulir sebelumnya sedang diperiksa.");
+    expect(section().textContent).toContain("23.58 WIB");
+    expect(section().textContent).toContain("formulir terakhir yang lolos pemeriksaan dan diterima tepat waktu");
+    expect(within(section()).queryByRole("button", { name: "Ubah formulir" })).toBeNull();
+  });
+
   it("keeps the old receipt and the reason if a pending replacement fails", () => {
     const verification = { submittedAt: Date.now(), error: null, form: { files: softwareFiles, links: softwareLinks } };
     const view = show(mine(), handed({ verification }));
@@ -442,6 +451,34 @@ describe("what was handed in", () => {
     fireEvent.click(screen.getByRole("checkbox"));
     await act(async () => { press(/^Kumpulkan karya/); });
     expect(calls).toEqual([["leagueSubmissions:save", expect.objectContaining({ base: published ? 1 : 0, links: [...softwareLinks.slice(0, 2), { field: "video", url }] })]]);
+  });
+
+  it("keeps edits and saves against A's receipt when B fails and A passes while editing B", async () => {
+    const b = { submittedAt: Date.now(), error: null, form: { files: softwareFiles, links: softwareLinks } };
+    const view = show(mine(), submission({ verification: b }));
+    press("Ubah formulir");
+    const url = "https://youtu.be/corrected";
+    fireEvent.change(screen.getByLabelText(/^Tautan video demonstrasi/), { target: { value: url } });
+    queries["leagueSubmissions:current"] = handed({
+      final: { ...final, submittedAt: b.submittedAt - 60_000 },
+      verification: { ...b, error: "Poster terlalu kecil." },
+    });
+    view.rerender(<PesertaShell><PesertaWorks /></PesertaShell>);
+    expect(section().textContent).not.toContain("diubah dari perangkat lain");
+    fireEvent.click(screen.getByRole("checkbox"));
+    await act(async () => { press(/^Kumpulkan karya/); });
+    expect(calls).toEqual([["leagueSubmissions:save", expect.objectContaining({
+      base: 1, links: [...softwareLinks.slice(0, 2), { field: "video", url }],
+    })]]);
+  });
+
+  it("still blocks a newer receipt from another device while editing a pending form", () => {
+    const verification = { submittedAt: Date.now(), error: null, form: { files: softwareFiles, links: softwareLinks } };
+    const view = show(mine(), submission({ verification }));
+    press("Ubah formulir");
+    queries["leagueSubmissions:current"] = handed({ final: { ...final, submittedAt: verification.submittedAt + 1 } });
+    view.rerender(<PesertaShell><PesertaWorks /></PesertaShell>);
+    expect(alerts()[0]).toContain("diubah dari perangkat lain");
   });
 
   it("never renders the recovery form for a failed hand-in after close", () => {

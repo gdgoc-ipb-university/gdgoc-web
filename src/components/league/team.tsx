@@ -306,7 +306,7 @@ function TeamSettings({ team }: { team: Team }) {
     <fieldset className="league-track-field" disabled={action.busy || team.trackLocked}><legend>Kategori</legend>
       <TrackChoice name="league-change-track" value={team.track} onChange={(track) => void action.run(() => changeTrack({ track }))} />
     </fieldset>
-    <p className="field-hint">{team.trackLocked ? "Kategori terkunci karena timmu sudah mengumpulkan karya." : "Kategori bisa diganti sampai timmu mengumpulkan karya."}</p>
+    <p className="field-hint">{"verification" in team.works && team.works.verification === "checking" ? "Kategori terkunci selama berkas diperiksa." : team.trackLocked ? "Kategori terkunci karena timmu sudah mengumpulkan karya." : "Kategori bisa diganti sampai timmu mengumpulkan karya."}</p>
     {action.errorLine}
   </details>;
 }

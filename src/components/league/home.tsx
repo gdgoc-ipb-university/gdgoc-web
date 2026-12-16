@@ -45,6 +45,7 @@ const pendaftaranHref = leagueHref("/peserta/pendaftaran");
  * rail shows the same next action, so the two never disagree. */
 export function teamHome(mine: Mine, forming: Forming, now: number) {
   const team = mine.team;
+  const verification = team && "verification" in team.works ? team.works.verification : null;
   const missing = team?.members.filter((member) => !member.profile).map((member) => member.name) ?? [];
   const ready = Boolean(team && team.members.length >= leagueTeamSize.min && !missing.length);
   const registration = team ? registrationState(team, now) : "none";
@@ -94,14 +95,16 @@ export function teamHome(mine: Mine, forming: Forming, now: number) {
     const submissionClosesAt = mine.submissionsClosesAt;
     const works = submissionWindow(now, mine.submissionsOpenEarly, submissionClosesAt);
     const handIn = team.captain ? "Kumpulkan karya" : "Lihat karya tim";
-    next = works === "upcoming" ? { step: "karya", title: "Timmu terdaftar", text: "Pengumpulan karya dibuka di menu Karya. Sambil menunggu, kerjakan karya timmu.", at: submissionOpensAt, opens: true }
+    next = verification === "checking" ? { step: "karya", title: "Karya timmu sedang diperiksa", text: "Formulir sudah diterima. Hasil pemeriksaan akan muncul di menu Karya.", action: "Lihat karya tim" }
+      : verification === "failed" ? { step: "karya", title: "Karya timmu tidak lolos pemeriksaan", text: `Lihat alasannya di menu Karya.${team.works.submittedAt !== null ? " Karya sebelumnya tetap berlaku." : ""}`, action: "Lihat karya tim" }
+      : works === "upcoming" ? { step: "karya", title: "Timmu terdaftar", text: "Pengumpulan karya dibuka di menu Karya. Sambil menunggu, kerjakan karya timmu.", at: submissionOpensAt, opens: true }
       : team.trackLocked ? { step: "karya", title: "Karya timmu sudah terkumpul", text: works === "open" ? (team.captain ? "Kamu" : "Kapten timmu") + " masih bisa mengubahnya di menu Karya sampai batas waktu." : "Tanda terimanya ada di menu Karya.", ...(works === "open" ? { at: submissionClosesAt } : {}), action: "Lihat karya tim" }
         : works === "open" ? { step: "karya", title: "Kumpulkan karya timmu", text: team.captain ? "Isi tautan dan unggah berkas karya timmu di menu Karya, lalu tekan Kumpulkan." : "Kapten timmu yang mengumpulkan karya di menu Karya. Setelah terkumpul, kamu bisa melihatnya di sana.", at: submissionClosesAt, action: handIn }
           : { step: "karya", title: "Pengumpulan karya sudah ditutup", text: "Timmu tidak mengumpulkan karya sampai batas waktu." };
   }
   // Gogo beside the next step: something to do, done once paid, a closed door, or waiting on a day or a teammate.
   const mood: GogoMood = next.action ? "act" : registration === "paid" ? "done" : next.at ? "wait" : "problem";
-  return { team, missing, ready, registration, wave, next, canPay, mood };
+  return { team, missing, ready, registration, wave, next, canPay, mood, verification };
 }
 
 /**
@@ -162,8 +165,8 @@ export function LeagueTeamHome({ mine, forming, onInvite, section }: { mine: Min
         summary={[`${team.documents.needed - team.documents.missing} dari ${team.documents.needed} dokumen diunggah`, team.documents.accepted ? `${team.documents.accepted} diterima` : "",
           team.documents.waiting ? `${team.documents.waiting} menunggu pemeriksaan` : "", team.documents.again ? `${team.documents.again} diminta ulang` : ""].filter(Boolean).join(" · ")}>{null}</Step>}
       {team && <Step id="karya" index={5} title="Karya" done={team.works.submittedAt !== null} open={false} link={{ href: pesertaHref("karya"), label: "Buka Karya" }}
-        status={team.works.submittedAt !== null ? "Terkumpul" : works === "upcoming" ? `Dibuka ${dayLabel(techLeague.submission.opensAt)}` : works === "closed" ? "Tidak terkumpul" : "Belum dikumpulkan"}
-        summary={team.works.submittedAt !== null ? `Terkumpul${team.works.changed ? " · terakhir diubah" : ""} ${wibLabel(team.works.submittedAt)}` : works === "open" ? `Kumpulkan sebelum ${wibLabel(mine.submissionsClosesAt)}` : undefined}>{null}</Step>}
+        status={home.verification === "checking" ? "Sedang diperiksa" : home.verification === "failed" ? "Pemeriksaan gagal" : team.works.submittedAt !== null ? "Terkumpul" : works === "upcoming" ? `Dibuka ${dayLabel(techLeague.submission.opensAt)}` : works === "closed" ? "Tidak terkumpul" : "Belum dikumpulkan"}
+        summary={team.works.submittedAt !== null ? `Terkumpul${team.works.changed ? " · terakhir diubah" : ""} ${wibLabel(team.works.submittedAt)}` : home.verification !== "checking" && works === "open" ? `Kumpulkan sebelum ${wibLabel(mine.submissionsClosesAt)}` : undefined}>{null}</Step>}
     </ol>
     <LeagueLinkRow />
   </>;

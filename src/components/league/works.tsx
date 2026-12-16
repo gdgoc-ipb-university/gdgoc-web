@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, useRef, useState, type FormEvent } from "react";
+import { useEffect, useEffectEvent, useRef, useState, type FormEvent } from "react";
+import { elysia } from "@/lib/backend/config";
 import Link from "next/link";
 import { useAction, useMutation } from "@/lib/backend/hooks";
 import type { FunctionReturnType } from "convex/server";
@@ -20,7 +21,8 @@ import { transientUploadError, uploadStep } from "@/lib/league-upload";
 
 type Submission = NonNullable<FunctionReturnType<typeof api.leagueSubmissions.current>>;
 type Works = Pick<NonNullable<Submission["final"]>, "links" | "files">;
-type StoredFile = Works["files"][number];
+type StoredFile = Works["files"][number] & { checking?: boolean };
+type Verdict = FunctionReturnType<typeof api.leagueUploads.confirm> & { checking?: boolean };
 const required = <span className="field-required" aria-hidden="true">*</span>;
 const noWorks: Works = { links: [], files: [] };
 const unsaved = "Perubahan karya belum disimpan. Tinggalkan halaman ini?";
@@ -60,14 +62,14 @@ export function WorksSummary({ track, works, hashes = false }: { track: LeagueTr
  * What the team has handed in, for every member: when, by whom, its receipt number and each item. Once it has been
  * changed the line says when it last was; a version number is never shown.
  */
-export function WorksReceipt({ track, submission, open, captain }: { track: LeagueTrack; submission: Submission; open: boolean; captain: boolean }) {
+export function WorksReceipt({ track, submission, open, captain, pending }: { track: LeagueTrack; submission: Submission; open: boolean; captain: boolean; pending?: boolean }) {
   const final = submission.final;
   if (!final) return null;
   return <section className="league-works-receipt" aria-labelledby="league-works-receipt-title">
     <h3 id="league-works-receipt-title" tabIndex={-1}>Karya terkumpul</h3>
     <p>{submission.changed ? "Terakhir diubah" : "Dikumpulkan"} {wibLabel(final.submittedAt)} oleh {final.submittedBy}. Nomor tanda terima <code>{final.receipt}</code>.</p>
     <WorksSummary track={track} works={final} />
-    <p className="field-hint">{open ? `${captain ? "Kamu" : "Kapten timmu"} bisa mengubah karya ini sampai batas waktu. Yang dinilai adalah karya yang tersimpan saat pengumpulan ditutup.` : "Ini karya yang dinilai."}</p>
+    <p className="field-hint">{pending ? "Karya ini tetap berlaku sampai perubahan lolos pemeriksaan." : open ? `${captain ? "Kamu" : "Kapten timmu"} bisa mengubah karya ini sampai batas waktu. Yang dinilai adalah karya yang tersimpan saat pengumpulan ditutup.` : "Ini karya yang dinilai."}</p>
   </section>;
 }
 
@@ -98,7 +100,7 @@ export function WorksForm({ track, submission, onSaved, onCancel }: { track: Lea
   const dirty = links.some((field) => value(field).trim() !== (opened.works.links.find((item) => item.field === field.key)?.url ?? ""))
     || fields.some((field) => field.kind === "file" && files[field.key]?.uploadId !== opened.works.files.find((file) => file.field === field.key)?.uploadId);
   // One file in two items (the same SHA-256) is almost always a slip, so each item says so and the save waits.
-  const same = duplicateFiles(chosen);
+  const same = duplicateFiles(chosen.filter((file) => !file.checking));
   const action = opened.edit ? "Simpan perubahan" : "Kumpulkan karya";
   // Another device saved while this form was open: its edits are on an older submission, so it says so at once and
   // sends nothing (the server refuses such a save too).
@@ -168,6 +170,9 @@ export function WorksForm({ track, submission, onSaved, onCancel }: { track: Lea
       {submission.documentsMissing > 0 && <p className="app-notice league-works-unsent" role="status">
         <strong>Dokumen pendaftaran dulu.</strong> {submission.documentsMissing} dokumen anggota timmu belum diunggah. Karya baru bisa dikumpulkan setelah semuanya diunggah di <Link href={pesertaHref("dokumen")}>menu Dokumen</Link>.
       </p>}
+      {chosen.some((file) => file.checking) && <p className="app-notice" role="status">
+        <strong>Berkas sedang diperiksa.</strong> Kamu sudah bisa menekan {action}. Waktu pengumpulan dicatat saat server menerima formulir, bukan saat pemeriksaan selesai.
+      </p>}
       <label className="league-consent">
         <input type="checkbox" checked={accepted} onChange={(event) => { setAccepted(event.target.checked); setError(""); }} aria-describedby={error ? "league-works-error" : undefined} />
         <span>Karya ini hasil kerja tim kami dan mengikuti ketentuan lomba{book && <> di <a href={book} target="_blank" rel="noreferrer">guidebook</a></>}.</span>
@@ -183,8 +188,8 @@ export function WorksForm({ track, submission, onSaved, onCancel }: { track: Lea
 
 /**
  * One file item: the file the form holds now, and a file picker that uploads as soon as a file is chosen. The browser
- * checks the type and size first; the server signs an address only for a file it accepts, and reads the upload back
- * before the form takes it. The file is the form's until the save: "Hapus" only takes it out of the form. A refusal
+ * checks the type and size first. After the server secures its own copy it can check the bytes in the background.
+ * The file is the form's until the save: "Hapus" only takes it out of the form. A refusal
  * says what to fix, under the field, and so does a file that another item already holds (`sameAs`).
  */
 function FileItem({ field, file, ready, disabled, sameAs, onChange, onBusy }: { field: FileField; file?: StoredFile; ready: boolean; disabled: boolean; sameAs: string; onChange: (file: StoredFile | undefined) => void; onBusy: (busy: boolean) => void }) {
@@ -199,7 +204,35 @@ function FileItem({ field, file, ready, disabled, sameAs, onChange, onBusy }: { 
   const id = `league-work-${field.key}`;
   const busy = progress !== null;
 
-  async function upload(input: HTMLInputElement, sent?: Id<"leagueUploads">) {
+  // Reconfirm reads the verdict of the same private copy. Never let a late reply replace a new selection.
+  const pendingId = file?.checking ? file.uploadId : null;
+  const verdict = useEffectEvent(async (uploadId: string, signal: AbortSignal) => {
+    const result: Verdict = await confirm({ uploadId: uploadId as Id<"leagueUploads"> });
+    if (signal.aborted || result.checking) return;
+    onChange(result.file);
+    if (!result.file) setError(result.error ?? "Berkas ini ditolak. Unggah ulang.");
+  });
+  useEffect(() => {
+    if (!pendingId || busy || disabled) return;
+    const controller = new AbortController();
+    let delay = 3000;
+    let timer: ReturnType<typeof setTimeout>;
+    async function read(id: string) {
+      try { await verdict(id, controller.signal); }
+      catch (cause) {
+        if (!transientUploadError(cause)) {
+          if (!controller.signal.aborted) setError(readableError(cause));
+          return;
+        }
+      }
+      delay = Math.min(15000, delay * 2);
+      if (!controller.signal.aborted) timer = setTimeout(() => void read(id), delay);
+    }
+    timer = setTimeout(() => void read(pendingId), delay);
+    return () => { controller.abort(); clearTimeout(timer); };
+  }, [pendingId, busy, disabled]);
+
+  async function upload(input: HTMLInputElement, sent?: Id<"leagueUploads">, requestId = elysia ? crypto.randomUUID() : undefined) {
     const chosen = input.files?.[0];
     if (!chosen || active.current) return;
     setRetry(null);
@@ -213,19 +246,29 @@ function FileItem({ field, file, ready, disabled, sameAs, onChange, onBusy }: { 
     let keep = false;
     try {
       if (!sent) {
-        const { uploadId, url } = await uploadStep(() => request({ field: field.key, name: chosen.name, type, size: chosen.size }), signal, setWaiting);
-        await uploadStep(() => putFile(url, chosen, type, setProgress, signal), signal, setWaiting);
-        sent = uploadId;
+        const args = { field: field.key, name: chosen.name, type, size: chosen.size, ...(requestId && { requestId }) };
+        for (let renewed = false; ; renewed = true) {
+          const grant = await uploadStep(() => request(args), signal, setWaiting);
+          try {
+            await uploadStep(() => putFile(grant.url, chosen, type, setProgress, signal), signal, setWaiting);
+            sent = grant.uploadId;
+            break;
+          } catch (cause) {
+            // Only R2 can expire a PUT. Renew once, never retry a refusal from request or confirm.
+            if (renewed || !(cause instanceof Error && "status" in cause && (cause.status === 400 || cause.status === 403))) throw cause;
+          }
+        }
         setProgress("checking");
       }
       const uploadId = sent;
-      const result = await uploadStep(() => confirm({ uploadId }), signal, setWaiting);
+      const result: Verdict = await uploadStep(() => confirm({ uploadId }), signal, setWaiting);
       if (signal.aborted) return;
-      if (result.file) onChange(result.file); else setError(result.error ?? "Berkas ini ditolak. Unggah ulang.");
+      if (result.file) onChange(result.checking ? { ...result.file, checking: true } : result.file);
+      else setError(result.error ?? "Berkas ini ditolak. Unggah ulang.");
     } catch (cause) {
       if (signal.aborted) return;
       keep = transientUploadError(cause);
-      if (keep) setRetry(() => () => void upload(input, sent));
+      if (keep) setRetry(() => () => void upload(input, sent, requestId));
       setError(cause instanceof Error && !("data" in cause) && cause.message.startsWith("Unggahan") ? cause.message : readableError(cause));
     } finally {
       active.current = null;
@@ -239,7 +282,7 @@ function FileItem({ field, file, ready, disabled, sameAs, onChange, onBusy }: { 
   return <div className="app-field league-work-file">
     <label htmlFor={id}>{field.label} {field.required && required}</label>
     {file && <p className="league-work-stored"><span>{file.name} · {megabytes(file.size)} · diunggah {wibLabel(file.uploadedAt)}</span>
-      <Download file={file} label={field.label} />
+      {file.checking ? <strong>Sedang diperiksa</strong> : <Download file={file} label={field.label} />}
       <button type="button" className="text-button league-danger" aria-label={`Hapus ${field.label}`} disabled={busy || disabled} onClick={() => { setError(""); setRetry(null); onChange(undefined); }}>Hapus</button></p>}
     <input id={id} type="file" accept={acceptOf(field)} disabled={!ready || busy || disabled} onChange={(event) => void upload(event.target)}
       aria-invalid={Boolean(error || sameAs)} aria-describedby={`${id}-hint${sameAs ? ` ${id}-same` : ""}${error ? ` ${id}-error` : ""}`} />

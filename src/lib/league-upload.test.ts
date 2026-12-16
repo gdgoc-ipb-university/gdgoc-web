@@ -2,7 +2,7 @@ import { afterEach, expect, it, vi } from "vitest";
 import { uploadStep } from "./league-upload";
 import { putFile } from "./upload";
 
-afterEach(() => { vi.unstubAllGlobals(); vi.useRealTimers(); });
+afterEach(() => { vi.restoreAllMocks(); vi.unstubAllGlobals(); vi.useRealTimers(); });
 
 function transfer(status: number, controller: AbortController) {
   let sent = 0;
@@ -33,10 +33,11 @@ it.each([400, 403, 429])("does not resend a rejected bucket PUT (%i)", async (st
   expect(calls()).toBe(1);
 });
 
-it.each([0, 500, 503])("retries a failed bucket PUT (%i) only after the delay", async (status) => {
+it.each([[0, 0, 750], [500, 0.5, 1000], [503, 0.9, 1200]])("retries a failed bucket PUT (%i) after a jittered delay", async (status, random, delay) => {
   vi.useFakeTimers();
+  vi.spyOn(Math, "random").mockReturnValue(random);
   const { result, calls } = transfer(status, new AbortController());
-  await vi.advanceTimersByTimeAsync(999);
+  await vi.advanceTimersByTimeAsync(delay - 1);
   expect(calls()).toBe(1);
   await vi.advanceTimersByTimeAsync(1);
   await result;

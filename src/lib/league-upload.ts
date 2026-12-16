@@ -25,7 +25,8 @@ export async function uploadStep<T>(send: () => Promise<T>, signal: AbortSignal,
       signal.throwIfAborted();
       if (!transientUploadError(error) || attempt >= waits.length) throw error;
       waiting(attempt + 1);
-      await pause(waits[attempt], signal);
+      // Spread retries across teams when storage comes back online.
+      await pause(Math.round(waits[attempt] * (0.75 + Math.random() * 0.5)), signal);
       waiting(0);
     }
   }

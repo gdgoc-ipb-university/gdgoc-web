@@ -3,6 +3,7 @@
 import { useEffect, useId, useRef, useState, useSyncExternalStore, type FormEvent } from "react";
 import Link from "next/link";
 import { useMutation, useQuery } from "@/lib/backend/hooks";
+import { record } from "@/lib/visits";
 import type { FunctionReturnType } from "convex/server";
 import { api } from "@/lib/backend/api";
 import { Arrow } from "@/components/icons";
@@ -174,8 +175,20 @@ function PayForm({ price, from, onCancel, afterPay }: { price: number; from?: { 
   </form>;
 }
 
+// A live payment can already be visible when the deferred script arrives.
+function useSeen(event: "qris_shown" | "payment_paid_seen" | null) {
+  useEffect(() => {
+    if (!event) return;
+    const seen = () => record(event);
+    if (window.umami) seen();
+    else window.addEventListener("visits-ready", seen, { once: true });
+    return () => window.removeEventListener("visits-ready", seen);
+  }, [event]);
+}
+
 /** The code to pay: its countdown and expiry, the QR or the VA number, the total's breakdown and our reference. */
 function PaymentCode({ attempt, now }: { attempt: Attempt; now: number }) {
+  useSeen(attempt.method === "qris" && attempt.qrCode ? "qris_shown" : null);
   const expiresAt = attempt.expiresAt!;
   const left = expiresAt - now;
   const device = deviceLabel(expiresAt);
@@ -249,6 +262,7 @@ function Again({ last, price, failed, afterPay }: { last: Attempt; price: number
  * paid (#611), when, and our reference (PRD 8.4). A transfer staff marked paid has no service fee.
  */
 export function LeaguePaid({ paid }: { paid: Paid }) {
+  useSeen("payment_paid_seen");
   return <dl className="league-team-facts">
     <div><dt>Status</dt><dd>Terdaftar</dd></div>
     <div><dt>Total dibayar</dt><dd>{priceLabel(paid.amount)}<small>Biaya pendaftaran {priceLabel(paid.price)} + biaya layanan pembayaran {priceLabel(paid.fee)}</small></dd></div>

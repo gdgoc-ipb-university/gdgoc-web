@@ -2,6 +2,7 @@
 
 import { useState, useSyncExternalStore, type FormEvent, type ReactNode } from "react";
 import { useMutation, useQuery } from "@/lib/backend/hooks";
+import { record } from "@/lib/visits";
 import type { FunctionReturnType } from "convex/server";
 import { api } from "@/lib/backend/api";
 import { LoadingPanel } from "@/components/appreciation/shared";
@@ -100,7 +101,7 @@ function InviteConfirm({ input, team, onClose }: { input: string; team: Team | n
         : invite.full && <p className="app-notice" role="status">Tim ini sudah penuh. Tim bisa menerima anggota lagi kalau ada yang keluar.</p>}
     </>}
     <div className="league-actions">
-      {canJoin && <button type="button" className="button button-blue" disabled={action.busy} onClick={() => void action.run(async () => { await join({ code: code! }); onClose(); })}>{action.busy ? "Bergabung…" : "Gabung ke tim"} <Arrow /></button>}
+      {canJoin && <button type="button" className="button button-blue" disabled={action.busy} onClick={() => void action.run(async () => { await join({ code: code! }); record("team_joined"); onClose(); })}>{action.busy ? "Bergabung…" : "Gabung ke tim"} <Arrow /></button>}
       <button type="button" className={canJoin ? "text-button" : "button button-quiet"} onClick={onClose}>{canJoin ? "Bukan sekarang" : "Tutup"}</button>
     </div>
     {action.errorLine}
@@ -124,7 +125,7 @@ function CreateTeam() {
     event.preventDefault();
     const problem = !name.trim() ? "Isi nama tim." : !track ? "Pilih kategori lomba." : "";
     setMissing(problem);
-    if (!problem && track) void action.run(() => create({ name, track }));
+    if (!problem && track) void action.run(async () => { await create({ name, track }); record("team_created"); });
   }
   return <form className="app-panel league-create" onSubmit={submit} noValidate aria-labelledby="league-create-title">
     <p className="eyebrow">BUAT TIM</p>

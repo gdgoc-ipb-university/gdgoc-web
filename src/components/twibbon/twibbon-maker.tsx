@@ -5,6 +5,7 @@ import {
   clampPlacement, initialPlacement, isInAppBrowser, isMobileBrowser, photoRect, twibbon, twibbonCaption, type CaptionFields, type ImageSize, type Placement, type TwibbonFrame,
 } from "@/lib/twibbon";
 import { PixelIcon } from "../pixel-icons";
+import { record } from "@/lib/visits";
 
 /** A chosen photo, decoded once and upright (EXIF rotation applied). It never leaves the browser. */
 type Photo = ImageSize & { bitmap: ImageBitmap };
@@ -147,7 +148,7 @@ export function TwibbonMaker({ config = twibbon, caption = <CaptionComposer /> }
       if (!blob) { setBusy(false); setError("Twibbon belum bisa diunduh di browser ini. Coba browser lain."); return; }
       setResult(URL.createObjectURL(blob));
       setTouch(touchDevice());
-      try { await deliver(blob, config.fileName); } finally { setBusy(false); }
+      try { record("twibbon_download"); await deliver(blob, config.fileName); } finally { setBusy(false); }
     }, "image/jpeg", .92);
   }
 

@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
+import { record } from "@/lib/visits";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useBackendAuth, useMutation, useQuery } from "@/lib/backend/hooks";
 import { api } from "@/lib/backend/api";
@@ -162,6 +163,7 @@ function DashboardLogin() {
     // Return to the page that asked for sign-in, e.g. a shared assignment link.
     const here = window.location.pathname.startsWith("/dashboard") ? window.location.pathname : "/dashboard";
     try {
+      record("google_sign_in_start");
       const result = await authClient.signIn.social({ provider: "google", callbackURL: here, errorCallbackURL: `${here}?authError=1` });
       if (result.error) { setError("Google login belum berhasil. Coba lagi dengan akun yang ingin kamu pakai."); setBusy(false); }
     } catch { setError("Belum bisa membuka Google login. Periksa koneksi dan coba lagi."); setBusy(false); }

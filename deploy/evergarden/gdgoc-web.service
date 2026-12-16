@@ -11,6 +11,7 @@ After=network-online.target
 WorkingDirectory=%h/gdgoc-web-prod/current
 Environment=NODE_ENV=production
 Environment=NEXT_TELEMETRY_DISABLED=1
+EnvironmentFile=-%h/credentials/gdgoc-web/analytics.env
 Environment=PATH=%h/.nvm/versions/node/v24.20.0/bin:/usr/local/bin:/usr/bin:/bin
 ExecStart=%h/.nvm/versions/node/v24.20.0/bin/node node_modules/next/dist/bin/next start --hostname 127.0.0.1 --port 3320
 Restart=always

@@ -2,6 +2,7 @@
 
 import { useEffect, useEffectEvent, useRef, useState, type FormEvent } from "react";
 import { elysia } from "@/lib/backend/config";
+import { record } from "@/lib/visits";
 import Link from "next/link";
 import { useAction, useMutation } from "@/lib/backend/hooks";
 import type { FunctionReturnType } from "convex/server";
@@ -147,6 +148,7 @@ export function WorksForm({ track, submission, verification, onSaved, onCancel }
     setBusy(true);
     try {
       await save({ base, accepted, links: links.map((field) => ({ field: field.key, url: value(field) })), files: chosen.map((file) => ({ field: file.field, uploadId: file.uploadId as Id<"leagueUploads"> })) });
+      record("kumpulkan_submitted");
       onSaved?.();
     } catch (cause) {
       const fromServer = serverErrors(cause);
@@ -254,6 +256,7 @@ function FileItem({ field, file, ready, disabled, sameAs, onChange, onBusy }: { 
     let keep = false;
     try {
       if (!sent) {
+        record("upload_started", field.key);
         const args = { field: field.key, name: chosen.name, type, size: chosen.size, ...(requestId && { requestId }) };
         for (let renewed = false; ; renewed = true) {
           const grant = await uploadStep(() => request(args), signal, setWaiting);
@@ -271,8 +274,10 @@ function FileItem({ field, file, ready, disabled, sameAs, onChange, onBusy }: { 
       const uploadId = sent;
       const result: Verdict = await uploadStep(() => confirm({ uploadId }), signal, setWaiting);
       if (signal.aborted) return;
-      if (result.file) onChange(result.checking ? { ...result.file, checking: true } : result.file);
-      else setError(result.error ?? "Berkas ini ditolak. Unggah ulang.");
+      if (result.file) {
+        record("upload_finished", field.key);
+        onChange(result.checking ? { ...result.file, checking: true } : result.file);
+      } else setError(result.error ?? "Berkas ini ditolak. Unggah ulang.");
     } catch (cause) {
       if (signal.aborted) return;
       keep = transientUploadError(cause);

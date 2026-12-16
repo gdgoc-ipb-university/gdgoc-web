@@ -7,6 +7,7 @@ import { api } from "@/lib/backend/api";
 import { authClient } from "@/lib/auth-client";
 import { readableError } from "@/lib/draft-session";
 import { discordLinkError, discordReturnUrls, linkRetryWait } from "@/lib/discord";
+import { record } from "@/lib/visits";
 import { leagueUrl } from "@/lib/league";
 import { Arrow } from "./icons";
 import { PixelIcon, type PixelIconName } from "./pixel-icons";
@@ -69,6 +70,7 @@ export function useDiscord() {
     // Linking goes through Better Auth, not Convex, and would link the viewer's own Discord: never during a view (#804).
     if (view) { setError(readOnlyTip(view)); return; }
     setBusy("connect"); setError(""); setMoment(null); setWaiting(false);
+    record("discord_connect_start");
     for (let attempt = 0; ; attempt++) {
       let result: Awaited<ReturnType<typeof authClient.linkSocial>>;
       try {

@@ -18,16 +18,31 @@ describe("/privasi: Bot Discord Gogo", () => {
     { says: "where Gogo reads, messages that don't mention it included (gdgoc-bot #92)", patterns: [
       /channel yang dipilih GDGoC IPB untuknya/, /DM jika fitur itu dinyalakan/, /membaca semua pesan, termasuk yang tidak me-mention/,
     ] },
-    { says: "that Anthropic's Claude decides and answers, and what reaches it for each (gdgoc-bot #86, #92)", patterns: [
-      /Claude, model bahasa dari Anthropic, perusahaan di Amerika Serikat/, /nama tampilan penulisnya/,
-      /Untuk menimbang pesan yang tidak me-mention-nya, Gogo mengirim ke Anthropic/, /pesan dari orang yang belum pernah mengobrol dengan Gogo juga ikut terkirim/,
-      /Untuk menjawab, Gogo mengirim pesan itu/,
+    { says: "that Gemini 4 decides and answers through Hermes on the Ultra plan, and what reaches Google for each (gdgoc-bot #231, #239)", patterns: [
+      /Gemini 4, model bahasa dari Google, perusahaan di Amerika Serikat/,
+      /lewat Hermes Agent, aplikasi dari Nous Research yang berjalan di server GDGoC IPB sendiri, dengan paket Google AI Ultra/,
+      /nama tampilan penulisnya/,
+      /Untuk menimbang pesan yang tidak me-mention-nya, Gogo mengirim ke Google pesan itu beserta hingga 10 pesan sebelumnya/,
+      /pesan dari orang yang belum pernah mengobrol dengan Gogo juga ikut terkirim/,
+      /Untuk menjawab, Gogo mengirim pesan itu beserta instruksi Gogo, info publik dari website, dan obrolan terbaru/,
     ] },
-    { says: "which images go to Anthropic, that videos don't, and that none are kept (gdgoc-bot #110)", patterns: [
-      /Gambar, stiker, dan GIF juga ikut dikirim ke Anthropic/, /Video tidak pernah dikirim\. Gambar tidak disimpan/,
+    { says: "that notes, community memory and tool results can reach Google for an answer, and that there is no web search (ADR 0032)", patterns: [
+      /mengirim ke Google catatan Memori Gogo milik penanya, ingatan komunitas, dan hasil alat yang dipakainya/,
+      /Lewat Hermes, Gogo tidak mencari di web/,
     ] },
-    { says: "what it keeps, where and for how long", patterns: [
+    { says: "which images go to Google, that videos don't, and that the bot keeps none (gdgoc-bot #110)", patterns: [
+      /Gambar, stiker, dan GIF juga ikut dikirim ke Google/, /Video tidak pernah dikirim\. Bot Gogo tidak menyimpan gambar/,
+    ] },
+    { says: "what it keeps, where and for how long, Hermes's copies included (gdgoc-bot #237)", patterns: [
       /hanya ada di memori Gogo/, /disimpan di server Gogo paling lama 24 jam/, /Tanda itu hanya ada di memori, paling lama 30 detik/,
+      /Hermes menyimpan salinan jawaban Gogo paling lama 7 hari dan salinan gambar yang diterimanya paling lama satu jam, lalu menghapusnya/,
+    ] },
+    { says: "what Google's Unpaid Services terms allow for Ultra plan requests, and their age requirement", patterns: [
+      /paket Google AI Ultra di aplikasi seperti Hermes mengikuti ketentuan Gemini API untuk layanan tidak berbayar \(Unpaid Services\)/,
+      /Google bisa mencatat pesan, panggilan alat, dan jawaban, lalu memakainya untuk menyediakan, meningkatkan, dan mengembangkan produk serta model pembelajaran mesinnya/,
+      /Peninjau manusia bisa membaca/, /tidak menyebutkan berapa lama Google menyimpannya/,
+      /penggunanya harus berusia 18 tahun ke atas/,
+      /jangan tulis atau kirim gambar berisi data pribadi atau hal rahasia/,
     ] },
     { says: "that the Discord user ID stays on Gogo's server, and that usernames, roles and profiles are never kept", patterns: [
       /ID pengguna Discord hanya disimpan di server Gogo sendiri/, /tidak pernah menyimpan atau mengirim username, peran, atau profil Discord/, /disamarkan, termasuk di nama tampilan/,
@@ -41,34 +56,25 @@ describe("/privasi: Bot Discord Gogo", () => {
       /Pemilik dan admin GDGoC IPB bisa melihat semua fakta dan aturan/, /Website tidak menerima isi pesan/, /Hitungan ini disimpan 90 hari/,
       /catatan itu disimpan setahun/, /Catatan Memori Gogo milik member tetap hanya di server Gogo/,
     ] },
-    { says: "that Memori Gogo is off by default, when it reaches Anthropic, who can read it and when it is deleted (gdgoc-bot #100)", patterns: [
-      /Memori Gogo bersifat opsional dan secara bawaan mati/, /ikut dikirim ke Anthropic hanya saat Gogo menjawab pesanmu sendiri/,
+    { says: "that Memori Gogo is off by default, when it reaches the provider, who can read it and when it is deleted (gdgoc-bot #100)", patterns: [
+      /Memori Gogo bersifat opsional dan secara bawaan mati/, /ikut dikirim ke penyedia model bahasa Gogo hanya saat Gogo menjawab pesanmu sendiri/,
       /Tidak ada perintah pengurus yang bisa membacanya/, /Catatan dihapus 90 hari setelah kamu terakhir mengobrol dengan Gogo/, /\/memori hapus/,
     ] },
-    { says: "how long Anthropic keeps messages, that it doesn't train on them by default, and the flagged exception", patterns: [
-      /Anthropic menghapus pesan yang diterimanya beserta jawabannya dalam 30 hari/, /secara bawaan tidak memakainya untuk melatih model/, /dapat disimpan hingga 2 tahun/,
+    { says: "that ExosAI answers the same turn, with the same content, when Hermes can't (ADR 0032)", patterns: [
+      /Kalau Hermes tidak bisa menjawab, misalnya karena login Google perlu diperbarui, kuota bulanan paket sudah habis, uji coba Google untuk paket ini sudah berakhir/,
+      /giliran yang sama dijawab oleh DeepSeek V4\.1 Flash lewat ExosAI, yang menerima isi yang sama, termasuk gambar, catatan Memori Gogo, dan ingatan komunitas/,
     ] },
-    { says: "that Claude is usual and ExosAI may assess unaddressed messages before Gogo joins in (#860)", patterns: [
-      /Biasanya, keputusan dan jawaban Gogo dibuat oleh Claude/, /Kalau Anthropic sedang tidak bisa dipakai/,
-      /sementara ke Gemini dari Google atau ke DeepSeek V4\.1 Flash lewat ExosAI/,
-      /pesan yang tidak me-mention atau membalas Gogo pun bisa dikirim ke ExosAI beserta hingga 10 pesan sebelumnya/,
+    { says: "which providers GDGoC IPB can switch Gogo to for a while, and what Anthropic and the Gemini free tier get", patterns: [
+      /memindahkan Gogo sementara sepenuhnya ke ExosAI, ke Claude dari Anthropic, atau ke Gemini lewat layanan gratis Gemini API/,
+      /Kalau Gogo dipindahkan ke Claude, Anthropic menghapus pesan yang diterimanya beserta jawabannya dalam 30 hari/,
+      /secara bawaan tidak memakainya untuk melatih model/, /dapat disimpan hingga 2 tahun/,
+      /layanan gratis Gemini API, Gogo hanya mengirim teks ke Google, tanpa gambar, catatan Memori Gogo, atau ingatan komunitas/,
+    ] },
+    { says: "that the model may weigh unaddressed messages before Gogo joins in, and how members can pause chime-ins (#860)", patterns: [
       /ikut menimpali dengan balasan atau reaksi emoji/, /batas harian terpisah untuk menimbang pesan dan ikut menimpali/,
-    ] },
-    { says: "how members can pause chime-ins locally without stopping assessment or direct replies", patterns: [
-      /Baik dengan Gemini maupun ExosAI, Gogo hanya bisa ikut menimpali tanpa dipanggil kalau pengaturan layanan dan channel mengizinkannya/,
+      /Gogo hanya bisa ikut menimpali tanpa dipanggil kalau pengaturan layanan dan channel mengizinkannya/,
       /selama satu jam di channel atau thread itu, kirim "Gogo diam dulu" sebagai pesan tersendiri/,
       /tetap bisa membaca dan mengirim pesan untuk ditimbang serta menjawab kalau dipanggil/,
-    ] },
-    { says: "what both fallbacks get as context and what else ExosAI can receive for an answer", patterns: [
-      /teks pesanmu, instruksi Gogo, info publik dari website, dan obrolan terbaru ke Google atau ExosAI/,
-      /nama tampilan penulisnya tapi tanpa ID pengguna Discord/, /Pesan orang lain .*bisa ikut terkirim sebagai konteks meski mereka tidak me-mention Gogo/,
-      /Gemini hanya menerima teks, tanpa catatan Memori Gogo atau ingatan komunitas/,
-      /ExosAI juga bisa menerima gambar, stiker, GIF, catatan Memori Gogo milik penanya, ingatan komunitas/,
-      /tidak mencari di web atau merangkum obrolan secara berkala/,
-    ] },
-    { says: "that Google uses what it gets on the free tier to improve its products, and people may review it", patterns: [
-      /layanan gratis Gemini API, Google memakai pesan dan jawaban untuk meningkatkan produk/,
-      /Peninjau manusia bisa membaca/, /tidak menyebutkan berapa lama Google menyimpannya/,
     ] },
     { says: "what ExosAI records and why its policy doesn't cover external services", patterns: [
       /ExosAI menyatakan tidak menyimpan pesan dan jawaban yang lewat API langsung/, /mencatat data pemakaian seperti model, jumlah token, dan waktu respons/,
@@ -81,6 +87,12 @@ describe("/privasi: Bot Discord Gogo", () => {
   ])("says $says", ({ patterns }) => {
     const text = gogoSection().textContent!;
     for (const pattern of patterns) expect(text).toMatch(pattern);
+  });
+
+  it("no longer names Claude as the usual model or Anthropic as the only provider (#901)", () => {
+    const text = gogoSection().textContent!;
+    expect(text).not.toMatch(/Biasanya, keputusan dan jawaban Gogo dibuat oleh Claude/);
+    expect(text).not.toMatch(/dikirim ke Anthropic hanya saat Gogo menjawab pesanmu sendiri/);
   });
 
   it("points questions and deletion requests to the page's Instagram contact", () => {

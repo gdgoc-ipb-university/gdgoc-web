@@ -76,6 +76,31 @@ describe("/privasi: Bot Discord Gogo", () => {
       /selama satu jam di channel atau thread itu, kirim "Gogo diam dulu" sebagai pesan tersendiri/,
       /tetap bisa membaca dan mengirim pesan untuk ditimbang serta menjawab kalau dipanggil/,
     ] },
+    { says: "that Gogo makes images with GPT Image through Hermes on a Codex seat, with the workspace owner's agreement, and the caps (gdgoc-bot #247, #251)", patterns: [
+      /Gogo juga bisa membuat gambar/, /GPT Image \(gpt-image-2\), model pembuat gambar dari OpenAI, perusahaan di Amerika Serikat/,
+      /lewat Hermes Agent di server GDGoC IPB, yang masuk ke akun Codex di sebuah workspace ChatGPT Business milik orang lain, dengan persetujuan pemilik workspace itu/,
+      /tidak pernah saat ikut menimpali tanpa dipanggil, dan tidak saat giliran itu dijawab ExosAI/,
+      /satu gambar per pesan, 10 gambar per orang per hari, dan 40 gambar untuk seluruh server per hari/,
+      /sudah sampai ke OpenAI tetap dihitung/,
+    ] },
+    { says: "what goes to OpenAI for each image, and that Google gets the prompt Gogo writes (gdgoc-bot #250, #251)", patterns: [
+      /yang dikirim ke OpenAI hanya prompt berbahasa Inggris yang ditulis Gogo dari permintaanmu, paling panjang 1\.000 karakter/,
+      /gambar pertama yang kamu lampirkan di pesanmu sendiri juga dikirim, dalam ukuran kecil/,
+      /Gambar orang lain, termasuk di pesan yang kamu balas, tidak pernah dipakai/, /ID Discord tidak pernah ikut dikirim/,
+      /Google juga menerimanya sebagai bagian dari giliran itu/,
+    ] },
+    { says: "where a made image ends up, that GDGoC IPB's server keeps no copy, and what the bot counts and logs (ADR 0033)", patterns: [
+      /dikirim Gogo sebagai balasan pesanmu, di channel, thread, atau DM tempat kamu memintanya/,
+      /bot Gogo dan Hermes hanya memegang gambar itu di memori sampai terkirim: tidak menuliskannya ke disk, tidak memasukkannya ke salinan yang disimpan Hermes, dan tidak mengirimnya ke Google/,
+      /gambar itu hanya tercatat sebagai \[gambar\]/, /baru dikirim ke penyedia model kalau ada yang membalasnya/,
+      /mencatat ID pengguna Discord-mu dan jumlah gambarmu sampai hari itu berakhir/, /tidak pernah prompt-nya/,
+    ] },
+    { says: "only what OpenAI's business terms and privacy page say about training, review and retention", patterns: [
+      /secara bawaan OpenAI tidak memakai data bisnis, yaitu apa yang dikirim dan dihasilkan, untuk melatih modelnya, kecuali workspace itu memilih membagikannya/,
+      /pengklasifikasi konten dan alat keamanan otomatis/, /kontraktor khusus yang terikat kerahasiaan, hanya untuk meninjau penyalahgunaan/,
+      /admin workspace yang mengatur berapa lama data disimpan/, /hilang dari sistem OpenAI dalam 30 hari/,
+      /OpenAI tidak menyebutkan secara khusus berapa lama permintaan gambar lewat Codex disimpan/,
+    ] },
     { says: "what ExosAI records and why its policy doesn't cover external services", patterns: [
       /ExosAI menyatakan tidak menyimpan pesan dan jawaban yang lewat API langsung/, /mencatat data pemakaian seperti model, jumlah token, dan waktu respons/,
       /Layanan lain yang dilibatkan ExosAI .*bisa punya aturan sendiri soal penyimpanan data dan pemakaiannya untuk meningkatkan model/,

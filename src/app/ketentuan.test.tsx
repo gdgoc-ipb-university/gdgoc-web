@@ -42,6 +42,13 @@ describe("/ketentuan", () => {
     { rule: "what Google may do with Ultra plan requests", pattern: /Google bisa mencatat pesan dan jawaban, meminta peninjau manusia membacanya, dan memakainya untuk meningkatkan modelnya/ },
     { rule: "Google's terms are for users 18 and over", pattern: /penggunanya harus berusia 18 tahun ke atas/ },
     { rule: "Gogo's answers can be wrong and are not official", pattern: /bisa keliru atau tidak terbaru, dan bukan keputusan resmi GDGoC IPB/ },
+    // Images with GPT Image through Hermes on the Codex plan (gdgoc-bot#254, #905).
+    { rule: "Gogo can make images with GPT Image, with the workspace owner's agreement", pattern: /Gogo juga bisa membuat gambar dengan GPT Image dari OpenAI, lewat Hermes dan akun Codex di workspace ChatGPT Business milik orang lain yang sudah menyetujuinya/ },
+    { rule: "images are only for members with the Member role, and others get a short refusal (gdgoc-bot#247)", pattern: /Fitur ini hanya untuk anggota GDGoC IPB yang punya peran Member di server Discord, yaitu anggota yang sudah menghubungkan Discord di situs ini; yang lain hanya mendapat jawaban singkat bahwa gambar khusus anggota/ },
+    { rule: "the image caps", pattern: /10 gambar per orang dan 40 gambar untuk seluruh server per hari/ },
+    { rule: "what goes to OpenAI for an image", pattern: /Prompt yang ditulis Gogo dikirim ke OpenAI, begitu juga gambar yang kamu lampirkan di pesanmu sendiri/ },
+    { rule: "which images not to ask for", pattern: /Jangan minta gambar seksual atau vulgar.*wajah atau sosok orang sungguhan yang bisa dikenali, atau logo, sertifikat, dan dokumen resmi palsu/ },
+    { rule: "generated images are illustrations, not official information", pattern: /Gambar buatan Gogo, termasuk poster, hanya ilustrasi dan bukan info resmi GDGoC IPB/ },
   ])("says $rule", ({ pattern }) => {
     render(<TermsPage />);
     expect(document.body.textContent).toMatch(pattern);

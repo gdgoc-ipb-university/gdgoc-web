@@ -32,15 +32,24 @@ describe("/ketentuan", () => {
     { rule: "a team is accepted once paid with every document accepted", pattern: /diterima setelah pembayarannya lunas dan semua dokumen anggotanya diterima panitia/ },
     { rule: "members keep their own work", pattern: /tetap milikmu/ },
     { rule: "Apresiasi submissions are published only with consent", pattern: /hanya kalau kamu memberi persetujuan/ },
-    { rule: "which model Gogo usually uses", pattern: /biasanya menjawab dengan Claude dari Anthropic/ },
-    { rule: "which providers can temporarily answer instead", pattern: /sementara ke Gemini dari Google atau DeepSeek V4\.1 Flash lewat ExosAI/ },
+    // Gemini 4 through Hermes on the Ultra plan (gdgoc-bot#239, #901), with ExosAI as the fallback.
+    { rule: "which model Gogo usually uses, and through what", pattern: /biasanya menjawab dengan Gemini 4 dari Google, lewat Hermes Agent di server GDGoC IPB dengan paket Google AI Ultra/ },
+    { rule: "who answers when Hermes can't", pattern: /Kalau Hermes tidak bisa menjawab, DeepSeek V4\.1 Flash lewat ExosAI yang menjawab/ },
+    { rule: "which providers can temporarily answer instead", pattern: /beralih sementara ke ExosAI saja, ke Claude dari Anthropic, atau ke Gemini lewat layanan gratis Gemini API/ },
     { rule: "messages can reach the provider even without a mention or reply", pattern: /dikirim ke penyedia model meski kamu tidak me-mention atau membalas Gogo/ },
     { rule: "a message can trigger a chime-in or give context for someone else's answer", pattern: /menimbang apakah Gogo perlu ikut menimpali atau sebagai konteks saat menjawab orang lain/ },
-    { rule: "what else ExosAI can receive for an answer", pattern: /ExosAI juga bisa menerima gambar, catatan Memori Gogo milik penanya, ingatan komunitas, dan hasil pencarian di website ini/ },
+    { rule: "what else the provider can receive for an answer", pattern: /penyedia model juga bisa menerima gambar, catatan Memori Gogo milik penanya, ingatan komunitas, dan hasil pencarian di website ini/ },
+    { rule: "what Google may do with Ultra plan requests", pattern: /Google bisa mencatat pesan dan jawaban, meminta peninjau manusia membacanya, dan memakainya untuk meningkatkan modelnya/ },
+    { rule: "Google's terms are for users 18 and over", pattern: /penggunanya harus berusia 18 tahun ke atas/ },
     { rule: "Gogo's answers can be wrong and are not official", pattern: /bisa keliru atau tidak terbaru, dan bukan keputusan resmi GDGoC IPB/ },
   ])("says $rule", ({ pattern }) => {
     render(<TermsPage />);
     expect(document.body.textContent).toMatch(pattern);
+  });
+
+  it("no longer names Claude as Gogo's usual model (#901)", () => {
+    render(<TermsPage />);
+    expect(document.body.textContent).not.toMatch(/biasanya menjawab dengan Claude/);
   });
 
   it("no longer says the committee bears the payment service fee (#611)", () => {

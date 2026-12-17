@@ -220,3 +220,4 @@ Never force-push this branch, and never open a pull request from it.
 | `issue-895/league-passing-form` | #895 Karya before and after a replacement fails, including the earlier form's arrival at 360 and 1280 wide | #896 |
 | `issue-898/umami-analytics` | #898 Statistik kunjungan on /privasi at 360 and 1280 wide | #899 |
 | `issue-901/gogo-hermes` | #901 Gogo on Gemini 4 through Hermes on the Google AI Ultra plan, `/privasi` and `/ketentuan` at 360 and 1280 wide | #902 |
+| `issue-905/gogo-images` | #905 Gogo's image generation with GPT Image through Hermes on the Codex plan, `/privasi` and `/ketentuan` at 360 and 1280 wide | #906 |

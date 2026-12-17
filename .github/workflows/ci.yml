@@ -63,26 +63,47 @@ jobs:
         with:
           dest: ${{ runner.temp }}/setup-pnpm
 
-      # GitHub's runners restore the pnpm store from the Actions cache. A self-hosted runner
-      # keeps its store on disk between jobs, so it skips the upload and download.
       - &node
         if: steps.changes.outputs.code == 'true'
+        id: node
         uses: actions/setup-node@v5
         with:
           node-version-file: package.json
-          cache: ${{ runner.environment == 'github-hosted' && 'pnpm' || '' }}
-          package-manager-cache: ${{ runner.environment == 'github-hosted' }}
+          package-manager-cache: false
+
+      # Only a complete match may bypass installation. package.json pins pnpm.
+      # Self-hosted jobs already have a persistent store.
+      - &modules
+        name: Restore installed dependencies
+        if: steps.changes.outputs.code == 'true' && runner.environment == 'github-hosted'
+        id: modules
+        uses: actions/cache@v5
+        with:
+          path: node_modules
+          key: modules-v1-${{ runner.os }}-${{ runner.arch }}-${{ steps.node.outputs.node-version }}-${{ hashFiles('package.json', 'pnpm-lock.yaml', 'pnpm-workspace.yaml', '.npmrc', '.pnpmfile.cjs', 'patches/**') }}
 
       - &install
-        if: steps.changes.outputs.code == 'true'
+        if: steps.changes.outputs.code == 'true' && steps.modules.outputs.cache-hit != 'true'
         run: pnpm install --frozen-lockfile
 
       # ESLint + Next route types + TypeScript.
       - if: steps.changes.outputs.code == 'true'
-        run: pnpm check
+        run: pnpm lint
+      - if: steps.changes.outputs.code == 'true'
+        run: pnpm typecheck
 
   test:
-    name: Test
+    # Measured test + collection + environment time was 90s vs 84s across
+    # workers. Keep both halves running on failure for complete diagnostics.
+    name: Test (${{ matrix.first }} + ${{ matrix.second }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - first: backend
+            second: dashboard
+          - first: lib
+            second: interface
     runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}
     timeout-minutes: 15
     permissions:
@@ -93,11 +114,12 @@ jobs:
       - *checkout
       - *pnpm
       - *node
+      - *modules
       - *install
 
       # No Convex secrets are needed: the suite runs against convex-test, not a deployment.
       - if: steps.changes.outputs.code == 'true'
-        run: pnpm test
+        run: pnpm test --project ${{ matrix.first }} --project ${{ matrix.second }}
 
   # The check that docs/CONTRIBUTING.md and the release ruleset name. Lint and Test pass
   # when they ran green or skipped their steps for a docs-only change.

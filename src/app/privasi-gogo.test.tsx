@@ -80,6 +80,8 @@ describe("/privasi: Bot Discord Gogo", () => {
       /Gogo juga bisa membuat gambar/, /GPT Image \(gpt-image-2\), model pembuat gambar dari OpenAI, perusahaan di Amerika Serikat/,
       /lewat Hermes Agent di server GDGoC IPB, yang masuk ke akun Codex di sebuah workspace ChatGPT Business milik orang lain, dengan persetujuan pemilik workspace itu/,
       /tidak pernah saat ikut menimpali tanpa dipanggil, dan tidak saat giliran itu dijawab ExosAI/,
+      /hanya untuk anggota GDGoC IPB yang punya peran Member di server Discord, yaitu anggota GDGoC IPB yang sudah menghubungkan Discord di situs ini/,
+      /Kalau orang lain memintanya, Gogo hanya menjawab singkat bahwa gambar khusus anggota, dan tidak ada yang dikirim ke OpenAI/,
       /satu gambar per pesan, 10 gambar per orang per hari, dan 40 gambar untuk seluruh server per hari/,
       /sudah sampai ke OpenAI tetap dihitung/,
     ] },

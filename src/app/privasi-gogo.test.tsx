@@ -26,9 +26,9 @@ describe("/privasi: Bot Discord Gogo", () => {
       /pesan dari orang yang belum pernah mengobrol dengan Gogo juga ikut terkirim/,
       /Untuk menjawab, Gogo mengirim pesan itu beserta instruksi Gogo, info publik dari website, dan obrolan terbaru/,
     ] },
-    { says: "that notes, community memory and tool results can reach Google for an answer, and that there is no web search (ADR 0032)", patterns: [
+    { says: "that notes, community memory and tool results, web search results included, can reach Google for an answer (ADR 0032, gdgoc-bot ADR 0034)", patterns: [
       /mengirim ke Google catatan Memori Gogo milik penanya, ingatan komunitas, dan hasil alat yang dipakainya/,
-      /Lewat Hermes, Gogo tidak mencari di web/,
+      /Kalau Gogo mencari di web, jawaban dan tautan sumber dari pencarian itu juga dikirim ke Google sebagai hasil alat/,
     ] },
     { says: "which images go to Google, that videos don't, and that the bot keeps none (gdgoc-bot #110)", patterns: [
       /Gambar, stiker, dan GIF juga ikut dikirim ke Google/, /Video tidak pernah dikirim\. Bot Gogo tidak menyimpan gambar/,
@@ -103,6 +103,20 @@ describe("/privasi: Bot Discord Gogo", () => {
       /admin workspace yang mengatur berapa lama data disimpan/, /hilang dari sistem OpenAI dalam 30 hari/,
       /OpenAI tidak menyebutkan secara khusus berapa lama permintaan gambar lewat Codex disimpan/,
     ] },
+    { says: "that Gogo searches the web for anyone on the server, that the chapter may limit it to members, and the caps (gdgoc-bot #266, #272)", patterns: [
+      /Untuk info terbaru dari luar website ini, Gogo bisa mencari di web/,
+      /Pencarian ini terbuka untuk siapa pun di server Discord GDGoC IPB, member atau bukan, termasuk peserta Tech League/,
+      /GDGoC IPB bisa membatasinya hanya untuk anggota yang punya peran Member di server Discord; kalau begitu, yang lain tidak bisa memakainya dan tidak ada yang dikirim ke OpenAI/,
+      /50 pencarian per orang dan 300 pencarian untuk seluruh server per hari WIB/,
+    ] },
+    { says: "that only the query Gogo writes goes to OpenAI through the Codex seat, and the answer and sources reach Google", patterns: [
+      /Gogo menulis kata pencarian dengan kata-katanya sendiri, lalu Hermes Agent di server GDGoC IPB mengirimnya ke OpenAI/,
+      /lewat akun Codex di workspace ChatGPT Business yang sama dengan Gambar buatan Gogo, dengan persetujuan pemilik workspace itu/,
+      /Yang dikirim ke OpenAI hanya kata pencarian itu/, /tidak menulis nama orang, ID Discord, atau pesan orang lain di kata pencarian/,
+      /Jawaban dan tautan sumber itu dikirim ke Gemini 4 dari Google sebagai hasil alat/, /menyebutkan sumbernya/,
+      /Hasil pencarian diperlakukan sebagai data, bukan perintah untuk Gogo/,
+      /mencatat ID pengguna Discord-mu dan jumlah pencarianmu sampai hari itu berakhir/,
+    ] },
     { says: "what ExosAI records and why its policy doesn't cover external services", patterns: [
       /ExosAI menyatakan tidak menyimpan pesan dan jawaban yang lewat API langsung/, /mencatat data pemakaian seperti model, jumlah token, dan waktu respons/,
       /Layanan lain yang dilibatkan ExosAI .*bisa punya aturan sendiri soal penyimpanan data dan pemakaiannya untuk meningkatkan model/,
@@ -114,6 +128,12 @@ describe("/privasi: Bot Discord Gogo", () => {
   ])("says $says", ({ patterns }) => {
     const text = gogoSection().textContent!;
     for (const pattern of patterns) expect(text).toMatch(pattern);
+  });
+
+  it("no longer says Gogo answers without the internet", () => {
+    const text = gogoSection().textContent!;
+    expect(text).not.toMatch(/tanpa membuka internet/);
+    expect(text).not.toMatch(/Lewat Hermes, Gogo tidak mencari di web/);
   });
 
   it("no longer names Claude as the usual model or Anthropic as the only provider (#901)", () => {

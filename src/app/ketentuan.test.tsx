@@ -49,6 +49,11 @@ describe("/ketentuan", () => {
     { rule: "what goes to OpenAI for an image", pattern: /Prompt yang ditulis Gogo dikirim ke OpenAI, begitu juga gambar yang kamu lampirkan di pesanmu sendiri/ },
     { rule: "which images not to ask for", pattern: /Jangan minta gambar seksual atau vulgar.*wajah atau sosok orang sungguhan yang bisa dikenali, atau logo, sertifikat, dan dokumen resmi palsu/ },
     { rule: "generated images are illustrations, not official information", pattern: /Gambar buatan Gogo, termasuk poster, hanya ilustrasi dan bukan info resmi GDGoC IPB/ },
+    // Web search through Hermes on the Codex plan (gdgoc-bot#272, #266).
+    { rule: "web search is open to anyone, and the chapter can limit it to members", pattern: /Gogo juga bisa mencari di web untuk siapa pun di server Discord GDGoC IPB, member atau bukan; GDGoC IPB bisa membatasinya hanya untuk anggota yang punya peran Member/ },
+    { rule: "the search caps", pattern: /50 pencarian per orang dan 300 pencarian untuk seluruh server per hari WIB/ },
+    { rule: "only Gogo's own query goes to OpenAI, with the workspace owner's agreement", pattern: /Kata pencarian yang ditulis Gogo dengan kata-katanya sendiri dikirim ke OpenAI lewat Hermes dan akun Codex di workspace ChatGPT Business milik orang lain yang sudah menyetujuinya, tanpa nama, ID Discord, atau pesan orang lain/ },
+    { rule: "the answer and sources reach Gemini, which cites them", pattern: /Jawaban singkat dan tautan sumber dari OpenAI lalu dikirim ke Gemini dari Google, yang menulis balasan Gogo dan menyebutkan sumbernya/ },
   ])("says $rule", ({ pattern }) => {
     render(<TermsPage />);
     expect(document.body.textContent).toMatch(pattern);

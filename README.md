@@ -44,7 +44,7 @@ pnpm build
 pnpm start
 ```
 
-Node 24 and pnpm 11.22.0 are used; `.node-version` pins the major for fnm, nvm, mise and similar tools, matching production. GitHub Actions runs `pnpm check` and `pnpm test` as two parallel jobs on every pull request and on pushes to `main` (`.github/workflows/ci.yml`), and skips both when a change only touches Markdown files and `docs/`; the check "Lint, typecheck and test" reports either way. It runs on the self-hosted runner on Evergarden while the repository variable `CI_RUNNER` is `evergarden`, otherwise on GitHub's runners (`deploy/ci-runner/README.md`). It needs no Convex secrets because the suite runs against `convex-test`. The landing renders without a backend; only the Bogor Run leaderboard, loaded once the game scrolls into view, talks to Convex. The Apresiasi workspace uses Convex and Google OAuth; configure the variables in `.env.example` and follow `docs/APRESIASI.md`. The leaderboard adds no environment variables: its run tokens are signed with a key derived from `BETTER_AUTH_SECRET`, and without that secret the game plays unranked.
+Node 24 and pnpm 11.22.0 are used; `.node-version` pins the major for fnm, nvm, mise and similar tools, matching production. GitHub Actions runs lint and typecheck alongside two parallel test jobs (backend with dashboard, lib with interface) on every pull request and on pushes to `main` (`.github/workflows/ci.yml`), and skips these steps when a change only touches Markdown files and `docs/`; the check "Lint, typecheck and test" reports either way. It runs on the self-hosted runner on Evergarden while the repository variable `CI_RUNNER` is `evergarden`, otherwise on GitHub's runners (`deploy/ci-runner/README.md`). It needs no Convex secrets because the suite runs against `convex-test`. The landing renders without a backend; only the Bogor Run leaderboard, loaded once the game scrolls into view, talks to Convex. The Apresiasi workspace uses Convex and Google OAuth; configure the variables in `.env.example` and follow `docs/APRESIASI.md`. The leaderboard adds no environment variables: its run tokens are signed with a key derived from `BETTER_AUTH_SECRET`, and without that secret the game plays unranked.
 
 Before you change anything, read `docs/CONTRIBUTING.md`: how work starts on an issue, commits, pull requests, and what never gets committed.
 
@@ -227,7 +227,7 @@ Each of `dashboard/` and `onboarding/` keeps its own `layout.tsx`, `error.tsx` a
 - `deploy/evergarden/`: the deploy script for production and staging, their systemd units, and staging's settings in `staging/` (see Deployment). The directory keeps the name of the frontend's first host.
 - `deploy/ci-runner/`: the self-hosted GitHub Actions runner on the production VM that CI can run on, capped below production, with its setup, fallback and removal.
 - `.github/`: `ci.yml` (lint, typecheck and test), `project-board.yml`, issue forms (bug, feature, task) and the pull request template.
-- Root config: `next.config.ts`, `tsconfig.json`, `eslint.config.mjs`, `vitest.config.mts` (two projects: `backend` and `interface`), `pnpm-workspace.yaml`, `.env.example`.
+- Root config: `next.config.ts`, `tsconfig.json`, `eslint.config.mjs`, `vitest.config.mts` (four projects, all included in CI), `pnpm-workspace.yaml`, `.env.example`.
 
 ## Key modules
 

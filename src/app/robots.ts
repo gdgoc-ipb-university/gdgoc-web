@@ -1,10 +1,11 @@
 import type { MetadataRoute } from "next";
-import { siteUrl } from "@/lib/site";
+import { searchHost } from "@/lib/search-host";
 
-// The dashboard, onboarding, and design-review pages stay crawlable so their `noindex` tags can be read.
-export default function robots(): MetadataRoute.Robots {
+// Private pages must remain crawlable for search engines to read noindex.
+export default async function robots(): Promise<MetadataRoute.Robots> {
+  const origin = await searchHost();
   return {
     rules: { userAgent: "*", allow: "/", disallow: "/api/" },
-    sitemap: `${siteUrl}/sitemap.xml`,
+    sitemap: origin ? `${origin}/sitemap.xml` : undefined,
   };
 }

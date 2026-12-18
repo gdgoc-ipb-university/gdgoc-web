@@ -13,16 +13,12 @@ import { communityLinks, whatsappGroupOpen } from "@/lib/community";
 import { faqJsonLd, type FaqItem } from "@/lib/faq";
 import { memberOprecStatus } from "@/lib/member-oprec-status";
 import { dayLabel, rangeLabel } from "@/lib/schedule";
-import { canonical } from "@/lib/metadata";
+import { chapterMetadata } from "@/lib/metadata";
 import { currentRegistrationState, techLeague } from "@/lib/tech-league";
 
 const path = "/bergabung";
 
-export const metadata: Metadata = {
-  title: "Cara bergabung",
-  description: `Cara bergabung dengan GDGoC IPB: daftar jadi member dengan akun Google, gabung ${whatsappGroupOpen ? "grup WhatsApp dan " : ""}server Discord, ikut bootcamp GDGoC Catalyst, atau berkompetisi di Tech League.`,
-  ...canonical(path),
-};
+export const metadata: Metadata = chapterMetadata(path, "Cara Bergabung", "Cari tahu siapa yang bisa menjadi anggota GDGoC IPB, cara masuk ke Discord, dan pilihan program untuk belajar atau ikut kompetisi.", "bergabung");
 
 // The Catalyst and Tech League lines depend on the date, so the page is rebuilt at most hourly instead of once at deploy.
 // The member oprec's fetch (memberOprecStatus) asks for a minute, which then sets the page's pace.

@@ -19,7 +19,7 @@ import "../../twibbon/twibbon.css";
  * own header and footer. Its post is one of the documents Dokumen asks of every member. The caption names a signed-in
  * participant's campus or school and their team's category (#654).
  */
-export const metadata: Metadata = leaguePageMetadata("/twibbon", "Twibbon Tech League", "Buat twibbon Tech League 2026 langsung di browser: pilih foto, atur posisinya, unduh, lalu salin caption untuk Instagram.");
+export const metadata: Metadata = leaguePageMetadata("/twibbon", "Twibbon", "Buat twibbon Tech League dengan fotomu, atur posisinya, lalu unduh hasilnya dan salin teks untuk Instagram.", "league-twibbon");
 
 const steps = [
   { title: "Pilih foto", text: "Pakai foto yang wajahnya terlihat jelas. Foto diproses di perangkatmu dan tidak diunggah ke mana pun." },

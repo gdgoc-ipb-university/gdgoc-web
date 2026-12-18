@@ -1,8 +1,8 @@
 import type { Metadata } from "next";
 import { leagueHref, leagueUrl } from "./league";
 import { leagueCategories } from "./league-categories";
-import { openGraph } from "./metadata";
-import { siteUrl } from "./site";
+import { type Card, chapterOrigin, leagueDescription, leagueMetadata, leagueOrigin, shareImage } from "./metadata";
+import { techLeagueJsonLd } from "./tech-league";
 
 /** The league's pages (#512). A new page is one entry here; `leagueIndexablePaths` says whether search engines see it. */
 export const leaguePages = [
@@ -27,13 +27,16 @@ export const leaguePortal = { href: leagueHref("/daftar"), heading: "Siap bertan
 export const movedAnchors: Record<string, string> = { "#jadwal": "/jadwal", "#biaya": "/jadwal#biaya" };
 
 /** A league page's canonical, absolute URL: on the league host, or under /league on the main host where there is none. */
-export const leaguePageUrl = (path: LeaguePath) => (leagueUrl ? `${leagueUrl}${path}` : `${siteUrl}/league${path}`);
+export const leaguePageUrl = (path: LeaguePath) => leagueUrl ? `${leagueOrigin}${path}` : `${chapterOrigin}${leagueHref(path)}`;
 
 /** The league's pages search engines may index beside its home; the sitemap lists exactly these. Daftar is not one. */
 export const leagueIndexablePaths = ["/jadwal", "/faq", ...leagueCategories.map((category) => `/kategori/${category.slug}` as const), "/partner", "/twibbon"] as const satisfies readonly LeaguePath[];
 
 /** A league page's title, description and canonical; kept out of search where the league has no host, like its home. */
-export function leaguePageMetadata(path: LeaguePath, title: string, description: string): Metadata {
-  const url = leaguePageUrl(path);
-  return { title, description, alternates: { canonical: url }, openGraph: { ...openGraph, url }, ...(leagueUrl ? {} : { robots: { index: false, follow: true } }) };
+export function leaguePageMetadata(path: (typeof leagueIndexablePaths)[number], label: string, description: string, card: Card): Metadata {
+  return leagueMetadata(leaguePageUrl(path), label, description, card);
+}
+
+export function leagueEvent() {
+  return { ...techLeagueJsonLd(), description: leagueDescription, image: shareImage("league", leagueUrl ? leagueOrigin : chapterOrigin) };
 }

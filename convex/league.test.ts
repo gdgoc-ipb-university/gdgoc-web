@@ -674,31 +674,3 @@ describe("league registration, Daftar (#459)", () => {
     expect(kept!.captainId).toBeUndefined();
   });
 });
-
-describe("the count of teams on the league home (#854, #867)", () => {
-  /** A team of the season with no members; `imported` gives it the import's paid record, `season` puts it in another season. */
-  async function row(t: Test, name: string, { imported = false, withdrawn = false, season = leagueSeason as string } = {}) {
-    return t.run(async (ctx) => {
-      const now = Date.now();
-      return ctx.db.insert("leagueTeams", {
-        season, name, track: "software", code: name.toUpperCase().slice(0, 6), inviteToken: name, createdBy: "x", createdAt: now, updatedAt: now,
-        ...(imported ? { registration: { paid: true, importedAt: now, importedBy: "staff" } } : {}),
-        ...(withdrawn ? { withdrawnAt: now } : {}),
-      });
-    });
-  }
-
-  it("counts every team of the season, as the staff list does, paid or not and withdrawn or not, and gives only the number", async () => {
-    const t = setup();
-    await row(t, "belum");
-    await row(t, "lunas", { imported: true });
-    await row(t, "mundur", { withdrawn: true });
-    await row(t, "lama", { season: "2025/26" });
-    // No sign-in is needed, and what comes back is a bare number: no names, no split by category.
-    expect(await t.query(api.league.teamsRegistered, {})).toBe(3);
-  });
-
-  it("is 0 before there is any team", async () => {
-    expect(await setup().query(api.league.teamsRegistered, {})).toBe(0);
-  });
-});

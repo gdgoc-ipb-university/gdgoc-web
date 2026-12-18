@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { privateMetadata } from "@/lib/metadata";
 import { LeagueRegistration } from "@/components/league/daftar";
 import { LeagueFooter } from "@/components/league/footer";
 import { LeagueHeader } from "@/components/league/header";
@@ -6,7 +7,7 @@ import { LeagueMaintenance, LeagueMaintenanceNotice } from "@/components/league/
 import { MemberProvider } from "@/components/member-provider";
 import "../../dashboard/apresiasi.css";
 
-export const metadata: Metadata = { title: "Daftar Tech League", robots: { index: false, follow: true } };
+export const metadata: Metadata = privateMetadata("league", "Daftar", "Mulai pendaftaran Tech League dengan membuat tim atau bergabung dengan tim yang sudah ada.");
 
 export default function LeagueRegistrationPage() {
   return <>

@@ -8,14 +8,10 @@ import { PixelIcon, type PixelIconName } from "@/components/pixel-icons";
 import { about, aboutPageJsonLd } from "@/lib/about";
 import { breadcrumbJsonLd } from "@/lib/breadcrumb";
 import { communityLinks } from "@/lib/community";
-import { canonical } from "@/lib/metadata";
+import { chapterMetadata } from "@/lib/metadata";
 import { team } from "@/lib/team";
 
-export const metadata: Metadata = {
-  title: "Tentang kami",
-  description: about.description,
-  ...canonical(about.path),
-};
+export const metadata: Metadata = chapterMetadata(about.path, "Tentang", about.description, "tentang");
 
 const missionIcons: Record<(typeof about.missions)[number]["name"], PixelIconName> = {
   "Structured Learning": "notebook",

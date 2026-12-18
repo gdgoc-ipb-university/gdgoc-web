@@ -6,9 +6,9 @@ import { LeagueFooter } from "@/components/league/footer";
 import { LeagueHeader } from "@/components/league/header";
 import { LeaguePageFrame } from "@/components/league/page-frame";
 import { breadcrumbJsonLd } from "@/lib/breadcrumb";
-import { leagueCategories, workLabel } from "@/lib/league-categories";
+import { leagueCategories } from "@/lib/league-categories";
 import { leaguePageMetadata, leaguePageUrl } from "@/lib/league-pages";
-import { leagueWorks } from "@/lib/league-submission";
+import { shareImage } from "@/lib/metadata";
 import { techLeague, techLeagueJsonLd } from "@/lib/tech-league";
 
 type Props = { params: Promise<{ slug: string }> };
@@ -24,8 +24,8 @@ const categoryOf = (slug: string) => leagueCategories.find((category) => categor
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const category = categoryOf((await params).slug);
-  if (!category) return {};
-  return leaguePageMetadata(`/kategori/${category.slug}`, `${category.name} · Tech League`, `${category.lead} Yang dikumpulkan: ${leagueWorks[category.track].filter((field) => field.required).map((field) => workLabel(field.label)).join(", ")}. Kategori lomba Tech League GDGoC IPB 2026/27.`);
+  if (!category) notFound();
+  return leaguePageMetadata(`/kategori/${category.slug}`, category.name, `${category.summary} Pelajari tema, ketentuan karya, dan kriteria penilaian kategori ${category.name} di Tech League.`, category.slug);
 }
 
 export default async function LeagueCategory({ params }: Props) {
@@ -33,7 +33,11 @@ export default async function LeagueCategory({ params }: Props) {
   if (!category) notFound();
   const url = leaguePageUrl(`/kategori/${category.slug}`);
   // The category as an Event inside the season's, which the home describes.
-  const event = { ...techLeagueJsonLd(), "@id": `${url}#event`, name: `${category.name} · Tech League GDGoC IPB 2026/27`, description: category.description, url, superEvent: { "@id": `${techLeague.url}#event` } };
+  const event = {
+    ...techLeagueJsonLd(), "@id": `${url}#event`, name: `${category.name} — Tech League GDGoC IPB`,
+    description: category.summary, url, image: shareImage(category.slug, new URL(url).origin),
+    superEvent: { "@id": `${techLeague.url}#event` },
+  };
   return <>
     <JsonLd data={event} />
     <JsonLd data={breadcrumbJsonLd([{ name: "Tech League", path: techLeague.url }, { name: category.name, path: url }])} />

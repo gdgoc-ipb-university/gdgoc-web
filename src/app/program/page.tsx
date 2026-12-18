@@ -7,13 +7,9 @@ import { JoinFooter } from "@/components/join-footer";
 import { breadcrumbJsonLd } from "@/lib/breadcrumb";
 import { communityLinks } from "@/lib/community";
 import { flagshipCount, programs } from "@/lib/programs";
-import { canonical } from "@/lib/metadata";
+import { chapterMetadata } from "@/lib/metadata";
 
-export const metadata: Metadata = {
-  title: "Program",
-  description: "Program GDGoC IPB untuk belajar, membangun produk, berkompetisi, dan bertumbuh bersama komunitas teknologi Bogor.",
-  ...canonical("/program"),
-};
+export const metadata: Metadata = chapterMetadata("/program", "Program", "Bandingkan kegiatan belajar, kompetisi, dan pendampingan mentor di GDGoC IPB. Lihat sasaran peserta dan cara mengikuti tiap program.", "program");
 
 export default function ProgramPage() {
   return <>

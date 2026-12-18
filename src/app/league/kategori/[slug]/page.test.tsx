@@ -19,6 +19,7 @@ const jsonLd = (container: HTMLElement) => Array.from(container.querySelectorAll
 describe("a category's page (#549)", () => {
   it("is a 404 for a slug that is not a category", async () => {
     await expect(CategoryPage(params("data-ai"))).rejects.toThrow("NEXT_NOT_FOUND");
+    await expect(generateMetadata(params("data-ai"))).rejects.toThrow("NEXT_NOT_FOUND");
   });
 
   // Each guidebook's "Tautan Penting", in its order, at Program & Development's short links (#656).
@@ -47,7 +48,11 @@ describe("a category's page (#549)", () => {
     const [event] = jsonLd(container);
     expect(event.superEvent).toEqual({ "@id": `${techLeague.url}#event` });
     expect(event.url).toMatch(new RegExp(`/kategori/${category.slug}$`));
-    expect((await generateMetadata(params(category.slug))).alternates?.canonical).toBe(event.url);
+    const metadata = await generateMetadata(params(category.slug));
+    expect(metadata.alternates?.canonical).toBe(event.url);
+    expect(metadata.title).toBe(`${category.name} — Tech League GDGoC IPB`);
+    expect(metadata.openGraph).toMatchObject({ title: metadata.title, url: event.url, images: [{ url: event.image }] });
+    expect(event.image).toContain(`/brand/share/${category.slug}.jpg`);
   });
 
   it.each(leagueCategories)("gives $name's theme and AI-agent criteria as its guidebook does, and its guidebook to open and download", async (category) => {

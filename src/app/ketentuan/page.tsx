@@ -2,19 +2,19 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { Header } from "@/components/header";
 import { communityLinks } from "@/lib/community";
-import { canonical } from "@/lib/metadata";
+import { JsonLd } from "@/components/json-ld";
+import { breadcrumbJsonLd } from "@/lib/breadcrumb";
+import { chapterMetadata } from "@/lib/metadata";
 
 /** When these terms last changed; shown at the top of the page. */
 const termsUpdated = "17 Desember 2026";
 
-export const metadata: Metadata = {
-  title: "Syarat Penggunaan",
-  description: "Aturan memakai website GDGoC IPB, dashboard member, Tech League, dan bot Discord Gogo: akun, penggunaan yang wajar, kiriman dan karyamu, serta kontak.",
-  ...canonical("/ketentuan"),
-};
+export const metadata: Metadata = chapterMetadata("/ketentuan", "Syarat Penggunaan", "Baca aturan akun, kiriman, dan hak atas karya saat menggunakan dashboard GDGoC IPB, mengikuti Tech League, atau berinteraksi dengan Gogo di Discord.", "ketentuan");
 
 export default function TermsPage() {
-  return <><Header /><main id="main" className="privacy-page section-width"><p className="eyebrow">GDGOC IPB · WEBSITE & GOGO</p><h1>Syarat Penggunaan</h1>
+  return <>
+    <JsonLd data={breadcrumbJsonLd([{ name: "Syarat Penggunaan", path: "/ketentuan" }])} />
+    <Header /><main id="main" className="privacy-page section-width"><p className="eyebrow">GDGOC IPB · WEBSITE & GOGO</p><h1>Syarat Penggunaan</h1>
     <p>Berlaku sejak {termsUpdated}. Halaman ini berisi aturan memakai website GDGoC IPB, termasuk dashboard member, Tech League, dan bot Discord Gogo. Dengan masuk dan memakainya, kamu menyetujui ketentuan ini. Cara kami memakai dan menyimpan datamu dijelaskan di <Link href="/privasi">Privasi</Link>.</p>
     <section><h2>Siapa kami</h2><p>Website ini dijalankan oleh GDGoC IPB University, komunitas mahasiswa yang menjadi bagian dari Google Developer Groups on Campus, jaringan komunitas developer di kampus yang didukung Google. GDGoC IPB bukan Google: website ini, dashboard, dan Gogo dikelola relawan komunitas, bukan oleh Google. Website bisa sesekali tidak tersedia, misalnya saat pemeliharaan.</p></section>
     <section><h2>Akun</h2><p>Kamu masuk dengan akun Google. Akun Discord hanya bisa dihubungkan ke akunmu, tidak bisa dipakai untuk masuk. Isi perkenalan, profil, dan profil peserta Tech League dengan benar, karena pengurus memakainya untuk keanggotaan, kartu anggota, program, dan lomba. Satu orang memakai satu akun, dan akunmu hanya untuk kamu sendiri.</p><p>Kamu bisa mengubah profilmu kapan saja dari halaman Profil di dashboard, profil peserta dari halaman Daftar Tech League, dan meminta akunmu dihapus seperti dijelaskan di <Link href="/privasi">Privasi</Link>.</p></section>

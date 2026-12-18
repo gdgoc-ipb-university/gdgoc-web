@@ -13,8 +13,8 @@ describe("the league's pages (#512)", () => {
   });
 
   it("gives a page its own canonical URL, title and description", () => {
-    const metadata = leaguePageMetadata("/faq", "Tanya jawab Tech League", "Jawaban singkat.");
-    expect(metadata.title).toBe("Tanya jawab Tech League");
+    const metadata = leaguePageMetadata("/faq", "Tanya Jawab", "Jawaban singkat.", "faq");
+    expect(metadata.title).toBe("Tanya Jawab — Tech League GDGoC IPB");
     expect(metadata.description).toBe("Jawaban singkat.");
     expect(metadata.alternates?.canonical).toBe(leaguePageUrl("/faq"));
     expect(metadata.openGraph).toMatchObject({ url: leaguePageUrl("/faq") });

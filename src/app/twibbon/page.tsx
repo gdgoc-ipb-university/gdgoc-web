@@ -8,16 +8,12 @@ import { OprecClosedNotice } from "@/components/oprec-closed-notice";
 import { TwibbonMaker } from "@/components/twibbon/twibbon-maker";
 import { breadcrumbJsonLd } from "@/lib/breadcrumb";
 import { memberOprecStatus } from "@/lib/member-oprec-status";
-import { canonical } from "@/lib/metadata";
+import { chapterMetadata } from "@/lib/metadata";
 import { twibbon } from "@/lib/twibbon";
 import "../dashboard/apresiasi.css";
 import "./twibbon.css";
 
-export const metadata: Metadata = {
-  title: "Twibbon member 2026/27",
-  description: "Buat twibbon member GDGoC IPB 2026/27 langsung di browser: pilih foto, atur posisinya, unduh dua slide, dan salin caption untuk Instagram.",
-  ...canonical(twibbon.path),
-};
+export const metadata: Metadata = chapterMetadata(twibbon.path, "Twibbon Member", "Pasang foto di twibbon member GDGoC IPB, unduh kedua slide, lalu salin teks untuk unggahan Instagram.", "twibbon");
 
 /** The posting rules from the member intake guidebook and the intake posts. */
 const steps = [

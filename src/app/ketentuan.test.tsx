@@ -5,15 +5,16 @@ import sitemap from "./sitemap";
 import TermsPage from "./ketentuan/page";
 
 vi.mock("@/components/header", () => ({ Header: () => null }));
+vi.mock("next/headers", () => ({ headers: async () => new Headers({ host: "www.gdgocipb.com" }) }));
 
 afterEach(cleanup);
 
 /** The terms of use (#426), which Google's OAuth branding page links to. */
 describe("/ketentuan", () => {
-  it("states the date it takes effect, and is listed in the sitemap", () => {
+  it("states the date it takes effect, and is listed in the sitemap", async () => {
     render(<TermsPage />);
     expect(screen.getByText(/^Berlaku sejak \d{1,2} \S+ \d{4}\./)).toBeTruthy();
-    expect(sitemap().map((entry) => new URL(entry.url).pathname)).toContain("/ketentuan");
+    expect((await sitemap()).map((entry) => new URL(entry.url).pathname)).toContain("/ketentuan");
   });
 
   it.each([

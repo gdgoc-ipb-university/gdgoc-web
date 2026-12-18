@@ -7,14 +7,10 @@ import { JoinFooter } from "@/components/join-footer";
 import { JsonLd } from "@/components/json-ld";
 import { PixelIcon, type PixelIconName } from "@/components/pixel-icons";
 import { breadcrumbJsonLd } from "@/lib/breadcrumb";
-import { canonical } from "@/lib/metadata";
-import { leaderInitial, team, teamJsonLd } from "@/lib/team";
+import { chapterMetadata } from "@/lib/metadata";
+import { leaderInitial, team } from "@/lib/team";
 
-export const metadata: Metadata = {
-  title: `Tim ${team.year}`,
-  description: team.description,
-  ...canonical(team.path),
-};
+export const metadata: Metadata = chapterMetadata(team.path, "Tim", "Kenali pengurus dan peran tiap divisi GDGoC IPB, dari menyusun program belajar hingga mengelola komunitas dan membangun situs ini.", "tim");
 
 const divisionIcons: Record<(typeof team.divisions)[number]["name"], PixelIconName> = {
   "Program & Development": "teach",
@@ -26,7 +22,6 @@ const divisionIcons: Record<(typeof team.divisions)[number]["name"], PixelIconNa
 
 export default function TeamPage() {
   return <>
-    <JsonLd data={teamJsonLd()} />
     <JsonLd data={breadcrumbJsonLd([{ name: "Tim", path: team.path }])} />
     <Header />
     <main id="main" className="league-page about-page section-width">

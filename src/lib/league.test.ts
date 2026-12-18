@@ -2,6 +2,8 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 const LEAGUE = "https://league.gdgocipb.com";
 const MAIN = "https://www.gdgocipb.com";
+let host = "www.gdgocipb.com";
+vi.mock("next/headers", () => ({ headers: async () => new Headers({ host }) }));
 
 /** Each module as built with the given league URL; NEXT_PUBLIC_* values are read once at import. */
 async function load(leagueUrl?: string) {
@@ -12,7 +14,7 @@ async function load(leagueUrl?: string) {
   return { ...league, ...techLeague, sitemap: sitemap.default, ...breadcrumb };
 }
 
-afterEach(() => { vi.unstubAllEnvs(); });
+afterEach(() => { host = "www.gdgocipb.com"; vi.unstubAllEnvs(); });
 
 describe("Tech League on its own host", () => {
   it("moves the competition's URL, JSON-LD and sitemap entry to the league root", async () => {
@@ -21,9 +23,18 @@ describe("Tech League on its own host", () => {
     const event = techLeagueJsonLd();
     expect(event).toMatchObject({ "@id": `${LEAGUE}/#event`, url: `${LEAGUE}/`, location: { url: `${LEAGUE}/` } });
     expect(event.organizer.url).toBe(`${MAIN}/`);
-    const urls = sitemap().map((entry) => entry.url);
-    expect(urls).toContain(`${LEAGUE}/`);
+    const robots = (await import("../app/robots")).default;
+    const urls = (await sitemap()).map((entry) => entry.url);
+    expect(urls.every(url => url.startsWith(`${MAIN}/`))).toBe(true);
     expect(urls).not.toContain(`${MAIN}/program/tech-league`);
+    expect((await robots()).sitemap).toBe(`${MAIN}/sitemap.xml`);
+    host = "league.gdgocipb.com:443";
+    const leagueUrls = (await sitemap()).map((entry) => entry.url);
+    expect(leagueUrls).toContain(`${LEAGUE}/`);
+    expect(leagueUrls).toContain(`${LEAGUE}/kategori/ui-ux-design`);
+    expect(leagueUrls.every(url => url.startsWith(`${LEAGUE}/`))).toBe(true);
+    expect(leagueUrls).not.toContain(`${LEAGUE}/daftar`);
+    expect((await robots()).sitemap).toBe(`${LEAGUE}/sitemap.xml`);
     expect(leagueHref("/daftar")).toBe(`${LEAGUE}/daftar`);
     expect(mainHref("/dashboard")).toBe(`${MAIN}/dashboard`);
   });
@@ -39,7 +50,7 @@ describe("Tech League on its own host", () => {
     expect(leagueUrl).toBeNull();
     expect(techLeague).toMatchObject({ href: "/program/tech-league", url: `${MAIN}/program/tech-league` });
     expect(techLeagueJsonLd().url).toBe(`${MAIN}/program/tech-league`);
-    expect(sitemap().map((entry) => entry.url)).toContain(`${MAIN}/program/tech-league`);
+    expect((await sitemap()).map((entry) => entry.url)).toContain(`${MAIN}/program/tech-league`);
     expect([leagueHref(), leagueHref("/daftar"), mainHref("/dashboard")]).toEqual(["/league", "/league/daftar", "/dashboard"]);
   });
 });

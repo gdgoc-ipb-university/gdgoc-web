@@ -4,26 +4,23 @@ import { JsonLd } from "@/components/json-ld";
 import { LeagueLanding } from "@/components/league/landing";
 import { LeaguePortal } from "@/components/league/portal";
 import { breadcrumbJsonLd } from "@/lib/breadcrumb";
-import { canonical } from "@/lib/metadata";
-import { techLeague, techLeagueJsonLd } from "@/lib/tech-league";
+import { leagueHomeMetadata } from "@/lib/metadata";
+import { leagueEvent } from "@/lib/league-pages";
+import { techLeague } from "@/lib/tech-league";
 
 /**
  * The old Tech League page. Where the league has its own host, the proxy answers this path with a 301 to the league
  * root, so this page is only seen where NEXT_PUBLIC_LEAGUE_URL is unset (local development, previews). It shows the
  * league's home; the portal leads on to the pages under /league.
  */
-export const metadata: Metadata = {
-  title: "Tech League",
-  description: techLeague.description,
-  ...canonical(techLeague.path),
-};
+export const metadata: Metadata = leagueHomeMetadata(true);
 
 // The registration status depends on the date, so the page is rebuilt at most hourly instead of once at deploy.
 export const revalidate = 3600;
 
 export default function TechLeaguePage() {
   return <>
-    <JsonLd data={techLeagueJsonLd()} />
+    <JsonLd data={leagueEvent()} />
     <JsonLd data={breadcrumbJsonLd([{ name: "Program", path: "/program" }, { name: "Tech League", path: techLeague.path }])} />
     <Header />
     <main id="main" className="league-home"><LeagueLanding /></main>

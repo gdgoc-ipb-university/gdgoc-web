@@ -11,7 +11,7 @@ import { leaguePageMetadata, leaguePageUrl } from "@/lib/league-pages";
 import { techLeague } from "@/lib/tech-league";
 
 /** The league's full timeline by phase and its price per wave (#512), which the landing carried until the redesign. */
-export const metadata: Metadata = leaguePageMetadata("/jadwal", "Jadwal dan biaya Tech League", "Jadwal lengkap Tech League GDGoC IPB 2026/27 per tahap, dari registrasi sampai awarding, dan biaya pendaftaran per tim tiap gelombang.");
+export const metadata: Metadata = leaguePageMetadata("/jadwal", "Jadwal", "Lihat tahapan Tech League dari pendaftaran hingga pengumuman pemenang, tenggat pengumpulan karya, dan biaya tiap gelombang.", "jadwal");
 
 // The current wave depends on the date, so the page is rebuilt at most hourly.
 export const revalidate = 3600;

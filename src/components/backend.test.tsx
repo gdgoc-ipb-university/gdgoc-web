@@ -6,7 +6,6 @@ import { useBackend, useMutation, usePaginatedQuery, useQuery } from "@/lib/back
 import { useLoadedQuery } from "./dashboard/loaded-query";
 import { useAttachment, usePhoto } from "@/lib/backend/uploads";
 import { memberOprecStatus } from "@/lib/member-oprec-status";
-import { teamsRegistered } from "@/lib/backend/registered-teams";
 import { issueRun, signedIn } from "@/lib/bogor-run/online";
 
 const auth = vi.hoisted(() => {
@@ -114,14 +113,13 @@ it("subscribes loaded staff lists, refetches only notified lists and closes on s
 });
 
 it("uses the API for public server, league and ticket reads without a Convex token or cookies", async () => {
-  reply = (path) => path === "/memberOprec/status" ? { open: true, message: null } : path === "/league/teamsRegistered" ? 7 : { seed: 3, issuedAt: 5, token: "ticket" };
+  reply = (path) => path === "/memberOprec/status" ? { open: true, message: null } : { seed: 3, issuedAt: 5, token: "ticket" };
   auth.getSession.mockResolvedValue({ data: { user: { id: "one" } } });
   expect(await signedIn(true)).toBe(true);
   expect(await memberOprecStatus()).toEqual({ open: true, message: null });
   expect(requests[0].init.next?.revalidate).toBe(60);
-  expect(await teamsRegistered()).toBe(7);
   expect(await issueRun()).toMatchObject({ seed: 3 });
-  expect(requests.map(({ init }) => init.credentials)).toEqual(["omit", "omit", "omit"]);
+  expect(requests.map(({ init }) => init.credentials)).toEqual(["omit", "omit"]);
 });
 
 it("uses the signed PUT requirements and returns action results", async () => {

@@ -322,16 +322,6 @@ export const invite = query({
  */
 export const opensEarly = query({ args: {}, handler: async () => openEarly() });
 
-/**
- * How many teams the season has (#854, #867), for the league home, which shows it to anyone: every team, as the staff
- * Tim tab counts them, whatever its members, payment or withdrawal. It is one number, with no team names and no split by
- * category.
- */
-export const teamsRegistered = query({
-  args: {},
-  handler: async (ctx) => (await ctx.db.query("leagueTeams").withIndex("by_season", (q) => q.eq("season", leagueSeason)).collect()).length,
-});
-
 /** What the server says while nobody can fill in a participant profile yet: the opening, to the minute. */
 export const profileClosed = `Pendaftaran Tech League dibuka ${wibLabel(opensAtTime(techLeague.registration))}. Profil peserta bisa diisi mulai saat itu.`;
 

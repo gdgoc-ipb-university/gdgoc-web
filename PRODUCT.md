@@ -53,7 +53,7 @@ gdgoc-web is GDGoC IPB's own platform: the community site with its campus landin
 - Figma exports of the pixel art, mascot poses, places and scenes, and the Tech League lettermark and lockup as SVG.
 - P&D's guidebook drafts for the three categories (Software Development, UI/UX Design, Business Plan) and their timeline.
 - The league's sponsorship and media partner proposals (PDFs on the partner page).
-- None yet: testimonials, past-season results, prize amounts, judges. Do not invent them. The league home shows one real number, how many teams there are in all (every team of the season, as the staff page counts them, #854, #867), read from the data and never typed in.
+- None yet: testimonials, past-season results, prize amounts, judges. Do not invent them. The league home shows no count of registered teams (#854, removed in #914).
 
 ## Product Principles
 

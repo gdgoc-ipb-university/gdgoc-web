@@ -21,6 +21,12 @@ type Item = Member["documents"][number];
 /** The badge colour of each review state; a kind with no file yet stays plain. */
 export const reviewTone: Record<DocumentReview, string> = { waiting: "submitted", again: "revision", accepted: "published" };
 
+/**
+ * What a participant reads on each document. A file the committee has not reviewed yet is "Terkumpul", as the section
+ * and Karya read once everything is in; "Menunggu pemeriksaan" stays the reviewers' own wording (`reviewLabels`).
+ */
+const participantLabels: Record<DocumentReview | "missing", string> = { ...reviewLabels, waiting: "Terkumpul" };
+
 /** A kind's hint; the twibbon proof's leads to the league's twibbon maker (#512). */
 export function KindHint({ kind }: { kind: FileField }) {
   return <>{kind.hint}{kind.key === "twibbon" && <> <a href={leagueHref(techLeagueTwibbon.path)}>Buat twibbon</a>.</>}</>;
@@ -96,7 +102,7 @@ function DocumentItem({ kind, member, item, canUpload, locked, ready, closed }: 
   return <li className="league-doc">
     <div className="league-doc-head">
       {canUpload ? <label htmlFor={id}>{kind.label}</label> : <strong>{kind.label}</strong>}
-      <span className="app-status" data-status={item.review ? reviewTone[item.review] : undefined}>{reviewLabels[item.review ?? "missing"]}</span>
+      <span className="app-status" data-status={item.review ? reviewTone[item.review] : undefined}>{participantLabels[item.review ?? "missing"]}</span>
     </div>
     {item.review === "again" && <p className="league-doc-reason"><strong>Alasan panitia:</strong> {item.reason}{closed && " Unggahan sudah ditutup; hubungi panitia lewat menu Bantuan."}</p>}
     {item.file ? <p className="league-work-stored"><span>{item.file.name} · {megabytes(item.file.size)}{item.uploadedAt && ` · diunggah ${wibLabel(item.uploadedAt)}`}</span> <DocumentDownload documentId={item.file.documentId} label={what} />

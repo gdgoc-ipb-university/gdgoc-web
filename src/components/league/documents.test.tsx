@@ -157,7 +157,7 @@ describe("Dokumen", () => {
     expect(section().querySelector('input[type="file"]')).toBeNull();
     expect(section().textContent).toContain("Kapten timmu yang mengunggah dokumen semua anggota.");
     expect(within(section()).getAllByRole("button").map((button) => button.getAttribute("aria-label"))).toEqual(["Unduh Bukti pelajar atau mahasiswa aktif untuk Bima Sakti"]);
-    expect(within(section()).getByRole("region", { name: "Rania Putri · kapten" }).textContent).toContain("Menunggu pemeriksaan");
+    expect(within(section()).getByRole("region", { name: "Rania Putri · kapten" }).textContent).toContain("Terkumpul");
   });
 
   it("calls the team Diterima once it is paid and everything is accepted, and says what is left otherwise", () => {
@@ -170,7 +170,8 @@ describe("Dokumen", () => {
     expect(section().textContent).toContain("Semua dokumen diterima. Tim Hujan dinyatakan diterima begitu pembayarannya lunas di menu Pendaftaran.");
     cleanup();
     show([["waiting", "waiting", "waiting"], ["waiting", "waiting", "waiting"]]);
-    expect(section().textContent).toContain("Menunggu pemeriksaan");
+    expect(section().textContent).toContain("Terkumpul");
+    expect(section().textContent).not.toContain("Menunggu pemeriksaan");
   });
 
   it("is read-only after the close, and says how many documents never came", () => {

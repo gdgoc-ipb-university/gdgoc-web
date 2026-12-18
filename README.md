@@ -223,3 +223,4 @@ Never force-push this branch, and never open a pull request from it.
 | `issue-905/gogo-images` | #905 Gogo's image generation with GPT Image through Hermes on the Codex plan, `/privasi` and `/ketentuan` at 360 and 1280 wide | #906 |
 | `issue-908/gogo-search` | #908 Gogo's web search through Hermes on the Codex plan, `/privasi` and `/ketentuan` at 360 and 1280 wide | #909 |
 | `issue-914/league-hide-team-count` | #914 Tech League home hero without the registered team count, at 1440×900 and 390×844 | #915 |
+| `issue-916/seo` | #916 chapter and Tech League share cards, contact sheet, and localized 404 on phone and desktop | #918 |

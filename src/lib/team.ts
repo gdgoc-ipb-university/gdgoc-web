@@ -1,5 +1,4 @@
 import { chapterPeriod } from "./chapter";
-import { organizationId, siteUrl } from "./site";
 
 type ProfileLink = { label: string; href: string };
 
@@ -42,20 +41,3 @@ export function leaderInitial(leader: Pick<Leader, "name" | "role">) {
   return (leader.name ?? leader.role).trim().slice(0, 1).toUpperCase();
 }
 
-/** `Person` nodes for the named leaders, each working for the landing's `Organization`. Unnamed slots are left out. */
-export function teamJsonLd(leaders: readonly Leader[] = team.leaders) {
-  const url = `${siteUrl}${team.path}`;
-  return {
-    "@context": "https://schema.org",
-    "@graph": leaders.flatMap((leader) => leader.name ? [{
-      "@type": "Person",
-      "@id": `${url}#${leader.key}`,
-      name: leader.name,
-      jobTitle: `${leader.role} GDGoC IPB ${team.year}`,
-      worksFor: { "@id": organizationId },
-      url,
-      ...(leader.photo && { image: `${siteUrl}${leader.photo}` }),
-      ...(leader.links?.length && { sameAs: leader.links.map((link) => link.href) }),
-    }] : []),
-  };
-}

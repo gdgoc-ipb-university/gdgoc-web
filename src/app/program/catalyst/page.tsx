@@ -5,17 +5,13 @@ import { JsonLd } from "@/components/json-ld";
 import { Arrow } from "@/components/icons";
 import { PixelIcon } from "@/components/pixel-icons";
 import { breadcrumbJsonLd } from "@/lib/breadcrumb";
-import { catalyst, catalystCourseJsonLd, catalystDescription, catalystEventJsonLd, currentOprecState } from "@/lib/catalyst";
+import { catalyst, catalystCourseJsonLd, catalystEventJsonLd, currentOprecState } from "@/lib/catalyst";
 import { communityLinks } from "@/lib/community";
 import { faqJsonLd, type FaqItem } from "@/lib/faq";
 import { dayLabel, rangeLabel } from "@/lib/schedule";
-import { canonical } from "@/lib/metadata";
+import { chapterMetadata, chapterOrigin, shareImage } from "@/lib/metadata";
 
-export const metadata: Metadata = {
-  title: "GDGoC Catalyst",
-  description: catalystDescription(),
-  ...canonical(catalyst.path),
-};
+export const metadata: Metadata = chapterMetadata(catalyst.path, "GDGoC Catalyst", "Kenali bootcamp pengembangan perangkat lunak untuk siswa SMK dan mahasiswa. Pilih peran Hacker, Hipster, atau Hustler dalam proyek tim.", "catalyst");
 
 // The oprec status depends on the date, so the page is rebuilt at most hourly instead of once at deploy.
 export const revalidate = 3600;
@@ -57,7 +53,7 @@ export default function CatalystPage() {
   const event = catalystEventJsonLd();
   return <>
     <JsonLd data={catalystCourseJsonLd()} />
-    {event && <JsonLd data={event} />}
+    {event && <JsonLd data={{ ...event, image: shareImage("catalyst", chapterOrigin) }} />}
     <JsonLd data={faqJsonLd(faq)} />
     <JsonLd data={breadcrumbJsonLd([{ name: "Program", path: "/program" }, { name: "Catalyst", path: catalyst.path }])} />
     <Header />

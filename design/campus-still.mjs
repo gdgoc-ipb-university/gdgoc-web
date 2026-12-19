@@ -1,5 +1,5 @@
 // Captures stills of the landing's Three.js campus from a running site in headless Chrome.
-// Used by design/campus-fallback.mjs and design/og-image.mjs; set CHROME_PATH if Chrome is not in /Applications.
+// Used by design/campus-fallback.mjs; set CHROME_PATH if Chrome is not in /Applications.
 import { spawn } from "node:child_process";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";

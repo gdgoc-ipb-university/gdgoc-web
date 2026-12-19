@@ -1,12 +1,12 @@
 import type { Metadata } from "next";
+import { privateMetadata } from "@/lib/metadata";
 import { CardCheck } from "@/components/card-check";
 import { Header } from "@/components/header";
 import { MemberProvider } from "@/components/member-provider";
 
 // The token in the URL is the card: keep the page out of search, and the token out of the Referer of outgoing links.
 export const metadata: Metadata = {
-  title: "Periksa kartu anggota",
-  robots: { index: false, follow: false },
+  ...privateMetadata("chapter", "Periksa kartu anggota", "Periksa keabsahan kartu anggota digital GDGoC IPB."),
   referrer: "no-referrer",
 };
 

@@ -1,32 +1,58 @@
 import type { Metadata } from "next";
-import { siteName } from "./site";
+import { leagueUrl } from "./league";
+import alt from "./share-alt.json";
+import { type indexablePaths, siteName, siteUrl } from "./site";
 
-// Next.js page metadata. Apart from site.ts because site.ts is shared with the gdgoc-api backend, which has no Next.js
-// (ADR 0025).
+// Keep search policy here, not in the backend's shared site.ts. Staging must never advertise itself.
+export const chapterOrigin = "https://www.gdgocipb.com";
+export const leagueOrigin = "https://league.gdgocipb.com";
+export const leagueName = `Tech League ${siteName}`;
+export type Card = keyof typeof alt;
 
-/**
- * Open Graph fields every page shares; Next.js fills in the title and description from each page's own metadata.
- * The share image is rendered by design/og-image.mjs.
- */
-export const openGraph: NonNullable<Metadata["openGraph"]> = {
-  type: "website",
-  siteName,
-  locale: "id_ID",
-  images: [
-    {
-      url: "/brand/og-image.jpg",
-      width: 1200,
-      height: 630,
-      type: "image/jpeg",
-      alt: "Kampus IPB bergaya voxel dengan Gedung Andi Hakim Nasoetion dan Chrome Dino, bertuliskan “Belajar teknologi bareng GDGoC IPB”.",
-    },
-  ],
+export function shareImage(card: Card, origin: string) {
+  return `${origin}/brand/share/${card}.jpg`;
+}
+
+// Next replaces nested objects instead of merging them. Supply the complete card and final title together.
+function page(title: string, description: string, card: Card, league: boolean, url?: string): Metadata {
+  const origin = league && leagueUrl ? leagueOrigin : chapterOrigin;
+  const images = [{ url: shareImage(card, origin), alt: alt[card], type: "image/jpeg", width: 1200, height: 630 }];
+  const index = !!url && (league ? leagueUrl : siteUrl) === origin;
+  return {
+    title, description,
+    alternates: url ? { canonical: url } : null,
+    openGraph: { type: "website", locale: "id_ID", siteName: league ? leagueName : siteName, title, description, url, images },
+    twitter: { card: "summary_large_image", title, description, images },
+    robots: index ? { index, follow: true, "max-image-preview": "large" } : { index: false, follow: false },
+  };
+}
+
+export function chapterMetadata(path: (typeof indexablePaths)[number], label: string, description: string, card: Card) {
+  const title = path === "/" ? `${siteName} — ${label}` : `${label} — ${siteName}`;
+  return page(title, description, card, false, `${chapterOrigin}${path}`);
+}
+
+export function leagueMetadata(url: string, label: string, description: string, card: Card) {
+  return page(`${label} — ${leagueName}`, description, card, true, url);
+}
+
+export const leagueDescription = "Pilih kategori Software Development, UI/UX Design, atau Business Plan. Cek syarat peserta, jadwal, dan biaya pendaftaran Tech League untuk pelajar dan mahasiswa.";
+
+export function leagueHomeMetadata(fallback = false) {
+  const url = leagueUrl ? `${leagueOrigin}/` : `${chapterOrigin}/program/tech-league`;
+  return page(`${leagueName} — Kompetisi Teknologi Pelajar dan Mahasiswa`, leagueDescription, "league", !fallback, url);
+}
+
+const sections = {
+  chapter: siteName,
+  dashboard: `Dashboard ${siteName}`,
+  league: leagueName,
+  peserta: `Dashboard Peserta ${leagueName}`,
 };
 
-/**
- * Canonical URL and matching `og:url` for an indexable page. Next.js replaces nested metadata
- * instead of merging it, so the shared Open Graph fields are repeated here.
- */
-export function canonical(path: string): Pick<Metadata, "alternates" | "openGraph"> {
-  return { alternates: { canonical: path }, openGraph: { ...openGraph, url: path } };
+/** Never derive a private preview or URL from the request, a session or route parameters. */
+export function privateMetadata(area: keyof typeof sections, label: string, description: string) {
+  const league = area === "league" || area === "peserta";
+  const card = area === "league" ? "daftar" : area === "chapter" ? "home" : area;
+  return page(`${label} — ${sections[area]}`, description, card, league);
 }

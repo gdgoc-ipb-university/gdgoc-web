@@ -6,13 +6,12 @@ import { LeaguePageFrame } from "@/components/league/page-frame";
 import { LeaguePartnerPage } from "@/components/league/partner";
 import { MediaPackages, SponsorPackages } from "@/components/league/partner-packages";
 import { breadcrumbJsonLd } from "@/lib/breadcrumb";
-import { partnerContact } from "@/lib/league-partner";
 import { leaguePageMetadata, leaguePageUrl } from "@/lib/league-pages";
 import { organizationId, siteUrl } from "@/lib/site";
 import { techLeague } from "@/lib/tech-league";
 
 /** Partner and sponsor (#550): the two proposals as a page search engines read, with both PDFs to download. */
-export const metadata: Metadata = leaguePageMetadata("/partner", "Partner & Sponsor Tech League", "Jadi sponsor atau media partner Tech League GDGoC IPB 2027: kompetisi nasional teknologi, desain, dan bisnis. Paket sponsorship dan media partner, audiens, dan proposal PDF.");
+export const metadata: Metadata = leaguePageMetadata("/partner", "Partner & Sponsor", "Bandingkan paket sponsor dan media partner Tech League. Unduh proposal kerja sama dan hubungi panitia untuk membahas pilihan yang sesuai.", "partner");
 
 export default function LeaguePartner() {
   const url = leaguePageUrl("/partner");
@@ -23,7 +22,7 @@ export default function LeaguePartner() {
     "@id": organizationId,
     name: "GDGoC IPB University",
     url: `${siteUrl}/`,
-    contactPoint: { "@type": "ContactPoint", contactType: "partnership", name: partnerContact.team, telephone: "+62-821-1082-6459", url, availableLanguage: ["id", "en"] },
+    contactPoint: { "@type": "ContactPoint", contactType: "partnership", url },
   };
   return <>
     <JsonLd data={organization} />

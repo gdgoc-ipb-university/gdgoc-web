@@ -5,8 +5,7 @@ import { ExperienceProvider } from "@/components/experience-provider";
 import { BackendNotice } from "@/components/backend-notice";
 import { Visits } from "@/components/visits";
 import { motionBootScript } from "@/lib/motion";
-import { openGraph } from "@/lib/metadata";
-import { siteDescription, siteName, siteUrl } from "@/lib/site";
+import { siteName, siteUrl } from "@/lib/site";
 import "lenis/dist/lenis.css";
 import "./globals.css";
 
@@ -50,12 +49,8 @@ const poppins = localFont({
 
 export const metadata: Metadata = {
   metadataBase: new URL(siteUrl),
-  title: { default: "GDGoC IPB University — Komunitas Teknologi Mahasiswa Bogor", template: "%s · GDGoC IPB" },
-  description: siteDescription,
   applicationName: siteName,
-  openGraph,
-  twitter: { card: "summary_large_image" },
-  robots: { index: true, follow: true, googleBot: { index: true, follow: true, "max-image-preview": "large", "max-snippet": -1 } },
+  robots: { index: false, follow: false },
 };
 
 export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {

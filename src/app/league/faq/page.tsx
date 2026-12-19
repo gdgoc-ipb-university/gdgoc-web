@@ -11,7 +11,7 @@ import { leaguePageMetadata, leaguePageUrl } from "@/lib/league-pages";
 import { techLeague } from "@/lib/tech-league";
 
 /** Every question of the league by topic, with their `FAQPage` data (#512, #548); the home shows the most asked. */
-export const metadata: Metadata = leaguePageMetadata("/faq", "Tanya jawab Tech League", "Siapa yang bisa ikut Tech League GDGoC IPB, cara mendaftar dan bergabung ke tim, dan di mana aturan lengkapnya.");
+export const metadata: Metadata = leaguePageMetadata("/faq", "Tanya Jawab", "Temukan jawaban tentang syarat peserta, pembentukan tim, biaya, dan pengumpulan karya. Buka panduan untuk tiap kategori Tech League.", "faq");
 
 export default function LeagueFaqPage() {
   return <>

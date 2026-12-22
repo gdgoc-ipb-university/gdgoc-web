@@ -37,4 +37,20 @@ describe("education suggestions", () => {
     expect(new Set(schools).size).toBe(schools.length);
     expect(schools).toEqual(expect.arrayContaining(["SMAN 1 BOGOR", "MAN 1 KOTA BOGOR", "SMKN 1 BOGOR"]));
   });
+
+  it("finds a renamed campus by its new and old names, and shows only the new one", async () => {
+    const campuses = await loadCampusOptions();
+    for (const query of ["Universitas Royal", "STMIK Royal", "AMIK Royal", "Sekolah Tinggi Manajemen Informatika dan Komputer Royal", "Akademi Manajemen Informatika dan Komputer Royal"]) {
+      const found = searchEducation(campuses, query).map((option) => option.name);
+      expect(found[0], query).toBe("Universitas Royal");
+      expect(found.filter((name) => /Komputer Royal$/.test(name)), query).toEqual([]);
+    }
+  });
+
+  it("offers campuses only BAN-PT lists under their current name", async () => {
+    const campuses = await loadCampusOptions();
+    for (const name of ["Universitas Primakara", "Universitas Pignatelli Triputra", "Universitas Satya Terra Bhinneka"]) {
+      expect(searchEducation(campuses, name)[0]?.name).toBe(name);
+    }
+  });
 });

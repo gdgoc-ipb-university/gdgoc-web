@@ -1,9 +1,10 @@
 #!/usr/bin/env node
 // Rebuilds the onboarding suggestion lists in src/lib/institutions from the ministry's public reference pages
 // (referensi.data.kemendikdasmen.go.id): every SMA, MA, SMK and MAK in West Java, Jakarta and Banten, and every higher-education
-// institution in Indonesia. See docs/ONBOARDING.md, "Suggestion sources".
+// institution in Indonesia. The ministry keeps old names for years after a campus changes form, so the names it lacks
+// are added from BAN-PT's accreditation directory. See docs/ONBOARDING.md, "Suggestion sources".
 //
-//   node scripts/institutions.mjs [--cache <dir>] [--only schools|campuses]
+//   node scripts/institutions.mjs [--cache <dir>] [--only schools|campuses|accredited]
 //
 // Pages are cached by path (md5 of the path, as .html) so a rerun does not ask the site again. Requests run four at a
 // time with a short pause; a full crawl is about 2,600 pages. Districts whose counts show no school are not fetched.
@@ -98,7 +99,7 @@ function distinct(list, label) {
 // SMA, MA, SMK and MAK, Bogor and its neighbours first, then the rest of the three provinces; state schools before private.
 const near = ["Kota Bogor", "Kab. Bogor", "Kota Depok", "Kota Bekasi", "Kab. Bekasi", "Kota Tangerang Selatan", "Kota Tangerang", "Kab. Tangerang"];
 const rank = (regency) => near.includes(regency) ? near.indexOf(regency) : regency.startsWith("Kota Adm. Jakarta") ? near.length : near.length + 1;
-if (only !== "campuses") {
+if (!only || only === "schools") {
 const schools = new Map();
 for (const row of await crawl("dikmen", ["020000", "010000", "280000"], (key) => key.startsWith("SMA") || key.startsWith("SMK"))) {
   if (!["SMA", "MA", "SMK", "MAK"].includes(row.Bentuk) || !row.NPSN || schools.has(row.NPSN)) continue;
@@ -110,7 +111,7 @@ console.error("schools", schoolList.length);
 }
 
 // Higher education: universities, institutes, polytechnics, colleges, academies. Bogor first, then by form and name.
-if (only !== "schools") {
+if (!only || only === "campuses") {
 const forms = ["Universitas", "Institut", "Politeknik", "Sekolah Tinggi", "Akademik"];
 const campuses = new Map();
 for (const row of await crawl("dikti", [...(await get("/satpen/dikti")).matchAll(/\/satpen\/dikti\/(\d{6})\/1/g)].map(([, code]) => code).filter((code, index, all) => all.indexOf(code) === index), (key) => forms.some((form) => key.startsWith(form.split(" ")[0])))) {
@@ -124,4 +125,31 @@ const formRank = (form) => form < 0 ? forms.length : form;
 const campusList = [...campuses.values()].sort((a, b) => Number(!a.regency.endsWith("Bogor")) - Number(!b.regency.endsWith("Bogor")) || formRank(a.form) - formRank(b.form) || a.name.localeCompare(b.name, "id"));
 writeFileSync(new URL("campuses.json", out), `${JSON.stringify(distinct(campusList, (item) => place(item.regency)))}\n`);
 console.error("campuses", campusList.length);
+}
+
+// Campuses in BAN-PT's directory under a name the ministry list does not have, mostly ones that changed form. The old
+// names stay: the directory does not say which campus a new name replaces. Runs after every campus rebuild.
+if (only !== "schools") {
+// The LLDIKTI region is the only place the directory gives; religious and state campuses have none.
+const regions = { "01": "Sumatera Utara", "02": "Sumatera bagian selatan", "03": "DKI Jakarta", "04": "Jawa Barat atau Banten", "05": "DI Yogyakarta", "06": "Jawa Tengah", "07": "Jawa Timur", "08": "Bali atau Nusa Tenggara Barat", "09": "Sulawesi Selatan, Barat atau Tenggara", 10: "Sumatera Barat atau Jambi", 11: "Kalimantan", 12: "Maluku atau Maluku Utara", 13: "Aceh", 14: "Papua", 15: "Nusa Tenggara Timur", 16: "Sulawesi Utara, Tengah atau Gorontalo", 17: "Riau atau Kepulauan Riau" };
+const response = await fetch("https://www.banpt.or.id/direktori/model/dir_aipt/get_data_institusi.php", { headers: { "user-agent": "Mozilla/5.0 (gdgoc-web onboarding suggestions)" } });
+if (!response.ok) throw new Error(`BAN-PT ${response.status}`);
+const { data } = await response.json();
+// Typing slips in the directory that would hide a campus from search: "l" for "I", "I" for "l", dropped letters.
+const clean = (name) => cell(name).replaceAll("`", "'").replace(/^(lnstitut|Insitut)\b/, "Institut").replace(/^Univeritas\b/, "Universitas").replace(/^Politenik\b/, "Politeknik").replace(/\bllmu\b/g, "Ilmu").replace(/\bAIi\b/g, "Ali");
+// Compared without what is in brackets: the place the ministry list adds to same-named campuses, or an abbreviation.
+const key = (name) => name.toLowerCase().replace(/\([^)]*\)/g, "").replace(/[^a-z0-9]+/g, "");
+const known = new Set(JSON.parse(readFileSync(new URL("campuses.json", out), "utf8")).map(([name]) => key(name)));
+const formOrder = ["Universitas", "Institut", "Politeknik"];
+const order = (name) => { const at = formOrder.findIndex((form) => name.startsWith(form)); return at < 0 ? formOrder.length : at; };
+const accredited = [];
+for (const [raw, , , , region] of data) {
+  const name = clean(raw);
+  if (!name || known.has(key(name))) continue;
+  known.add(key(name));
+  accredited.push([name, regions[region] ?? ""]);
+}
+accredited.sort(([a], [b]) => order(a) - order(b) || a.localeCompare(b, "id"));
+writeFileSync(new URL("campuses-accredited.json", out), `${JSON.stringify(accredited)}\n`);
+console.error("accredited", accredited.length, "of", data.length);
 }

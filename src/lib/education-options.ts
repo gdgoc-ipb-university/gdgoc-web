@@ -19,6 +19,17 @@ export const campusOptions: EducationOption[] = [
 /** Registry names of the campuses above, so the national list does not repeat them under a second name. */
 export const curatedCampusAliases = ["Institut Pertanian Bogor", "Universitas Pakuan", "Universitas Ibn Khaldun Bogor", "Universitas Djuanda"];
 
+/**
+ * Campuses that changed name where the ministry still lists the old one, each checked against its decree (sources in
+ * docs/ONBOARDING.md). The new name replaces the registry's `formerNames`, which still find it in search.
+ */
+export const renamedCampuses: (EducationOption & { formerNames: string[] })[] = [
+  {
+    name: "Universitas Royal", keywords: "STMIK Royal AMIK Royal Kisaran", detail: "Kab. Asahan",
+    formerNames: ["Sekolah Tinggi Manajemen Informatika dan Komputer Royal", "Akademi Manajemen Informatika dan Komputer Royal"],
+  },
+];
+
 export const studyProgramOptions: EducationOption[] = [
   "Ilmu Komputer", "Informatika", "Teknik Informatika", "Sistem Informasi", "Teknologi Informasi", "Sains Data", "Desain Komunikasi Visual",
   "Teknologi Rekayasa Perangkat Lunak", "Manajemen", "Akuntansi",
@@ -114,16 +125,18 @@ export function searchEducation(options: EducationOption[], query: string, limit
 
 /** [name, detail] rows, as stored in the generated lists. */
 type Row = [string, string];
-const toOptions = (rows: Row[]) => rows.map(([name, detail]) => ({ name, detail }));
+const toOptions = (rows: Row[]): EducationOption[] => rows.map(([name, detail]) => detail ? { name, detail } : { name });
 
 /**
  * Every campus in the national registry (universities, institutes, polytechnics, colleges and academies) after the
- * Bogor ones. Loaded on demand: the list is too long to ship with the page.
+ * Bogor ones, then the names only BAN-PT's directory has. Loaded on demand: the list is too long to ship with the page.
  */
 export async function loadCampusOptions(): Promise<EducationOption[]> {
-  const rows = (await import("./institutions/campuses.json")).default as Row[];
-  const skip = new Set(curatedCampusAliases.map(fold));
-  return [...campusOptions, ...toOptions(rows).filter((option) => !skip.has(fold(option.name)))];
+  const [registry, accredited] = await Promise.all([import("./institutions/campuses.json"), import("./institutions/campuses-accredited.json")]);
+  const skip = new Set([...curatedCampusAliases, ...renamedCampuses.flatMap((campus) => [campus.name, ...campus.formerNames])].map(fold));
+  const listed = (rows: Row[]) => toOptions(rows).filter((option) => !skip.has(fold(option.name)));
+  const renamed = renamedCampuses.map(({ name, keywords, detail, formerNames }) => ({ name, detail, keywords: [keywords, ...formerNames].join(" ") }));
+  return [...campusOptions, ...listed(registry.default as Row[]), ...renamed, ...listed(accredited.default as Row[])];
 }
 
 /** SMAs, MAs, SMKs and MAKs in West Java, Jakarta and Banten, Bogor first. Loaded on demand. */

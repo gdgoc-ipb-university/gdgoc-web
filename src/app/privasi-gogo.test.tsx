@@ -18,21 +18,20 @@ describe("/privasi: Bot Discord Gogo", () => {
     { says: "where Gogo reads, messages that don't mention it included (gdgoc-bot #92)", patterns: [
       /channel yang dipilih GDGoC IPB untuknya/, /DM jika fitur itu dinyalakan/, /membaca semua pesan, termasuk yang tidak me-mention/,
     ] },
-    { says: "that GPT decides and answers through Hermes on the Codex seat, with the workspace owner's agreement, and what reaches OpenAI for each (#920)", patterns: [
-      /GPT \(gpt-6\.2-sol\), model bahasa dari OpenAI, perusahaan di Amerika Serikat/,
-      /lewat Hermes Agent, aplikasi dari Nous Research yang berjalan di server GDGoC IPB sendiri, yang masuk ke akun Codex di sebuah workspace ChatGPT Business milik orang lain, dengan persetujuan pemilik workspace itu/,
-      /Akun yang sama juga dipakai untuk Gambar buatan Gogo dan Pencarian web Gogo/,
+    { says: "that Claude decides and answers through Hermes and the Anthropic API, and what reaches Anthropic for each (#923)", patterns: [
+      /Biasanya, keputusan dan jawaban Gogo dibuat oleh Claude \(claude-sonnet-5-6\), model bahasa dari Anthropic, perusahaan di Amerika Serikat/,
+      /lewat Hermes Agent, aplikasi dari Nous Research yang berjalan di server GDGoC IPB sendiri, yang terhubung ke Claude lewat API Anthropic/,
       /nama tampilan penulisnya/,
-      /Untuk menimbang pesan yang tidak me-mention-nya, Gogo mengirim ke OpenAI pesan itu beserta hingga 10 pesan sebelumnya/,
+      /Untuk menimbang pesan yang tidak me-mention-nya, Gogo mengirim ke Anthropic pesan itu beserta hingga 10 pesan sebelumnya/,
       /pesan dari orang yang belum pernah mengobrol dengan Gogo juga ikut terkirim/,
       /Untuk menjawab, Gogo mengirim pesan itu beserta instruksi Gogo, info publik dari website, dan obrolan terbaru/,
     ] },
-    { says: "that notes, community memory and tool results, web search results included, can reach OpenAI for an answer (ADR 0032, gdgoc-bot ADR 0034)", patterns: [
-      /mengirim ke OpenAI catatan Memori Gogo milik penanya, ingatan komunitas, dan hasil alat yang dipakainya/,
-      /Kalau Gogo mencari di web, jawaban dan tautan sumber dari pencarian itu juga dikirim ke OpenAI sebagai hasil alat/,
+    { says: "that notes, community memory and tool results, web search results included, can reach Anthropic for an answer (ADR 0032, gdgoc-bot ADR 0034)", patterns: [
+      /mengirim ke Anthropic catatan Memori Gogo milik penanya, ingatan komunitas, dan hasil alat yang dipakainya/,
+      /Kalau Gogo mencari di web, jawaban dan tautan sumber dari pencarian itu juga dikirim ke Anthropic sebagai hasil alat/,
     ] },
-    { says: "which images go to OpenAI, that videos don't, and that the bot keeps none (gdgoc-bot #110)", patterns: [
-      /Gambar, stiker, dan GIF juga ikut dikirim ke OpenAI/, /Video tidak pernah dikirim\. Bot Gogo tidak menyimpan gambar/,
+    { says: "which images go to Anthropic, that videos don't, and that the bot keeps none (gdgoc-bot #110)", patterns: [
+      /Gambar, stiker, dan GIF juga ikut dikirim ke Anthropic/, /Video tidak pernah dikirim\. Bot Gogo tidak menyimpan gambar/,
     ] },
     { says: "what it keeps, where and for how long, Hermes's copies included (gdgoc-bot #237)", patterns: [
       /hanya ada di memori Gogo/, /disimpan di server Gogo paling lama 24 jam/, /Tanda itu hanya ada di memori, paling lama 30 detik/,
@@ -42,7 +41,8 @@ describe("/privasi: Bot Discord Gogo", () => {
       /ID pengguna Discord hanya disimpan di server Gogo sendiri/, /tidak pernah menyimpan atau mengirim username, peran, atau profil Discord/, /disamarkan, termasuk di nama tampilan/,
     ] },
     { says: "what the community memory learns and from where, what it never keeps, and how long it keeps it (gdgoc-bot #118)", patterns: [
-      /dikirim ke Anthropic tanpa nama penulisnya/, /Gogo tidak belajar dari DM/, /Gogo tidak menyimpan siapa yang mengatakan sebuah fakta/,
+      /Kalau GDGoC IPB menyalakan fiturnya, Gogo juga bisa membaca ulang pesan terakhir di sebuah channel beberapa kali sehari, dan pesan itu dikirim ke penyedia model bahasa Gogo tanpa nama penulisnya/,
+      /Saat Gogo menjawab lewat Hermes atau ExosAI, semua aturan dan fakta yang disematkan pengurus/, /Gogo tidak belajar dari DM/, /Gogo tidak menyimpan siapa yang mengatakan sebuah fakta/,
       /Sebuah fakta dihapus 90 hari setelah terakhir dipakai Gogo/, /fakta yang ingin kamu hapus/,
       /Gogo menyimpan ID pengguna Discord member yang diizinkan/, /Gogo mencatat ID pengguna Discord-mu selama 90 hari/,
     ] },
@@ -55,13 +55,20 @@ describe("/privasi: Bot Discord Gogo", () => {
       /Tidak ada perintah pengurus yang bisa membacanya/, /Catatan dihapus 90 hari setelah kamu terakhir mengobrol dengan Gogo/, /\/memori hapus/,
     ] },
     { says: "that ExosAI answers the same turn, with the same content, when Hermes can't (ADR 0032)", patterns: [
-      /Kalau Hermes tidak bisa menjawab, misalnya karena login Codex perlu diperbarui, batas pemakaian akun Codex itu, yang juga dipakai untuk gambar dan pencarian web, sudah habis/,
+      /Kalau Hermes tidak bisa menjawab, misalnya karena kunci API Anthropic ditolak, saldo atau batas pemakaian API itu habis, Hermes sedang penuh, atau jawabannya terlalu lama/,
       /giliran yang sama dijawab oleh DeepSeek V4\.1 Flash lewat ExosAI, yang menerima isi yang sama, termasuk gambar, catatan Memori Gogo, dan ingatan komunitas/,
+      /Gambar dan pencarian web tidak ikut dialihkan: keduanya bergantung pada akun Codex, jadi bisa tidak tersedia kalau login akun itu perlu diperbarui atau batas pemakaiannya habis/,
     ] },
-    { says: "which providers GDGoC IPB can switch Gogo to for a while, and what Anthropic and the Gemini free tier get", patterns: [
-      /memindahkan Gogo sementara sepenuhnya ke ExosAI, ke Claude dari Anthropic, atau ke Gemini lewat layanan gratis Gemini API/,
-      /Kalau Gogo dipindahkan ke Claude, Anthropic menghapus pesan yang diterimanya beserta jawabannya dalam 30 hari/,
-      /secara bawaan tidak memakainya untuk melatih model/, /dapat disimpan hingga 2 tahun/,
+    { says: "only what Anthropic's pages say about training on API data and how long it's kept, with the exceptions (#923)", patterns: [
+      /Obrolan Gogo lewat API Anthropic mengikuti ketentuan komersial Anthropic/,
+      /secara bawaan Anthropic tidak memakai pesan yang diterimanya beserta jawabannya untuk melatih modelnya, kecuali pemakai API mengirimnya sebagai masukan atau laporan bug, atau mengizinkannya/,
+      /menghapus pesan dan jawaban itu secara otomatis dalam 30 hari, kecuali hukum mewajibkan penyimpanan lebih lama atau itu perlu untuk menegakkan kebijakan penggunaannya/,
+      /pesan dan jawabannya bisa disimpan hingga 2 tahun, dan skor penilaian keamanannya hingga 7 tahun/,
+      /jangan tulis atau kirim gambar berisi data pribadi atau hal rahasia/,
+    ] },
+    { says: "which providers GDGoC IPB can switch Gogo to for a while, and what OpenAI and the Gemini free tier get", patterns: [
+      /memindahkan Gogo sementara sepenuhnya ke ExosAI, ke GPT dari OpenAI lewat akun Codex yang sama, atau ke Gemini lewat layanan gratis Gemini API/,
+      /Kalau Gogo dipindahkan ke GPT, isi yang sama dikirim ke OpenAI, dan ketentuan ChatGPT Business di atas juga berlaku untuk obrolannya/,
       /layanan gratis Gemini API, Gogo hanya mengirim teks ke Google, tanpa gambar, catatan Memori Gogo, atau ingatan komunitas/,
       /Di layanan gratis itu, Google memakai pesan dan jawaban untuk meningkatkan produk dan teknologi pembelajaran mesinnya/,
       /Peninjau manusia bisa membaca/, /Ketentuan Gemini API tidak menyebutkan berapa lama Google menyimpannya/,
@@ -74,18 +81,18 @@ describe("/privasi: Bot Discord Gogo", () => {
     ] },
     { says: "that Gogo makes images with GPT Image through Hermes on a Codex seat, with the workspace owner's agreement, and the caps (gdgoc-bot #247, #251)", patterns: [
       /Gogo juga bisa membuat gambar/, /GPT Image \(gpt-image-2\), model pembuat gambar dari OpenAI, perusahaan di Amerika Serikat/,
-      /lewat Hermes Agent di server GDGoC IPB, yang masuk ke akun Codex yang sama dengan obrolan Gogo di workspace ChatGPT Business milik orang lain, dengan persetujuan pemilik workspace itu/,
+      /lewat Hermes Agent di server GDGoC IPB, yang masuk ke akun Codex di sebuah workspace ChatGPT Business milik orang lain, dengan persetujuan pemilik workspace itu/,
       /tidak pernah saat ikut menimpali tanpa dipanggil, dan tidak saat giliran itu dijawab ExosAI/,
       /hanya untuk anggota GDGoC IPB yang punya peran Member di server Discord, yaitu anggota GDGoC IPB yang sudah menghubungkan Discord di situs ini/,
       /Kalau orang lain memintanya, Gogo hanya menjawab singkat bahwa gambar khusus anggota, dan tidak ada yang dikirim ke OpenAI/,
       /satu gambar per pesan, 10 gambar per orang per hari, dan 40 gambar untuk seluruh server per hari/,
       /sudah sampai ke OpenAI tetap dihitung/,
     ] },
-    { says: "what goes to OpenAI for each image, and that GPT writes the prompt within the turn (gdgoc-bot #250, #251)", patterns: [
+    { says: "what goes to OpenAI for each image, and that Claude writes the prompt within the turn (gdgoc-bot #250, #251)", patterns: [
       /yang dikirim ke OpenAI hanya prompt berbahasa Inggris yang ditulis Gogo dari permintaanmu, paling panjang 1\.000 karakter/,
       /gambar pertama yang kamu lampirkan di pesanmu sendiri juga dikirim, dalam ukuran kecil/,
       /Gambar orang lain, termasuk di pesan yang kamu balas, tidak pernah dipakai/, /ID Discord tidak pernah ikut dikirim/,
-      /Prompt itu ditulis oleh GPT, model bahasa Gogo, sebagai bagian dari giliran yang juga dikirim ke OpenAI/,
+      /Prompt itu ditulis oleh Claude, model bahasa Gogo, sebagai bagian dari giliran yang dikirim ke Anthropic/,
     ] },
     { says: "where a made image ends up, that GDGoC IPB's server keeps no copy, and what the bot counts and logs (ADR 0033)", patterns: [
       /dikirim Gogo sebagai balasan pesanmu, di channel, thread, atau DM tempat kamu memintanya/,
@@ -93,13 +100,12 @@ describe("/privasi: Bot Discord Gogo", () => {
       /gambar itu hanya tercatat sebagai \[gambar\]/, /baru dikirim ke penyedia model kalau ada yang membalasnya/,
       /mencatat ID pengguna Discord-mu dan jumlah gambarmu sampai hari itu berakhir/, /tidak pernah prompt-nya/,
     ] },
-    { says: "only what OpenAI's business terms and privacy page say about training, review and retention, for chat, images and search", patterns: [
-      /mengikuti ketentuan layanan bisnis OpenAI, baik untuk obrolan Gogo maupun untuk gambar dan pencarian web/,
+    { says: "only what OpenAI's business terms and privacy page say about training, review and retention, for images and search only", patterns: [
+      /Gambar buatan Gogo dan Pencarian web Gogo di bawah memakai OpenAI, lewat akun Codex di sebuah workspace ChatGPT Business\. Permintaan lewat ChatGPT Business, termasuk lewat Codex, mengikuti ketentuan layanan bisnis OpenAI\./,
       /secara bawaan OpenAI tidak memakai data bisnis, yaitu apa yang dikirim dan dihasilkan, untuk melatih modelnya, kecuali workspace itu memilih membagikannya/,
       /pengklasifikasi konten dan alat keamanan otomatis/, /kontraktor khusus yang terikat kerahasiaan, hanya untuk meninjau penyalahgunaan/,
       /admin workspace yang mengatur berapa lama data disimpan/, /hilang dari sistem OpenAI dalam 30 hari/,
       /OpenAI tidak menyebutkan secara khusus berapa lama permintaan lewat Codex disimpan/,
-      /jangan tulis atau kirim gambar berisi data pribadi atau hal rahasia/,
       /yang dijelaskan di atas juga berlaku untuk gambar ini/,
     ] },
     { says: "that Gogo searches the web for anyone on the server, that the chapter may limit it to members, and the caps (gdgoc-bot #266, #272)", patterns: [
@@ -108,11 +114,11 @@ describe("/privasi: Bot Discord Gogo", () => {
       /GDGoC IPB bisa membatasinya hanya untuk anggota yang punya peran Member di server Discord; kalau begitu, yang lain tidak bisa memakainya dan tidak ada yang dikirim ke OpenAI/,
       /50 pencarian per orang dan 300 pencarian untuk seluruh server per hari WIB/,
     ] },
-    { says: "that only the query Gogo writes goes to OpenAI through the Codex seat, and the answer and sources reach GPT", patterns: [
+    { says: "that only the query Gogo writes goes to OpenAI through the Codex seat, and the answer and sources reach Claude", patterns: [
       /Gogo menulis kata pencarian dengan kata-katanya sendiri, lalu Hermes Agent di server GDGoC IPB mengirimnya ke OpenAI/,
-      /lewat akun Codex yang sama dengan obrolan dan Gambar buatan Gogo, dengan persetujuan pemilik workspace itu/,
+      /lewat akun Codex yang sama dengan Gambar buatan Gogo, dengan persetujuan pemilik workspace itu/,
       /Yang dikirim ke OpenAI hanya kata pencarian itu/, /tidak menulis nama orang, ID Discord, atau pesan orang lain di kata pencarian/,
-      /Jawaban dan tautan sumber itu dikirim ke GPT, model bahasa Gogo, sebagai hasil alat\. GPT menulis balasan Gogo dan menyebutkan sumbernya/,
+      /Jawaban dan tautan sumber itu dikirim ke Claude, model bahasa Gogo, sebagai hasil alat\. Claude menulis balasan Gogo dan menyebutkan sumbernya/,
       /yang dijelaskan di atas juga berlaku untuk pencarian ini/,
       /Hasil pencarian diperlakukan sebagai data, bukan perintah untuk Gogo/,
       /mencatat ID pengguna Discord-mu dan jumlah pencarianmu sampai hari itu berakhir/,
@@ -136,10 +142,13 @@ describe("/privasi: Bot Discord Gogo", () => {
     expect(text).not.toMatch(/Lewat Hermes, Gogo tidak mencari di web/);
   });
 
-  it("no longer names Claude as the usual model or Anthropic as the only provider (#901)", () => {
+  it("no longer names GPT as the usual model, OpenAI's terms for the chat, or Claude as a temporary switch (#923)", () => {
     const text = gogoSection().textContent!;
-    expect(text).not.toMatch(/Biasanya, keputusan dan jawaban Gogo dibuat oleh Claude/);
-    expect(text).not.toMatch(/dikirim ke Anthropic hanya saat Gogo menjawab pesanmu sendiri/);
+    expect(text).not.toMatch(/Biasanya, keputusan dan jawaban Gogo dibuat oleh GPT/);
+    expect(text).not.toMatch(/gpt-6\.2-sol/);
+    expect(text).not.toMatch(/GPT, model bahasa Gogo/);
+    expect(text).not.toMatch(/baik untuk obrolan Gogo maupun/);
+    expect(text).not.toMatch(/dipindahkan ke Claude|ke Claude dari Anthropic/);
   });
 
   it("no longer names Gemini on the Google AI Ultra plan as the usual model, nor Google's Unpaid Services terms and age requirement for it (#920)", () => {

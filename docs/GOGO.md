@@ -9,13 +9,14 @@ The routes are Convex HTTP actions in `convex/gogoSync.ts`, registered in `conve
 | Kept on the site | Never sent to or kept on the site |
 | --- | --- |
 | Community facts and taught rules: the text, a topic, the source (staff, a trusted teacher, or a member), the teacher's Discord id for a rule, trigger words, pinned, when added and last used, and the bot's ref for a fact it made | Members' `/memori` notes, in any form |
-| Trusted teachers: Discord id, the display name the bot sent with the allow, when allowed and by whom | Message text, or who wrote a message a fact was learned from |
-| Channel settings, and each public channel's id, name, category and position | Private channels, threads' contents, DMs |
+| Trusted teachers: Discord id, the display name the bot sent with the allow, when allowed and by whom | Message text outside DMs, or who wrote a message a fact was learned from |
+| Channel settings, and each public channel's id, name, category and position | Private channels, threads' contents |
 | Each WIB day's counts per channel (DMs as one total), and the day's limit use | Which member Gogo answered, reacted to or chimed in on |
 | An audit trail: who changed which fact, teacher or channel, and when | A fact's text in the audit trail |
 | Each live fact's or rule's `voyage-4` vector and the text it was made from, for [search by meaning](#search-by-meaning) | A search's words, or who searched |
+| [DMs with Gogo](#dms) after the person was told: text, attachments' names and types, the person's Discord id, username and display name | DMs from before the notice, and attachments' files |
 
-**How long.** A deleted fact or a removed teacher stays as a tombstone, without a fact's text, for 30 days, so a bot that was away still learns of it. Audit rows are kept a year; a removed teacher's Discord id stays in them as the row's target. Daily counts and limit use are kept 90 days, and a channel gone from the server is forgotten 90 days after it went. The site has no expiry of its own for facts: it follows the bot's deletes (90 days unused, or making room at 300). A fact's vector goes in the same change as its delete or a new text.
+**How long.** A deleted fact or a removed teacher stays as a tombstone, without a fact's text, for 30 days, so a bot that was away still learns of it. Audit rows are kept a year; a removed teacher's Discord id stays in them as the row's target. Daily counts and limit use are kept 90 days, and a channel gone from the server is forgotten 90 days after it went. The site has no expiry of its own for facts: it follows the bot's deletes (90 days unused, or making room at 300). A fact's vector goes in the same change as its delete or a new text. A DM's text is kept 30 days from when it was sent, and its audit rows a year.
 
 ## Staff page
 
@@ -27,6 +28,7 @@ The routes are Convex HTTP actions in `convex/gogoSync.ts`, registered in `conve
 | Pengajar | `/dashboard/gogo/pengajar` | The trusted teachers, with who allowed each. Owners and moderators search the members who linked Discord and joined the server, by name or Discord username (#673) in one searchable select (#683), each match showing its Discord username, or enter a Discord id, and remove teachers; admins see the list unless also made moderators. A page at a time (#787), with a search kept in the URL (`?q=`, #685) that matches the name Gogo saw, the Discord ID, or a member's name on the site for a linked Discord account; the page and its size are in the URL too (`?page=`, `?size=`). |
 | Channel | `/dashboard/gogo/channel` | The server's public text channels as Gogo last reported them: whether Gogo reads each, may chime in there, how lively it is, and a pause. Until staff save one, the bot's environment decides and the page says so. **Kembali ke env** hands the choice back to the environment. A page of channels at a time (#787), with a search by channel or category and tabs with counts (Semua, Dibaca, Tidak dibaca, Dijeda), kept in the URL with the page (`?q=`, `?show=`, `?page=`, `?size=`, #685); a channel changed while a tab or search is on stays in its place until that changes, so the rows don't shift under the pointer: the page sends those channels with its query. |
 | Aktivitas | `/dashboard/gogo/aktivitas` | The last 7, 14 or 30 WIB days: per channel and day, answers, chime-ins, reactions, requests, messages a limit left unanswered, facts learned and cost; and each day's limit use. |
+| DM | `/dashboard/gogo/dm` | For holders of `gogo.dms` (owners and Moderator Discord, not Admin): the [DMs people have with Gogo](#dms), the latest first, and a conversation with a reply box (`?chat=`). Only on the Elysia backend. |
 | Riwayat | `/dashboard/gogo/riwayat` | The audit trail, newest first. **Perubahan di** shows one area (Semua bagian, Ingatan, Pengajar or Channel), kept in the URL (`?area=`, #685); an import is in both Ingatan and Pengajar. A fact's text is shown as "isi sekarang", its text now, while it exists. |
 
 The page header says when Gogo last synced successfully. Changes made on the page reach Gogo on its next pull, within about a minute while it runs.
@@ -44,6 +46,18 @@ A fact typed on the page, pushed by the bot or imported goes through `checkFact`
 - **Triggers.** Only a rule has them, 0 to 5. Each is 4 to 30 letters, digits, spaces or hyphens, starting and ending with a letter or digit, lower-cased, not a common Indonesian or English word ("yang", "the"; the bot's `language.ts` lists them), not a member's name, and nothing masked. The bot drops a trigger that fails; the site refuses the whole fact, so staff see why.
 - **Source.** A fact is `staff` or `member`, with no teacher. A rule is `staff` or `trusted`; a trusted rule names its teacher. Every fact the chat learns is a member's, a teacher's included, pushed with `by.kind` `chat`; only staff's `/ingatan tambah` and `percaya` make a fact staff's.
 - **At most 300** live facts and rules.
+
+## DMs
+
+Moderators read the DMs people have with Gogo and answer as Gogo (#929, [ADR 0028](decisions/0028-gogo-dms-in-the-dashboard.md)). The server side is gdgoc-api's `src/modules/gogo/dms.ts` and `dm-staff.ts`; nothing of it is in `convex/`.
+
+- **Who.** `gogo.dms`. Every function checks it, and none answers while viewing the site as another account. Deleting a conversation also needs `members.delete`.
+- **Told first.** The bot tells each person once, in the DM, and sends only what comes after. It sends nothing until `CHAT_DM_INBOX=true` on its host.
+- **Polling.** The list every 30 seconds and the open conversation every 10, only while the browser tab is visible, and at once when it is shown again. A poll carries the version the page has, and the answer is `null` when nothing changed.
+- **Replies** wait for the bot's next check, about 10 seconds at most, and show as waiting, sent or failed. One that waits 12 hours fails.
+- **Takeover.** A reply stops Gogo's own answers there until **Kembalikan ke Gogo**, or 12 hours after the last staff reply.
+- **On record.** Riwayat's **DM** area, for holders of `gogo.dms`, lists who opened (once per person, conversation and WIB day), answered, took over, handed back or deleted a conversation, never the text. A conversation can't be read without that day's open on record.
+- **Deleted** after 30 days by the daily purge, with the account of a member whose Discord is linked, or by hand on request. Edits and deletes in Discord are followed.
 
 ## Sync API
 
@@ -243,6 +257,30 @@ Once, the facts and teachers the bot already has, at most 300 facts and 100 teac
 ```
 
 The answer is `{ "facts": [{ "ref", "status": "created", "id", "version" } or { "ref", "status": "rejected", "reason" }], "teachers": 3, "storeId": …, "serverTime": … }`. A second call answers 409 with the ref-to-id map of the facts the site already has.
+
+### `POST /bot/v1/gogo/dms`
+
+What happened in DMs, what became of staff replies, and in return the replies waiting (#929). Only gdgoc-api serves it. At most 50 `events` and 50 `results`; both may be empty, which is how the bot asks for replies.
+
+```json
+{
+  "events": [
+    { "op": "message", "id": "1571107405788618853", "author": "person", "user": { "id": "223456789012345678", "name": "Rina", "username": "rina.contoh" }, "text": "Halo", "attachments": [{ "name": "tugas.pdf", "type": "application/pdf" }] },
+    { "op": "edit", "id": "1571107405788618853", "text": "Halo Gogo", "attachments": [], "editedAt": 1798167600000 },
+    { "op": "delete", "id": "1571107405788618853" }
+  ],
+  "results": [
+    { "id": "k3f…", "state": "sent", "messageId": "1571107405788618999" },
+    { "id": "k3g…", "state": "failed", "reason": "closed" }
+  ]
+}
+```
+
+- `id` is the Discord message id, and the send time comes from it. A message is stored once per id. An edit or a delete of a message the site doesn't have changes nothing.
+- `author` is `person` or `gogo`. `user` is the person in both cases. `text` holds at most 4,000 characters.
+- `reason` is `closed` (DMs closed, or no server in common), `gone` (no such account), `refused` or `expired`.
+
+The answer is `{ "replies": [{ "id", "userId", "text" }], "takeovers": [{ "userId", "until" }], "storeId": …, "serverTime": … }`. A reply comes back on every call until its result arrives, so the bot must send it once: it notes the send before it calls Discord and, after a crash, looks for the message before sending again. While `until` is in the future, Gogo doesn't answer that person itself.
 
 ### How the bot uses it
 

@@ -15,7 +15,7 @@ describe("permission catalog (#696)", () => {
       "appreciations.review",
       "techSupport.handle",
       "league.view", "league.manage", "league.documents.review", "league.withdrawals.review",
-      "gogo.manage", "gogo.teachers.manage", "discord.resync",
+      "gogo.manage", "gogo.teachers.manage", "gogo.dms", "discord.resync",
       "games.moderate",
     ]);
     const groups = permissionGroups.map((group) => group.key);
@@ -75,10 +75,15 @@ describe("system roles", () => {
     expect(new Set(systemRoles.map((role) => role.name)).size).toBe(systemRoles.length);
   });
 
-  it("give admins every staff key but the owner-only ones and Gogo's teachers", () => {
+  it("give admins every staff key but the owner-only ones, Gogo's teachers and its DMs", () => {
     const ownerOnly: Permission[] = ["members.export", "members.delete", "members.oprec", "roles.manage", "accessLog.view", "impersonate.view", "discord.resync"];
-    expect(new Set([...adminPermissions, ...ownerOnly, "gogo.teachers.manage"])).toEqual(new Set(permissions));
+    expect(new Set([...adminPermissions, ...ownerOnly, "gogo.teachers.manage", "gogo.dms"])).toEqual(new Set(permissions));
     expect(systemRoles.flatMap((role) => role.permissions).filter((permission) => ownerOnly.includes(permission))).toEqual([]);
+  });
+
+  it("open Gogo's DMs to Moderator Discord only (#929)", () => {
+    expect(permissionCatalog["gogo.dms"]).toMatchObject({ personalData: true });
+    expect(systemRoles.filter((role) => (role.permissions as readonly Permission[]).includes("gogo.dms")).map((role) => role.system)).toEqual(["gogoModerator"]);
   });
 
   it("reproduce the two tag rules for real divisions", () => {

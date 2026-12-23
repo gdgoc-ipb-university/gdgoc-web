@@ -99,13 +99,13 @@ describe("permissions from roles (#698)", () => {
     const { accounts } = await fixture();
     expect(await keysOf(accounts.owner)).toEqual([...permissions].sort());
     expect(await keysOf(accounts.admin)).toEqual([...adminPermissions].sort());
-    expect(await keysOf(accounts.adminModerator)).toEqual([...adminPermissions, "gogo.teachers.manage"].sort());
+    expect(await keysOf(accounts.adminModerator)).toEqual([...adminPermissions, "gogo.teachers.manage", "gogo.dms"].sort());
     expect(await keysOf(accounts.handler)).toEqual(["techSupport.handle"]);
     expect(await keysOf(accounts.media)).toEqual(["appreciations.review"]);
     expect(await keysOf(accounts.mediaBod)).toEqual(["appreciations.review"]);
     expect(await keysOf(accounts.technical)).toEqual(["techSupport.handle"]);
     expect(await keysOf(accounts.technicalGranted)).toEqual(["league.documents.review", "techSupport.handle"]);
-    expect(await keysOf(accounts.everything)).toEqual(["appreciations.review", "gogo.manage", "gogo.teachers.manage", "league.documents.review", "techSupport.handle"]);
+    expect(await keysOf(accounts.everything)).toEqual(["appreciations.review", "gogo.dms", "gogo.manage", "gogo.teachers.manage", "league.documents.review", "techSupport.handle"]);
     for (const name of ["member", "fresh", "adminInactive", "handlerInactive", "mediaSelf", "technicalInactive", "technicalMember"] as const) {
       expect(await keysOf(accounts[name]), name).toEqual([]);
     }

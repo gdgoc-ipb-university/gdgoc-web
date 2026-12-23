@@ -226,3 +226,4 @@ Never force-push this branch, and never open a pull request from it.
 | `issue-916/seo` | #916 chapter and Tech League share cards, contact sheet, and localized 404 on phone and desktop | #918 |
 | `issue-920/gogo-gpt` | #920 Gogo on GPT through Hermes on the Codex plan, `/privasi` and `/ketentuan` at 360 and 1280 wide | #921 |
 | `issue-923/gogo-claude` | #923 Gogo on Claude through Hermes and the Anthropic API, with images and web search still on OpenAI, `/privasi` and `/ketentuan` at 360 and 1280 wide | #924 |
+| `issue-929/gogo-dms` | #929 Gogo's DM inbox in the dashboard: list, conversation, a reply waiting and failed under the staff takeover, and Gogo offline, at 360 and 1440 wide, with made-up people | the DM tab PR |

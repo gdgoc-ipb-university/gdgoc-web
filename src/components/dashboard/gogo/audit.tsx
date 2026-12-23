@@ -3,11 +3,15 @@
 import { usePaginatedQuery } from "@/lib/backend/hooks";
 import type { FunctionReturnType } from "convex/server";
 import { api } from "@/lib/backend/api";
+import { elysia } from "@/lib/backend/config";
+import { useDmAudit, type DmAuditEntry } from "@/lib/backend/gogo-dms";
+import { readableError } from "@/lib/draft-session";
 import { auditAreaLabels, auditAreas, livelinessLabels, type AuditArea, type Liveliness } from "@/lib/gogo";
 import type { ListSpec } from "@/lib/list-params";
 import { dateLabel, LoadingPanel } from "../../appreciation/shared";
 import { ListEmpty, useListParams } from "../list-tools";
 import { Select } from "../../select";
+import { can, useDashboardViewer } from "../viewer";
 
 type Entry = FunctionReturnType<typeof api.gogo.auditLog>["page"][number];
 type AuditEntry = Pick<Entry, "via" | "action" | "target" | "detail" | "subject" | "actor" | "discord">;
@@ -59,7 +63,7 @@ export function auditSentence(entry: AuditEntry) {
 }
 
 // The area lives in the URL (#685): `?area=`.
-const listSpec: ListSpec<{ area: AuditArea }> = { area: auditAreas };
+const listSpec: ListSpec<{ area: AuditArea | "dms" }> = { area: [...auditAreas, "dms"] };
 const areaOptions = auditAreas.map((value) => ({ value, label: value === "all" ? "Semua bagian" : auditAreaLabels[value] }));
 const emptyAreas: Record<AuditArea, string> = {
   all: "Setiap perubahan dari dashboard, dari Discord, atau yang dipelajari Gogo tercatat di sini.",
@@ -68,16 +72,43 @@ const emptyAreas: Record<AuditArea, string> = {
   channels: "Perubahan pengaturan channel tercatat di sini.",
 };
 
+/** What someone did with a DM, in a sentence after their name; never what was in it (#929). */
+export function dmSentence({ action, person }: Pick<DmAuditEntry, "action" | "person">) {
+  const who = person.name ?? `ID Discord ${person.discordId}`;
+  switch (action) {
+    case "opened": return `membuka DM dengan ${who}`;
+    case "replied": return `membalas DM ${who} sebagai Gogo`;
+    case "takenOver": return `mengambil alih DM dengan ${who} dari Gogo`;
+    case "handedBack": return `mengembalikan DM dengan ${who} ke Gogo`;
+    case "deleted": return `menghapus DM dengan ${who} dari situs`;
+  }
+}
+
+function DmAudit() {
+  const log = useDmAudit();
+  if (!log.entries) return log.isError ? <ListEmpty title="Riwayat DM tidak bisa dimuat.">{readableError(log.error)}</ListEmpty> : <LoadingPanel label="Memuat riwayat DM…" />;
+  if (!log.entries.length) return <ListEmpty title="Belum ada DM yang dibuka.">Siapa yang membuka, membalas, mengambil alih, mengembalikan, atau menghapus DM tercatat di sini.</ListEmpty>;
+  return <>
+    <ul className="dash-member-activity dash-access-log">{log.entries.map((entry) => <li key={entry.id}>
+      <div><span><strong>{entry.actor ?? "Akun yang sudah dihapus"}</strong> {dmSentence(entry)}</span><span className="app-small">{dateLabel(entry.at)}</span></div>
+    </li>)}</ul>
+    {log.hasNextPage && <button type="button" className="button button-quiet app-load-more" disabled={log.isFetchingNextPage} onClick={() => void log.fetchNextPage()}>{log.isFetchingNextPage ? "Memuat…" : "Muat riwayat lainnya"}</button>}
+  </>;
+}
+
 /** Every change to Gogo's memory, teachers and channels, newest first, with who made it, by area. */
 export function GogoAudit({ pageSize = 25 }: { pageSize?: number }) {
   const list = useListParams(listSpec);
-  const { area } = list.state.filters;
-  const log = usePaginatedQuery(api.gogo.auditLog, { area }, { initialNumItems: pageSize });
+  const viewer = useDashboardViewer();
+  // DMs have a log of their own, for those who may read them (#929); it isn't part of "Semua bagian".
+  const dms = elysia && can(viewer, "gogo.dms");
+  const picked = list.state.filters.area, area = picked === "dms" ? "all" : picked, showDms = dms && picked === "dms";
+  const log = usePaginatedQuery(api.gogo.auditLog, showDms ? "skip" : { area }, { initialNumItems: pageSize });
   return <>
     <p className="dash-gogo-lead">Riwayat menyimpan apa yang diubah dan oleh siapa, bukan isi ingatannya: yang tampil adalah isinya sekarang, selama ingatannya masih ada. Fakta yang dipelajari dari obrolan tidak mencatat siapa yang mengatakannya. Riwayat disimpan setahun.</p>
     {/* A select rather than a second row of tabs, whose names would repeat the page's own tabs above. */}
-    <div className="dash-toolbar"><Select variant="inline" id="gogo-audit-area" label="Perubahan di" value={area} onChange={(value) => list.filter("area", value)} options={areaOptions} /></div>
-    {log.status === "LoadingFirstPage" ? <LoadingPanel label="Memuat riwayat Gogo…" />
+    <div className="dash-toolbar"><Select variant="inline" id="gogo-audit-area" label="Perubahan di" value={showDms ? "dms" : area} onChange={(value) => list.filter("area", value)} options={dms ? [...areaOptions, { value: "dms" as const, label: "DM" }] : areaOptions} /></div>
+    {showDms ? <DmAudit /> : log.status === "LoadingFirstPage" ? <LoadingPanel label="Memuat riwayat Gogo…" />
       : !log.results.length ? <ListEmpty title={area === "all" ? "Belum ada perubahan." : `Belum ada perubahan di ${auditAreaLabels[area]}.`}>{emptyAreas[area]}</ListEmpty> : <>
       <ul className="dash-member-activity dash-access-log">{log.results.map((entry) => <li key={entry._id}>
         <div><span><strong>{auditActor(entry)}</strong> {auditSentence(entry)}</span><span className="app-small">{dateLabel(entry.at)}</span></div>

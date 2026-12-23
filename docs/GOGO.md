@@ -56,6 +56,8 @@ Moderators read the DMs people have with Gogo and answer as Gogo (#929, [ADR 002
 - **Polling.** The list every 30 seconds and the open conversation every 10, only while the browser tab is visible, and at once when it is shown again. A poll carries the version the page has, and the answer is `null` when nothing changed.
 - **Replies** wait for the bot's next check, about 10 seconds at most, and show as waiting, sent or failed. One that waits 12 hours fails.
 - **Takeover.** A reply stops Gogo's own answers there until **Kembalikan ke Gogo**, or 12 hours after the last staff reply.
+- **Unread** is per moderator: a message from the person that hasn't been on their screen yet (`gogo_dm_reads`).
+- **Gogo away.** The page says when Gogo hasn't called for three minutes, since new messages and replies then wait.
 - **On record.** Riwayat's **DM** area, for holders of `gogo.dms`, lists who opened (once per person, conversation and WIB day), answered, took over, handed back or deleted a conversation, never the text. A conversation can't be read without that day's open on record.
 - **Deleted** after 30 days by the daily purge, with the account of a member whose Discord is linked, or by hand on request. Edits and deletes in Discord are followed.
 

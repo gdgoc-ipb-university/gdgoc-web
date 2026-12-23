@@ -1,0 +1,369 @@
+import { useEffect, useReducer } from "react";
+import { act, cleanup, render, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import axe from "axe-core";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { MemberProvider } from "@/components/member-provider";
+import { DM_LIST_MS, DM_THREAD_MS, mergeThread, type DmMessage, type DmPage, type DmThread } from "@/lib/backend/gogo-dms";
+import { ViewerContext, type DashboardViewer } from "../viewer";
+import { keysFor, type TestViewer } from "../viewer.testing";
+import { dmSentence, GogoAudit } from "./audit";
+import { GogoDms } from "./dms";
+import { GogoFrame } from "./frame";
+
+vi.hoisted(() => {
+  vi.stubEnv("NEXT_PUBLIC_BACKEND", "elysia");
+  vi.stubEnv("NEXT_PUBLIC_API_URL", "https://api.example.test");
+});
+vi.mock("@/lib/auth-client", () => ({ authClient: { useSession: () => ({ data: { user: { id: "me" }, session: { id: "me" } } }) } }));
+vi.mock("next/navigation", () => {
+  const router = { replace: (url: string) => window.history.replaceState(null, "", url) };
+  return {
+    usePathname: () => window.location.pathname, useRouter: () => router,
+    useSearchParams: () => {
+      const [, rerender] = useReducer((count: number) => count + 1, 0);
+      useEffect(() => { window.addEventListener("test:url", rerender); return () => window.removeEventListener("test:url", rerender); }, []);
+      return new URLSearchParams(window.location.search);
+    },
+  };
+});
+
+const now = Date.parse("2026-12-25T10:00:00+07:00"), hour = 3_600_000;
+const message = (id: string, text: string, extra: Partial<DmMessage> = {}): DmMessage =>
+  ({ id, author: "person", text, attachments: [], sentAt: now - 60_000, editedAt: null, deleted: false, staff: null, state: null, failure: null, ...extra });
+const thread = (messages: DmMessage[], extra: Partial<DmThread> = {}): DmThread =>
+  ({ id: "c1", version: 5, name: "Rina", username: "rina.contoh", member: false, takenOverUntil: null, takenOverBy: null, messages, changesOnly: false, before: null, ...extra });
+const list: DmPage = { version: 5, lastSeenAt: now - 5_000, list: { total: 2, page: 1, pageSize: 25, pageCount: 1, rows: [
+  { id: "c1", name: "Rina", username: "rina.contoh", member: false, lastMessageAt: now - 60_000, takenOverUntil: null, unread: true, last: { author: "person", text: "Halo Gogo", attachments: 0, deleted: false, state: null } },
+  { id: "c2", name: "Budi", username: "budi.contoh", member: true, lastMessageAt: now - hour, takenOverUntil: now + hour, unread: false, last: { author: "staff", text: "Siap", attachments: 0, deleted: false, state: "failed" } },
+] } };
+
+type Body = { since?: number; before?: string; clientId?: string; text?: string };
+type Answers = Record<string, (body: Body) => unknown>;
+const calls: { name: string; body: Body }[] = [];
+const count = (name: string) => calls.filter((call) => call.name === name).length;
+let answers: Answers;
+let viewing: object | null;
+const refuse = (code: string, status: number) => Response.json({ code, message: `Ditolak: ${code}` }, { status });
+
+function visible(state: "visible" | "hidden") {
+  Object.defineProperty(document, "visibilityState", { configurable: true, get: () => state });
+  document.dispatchEvent(new Event("visibilitychange", { bubbles: true }));
+}
+const pass = (ms: number) => act(() => vi.advanceTimersByTimeAsync(ms));
+
+beforeEach(() => {
+  vi.useFakeTimers({ now, shouldAdvanceTime: true });
+  calls.length = 0; viewing = null;
+  answers = { dms: ({ since }) => since === list.version ? { ...list, list: null } : list, readDm: () => null, openDm: () => thread([message("m1", "Halo Gogo")]), dmThread: () => null };
+  Element.prototype.scrollIntoView = () => {};
+  vi.stubGlobal("ResizeObserver", class { observe() {} disconnect() {} });
+  vi.stubGlobal("WebSocket", class { close() {} send() {} });
+  vi.stubGlobal("fetch", async (url: string, init: RequestInit) => {
+    const [group, name] = new URL(url).pathname.slice(1).split("/");
+    if (group === "viewAs") return Response.json(viewing);
+    if (name === "overview") return Response.json({ lastSeenAt: now });
+    const body = JSON.parse(String(init.body)) as Body;
+    calls.push({ name, body });
+    const answer = await answers[name](body);
+    return answer instanceof Response ? answer : Response.json(answer);
+  });
+  window.history.replaceState(null, "", "/dashboard/gogo/dm");
+  for (const method of ["pushState", "replaceState"] as const) {
+    const original = window.history[method].bind(window.history);
+    vi.spyOn(window.history, method).mockImplementation((...args) => { original(...args); window.dispatchEvent(new Event("test:url")); });
+  }
+});
+afterEach(() => { cleanup(); visible("visible"); vi.useRealTimers(); vi.unstubAllGlobals(); vi.restoreAllMocks(); });
+
+const viewerOf = (role: TestViewer, extra: Parameters<typeof keysFor>[1] = []) => ({ role: role === "owner" ? "owner" : "member", permissions: keysFor(role, extra) }) as DashboardViewer;
+const moderator = viewerOf("member", ["gogo.manage", "gogo.teachers.manage", "gogo.dms"]);
+const show = (viewer = moderator) => render(<MemberProvider><ViewerContext.Provider value={viewer}><GogoFrame><GogoDms /></GogoFrame></ViewerContext.Provider></MemberProvider>);
+const openChat = () => window.history.replaceState(null, "", "/dashboard/gogo/dm?chat=c1");
+const user = () => userEvent.setup({ advanceTimers: (ms) => vi.advanceTimersByTime(ms) });
+const accessible = async (container: HTMLElement) => {
+  vi.useRealTimers();
+  const result = await axe.run(container, { runOnly: { type: "tag", values: ["wcag2a", "wcag2aa", "wcag21aa", "wcag22aa"] }, rules: { "color-contrast": { enabled: false } } });
+  expect(result.violations.map(({ id, nodes }) => ({ id, elements: nodes.map((node) => node.html) }))).toEqual([]);
+};
+
+describe("who sees the DM tab (#929)", () => {
+  it("shows it to holders of gogo.dms, not to Admin", async () => {
+    show();
+    expect(await screen.findByRole("link", { name: "DM" })).toBeTruthy();
+    await screen.findByRole("list", { name: "Percakapan" });
+    cleanup(); calls.length = 0;
+    show(viewerOf("admin"));
+    expect(await screen.findByText(/“Baca dan balas DM Gogo”/)).toBeTruthy();
+    expect(screen.queryByRole("link", { name: "DM" })).toBeNull();
+    expect(calls).toEqual([]);
+  });
+
+  it("asks for nothing while viewing the site as someone", async () => {
+    viewing = { mode: "user", kind: "member", name: "Moderator Satu", startedAt: now, expiresAt: now + hour, reason: "Uji" };
+    show();
+    expect(await screen.findByText("DM Gogo tidak bisa dibuka saat melihat sebagai orang lain.")).toBeTruthy();
+    expect(count("openDm")).toBe(0);
+  });
+});
+
+describe("the list", () => {
+  it("shows whose the last message is, who is held by staff, and what failed", async () => {
+    const { container } = show();
+    const rows = within(await screen.findByRole("list", { name: "Percakapan" })).getAllByRole("listitem");
+    expect(rows[0].textContent).toContain("Halo Gogo");
+    expect(rows[0].textContent).toContain("Belum dibaca");
+    expect(rows[0].textContent).not.toContain("Dipegang");
+    expect(rows[1].textContent).not.toContain("Belum dibaca");
+    expect(rows[1].textContent).toMatch(/Pengurus: Siap.*Dipegang pengurus.*Balasan gagal terkirim/);
+    expect(within(rows[0]).getByRole("link").getAttribute("href")).toBe("/dashboard/gogo/dm?chat=c1");
+    await accessible(container);
+  });
+
+  it("polls every 30 seconds with the version it has", async () => {
+    show();
+    await screen.findByRole("list", { name: "Percakapan" });
+    await pass(DM_LIST_MS);
+    expect(calls.filter(({ name }) => name === "dms").map(({ body }) => body.since)).toEqual([undefined, 5]);
+  });
+});
+
+describe("states of the list", () => {
+  it("says what will appear when there is nothing yet", async () => {
+    answers.dms = () => ({ ...list, list: { ...list.list, total: 0, rows: [] } });
+    show();
+    expect(await screen.findByRole("heading", { name: "Belum ada DM." })).toBeTruthy();
+  });
+
+  it("says when Gogo is offline, though nothing else changed, and stops once it calls again", async () => {
+    show();
+    await screen.findByRole("list", { name: "Percakapan" });
+    expect(screen.queryByText("Gogo tidak tersambung")).toBeNull();
+    await pass(4 * 60_000);
+    expect(await screen.findByText("Gogo tidak tersambung")).toBeTruthy();
+    answers.dms = () => ({ ...list, lastSeenAt: Date.now(), list: null });
+    await pass(DM_LIST_MS);
+    await waitFor(() => expect(screen.queryByText("Gogo tidak tersambung")).toBeNull());
+  });
+
+  it("shows why it can't load, and keeps a loaded list when a later poll fails", async () => {
+    show();
+    await screen.findByRole("list", { name: "Percakapan" });
+    answers.dms = () => { throw new TypeError("offline"); };
+    await pass(DM_LIST_MS);
+    expect(await screen.findByText(/Daftar terbaru belum bisa dimuat/)).toBeTruthy();
+    expect(screen.getByRole("list", { name: "Percakapan" })).toBeTruthy();
+    cleanup();
+    show();
+    expect(await screen.findByRole("heading", { name: "DM Gogo tidak bisa dimuat." })).toBeTruthy();
+  });
+});
+
+describe("moving between the list and a conversation", () => {
+  it("takes the focus into the conversation and back to its row, reads it, and keeps an unsent draft", async () => {
+    show();
+    const row = await screen.findByRole("link", { name: /Rina/ });
+    act(() => window.history.pushState(null, "", row.getAttribute("href")));
+    const box = await screen.findByRole("textbox", { name: "Balas sebagai Gogo" });
+    expect(document.activeElement).toBe(screen.getByRole("region", { name: "Percakapan dengan Rina" }));
+    expect(screen.queryByText("Belum dibaca")).toBeNull();
+    await user().type(box, "Sebentar ya");
+    act(() => window.history.pushState(null, "", "/dashboard/gogo/dm"));
+    expect(document.activeElement).toBe(screen.getByRole("link", { name: /Rina/ }));
+    act(() => window.history.pushState(null, "", "/dashboard/gogo/dm?chat=c1"));
+    expect((await screen.findByRole("textbox", { name: "Balas sebagai Gogo" }) as HTMLTextAreaElement).value).toBe("Sebentar ya");
+  });
+
+  it("tells the server what it showed: a person's new message, not Gogo's", async () => {
+    openChat();
+    show();
+    await screen.findByText("Halo Gogo", { selector: ".dash-dm-text" });
+    answers.dmThread = ({ since }) => since === 5 ? thread([message("m2", "Hai", { author: "gogo" })], { version: 6, changesOnly: true }) : null;
+    await pass(DM_THREAD_MS);
+    expect(count("readDm")).toBe(0);
+    answers.dmThread = ({ since }) => since === 6 ? thread([message("m3", "Masih ada?", { sentAt: now })], { version: 7, changesOnly: true }) : null;
+    await pass(DM_THREAD_MS);
+    expect(calls.filter(({ name }) => name === "readDm").map(({ body }) => body)).toEqual([{ id: "c1", readAt: now }]);
+  });
+});
+
+describe("a conversation", () => {
+  it("opens on record first, then polls for changes and puts them in place", async () => {
+    openChat();
+    show();
+    await screen.findByText("Halo Gogo", { selector: ".dash-dm-text" });
+    expect([count("openDm"), count("dmThread")]).toEqual([1, 0]);
+    answers.dmThread = ({ since }) => since === 5
+      ? thread([message("m1", "Halo Gogo, diubah", { editedAt: now }), message("m2", "Ada apa?", { author: "gogo", sentAt: now })], { version: 6, changesOnly: true }) : null;
+    await pass(DM_THREAD_MS);
+    const log = screen.getByRole("log", { name: "Pesan dengan Rina" });
+    await waitFor(() => expect(within(log).getAllByRole("listitem")).toHaveLength(2));
+    expect(log.textContent).toMatch(/Halo Gogo, diubah.*Gogo, otomatis.*Ada apa\?/);
+    await pass(DM_THREAD_MS);
+    expect(calls.filter(({ name }) => name === "dmThread").map(({ body }) => body.since)).toEqual([5, 6]);
+    expect(count("openDm")).toBe(1);
+  });
+
+  it("stops polling while the tab is hidden, and asks at once when it is shown", async () => {
+    openChat();
+    show();
+    await screen.findByText("Halo Gogo", { selector: ".dash-dm-text" });
+    act(() => visible("hidden"));
+    const before = calls.length;
+    await pass(10 * DM_LIST_MS);
+    expect(calls).toHaveLength(before);
+    act(() => visible("visible"));
+    await pass(50);
+    expect(calls.slice(before).map(({ name }) => name).sort()).toEqual(["dmThread", "dms"]);
+  });
+
+  it("opens again when the day's open is gone, and keeps the messages when a poll fails", async () => {
+    openChat();
+    show();
+    await screen.findByText("Halo Gogo", { selector: ".dash-dm-text" });
+    answers.dmThread = () => refuse("DM_NOT_OPENED", 409);
+    await pass(DM_THREAD_MS);
+    expect(count("openDm")).toBe(2);
+    answers.dmThread = () => refuse("INTERNAL", 500);
+    await pass(DM_THREAD_MS);
+    expect(await screen.findByText(/Pesan terbaru belum bisa dimuat/)).toBeTruthy();
+    expect(screen.getByText("Halo Gogo", { selector: ".dash-dm-text" })).toBeTruthy();
+  });
+
+  it("shows text as text, a deleted message, and an attachment by name", async () => {
+    openChat();
+    answers.openDm = () => thread([
+      message("m1", "<img src=x onerror=alert(1)> **tebal**", { attachments: [{ name: "tugas.pdf", type: "application/pdf" }] }), message("m2", "", { deleted: true }),
+    ]);
+    const { container } = show();
+    expect(await screen.findByText("<img src=x onerror=alert(1)> **tebal**")).toBeTruthy();
+    expect(container.querySelector(".dash-dm-thread img")).toBeNull();
+    expect(screen.getByText("tugas.pdf").closest("a")).toBeNull();
+    expect(screen.getByText("Pesan ini dihapus di Discord.")).toBeTruthy();
+  });
+
+  it("puts older messages above, and a poll keeps them", async () => {
+    openChat();
+    answers.openDm = () => thread([message("m2", "Baru")], { before: "cursor" });
+    show();
+    await screen.findByText("Baru");
+    answers.dmThread = ({ before }) => before ? thread([message("m1", "Lama", { sentAt: now - hour })]) : thread([message("m3", "Terbaru", { sentAt: now })], { version: 6, changesOnly: true });
+    await user().click(screen.getByRole("button", { name: "Muat pesan sebelumnya" }));
+    await screen.findByText("Lama");
+    await pass(DM_THREAD_MS);
+    await screen.findByText("Terbaru");
+    expect(screen.getAllByText(/^(Lama|Baru|Terbaru)$/).map((node) => node.textContent)).toEqual(["Lama", "Baru", "Terbaru"]);
+    expect(screen.queryByRole("button", { name: "Muat pesan sebelumnya" })).toBeNull();
+  });
+});
+
+describe("a reply", () => {
+  it("goes with one client id until the server has it, and shows waiting, then why it failed", async () => {
+    openChat();
+    let tries = 0;
+    answers.replyDm = () => { if (++tries === 1) throw new TypeError("offline"); return { id: "r1" }; };
+    show();
+    const box = await screen.findByRole("textbox", { name: "Balas sebagai Gogo" });
+    await user().type(box, "Halo Rina");
+    await user().click(screen.getByRole("button", { name: "Kirim" }));
+    expect((await screen.findByRole("alert")).textContent).toContain("Periksa koneksi");
+    expect((box as HTMLTextAreaElement).value).toBe("Halo Rina");
+    const reply = message("r1", "Halo Rina", { author: "staff", staff: "Moderator Satu", state: "waiting", sentAt: now });
+    answers.dmThread = () => thread([reply], { version: 6, changesOnly: true, takenOverUntil: now + 12 * hour, takenOverBy: "Moderator Satu" });
+    await user().click(screen.getByRole("button", { name: "Kirim" }));
+    expect(await screen.findByText("Menunggu dikirim Gogo")).toBeTruthy();
+    expect(screen.getByText("Moderator Satu, sebagai Gogo")).toBeTruthy();
+    expect((box as HTMLTextAreaElement).value).toBe("");
+    const sent = calls.filter(({ name }) => name === "replyDm").map(({ body }) => body);
+    expect(sent[0].clientId).toBeTruthy();
+    expect(sent[1]).toEqual(sent[0]);
+    answers.dmThread = () => thread([{ ...reply, state: "failed", failure: "closed" }], { version: 7, changesOnly: true, takenOverUntil: now + 12 * hour });
+    await pass(DM_THREAD_MS);
+    expect(await screen.findByText(/Tidak terkirim: DM orang ini tertutup/)).toBeTruthy();
+    // Sending again is a new reply.
+    await user().click(screen.getByRole("button", { name: "Kirim lagi" }));
+    const again = calls.filter(({ name }) => name === "replyDm").at(-1)!.body;
+    expect(again.text).toBe("Halo Rina");
+    expect(again.clientId).not.toBe(sent[0].clientId);
+  });
+
+  it("goes with Ctrl+Enter", async () => {
+    openChat();
+    answers.replyDm = () => ({ id: "r1" });
+    show();
+    await user().type(await screen.findByRole("textbox", { name: "Balas sebagai Gogo" }), "Halo{Enter}Rina{Control>}{Enter}{/Control}");
+    await waitFor(() => expect(calls.find(({ name }) => name === "replyDm")?.body.text).toBe("Halo\nRina"));
+  });
+
+  it("can't be longer than Discord takes", async () => {
+    openChat();
+    show();
+    const box = await screen.findByRole("textbox", { name: "Balas sebagai Gogo" });
+    await user().click(box);
+    await user().paste("x".repeat(2_001));
+    expect(screen.getByText("2.001 dari 2.000 karakter")).toBeTruthy();
+    expect((screen.getByRole("button", { name: "Kirim" }) as HTMLButtonElement).disabled).toBe(true);
+  });
+});
+
+describe("a takeover", () => {
+  it("says who holds the conversation and until when, and hands it back", async () => {
+    openChat();
+    answers.openDm = () => thread([message("m1", "Halo")], { takenOverUntil: now + hour, takenOverBy: "Moderator Satu" });
+    answers.handBackDm = () => null;
+    const { container } = show();
+    expect((await screen.findByText("Dipegang pengurus.")).closest("p")!.textContent).toMatch(/Gogo tidak menjawab sendiri di sini sampai 25 Des 2026.*11\.00 WIB.*Moderator Satu/);
+    answers.dmThread = () => thread([], { version: 6, changesOnly: true });
+    await user().click(screen.getByRole("button", { name: "Kembalikan ke Gogo" }));
+    expect(await screen.findByText("Gogo menjawab sendiri.")).toBeTruthy();
+    expect(count("handBackDm")).toBe(1);
+    await accessible(container);
+  });
+
+  it("ends on its own at its time, without a change from the server", async () => {
+    openChat();
+    answers.openDm = () => thread([message("m1", "Halo")], { takenOverUntil: now + hour });
+    show();
+    await screen.findByText("Dipegang pengurus.");
+    await pass(hour + 60_000);
+    expect(await screen.findByText("Gogo menjawab sendiri.")).toBeTruthy();
+  });
+});
+
+it("offers deleting a conversation only to those who may delete accounts", async () => {
+  openChat();
+  answers.removeDm = () => null;
+  show();
+  await screen.findByRole("textbox", { name: "Balas sebagai Gogo" });
+  expect(screen.queryByRole("button", { name: "Hapus percakapan dari situs" })).toBeNull();
+  cleanup();
+  show(viewerOf("owner"));
+  await user().click(await screen.findByRole("button", { name: "Hapus percakapan dari situs" }));
+  await user().click(within(await screen.findByRole("alertdialog")).getByRole("button", { name: "Hapus" }));
+  await waitFor(() => expect(window.location.search).toBe(""));
+  expect(count("removeDm")).toBe(1);
+});
+
+describe("Riwayat's DM area", () => {
+  it("lists who did what, without any text, and only for those who may read DMs", async () => {
+    const person = { discordId: "223456789012345678", name: "Rina" };
+    expect((["opened", "replied", "takenOver", "handedBack", "deleted"] as const).map((action) => dmSentence({ action, person }))).toEqual([
+      "membuka DM dengan Rina", "membalas DM Rina sebagai Gogo", "mengambil alih DM dengan Rina dari Gogo", "mengembalikan DM dengan Rina ke Gogo", "menghapus DM dengan Rina dari situs",
+    ]);
+    answers.dmAudit = () => ({ page: [{ id: "a1", at: now, action: "opened", actor: "Moderator Satu", person: { ...person, name: null } }], isDone: true, continueCursor: "" });
+    answers.auditLog = () => ({ page: [], isDone: true, continueCursor: "" });
+    window.history.replaceState(null, "", "/dashboard/gogo/riwayat?area=dms");
+    const audit = (viewer: DashboardViewer) => render(<MemberProvider><ViewerContext.Provider value={viewer}><GogoAudit /></ViewerContext.Provider></MemberProvider>);
+    audit(moderator);
+    expect((await screen.findByText("Moderator Satu")).parentElement!.textContent).toBe("Moderator Satu membuka DM dengan ID Discord 223456789012345678");
+    cleanup(); calls.length = 0;
+    audit(viewerOf("admin"));
+    await screen.findByText("Belum ada perubahan.");
+    expect(count("dmAudit")).toBe(0);
+  });
+});
+
+it("starts over from a page that isn't only changes", () => {
+  const next = thread([message("m9", "Terbaru")], { version: 9, before: "c" });
+  expect(mergeThread(thread([message("m1", "Lama")]), next)).toBe(next);
+});

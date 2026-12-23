@@ -32,7 +32,7 @@
     "better-auth": "~1.6.33",
     "convex": "^1.46.0",
     "elysia": "1.4.32",
-    "gdgoc-api": "https://codeload.github.com/gdgoc-ipb-university/gdgoc-api/tar.gz/aad2c45e3ab2c907e7610220b2dc71ab797e47e3",
+    "gdgoc-api": "https://codeload.github.com/gdgoc-ipb-university/gdgoc-api/tar.gz/128a492503b45f24187714c841cffaa62afca1c3",
     "lenis": "1.3.26",
     "next": "16.3.5",
     "react": "19.2.8",

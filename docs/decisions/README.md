@@ -47,3 +47,4 @@ Records are not edited after they are accepted, except to mark them superseded. 
 | [0024](0024-view-as-read-only-and-logged.md) | Staff holding `impersonate.view` view the site as a member, a participant or a role: read-only on the server except opening files, for 15, 30 or 60 minutes, with a logged reason | 2026-12-08 |
 | [0025](0025-backend-on-elysia-bun-postgres.md) | The backend moves off Convex to Elysia on Bun with Postgres, in the `gdgoc-api` repository, switched in one rehearsed night once its gate holds | 2026-12-10 |
 | [0026](0026-frontend-only-elysia-releases-after-the-switch.md) | After the switch to Elysia, frontend-only releases deploy again during the Convex retention window, built for Elysia and never pushing Convex functions | 2026-12-16 |
+| [0028](0028-gogo-dms-in-the-dashboard.md) | Moderators read and answer Gogo's DMs in the dashboard with a permission of their own, after the person was told; text kept 30 days | 2026-12-24 |

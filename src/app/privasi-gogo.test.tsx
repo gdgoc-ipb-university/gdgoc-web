@@ -47,8 +47,21 @@ describe("/privasi: Bot Discord Gogo", () => {
       /Gogo menyimpan ID pengguna Discord member yang diizinkan/, /Gogo mencatat ID pengguna Discord-mu selama 90 hari/,
     ] },
     { says: "what staff see on the dashboard, what the site never receives, and how long it keeps its records (#406)", patterns: [
-      /Pemilik dan admin GDGoC IPB bisa melihat semua fakta dan aturan/, /Website tidak menerima isi pesan/, /Hitungan ini disimpan 90 hari/,
+      /Pemilik dan admin GDGoC IPB bisa melihat semua fakta dan aturan/, /Selain DM dengan Gogo, website tidak menerima isi pesan/, /Hitungan ini disimpan 90 hari/,
       /catatan itu disimpan setahun/, /Catatan Memori Gogo milik member tetap hanya di server Gogo/,
+    ] },
+    { says: "that moderators read and answer DMs, only after the notice, and what is kept (#929)", patterns: [
+      /Moderator GDGoC IPB bisa membaca DM-mu dengan Gogo di dashboard website ini dan membalasnya sebagai Gogo/,
+      /Gogo memberitahumu dulu lewat satu pesan di DM\. Hanya pesan sesudah pemberitahuan itu yang dikirim ke website/,
+      /Pesan yang memicu pemberitahuan itu dan jawaban Gogo untuknya tidak ikut/,
+      /ID, username, dan nama tampilan Discord-mu, serta nama dan jenis lampiran\. File lampirannya tidak disalin/, /Isinya disimpan apa adanya/,
+      /isi catatan Memori Gogo atau tugasmu di DM, kalimat itu ikut terlihat/, /isi pesan yang kamu hapus ikut dihapus/,
+    ] },
+    { says: "who reads DMs, that it is on record, how a takeover ends, and when DMs are deleted (#929)", patterns: [
+      /hanya pemilik GDGoC IPB dan pemegang peran Moderator Discord, atau peran lain yang diberi izin khusus untuk itu\. Admin tidak otomatis bisa/,
+      /website mencatat siapa dan kapan beserta ID Discord-mu, tanpa isi pesannya, dan menyimpan catatan itu setahun/,
+      /Gogo berhenti menjawab sendiri di DM itu sampai moderator mengembalikannya, atau sampai 12 jam setelah balasan terakhir moderator/,
+      /Isi DM dihapus dari website 30 hari setelah dikirim, atau lebih cepat saat akunmu dihapus/, /DM tidak dipakai untuk ingatan komunitas Gogo/,
     ] },
     { says: "that Memori Gogo is off by default, when it reaches the provider, who can read it and when it is deleted (gdgoc-bot #100)", patterns: [
       /Memori Gogo bersifat opsional dan secara bawaan mati/, /ikut dikirim ke penyedia model bahasa Gogo hanya saat Gogo menjawab pesanmu sendiri/,
@@ -134,6 +147,11 @@ describe("/privasi: Bot Discord Gogo", () => {
   ])("says $says", ({ patterns }) => {
     const text = gogoSection().textContent!;
     for (const pattern of patterns) expect(text).toMatch(pattern);
+  });
+
+  it("has the address Gogo's notice links to, and says a deletion request covers DMs (#929)", () => {
+    expect(within(gogoSection()).getByRole("heading", { level: 3, name: "DM dengan Gogo" }).id).toBe("dm-gogo");
+    expect(screen.getByRole("heading", { level: 2, name: "Mengubah atau menghapus data" }).closest("section")!.textContent).toMatch(/penghapusan data akun, kiriman, DM dengan Gogo/);
   });
 
   it("no longer says Gogo answers without the internet", () => {

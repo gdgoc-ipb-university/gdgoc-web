@@ -5,6 +5,8 @@ import userEvent from "@testing-library/user-event";
 import axe from "axe-core";
 import { getFunctionName, type FunctionReference } from "convex/server";
 import { costLabel, GogoActivity, sumCounts } from "./activity";
+import type { Permission } from "@/lib/permissions";
+import { ViewerContext, type DashboardViewer } from "../viewer";
 import { auditActor, auditSentence, GogoAudit } from "./audit";
 
 let results: Record<string, unknown> = {};
@@ -108,7 +110,7 @@ describe("Riwayat", () => {
 
   it("lists entries newest first as the server sends them", async () => {
     results = { "gogo:auditLog": [{ ...entry, _id: "a1", at: Date.parse("2026-11-23T10:00:00+07:00") }, { ...entry, _id: "a2", at: 1, action: "channelsReset", target: "all", detail: null, subject: null }] };
-    const { container } = render(<GogoAudit />);
+    const { container } = render(<ViewerContext.Provider value={{ permissions: [] as Permission[] } as unknown as DashboardViewer}><GogoAudit /></ViewerContext.Provider>);
     const items = container.querySelectorAll("li");
     expect(items[0].textContent).toContain('Nadia menambahkan fakta (isi sekarang: "Nongkrong tiap Jumat")');
     expect(items[1].textContent).toContain("mengembalikan pilihan channel ke CHAT_CHANNEL_IDS");
@@ -117,7 +119,7 @@ describe("Riwayat", () => {
 
   it("keeps its area in the URL and asks the server for that area (#685)", async () => {
     window.history.replaceState(null, "", "/dashboard/gogo/riwayat?area=teachers");
-    const { container } = render(<GogoAudit />);
+    const { container } = render(<ViewerContext.Provider value={{ permissions: [] as Permission[] } as unknown as DashboardViewer}><GogoAudit /></ViewerContext.Provider>);
     const area = () => screen.getByRole("button", { name: /Perubahan di/ });
     expect(area().textContent).toContain("Pengajar");
     expect(queried.at(-1)).toEqual({ area: "teachers" });

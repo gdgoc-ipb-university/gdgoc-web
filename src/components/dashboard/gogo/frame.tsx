@@ -5,18 +5,21 @@ import { usePathname } from "next/navigation";
 import type { ReactNode } from "react";
 import { useQuery } from "@/lib/backend/hooks";
 import { api } from "@/lib/backend/api";
+import { elysia } from "@/lib/backend/config";
+import type { Permission } from "@/lib/permissions";
 import { relativeLabel, useNow } from "../shared";
 import { can, useDashboardViewer } from "../viewer";
 import { NoAccess } from "../no-access";
 
-/** The Gogo page's tabs, one route each (#405). */
-export const gogoTabs = [
+/** The Gogo page's tabs, one route each (#405). DM needs a key of its own, and gdgoc-api (#929). */
+const gogoTabs: { href: string; label: string; permission?: Permission }[] = [
   { href: "/dashboard/gogo", label: "Ingatan" },
   { href: "/dashboard/gogo/pengajar", label: "Pengajar" },
   { href: "/dashboard/gogo/channel", label: "Channel" },
   { href: "/dashboard/gogo/aktivitas", label: "Aktivitas" },
+  ...(elysia ? [{ href: "/dashboard/gogo/dm", label: "DM", permission: "gogo.dms" as const }] : []),
   { href: "/dashboard/gogo/riwayat", label: "Riwayat" },
-] as const;
+];
 
 /** When Gogo last called the sync API, or that it never has. */
 function SyncStatus() {
@@ -39,7 +42,7 @@ export function GogoFrame({ children }: { children: ReactNode }) {
       <p>Ingatan komunitas yang dipelajari Gogo, siapa yang boleh mengajarinya, di channel mana ia membaca, dan seberapa banyak ia menjawab. Catatan Memori milik member tetap di Gogo dan tidak pernah tampil di sini.</p>
       <SyncStatus /></div>
     <nav className="dash-tabs dash-gogo-tabs" aria-label="Bagian Gogo">
-      {gogoTabs.map((tab) => <Link key={tab.href} className="dash-tab" href={tab.href} aria-current={pathname === tab.href ? "page" : undefined}>{tab.label}</Link>)}
+      {gogoTabs.filter(({ permission }) => !permission || can(viewer, permission)).map((tab) => <Link key={tab.href} className="dash-tab" href={tab.href} aria-current={pathname === tab.href ? "page" : undefined}>{tab.label}</Link>)}
     </nav>
     {children}
   </>;

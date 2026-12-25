@@ -25,7 +25,23 @@ vi.mock("convex/react", () => ({
 }));
 vi.mock("@/lib/auth-client", () => ({ authClient: { signOut: vi.fn(), useSession: () => ({ data: { user: { email: "rania@example.com", image: null } } }) } }));
 const puts: [string, string][] = [];
-vi.mock("@/lib/upload", () => ({ putFile: vi.fn(async (url: string, _file: Blob, type: string, onProgress: (fraction: number) => void) => { puts.push([url, type]); onProgress(1); }) }));
+/** How many of the next PUTs fail as a dropped connection does (XHR reports status 0). */
+let putFails = 0;
+vi.mock("@/lib/upload", () => ({ putFile: vi.fn(async (url: string, _file: Blob, type: string, onProgress: (fraction: number) => void) => {
+  if (putFails > 0) { putFails -= 1; throw Object.assign(new Error("Unggahan gagal. Periksa koneksi, lalu coba lagi."), { status: 0 }); }
+  puts.push([url, type]); onProgress(1);
+}) }));
+// A picture over the limit shrinks to exactly 1 MB here; jsdom has no canvas to encode with.
+vi.mock("@/lib/league-image", async (importOriginal) => {
+  const real = await importOriginal<typeof import("@/lib/league-image")>();
+  return { ...real, fitImage: (file: File, limit: number) => real.fitImage(file, limit, async () => new Blob([new Uint8Array(1024 * 1024)], { type: "image/jpeg" })) };
+});
+// The real steps wait one to four seconds between tries; `instant` runs each once, so "Coba lagi" can be reached.
+let instant = false;
+vi.mock("@/lib/league-upload", async (importOriginal) => {
+  const real = await importOriginal<typeof import("@/lib/league-upload")>();
+  return { ...real, uploadStep: <T,>(send: () => Promise<T>, signal: AbortSignal, waiting: (attempt: number) => void) => instant ? send() : real.uploadStep(send, signal, waiting) };
+});
 
 type States = [DocumentReview | null, DocumentReview | null, DocumentReview | null];
 const kinds = ["pelajar", "instagram", "twibbon"];
@@ -70,7 +86,7 @@ const at = (iso: string) => vi.setSystemTime(Date.parse(iso));
 const none: States = [null, null, null];
 
 beforeEach(() => { vi.useFakeTimers({ toFake: ["Date"] }); at("2026-12-10T10:00:00+07:00"); });
-afterEach(() => { cleanup(); vi.useRealTimers(); calls.length = 0; puts.length = 0; for (const key of Object.keys(answers)) delete answers[key]; for (const key of Object.keys(queries)) delete queries[key]; });
+afterEach(() => { cleanup(); vi.useRealTimers(); calls.length = 0; puts.length = 0; putFails = 0; instant = false; for (const key of Object.keys(answers)) delete answers[key]; for (const key of Object.keys(queries)) delete queries[key]; });
 
 describe("Dokumen", () => {
   it("says when it opens and what to prepare before registration opens, with nothing to press", async () => {
@@ -118,8 +134,72 @@ describe("Dokumen", () => {
     // A wrong type never leaves the browser.
     calls.length = 0;
     fireEvent.change(field, { target: { files: [new File(["x"], "twibbon.heic", { type: "image/heic" })] } });
-    expect(screen.getByRole("alert").textContent).toBe("Bukti unggahan twibbon harus berupa JPG, PNG, atau PDF.");
+    await waitFor(() => expect(screen.getByRole("alert").textContent).toBe("twibbon.heic: Bukti unggahan twibbon harus berupa JPG, PNG, atau PDF. Simpan atau tangkap layar ulang sebagai JPG atau PNG."));
     expect(calls).toEqual([]);
+  });
+
+  it("shrinks a screenshot over 2 MB into a JPG and says so, and sends that file", async () => {
+    show([none, none]);
+    answers["leagueDocuments:request"] = () => ({ documentId: "d9", url: "https://bucket.example/put?sig=1" });
+    answers["leagueDocuments:confirm"] = () => ({});
+    fireEvent.change(screen.getByLabelText("Bukti unggahan twibbon untuk Bima Sakti"), { target: { files: [new File([new Uint8Array(3 * 1024 * 1024)], "Screenshot.png", { type: "image/png" })] } });
+    await waitFor(() => expect(calls.map(([name]) => name)).toEqual(["leagueDocuments:request", "leagueDocuments:confirm"]));
+    expect(calls[0][1]).toEqual({ memberId: "m2", kind: "twibbon", name: "Screenshot.jpg", type: "image/jpeg", size: 1024 * 1024 });
+    expect(puts).toEqual([["https://bucket.example/put?sig=1", "image/jpeg"]]);
+    expect(section().textContent).toContain("Screenshot.png diperkecil dari 3 MB menjadi 1 MB (JPG) supaya muat 2 MB.");
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it("refuses a PDF over 2 MB by name, since only a picture can be shrunk, and sends nothing", async () => {
+    show([none, none]);
+    fireEvent.change(screen.getByLabelText("Bukti pelajar atau mahasiswa aktif untuk Bima Sakti"), { target: { files: [new File([new Uint8Array(3 * 1024 * 1024)], "ktm.pdf", { type: "application/pdf" })] } });
+    await waitFor(() => expect(screen.getByRole("alert").textContent).toBe("ktm.pdf: Bukti pelajar atau mahasiswa aktif berukuran 3 MB. Maksimal 2 MB. Perkecil dulu, atau kirim sebagai gambar JPG atau PNG."));
+    expect(calls).toEqual([]);
+  });
+
+  it("tries a dropped step again by itself and says so", async () => {
+    show([none, none]);
+    const failures = [new TypeError("Failed to fetch")];
+    answers["leagueDocuments:request"] = () => { if (failures.length) throw failures.shift(); return { documentId: "d9", url: "https://bucket.example/put?sig=1" }; };
+    answers["leagueDocuments:confirm"] = () => ({});
+    fireEvent.change(screen.getByLabelText("Bukti unggahan twibbon untuk Bima Sakti"), { target: { files: [new File(["x".repeat(500)], "twibbon.jpg", { type: "image/jpeg" })] } });
+    await waitFor(() => expect(screen.getAllByRole("status").map((item) => item.textContent).join(" ")).toContain("Koneksi terganggu. Mencoba lagi (1/3)…"));
+    await waitFor(() => expect(calls.map(([name]) => name)).toEqual(["leagueDocuments:request", "leagueDocuments:request", "leagueDocuments:confirm"]), { timeout: 4000 });
+    expect(puts).toHaveLength(1);
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it("offers Coba lagi after a drop that lasts, and resumes at the check without sending the file twice", async () => {
+    instant = true;
+    putFails = 1;
+    show([none, none]);
+    answers["leagueDocuments:request"] = () => ({ documentId: "d9", url: "https://bucket.example/put?sig=1" });
+    answers["leagueDocuments:confirm"] = () => ({});
+    fireEvent.change(screen.getByLabelText("Bukti unggahan twibbon untuk Bima Sakti"), { target: { files: [new File(["x".repeat(500)], "twibbon.jpg", { type: "image/jpeg" })] } });
+    await waitFor(() => expect(screen.getByRole("alert").textContent).toBe("Unggahan gagal. Periksa koneksi, lalu coba lagi."));
+    // The PUT never went through, so the retry asks for a fresh address and sends the file once.
+    fireEvent.click(screen.getByRole("button", { name: "Coba lagi tanpa memilih ulang, Bukti unggahan twibbon untuk Bima Sakti" }));
+    await waitFor(() => expect(calls.map(([name]) => name)).toEqual(["leagueDocuments:request", "leagueDocuments:request", "leagueDocuments:confirm"]));
+    expect(puts).toHaveLength(1);
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(screen.queryByRole("button", { name: /Coba lagi/ })).toBeNull();
+    // A drop at the check keeps the stored PUT: Coba lagi only asks the server again.
+    calls.length = 0; puts.length = 0;
+    answers["leagueDocuments:confirm"] = (() => { let first = true; return () => { if (first) { first = false; throw new TypeError("Failed to fetch"); } return {}; }; })();
+    fireEvent.change(screen.getByLabelText("Bukti pelajar atau mahasiswa aktif untuk Bima Sakti"), { target: { files: [new File(["x".repeat(500)], "ktm.jpg", { type: "image/jpeg" })] } });
+    await waitFor(() => expect(screen.getByRole("button", { name: /Coba lagi tanpa memilih ulang/ })).toBeTruthy());
+    fireEvent.click(screen.getByRole("button", { name: /Coba lagi tanpa memilih ulang/ }));
+    await waitFor(() => expect(calls.map(([name]) => name)).toEqual(["leagueDocuments:request", "leagueDocuments:confirm", "leagueDocuments:confirm"]));
+    expect(puts).toHaveLength(1);
+  });
+
+  it("tells a teammate where a missing file goes, and the captain nothing of the kind", () => {
+    show([["waiting", "waiting", "waiting"], [null, "waiting", null]], { captain: false });
+    // Bima's own page: two of his documents are not there; Rania's are not his to chase.
+    expect(section().textContent?.split("Belum ada di sistem. Kirim berkasnya ke kapten timmu; kapten yang mengunggahnya.").length).toBe(3);
+    cleanup();
+    show([none, none]);
+    expect(section().textContent).not.toContain("Belum ada di sistem");
   });
 
   it("lets the captain delete a stored document after asking once more, and says where to ask about an accepted one (#827)", async () => {

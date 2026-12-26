@@ -49,6 +49,26 @@ export function mergeThread(known: DmThread, next: DmThread): DmThread {
   return { ...next, messages, before: known.before };
 }
 
+const readFiles = async (id: string, messageId: string, signal: AbortSignal) =>
+  unwrap(await eden().gogo.dmAttachments.post({ id, messageId }, { fetch: { signal } }));
+export type DmFile = Awaited<ReturnType<typeof readFiles>>[number];
+
+/** Discord's addresses work for about a day; this long an answer is used without asking again. */
+export const DM_FILES_MS = 3_600_000;
+
+/**
+ * A message's files from Discord (#938), asked for once `wanted` and kept in memory only. "static" while fresh, as a
+ * reply or another write makes every query here read again, which these don't need.
+ */
+export function useDmFiles(id: string, { id: messageId, editedAt, attachments }: DmMessage, wanted: boolean) {
+  return useQuery({
+    // An edit can take a file away.
+    queryKey: ["gogo:dmFiles", id, messageId, editedAt], enabled: wanted && attachments.some(({ type }) => type !== "sticker"),
+    queryFn: ({ signal }) => readFiles(id, messageId, signal),
+    staleTime: ({ state }) => Date.now() - state.dataUpdatedAt < DM_FILES_MS ? "static" : 0, gcTime: DM_FILES_MS, throwOnError: false,
+  });
+}
+
 const threadKey = (id: string) => ["gogo:dmThread", id];
 const cached = (client: QueryClient, id: string) => client.getQueryData<DmThread>(threadKey(id));
 

@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { useEffect, useLayoutEffect, useRef, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type FormEvent } from "react";
 import { DM_REPLY_LIMIT, type DmFailure } from "gdgoc-api/packages/shared/gogo-dm";
 import { useDms, useDmThread, useDmWrites, type DmList, type DmMessage, type DmThread } from "@/lib/backend/gogo-dms";
 import { readableError } from "@/lib/draft-session";
@@ -15,6 +15,7 @@ import { ListEmpty, useListParams, useServerPage } from "../list-tools";
 import { NoAccess } from "../no-access";
 import { relativeLabel, useNow } from "../shared";
 import { can, useDashboardViewer } from "../viewer";
+import { DmFiles } from "./dm-files";
 
 type Row = DmList["rows"][number];
 
@@ -55,13 +56,13 @@ function authorOf(message: DmMessage, person: string) {
   return message.author === "gogo" ? "Gogo, otomatis" : `${message.staff ?? "Pengurus yang akunnya sudah dihapus"}, sebagai Gogo`;
 }
 
-function Message({ message, person, busy, onRetry }: { message: DmMessage; person: string; busy: boolean; onRetry: (text: string) => void }) {
+function Message({ message, conversation, person, busy, onRetry }: { message: DmMessage; conversation: string; person: string; busy: boolean; onRetry: (text: string) => void }) {
   return <li className="dash-dm-message" data-author={message.author} data-state={message.state ?? undefined}>
     <p className="dash-dm-meta"><strong>{authorOf(message, person)}</strong> <time dateTime={new Date(message.sentAt).toISOString()}>{dateLabel(message.sentAt)}</time>{message.editedAt !== null && !message.deleted && " · diedit"}</p>
     <div className="dash-dm-bubble">
       {message.deleted ? <p className="dash-dm-gone">Pesan ini dihapus di Discord.</p> : <>
         {message.text && <p className="dash-dm-text" dir="auto">{message.text}</p>}
-        {message.attachments.map((file, index) => <p key={index} className="dash-dm-file"><PixelIcon name="file" size={18} /><span>{file.name}{file.type && file.type !== "sticker" && <small>{file.type}</small>}{file.type === "sticker" && <small>stiker</small>}</span></p>)}
+        {message.attachments.length > 0 && <DmFiles conversation={conversation} message={message} />}
         {!message.text && !message.attachments.length && <p className="dash-dm-gone">Pesan tanpa teks. Isinya hanya bisa dilihat di Discord.</p>}
       </>}
     </div>
@@ -72,20 +73,36 @@ function Message({ message, person, busy, onRetry }: { message: DmMessage; perso
   </li>;
 }
 
-/** Keeps the newest message in view while the reader is at the end, and their place when older ones are put above. */
+/**
+ * Keeps the newest message in view while the reader is at the end, and otherwise the message they are at in its place,
+ * when older ones are put above or a picture's size becomes known.
+ */
 function useThreadScroll(messages: DmMessage[]) {
   const box = useRef<HTMLDivElement>(null);
+  const list = useRef<HTMLOListElement>(null);
   const atEnd = useRef(true);
-  const before = useRef<{ first: string | undefined; height: number }>({ first: undefined, height: 0 });
-  const first = messages[0]?.id;
-  useLayoutEffect(() => {
+  /** The first message in view, and how far its top is from the thread's. */
+  const place = useRef<{ message: HTMLElement; top: number } | null>(null);
+  const onScroll = useCallback(() => {
     const el = box.current;
     if (!el) return;
-    if (before.current.first !== undefined && before.current.first !== first && !atEnd.current) el.scrollTop += el.scrollHeight - before.current.height;
-    else if (atEnd.current) el.scrollTop = el.scrollHeight;
-    before.current = { first, height: el.scrollHeight };
-  }, [first, messages]); // Any change: a reply that failed grows by its reason.
-  return { box, onScroll: () => { const el = box.current; if (el) atEnd.current = el.scrollHeight - el.scrollTop - el.clientHeight < 48; } };
+    atEnd.current = el.scrollHeight - el.scrollTop - el.clientHeight < 48;
+    const message = ([...list.current?.children ?? []] as HTMLElement[]).find((each) => each.offsetTop + each.offsetHeight > el.scrollTop);
+    place.current = message ? { message, top: message.offsetTop - el.scrollTop } : null;
+  }, []);
+  const keep = useCallback(() => {
+    const el = box.current;
+    if (!el) return;
+    if (atEnd.current) el.scrollTop = el.scrollHeight;
+    else if (place.current?.message.isConnected) el.scrollTop = place.current.message.offsetTop - place.current.top;
+  }, []);
+  useLayoutEffect(keep, [keep, messages]); // Any change: a reply that failed grows by its reason.
+  useEffect(() => {
+    const observer = new ResizeObserver(keep);
+    if (list.current) observer.observe(list.current);
+    return () => observer.disconnect();
+  }, [keep]);
+  return { box, list, onScroll };
 }
 
 function Composer({ held, draft, onDraft, send }: { held: boolean; draft: string; onDraft: (text: string) => void; send: (text: string) => Promise<unknown> }) {
@@ -121,7 +138,7 @@ function Conversation({ data, failed, loadOlder, now, draft, onDraft, onClosed }
   const [error, setError] = useState("");
   const [removing, setRemoving] = useState(false);
   const [loading, setLoading] = useState(false);
-  const { box, onScroll } = useThreadScroll(data.messages);
+  const { box, list, onScroll } = useThreadScroll(data.messages);
   // One id per text until it is queued, so sending again after a lost answer doesn't queue it twice.
   const pending = useRef<{ text: string; clientId: string } | null>(null);
   // The page's own heading fills a phone, so an opened conversation comes into view: its start there, all of it elsewhere.
@@ -151,7 +168,7 @@ function Conversation({ data, failed, loadOlder, now, draft, onDraft, onClosed }
     {/* The thread scrolls on its own, so the takeover and the reply box stay in view. */}
     <div ref={box} onScroll={onScroll} className="dash-dm-thread" data-lenis-prevent tabIndex={0} role="log" aria-busy={loading} aria-label={`Pesan dengan ${data.name}`}>
       {data.before && <button type="button" className="text-button dash-dm-older" disabled={loading} onClick={() => { setLoading(true); setError(""); loadOlder().catch((cause) => setError(readableError(cause))).finally(() => setLoading(false)); }}>{loading ? "Memuat…" : "Muat pesan sebelumnya"}</button>}
-      <ol className="dash-dm-messages">{data.messages.map((message) => <Message key={message.id} message={message} person={data.name} busy={busy} onRetry={(text) => void act(() => send(text))} />)}</ol>
+      <ol ref={list} className="dash-dm-messages">{data.messages.map((message) => <Message key={message.id} message={message} conversation={data.id} person={data.name} busy={busy} onRetry={(text) => void act(() => send(text))} />)}</ol>
     </div>
     {error && !removing && <p className="field-error" role="alert">{error}</p>}
     {failed && <p className="dash-dm-stale" role="status">Pesan terbaru belum bisa dimuat. Halaman ini mencoba lagi sendiri.</p>}

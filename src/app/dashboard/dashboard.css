@@ -1262,14 +1262,15 @@ th[aria-sort="ascending"] .dash-sort, th[aria-sort="descending"] .dash-sort { co
 .dash-dm-takeover { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px 18px; padding: 10px 18px; border-bottom: 1px solid var(--line); background: #f4f3ea; }
 .dash-dm-takeover[data-held="true"] { background: #fff0c5; }
 .dash-dm-takeover p { flex: 1 1 260px; margin: 0; font-size: 13px; line-height: 1.5; color: var(--ink); }
-.dash-dm-thread { height: clamp(260px, 46dvh, 560px); overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: #abb7b2 transparent; padding: 18px; background: var(--paper); }
+/* The page keeps the reader's place itself (useThreadScroll); the browser's anchoring would move it twice. */
+.dash-dm-thread { position: relative; height: clamp(260px, 46dvh, 560px); overflow-y: auto; overflow-anchor: none; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: #abb7b2 transparent; padding: 18px; background: var(--paper); }
 .dash-dm-older { display: flex; margin: 0 auto 16px; }
 .dash-dm-messages { display: grid; gap: 18px; }
-.dash-dm-message { display: grid; gap: 5px; justify-items: start; max-width: min(85%, 62ch); }
+.dash-dm-message { display: grid; grid-template-columns: minmax(0, 1fr); gap: 5px; justify-items: start; max-width: min(85%, 62ch); }
 .dash-dm-message:not([data-author="person"]) { justify-self: end; justify-items: end; }
 .dash-dm-meta { margin: 0; font-size: 12px; color: var(--muted); }
 .dash-dm-meta strong { font-weight: 500; color: var(--ink); }
-.dash-dm-bubble { display: grid; gap: 8px; padding: 10px 14px; border: 1px solid var(--line); background: white; }
+.dash-dm-bubble { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; max-width: 100%; padding: 10px 14px; border: 1px solid var(--line); background: white; }
 .dash-dm-message[data-author="gogo"] .dash-dm-bubble { background: #ecefe9; }
 .dash-dm-message[data-author="staff"] .dash-dm-bubble { background: #e7eefa; border-color: #b9cdf0; }
 .dash-dm-message[data-state="failed"] .dash-dm-bubble { background: #fdf3f1; border-color: #e0a49b; }
@@ -1278,6 +1279,14 @@ th[aria-sort="ascending"] .dash-sort, th[aria-sort="descending"] .dash-sort { co
 .dash-dm-file { display: flex; gap: 8px; margin: 0; font-size: 13px; overflow-wrap: anywhere; }
 .dash-dm-file svg { flex: none; }
 .dash-dm-file small { display: block; color: var(--muted); }
+.dash-dm-file .text-button { display: flex; width: max-content; gap: 6px; min-height: 28px; align-items: center; }
+.dash-dm-files { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; }
+.dash-dm-image { display: block; justify-self: start; max-width: 100%; color: inherit; }
+.dash-dm-image:focus-visible { outline: 3px solid #2563eb; outline-offset: 2px; }
+.dash-dm-image:hover .dash-dm-frame { border-color: var(--ink); }
+.dash-dm-frame { position: relative; display: grid; place-items: center; max-width: 100%; overflow: hidden; border: 1px solid var(--line); background: #ecefe9; }
+.dash-dm-frame-name { display: grid; justify-items: center; gap: 6px; max-width: 100%; max-height: 100%; padding: 8px; font-size: 12px; line-height: 1.4; text-align: center; color: var(--muted); overflow-wrap: anywhere; }
+.dash-dm-frame img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: top; font-size: 0; }
 .dash-dm-state { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; margin: 0; font-size: 12px; color: var(--muted); }
 .dash-dm-message:not([data-author="person"]) .dash-dm-state { justify-content: flex-end; text-align: right; }
 .dash-dm-state[data-tone="danger"], .dash-dm-send [data-over] { color: #8e2c21; }

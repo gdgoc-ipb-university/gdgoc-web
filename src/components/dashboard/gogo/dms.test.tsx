@@ -1,10 +1,10 @@
 import { useEffect, useReducer } from "react";
-import { act, cleanup, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import axe from "axe-core";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { MemberProvider } from "@/components/member-provider";
-import { DM_LIST_MS, DM_THREAD_MS, mergeThread, type DmMessage, type DmPage, type DmThread } from "@/lib/backend/gogo-dms";
+import { DM_FILES_MS, DM_LIST_MS, DM_THREAD_MS, mergeThread, type DmFile, type DmMessage, type DmPage, type DmThread } from "@/lib/backend/gogo-dms";
 import { ViewerContext, type DashboardViewer } from "../viewer";
 import { keysFor, type TestViewer } from "../viewer.testing";
 import { dmSentence, GogoAudit } from "./audit";
@@ -38,12 +38,14 @@ const list: DmPage = { version: 5, lastSeenAt: now - 5_000, list: { total: 2, pa
   { id: "c2", name: "Budi", username: "budi.contoh", member: true, lastMessageAt: now - hour, takenOverUntil: now + hour, unread: false, last: { author: "staff", text: "Siap", attachments: 0, deleted: false, state: "failed" } },
 ] } };
 
-type Body = { since?: number; before?: string; clientId?: string; text?: string };
+type Body = { since?: number; before?: string; clientId?: string; text?: string; messageId?: string };
 type Answers = Record<string, (body: Body) => unknown>;
 const calls: { name: string; body: Body }[] = [];
 const count = (name: string) => calls.filter((call) => call.name === name).length;
 let answers: Answers;
 let viewing: object | null;
+/** Brings what is watched near the visible part of the thread. */
+let approach: () => void;
 const refuse = (code: string, status: number) => Response.json({ code, message: `Ditolak: ${code}` }, { status });
 
 function visible(state: "visible" | "hidden") {
@@ -58,6 +60,14 @@ beforeEach(() => {
   answers = { dms: ({ since }) => since === list.version ? { ...list, list: null } : list, readDm: () => null, openDm: () => thread([message("m1", "Halo Gogo")]), dmThread: () => null };
   Element.prototype.scrollIntoView = () => {};
   vi.stubGlobal("ResizeObserver", class { observe() {} disconnect() {} });
+  const watched = new Set<() => void>();
+  approach = () => act(() => { for (const arrive of [...watched]) arrive(); });
+  vi.stubGlobal("IntersectionObserver", class {
+    arrive: () => void;
+    constructor(callback: IntersectionObserverCallback) { this.arrive = () => callback([{ isIntersecting: true } as IntersectionObserverEntry], this as unknown as IntersectionObserver); }
+    observe() { watched.add(this.arrive); }
+    disconnect() { watched.delete(this.arrive); }
+  });
   vi.stubGlobal("WebSocket", class { close() {} send() {} });
   vi.stubGlobal("fetch", async (url: string, init: RequestInit) => {
     const [group, name] = new URL(url).pathname.slice(1).split("/");
@@ -230,7 +240,7 @@ describe("a conversation", () => {
     expect(screen.getByText("Halo Gogo", { selector: ".dash-dm-text" })).toBeTruthy();
   });
 
-  it("shows text as text, a deleted message, and an attachment by name", async () => {
+  it("shows text as text, a deleted message, and an attachment by name until it is near", async () => {
     openChat();
     answers.openDm = () => thread([
       message("m1", "<img src=x onerror=alert(1)> **tebal**", { attachments: [{ name: "tugas.pdf", type: "application/pdf" }] }), message("m2", "", { deleted: true }),
@@ -239,6 +249,7 @@ describe("a conversation", () => {
     expect(await screen.findByText("<img src=x onerror=alert(1)> **tebal**")).toBeTruthy();
     expect(container.querySelector(".dash-dm-thread img")).toBeNull();
     expect(screen.getByText("tugas.pdf").closest("a")).toBeNull();
+    expect(count("dmAttachments")).toBe(0);
     expect(screen.getByText("Pesan ini dihapus di Discord.")).toBeTruthy();
   });
 
@@ -254,6 +265,117 @@ describe("a conversation", () => {
     await screen.findByText("Terbaru");
     expect(screen.getAllByText(/^(Lama|Baru|Terbaru)$/).map((node) => node.textContent)).toEqual(["Lama", "Baru", "Terbaru"]);
     expect(screen.queryByRole("button", { name: "Muat pesan sebelumnya" })).toBeNull();
+  });
+});
+
+describe("attachments, live from Discord (#938)", () => {
+  const cdn = "https://cdn.discordapp.com/attachments/1/2/";
+  const file = (name: string, type: string | null, extra: Partial<DmFile> = {}): DmFile => ({ id: name, name, type, size: 1_572_864, width: null, height: null, url: `${cdn}${name}?ex=1`, ...extra });
+  const png = file("layar.png", "image/png", { width: 1080, height: 720 });
+  const withFiles = (attachments: DmMessage["attachments"], extra: Partial<DmMessage> = {}) => { answers.openDm = () => thread([message("m1", "Lihat ini", { attachments, ...extra })]); };
+  const stored = ({ name, type }: DmFile) => ({ name, type });
+  const image = () => screen.findByRole("img", { name: "Gambar layar.png" });
+  async function shown(files: DmFile[], attachments = files.map(stored)) {
+    openChat();
+    withFiles(attachments);
+    answers.dmAttachments = () => files;
+    const view = show();
+    await screen.findByText("Lihat ini");
+    approach();
+    return view;
+  }
+
+  it("shows a picture in the bubble with its room reserved, opening in full in a new tab, once it is near", async () => {
+    openChat();
+    withFiles([stored(png)]);
+    answers.dmAttachments = () => [png];
+    const { container } = show();
+    await screen.findByText("Lihat ini");
+    expect(count("dmAttachments")).toBe(0);
+    approach();
+    const picture = await image(), link = picture.closest("a")!;
+    expect(calls.find(({ name }) => name === "dmAttachments")!.body).toEqual({ id: "c1", messageId: "m1" });
+    expect([picture.getAttribute("src"), picture.getAttribute("referrerpolicy")]).toEqual([png.url, "no-referrer"]);
+    expect([link.href, link.target, link.rel, link.getAttribute("referrerpolicy")]).toEqual([png.url, "_blank", "noopener noreferrer", "no-referrer"]);
+    expect((picture.parentElement as HTMLElement).style.width).toBe("320px");
+    expect(Number((picture.parentElement as HTMLElement).style.aspectRatio.split("/")[0])).toBeCloseTo(1.5);
+    await accessible(container);
+  });
+
+  it.each([["a PDF", "application/pdf"], ["an SVG", "image/svg+xml"], ["a web page", "text/html"], ["an unknown type", null]])("gives %s a link and never shows it inline", async (_, type) => {
+    const { container } = await shown([file("berkas", type)]);
+    const link = await screen.findByRole("link", { name: "Buka berkas di tab baru" }) as HTMLAnchorElement;
+    expect([link.href, link.target, link.rel, link.getAttribute("referrerpolicy")]).toEqual([`${cdn}berkas?ex=1`, "_blank", "noopener noreferrer", "no-referrer"]);
+    expect(link.closest("p")!.textContent).toContain("1,5 MB");
+    expect(container.querySelector(".dash-dm-thread :is(img, iframe, object, embed)")).toBeNull();
+  });
+
+  it("keeps a sticker's label, and asks nobody for it", async () => {
+    await shown([], [{ name: "Hore", type: "sticker" }]);
+    expect(screen.getByText("stiker").parentElement!.textContent).toBe("Horestiker");
+    await pass(100);
+    expect(count("dmAttachments")).toBe(0);
+  });
+
+  it("asks once, whatever polls and writes come after, until an hour has passed", async () => {
+    await shown([png]);
+    await image();
+    answers.dmThread = ({ since }) => since === 5 ? thread([message("m2", "Baru", { sentAt: now })], { version: 6, changesOnly: true, takenOverUntil: now + hour }) : null;
+    await pass(3 * DM_THREAD_MS);
+    answers.handBackDm = () => null;
+    await user().click(await screen.findByRole("button", { name: "Kembalikan ke Gogo" }));
+    act(() => { visible("hidden"); visible("visible"); });
+    await pass(DM_THREAD_MS);
+    expect(count("handBackDm")).toBe(1);
+    expect(count("dmAttachments")).toBe(1);
+    fireEvent.load(await image());
+    const fresh = { ...png, url: `${png.url}&baru` };
+    answers.dmAttachments = () => [fresh];
+    await pass(DM_FILES_MS);
+    act(() => { visible("hidden"); visible("visible"); });
+    // A fresh address for the link, and the picture on screen isn't loaded again.
+    await waitFor(async () => expect((await image()).closest("a")!.href).toBe(fresh.url));
+    expect((await image()).getAttribute("src")).toBe(png.url);
+  });
+
+  it("gets a new address once when a picture doesn't load, then says so with a way to try again", async () => {
+    await shown([png]);
+    const fresh = { ...png, url: `${png.url}&baru` };
+    answers.dmAttachments = () => [fresh];
+    fireEvent.error(await image());
+    await waitFor(async () => expect((await image()).getAttribute("src")).toBe(fresh.url));
+    expect(count("dmAttachments")).toBe(2);
+    fireEvent.error(await image());
+    expect(await screen.findByText("Gambarnya tidak bisa dimuat.")).toBeTruthy();
+    expect(screen.queryByRole("img", { name: "Gambar layar.png" })).toBeNull();
+    await pass(3 * DM_THREAD_MS);
+    expect(count("dmAttachments")).toBe(2);
+    await user().click(screen.getByRole("button", { name: "Coba lagi memuat layar.png" }));
+    fireEvent.load(await image());
+    expect(count("dmAttachments")).toBe(3);
+    expect(screen.queryByText("Gambarnya tidak bisa dimuat.")).toBeNull();
+  });
+
+  it("keeps the name and says why when Discord doesn't answer, and tries again on request", async () => {
+    openChat();
+    withFiles([stored(png)]);
+    answers.dmAttachments = () => Response.json({ code: "DISCORD_BUSY", message: "Discord sedang sibuk atau tidak bisa dihubungi." }, { status: 503 });
+    const { container } = show();
+    await screen.findByText("Lihat ini");
+    approach();
+    expect(await screen.findByText(/Discord sedang sibuk/)).toBeTruthy();
+    expect(screen.getByText("layar.png")).toBeTruthy();
+    answers.dmAttachments = () => [png];
+    await user().click(screen.getByRole("button", { name: "Coba lagi memuat lampiran" }));
+    expect(await image()).toBeTruthy();
+    await accessible(container);
+  });
+
+  it("says which file Discord no longer has, also of two with one name", async () => {
+    await shown([png], [stored(png), stored(png)]);
+    await image();
+    expect(screen.getAllByRole("img", { name: "Gambar layar.png" })).toHaveLength(1);
+    expect(screen.getByText("File ini sudah tidak ada di Discord.")).toBeTruthy();
   });
 });
 

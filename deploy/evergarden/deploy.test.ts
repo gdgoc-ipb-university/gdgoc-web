@@ -152,6 +152,17 @@ describe("deploy.sh", () => {
     expect(config(home(), { GDGOC_WEB_BACKEND: "convex" }).backend).toBe("convex");
   });
 
+  it("builds on this host unless another is named, and only Elysia builds elsewhere", () => {
+    expect(config(home()).builds).toBe("local");
+    expect(config(home(), { GDGOC_WEB_BUILD_HOST: "arisu@builder" }).builds).toBe("arisu@builder");
+    const result = spawnSync("bash", [script, "config"], {
+      env: clean(home(), { GDGOC_WEB_BUILD_HOST: "arisu@builder", GDGOC_WEB_BACKEND: "convex" }),
+      encoding: "utf8",
+    });
+    expect(result.status).toBe(2);
+    expect(result.stderr).toContain("GDGOC_WEB_BUILD_HOST makes Elysia builds only");
+  });
+
   it("refuses an unknown backend before doing anything", () => {
     const result = spawnSync("bash", [script, "status"], {
       env: clean(home(), { GDGOC_WEB_BACKEND: "postgres" }),
@@ -195,6 +206,15 @@ const stubs: Record<string, string> = {
   "systemd-run": '#!/bin/bash\nwhile [[ $1 == -* ]]; do [[ $1 == -p ]] && shift; shift; done\nexec "$@"\n',
   systemctl: '#!/bin/bash\necho "systemctl $*" >> "$HOME/calls"\n',
   curl: "#!/bin/bash\nexit 0\n",
+  // The build host: ships a build whose auth route forwards to the API, or cuts the connection midway.
+  ssh: `#!/bin/bash
+echo "ssh \${*: -2}" >> "$HOME/calls"
+dir=$(mktemp -d); route='.next/server/app/api/auth/[...all]'
+mkdir -p "$dir/$route"; echo shipped > "$dir/.next/BUILD_ID"
+echo "exports.routeModule = { userland: { GET: request => fetch('https://api.gdgocipb.com' + new URL(request.url).pathname) } };" > "$dir/$route/route.js"
+if [[ -e $HOME/ssh-down ]]; then tar -C "$dir" -czf - .next | head -c 100; exit 255; fi
+tar -C "$dir" -czf - .next
+`,
   sleep: "#!/bin/bash\nexit 0\n",
 };
 const publicSettings = [
@@ -249,7 +269,7 @@ function productionHost() {
   const read = (path: string) => readFileSync(join(h, path), "utf8");
   const kept = () => readdirSync(builds).sort();
   const current = () => readlinkSync(join(root, "current"));
-  return { h, root, tip, build, live, run, read, kept, current };
+  return { h, env, root, tip, build, live, run, read, kept, current };
 }
 
 describe("deploy.sh after the switch to Elysia", () => {
@@ -295,6 +315,62 @@ describe("deploy.sh after the switch to Elysia", () => {
     expect(existsSync(join(built, ".deploy-ok"))).toBe(true);
     expect(host.read("calls")).not.toContain("convex");
     expect(host.read(".local/state/gdgoc-web/functions")).toBe("frozen\n");
+  });
+
+  it("takes the build from the build host, with this host's own packages", () => {
+    const host = productionHost();
+    host.build(lone, "elysia", 60);
+    host.live(lone);
+
+    const result = host.run(["deploy"], { GDGOC_WEB_BUILD_HOST: "arisu@builder" });
+    expect(result.stderr).not.toContain("failed");
+    expect(result.status).toBe(0);
+    const calls = host.read("calls");
+    expect(calls).toContain(`ssh arisu@builder ${host.tip}\n`);
+    expect(calls).toContain("pnpm install");
+    expect(calls).not.toContain("next build");
+    expect(readFileSync(join(host.root, "current/.next/BUILD_ID"), "utf8")).toBe("shipped\n");
+  });
+
+  it("keeps the live build when the build host fails or the connection drops", () => {
+    const host = productionHost();
+    host.build(lone, "elysia", 60);
+    host.live(lone);
+    writeFileSync(join(host.h, "ssh-down"), "");
+
+    const result = host.run(["deploy"], { GDGOC_WEB_BUILD_HOST: "arisu@builder" });
+    expect(result.status).toBe(1);
+    expect(result.stderr).toContain("failed at the build on arisu@builder");
+    expect(host.current()).toBe(`builds/${lone}`);
+    expect(host.kept()).toEqual([lone]);
+  });
+
+  it("ships a commit once it is live here, writing nothing but its .next to stdout", () => {
+    const host = productionHost();
+    host.build(lone, "elysia", 60);
+    host.live(lone);
+    const ship = () => execFileSync("bash", ["-c", `bash "$0" ship | tar -tzf -`, script], {
+      env: { ...host.env, SSH_ORIGINAL_COMMAND: host.tip }, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"],
+    }).trimEnd().split("\n");
+
+    const files = ship();
+    expect(host.current()).toContain(host.tip.slice(0, 12));
+    expect(files).toContain(".next/BUILD_ID");
+    expect(files.every((file) => file.startsWith(".next/"))).toBe(true);
+    // Live already: shipped again without another build.
+    mkdirSync(join(host.root, "current/.next/cache"));
+    expect(ship()).toEqual(files);
+    expect(host.read("calls").match(/next build/g)).toHaveLength(1);
+  });
+
+  it.each(["", "release", "deploy; id", "f".repeat(40)])("refuses to ship %j", (commit) => {
+    const host = productionHost();
+    host.build(lone, "elysia", 60);
+    host.live(lone);
+    const result = host.run(["ship"], { SSH_ORIGINAL_COMMAND: commit });
+    expect(result.status).not.toBe(0);
+    expect(result.stdout).toBe("");
+    expect(host.current()).toBe(`builds/${lone}`);
   });
 
   it("keeps the live build when the compiled auth route does not reach the API", () => {

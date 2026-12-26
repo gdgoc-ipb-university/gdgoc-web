@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { cleanup, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, render, screen } from "@testing-library/react";
 import { useEffect, useState, type ReactNode } from "react";
 
 type Auth = { isLoading: boolean; isAuthenticated: boolean; fetchAccessToken: () => Promise<string | null> };
@@ -32,12 +32,12 @@ const pathOf = (input: RequestInfo | URL) => new URL(String(input instanceof Req
 /** Answers each auth path from its queue, repeating the last answer. Better Auth's client keeps the fetch it finds when it loads. */
 function serve(answers: Record<string, (() => Response)[]>) {
   const calls: string[] = [];
-  globalThis.fetch = vi.fn(async (input: RequestInfo | URL) => {
+  vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) => {
     const path = pathOf(input).replace("/api/auth", "");
     calls.push(path);
     const queue = answers[path] ?? [down];
     return (queue.length > 1 ? queue.shift()! : queue[0])();
-  }) as unknown as typeof fetch;
+  }));
   return (path: string) => calls.filter((called) => called === path).length;
 }
 
@@ -46,16 +46,26 @@ async function renderProvider() {
   vi.resetModules();
   const { MemberProvider } = await import("./member-provider");
   render(<MemberProvider><p>Dashboard</p></MemberProvider>);
+  await advance(0); // Flush Better Auth’s initial session read.
 }
 
-beforeEach(() => { states.length = 0; });
-afterEach(() => { cleanup(); });
+beforeEach(() => {
+  states.length = 0;
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+});
+afterEach(() => { cleanup(); vi.useRealTimers(); vi.unstubAllGlobals(); });
+
+const advance = (ms: number) => act(async () => { await vi.advanceTimersByTimeAsync(ms); });
 
 describe("MemberProvider when an auth read fails", () => {
   it("keeps connecting and reads the session again instead of showing a signed-in member as a guest", async () => {
     const count = serve({ "/get-session": [down, session], "/convex/token": [() => Response.json({ token: "jwt-1" })] });
     await renderProvider();
-    await waitFor(() => expect(screen.getByTestId("auth").textContent).toBe("signed in"), { timeout: 4000 });
+    await advance(999);
+    expect(count("/get-session")).toBe(1);
+    expect(screen.getByTestId("auth").textContent).toBe("loading");
+    await advance(1);
+    expect(screen.getByTestId("auth").textContent).toBe("signed in");
     expect(states).not.toContain("guest");
     expect(count("/get-session")).toBe(2);
   });
@@ -63,22 +73,25 @@ describe("MemberProvider when an auth read fails", () => {
   it("shows a visitor with no session as a guest after one read", async () => {
     const count = serve({ "/get-session": [() => Response.json(null)] });
     await renderProvider();
-    await waitFor(() => expect(screen.getByTestId("auth").textContent).toBe("guest"));
-    await new Promise((resolve) => setTimeout(resolve, 1200));
+    expect(screen.getByTestId("auth").textContent).toBe("guest");
+    await advance(1200);
     expect(count("/get-session")).toBe(1);
   });
 
   it("asks for the Convex token again when the first try fails", async () => {
     const count = serve({ "/get-session": [session], "/convex/token": [down, () => Response.json({ token: "jwt-2" })] });
     await renderProvider();
-    await waitFor(() => expect(screen.getByTestId("token").textContent).toBe("jwt-2"), { timeout: 4000 });
+    await advance(999);
+    expect(count("/convex/token")).toBe(1);
+    await advance(1);
+    expect(screen.getByTestId("token").textContent).toBe("jwt-2");
     expect(count("/convex/token")).toBe(2);
   });
 
   it("hands Convex no token at once when the session is gone", async () => {
     const count = serve({ "/get-session": [session], "/convex/token": [() => Response.json({ message: "Unauthorized" }, { status: 401 })] });
     await renderProvider();
-    await waitFor(() => expect(screen.getByTestId("token").textContent).toBe("no token"));
+    expect(screen.getByTestId("token").textContent).toBe("no token");
     expect(count("/convex/token")).toBe(1);
   });
 });

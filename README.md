@@ -228,3 +228,4 @@ Never force-push this branch, and never open a pull request from it.
 | `issue-923/gogo-claude` | #923 Gogo on Claude through Hermes and the Anthropic API, with images and web search still on OpenAI, `/privasi` and `/ketentuan` at 360 and 1280 wide | #924 |
 | `issue-929/gogo-dms` | #929 Gogo's DM inbox in the dashboard: list, conversation, a reply waiting and failed under the staff takeover, and Gogo offline, at 360 and 1440 wide, with made-up people | #932 |
 | `issue-938/dm-attachments-and-replies` | #938 and #939 attachments and quoted replies in Gogo's DMs: an image, a tall image, a PDF, a failed image, a reply and a missing original, at 360 and 1440 wide, with made-up people | #942 |
+| `issue-945/dm-stickers-and-reactions` | #944 and #945 stickers and reactions in Gogo's DMs: a sticker, a failed one, a Lottie one, reactions from both sides, a custom emoji and many reactions, at 360 and 1440 wide, with made-up people | #946 |

@@ -41,11 +41,17 @@ export function useDms(page: number, pageSize: number) {
   });
 }
 
-/** What is shown with a poll's changes: new messages, and edited, deleted or settled ones in place. */
+const inOrder = (a: DmMessage, b: DmMessage) => a.sentAt - b.sentAt || (a.id < b.id ? -1 : 1);
+
+/**
+ * What is shown with a poll's changes: new messages, and edited, deleted or settled ones in place. A change to one on an
+ * older page, such as a reply whose original was edited, waits for that page: here it would stand alone above a gap.
+ */
 export function mergeThread(known: DmThread, next: DmThread): DmThread {
   if (!next.changesOnly) return next;
-  const byId = new Map([...known.messages, ...next.messages].map((message) => [message.id, message]));
-  const messages = [...byId.values()].sort((a, b) => a.sentAt - b.sentAt || (a.id < b.id ? -1 : 1));
+  const byId = new Map(known.messages.map((message) => [message.id, message])), first = known.messages[0];
+  for (const message of next.messages) if (byId.has(message.id) || !known.before || !first || inOrder(message, first) > 0) byId.set(message.id, message);
+  const messages = [...byId.values()].sort(inOrder);
   return { ...next, messages, before: known.before };
 }
 

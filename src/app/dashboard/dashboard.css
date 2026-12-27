@@ -1275,6 +1275,16 @@ th[aria-sort="ascending"] .dash-sort, th[aria-sort="descending"] .dash-sort { co
 .dash-dm-message[data-author="staff"] .dash-dm-bubble { background: #e7eefa; border-color: #b9cdf0; }
 .dash-dm-message[data-state="failed"] .dash-dm-bubble { background: #fdf3f1; border-color: #e0a49b; }
 .dash-dm-text { margin: 0; font-size: 14px; line-height: 1.6; white-space: pre-wrap; overflow-wrap: anywhere; }
+.dash-dm-message:focus { outline: none; }
+.dash-dm-message:focus-visible .dash-dm-bubble { outline: 3px solid #2563eb; outline-offset: 2px; }
+.dash-dm-message[data-marked] .dash-dm-bubble { border-color: #b8860b; background: #fff0c5; }
+html[data-motion="on"] .dash-dm-bubble { transition: background-color 0.25s ease-out, border-color 0.25s ease-out; }
+.dash-dm-bubble .dash-dm-quote { display: block; width: 100%; min-width: 0; margin: 0; padding: 7px 10px; border: 0; background: #172d430d; color: #4a5866; font: inherit; font-size: 13px; line-height: 1.45; text-align: left; }
+button.dash-dm-quote { cursor: pointer; }
+button.dash-dm-quote:hover { background: #172d431a; }
+button.dash-dm-quote:focus-visible { outline: 3px solid #2563eb; outline-offset: 1px; }
+.dash-dm-quote strong { display: block; overflow: hidden; font-size: 12px; font-weight: 600; color: var(--ink); text-overflow: ellipsis; white-space: nowrap; }
+.dash-dm-quoted { display: -webkit-box; overflow: hidden; overflow-wrap: anywhere; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
 .dash-dm-gone { margin: 0; font-size: 13px; color: var(--muted); }
 .dash-dm-file { display: flex; gap: 8px; margin: 0; font-size: 13px; overflow-wrap: anywhere; }
 .dash-dm-file svg { flex: none; }

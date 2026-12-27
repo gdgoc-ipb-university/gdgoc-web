@@ -30,7 +30,7 @@ vi.mock("next/navigation", () => {
 
 const now = Date.parse("2026-12-25T10:00:00+07:00"), hour = 3_600_000;
 const message = (id: string, text: string, extra: Partial<DmMessage> = {}): DmMessage =>
-  ({ id, author: "person", text, attachments: [], sentAt: now - 60_000, editedAt: null, deleted: false, staff: null, state: null, failure: null, ...extra });
+  ({ id, author: "person", text, attachments: [], sentAt: now - 60_000, editedAt: null, deleted: false, staff: null, state: null, failure: null, replyTo: null, ...extra });
 const thread = (messages: DmMessage[], extra: Partial<DmThread> = {}): DmThread =>
   ({ id: "c1", version: 5, name: "Rina", username: "rina.contoh", member: false, takenOverUntil: null, takenOverBy: null, messages, changesOnly: false, before: null, ...extra });
 const list: DmPage = { version: 5, lastSeenAt: now - 5_000, list: { total: 2, page: 1, pageSize: 25, pageCount: 1, rows: [
@@ -265,6 +265,61 @@ describe("a conversation", () => {
     await screen.findByText("Terbaru");
     expect(screen.getAllByText(/^(Lama|Baru|Terbaru)$/).map((node) => node.textContent)).toEqual(["Lama", "Baru", "Terbaru"]);
     expect(screen.queryByRole("button", { name: "Muat pesan sebelumnya" })).toBeNull();
+  });
+});
+
+describe("the message a reply answers (#939)", () => {
+  const kept = (id: string, author: "person" | "gogo" | "staff", text: string, staff: string | null = null) => ({ state: "kept" as const, id, author, staff, text, file: null });
+  const bubble = (text: string) => screen.getByText(text, { selector: ".dash-dm-text" }).closest(".dash-dm-bubble") as HTMLElement;
+
+  it("is quoted above the text for the person's, Gogo's and staff's messages, and leads to the original", async () => {
+    openChat();
+    answers.openDm = () => thread([
+      message("m1", "Halo kak"), message("m2", "Hai Rina", { author: "gogo", replyTo: kept("m1", "person", "Halo kak") }),
+      message("m3", "Dari pengurus", { author: "staff", staff: "Moderator Satu", state: "sent" }),
+      message("m4", "Soal ini", { replyTo: kept("m2", "gogo", "Hai Rina") }), message("m5", "Makasih", { replyTo: kept("m3", "staff", "Dari pengurus", "Moderator Satu") }),
+      message("m6", "Yang file", { replyTo: { ...kept("m1", "person", ""), file: { name: "layar.png", type: "image/png" } } }),
+    ]);
+    const { container } = show();
+    await screen.findByText("Soal ini");
+    expect(["Hai Rina", "Soal ini", "Makasih", "Yang file"].map((text) => within(bubble(text)).getByRole("button").textContent)).toEqual([
+      "Membalas Rina: Halo kak", "Membalas Gogo: Hai Rina", "Membalas Moderator Satu: Dari pengurus", "Membalas Rina: Lampiran: layar.png",
+    ]);
+    expect(within(bubble("Halo kak")).queryByRole("button")).toBeNull();
+    vi.spyOn(HTMLElement.prototype, "offsetTop", "get").mockReturnValue(300);
+    const quote = within(bubble("Soal ini")).getByRole("button");
+    act(() => quote.focus());
+    await user().keyboard("{Enter}");
+    const original = bubble("Hai Rina").closest("li")!;
+    expect(screen.getByRole("log").scrollTop).toBe(300);
+    expect(document.activeElement).toBe(original);
+    expect(original.dataset.marked).toBe("true");
+    await pass(2_000);
+    expect(original.dataset.marked).toBeUndefined();
+    await accessible(container);
+  });
+
+  it("isn't a button when the original is missing or on an older page, and follows its changes with a poll", async () => {
+    openChat();
+    answers.openDm = () => thread([message("m2", "Yang mana?", { replyTo: { state: "missing" } }), message("m3", "Ini lho", { replyTo: kept("m0", "gogo", "Pesan lama") })], { before: "cursor" });
+    show();
+    await screen.findByText("Yang mana?");
+    expect(bubble("Yang mana?").textContent).toBe("Membalas pesan yang tidak tersimpan di siniYang mana?");
+    expect(within(bubble("Ini lho")).queryByRole("button")).toBeNull();
+    answers.dmThread = ({ since }) => since === 5 ? thread([
+      message("m2", "Yang mana?", { replyTo: kept("m1", "person", "Datang telat") }), message("m3", "Ini lho", { replyTo: { state: "deleted", id: "m0", author: "gogo", staff: null } }),
+      // A change on an older page stays there.
+      message("m00", "Halaman lama", { sentAt: now - hour }),
+    ], { version: 6, changesOnly: true }) : null;
+    await pass(DM_THREAD_MS);
+    await waitFor(() => expect(bubble("Yang mana?").textContent).toBe("Membalas Rina: Datang telatYang mana?"));
+    expect(bubble("Ini lho").textContent).toBe("Membalas Gogo: Pesan ini sudah dihapus di DiscordIni lho");
+    expect(screen.queryByText("Pesan lama")).toBeNull();
+    expect(screen.queryByText("Halaman lama")).toBeNull();
+    answers.dmThread = () => thread([message("m0", "Pesan lama", { author: "gogo", sentAt: now - hour })]);
+    await user().click(screen.getByRole("button", { name: "Muat pesan sebelumnya" }));
+    await screen.findByText("Pesan lama");
+    expect(within(bubble("Ini lho")).getByRole("button")).toBeTruthy();
   });
 });
 

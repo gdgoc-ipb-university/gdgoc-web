@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Deploys gdgoc-web's frontend from one branch: production from release, on Mitya since 26 November 2026
-# (ADR 0011, ADR 0016), and staging from main, on Tsukuru (#465). The directory keeps the first host's name.
+# Deploys gdgoc-web's frontend from one branch: production from release, on aws-dev since 27 December 2026
+# (ADR 0029), and staging from main, on Tsukuru (#465). The directory keeps the first host's name.
 # Installed as ~/.local/bin/gdgoc-web-deploy; see README.md beside this file.
 #
 #   gdgoc-web-deploy                  deploy the branch's tip if it moved (the timer runs this every minute)
@@ -9,6 +9,8 @@
 #   gdgoc-web-deploy forward          switch to the build after the live one
 #   gdgoc-web-deploy status           what is live, what is kept, what is held or failed
 #   gdgoc-web-deploy config           the settings this host deploys with; deploys nothing
+#   gdgoc-web-deploy ship COMMIT      deploy COMMIT here unless it is live, then write its build to stdout for the
+#                                     host that has this one as GDGOC_WEB_BUILD_HOST (over SSH, a forced command)
 #
 # A host's settings come from ~/.config/gdgoc-web/deploy.env; without one, they are production's (README.md).
 # A deploy unpacks the commit into its own directory under builds/, installs and builds it
@@ -70,6 +72,9 @@ ENVIRONMENT=$(setting ENVIRONMENT Production)
 # The backend the frontend is built for: elysia (gdgoc-api, at API_URL) or convex (ADR 0025, ADR 0026).
 BACKEND=$(setting BACKEND elysia)
 API_URL=$(setting API_URL "https://api.${SITE_HOST#www.}")
+# Where an Elysia build is made: local, or the user@host that builds it, serves it as the standby and ships it
+# here (ADR 0029).
+BUILD_HOST=$(setting BUILD_HOST local)
 # Where this host's units sit in the repository, for the warning when a deploy ships new ones.
 UNITS=$(setting UNITS deploy/evergarden)
 # The host's name, for incident messages and GitHub deployments, so they name the machine to look at (#447).
@@ -368,10 +373,17 @@ deploy() {
   cd "$dir"
   # devDependencies are needed to build; CI=true lets pnpm recreate node_modules without asking.
   (unset NODE_ENV; CI=true pnpm install --frozen-lockfile --reporter=append-only) || fail "$commit" "$name" "install"
-  # The scope is its own unit, so its output goes through cat to stay in this service's log.
-  systemd-run --user --scope --quiet -p MemoryMax=3500M -p MemorySwapMax=0 \
-    "${build[@]}" NODE_OPTIONS=--max-old-space-size=2560 NEXT_TELEMETRY_DISABLED=1 pnpm exec next build 2>&1 | cat ||
-    fail "$commit" "$name" "next build"
+  if [[ $BUILD_HOST == local ]]; then
+    # The scope is its own unit, so its output goes through cat to stay in this service's log.
+    systemd-run --user --scope --quiet -p MemoryMax=3500M -p MemorySwapMax=0 \
+      "${build[@]}" NODE_OPTIONS=--max-old-space-size=2560 NEXT_TELEMETRY_DISABLED=1 pnpm exec next build 2>&1 | cat ||
+      fail "$commit" "$name" "next build"
+  else
+    # .next runs on any architecture; the packages beside it were installed for this host's above.
+    ssh -o BatchMode=yes -o ConnectTimeout=15 -o ServerAliveInterval=30 "$BUILD_HOST" "$commit" </dev/null |
+      tar -xzf - -C "$dir" ||
+      fail "$commit" "$name" "the build on $BUILD_HOST"
+  fi
 
   if [[ $BACKEND == elysia ]]; then
     # The compiled auth route must forward to the API, with no public setting at run time (prepare-cutover.sh).
@@ -401,6 +413,20 @@ deploy() {
   prune "$(basename "$previous")"
   echo "deployed $(short "$commit") as builds/$name"
   warn_on_changed_install
+}
+
+# The other end of BUILD_HOST: this host goes live with the commit first, so a build that fails its health check
+# here never reaches production. Only the archive goes to stdout.
+ship() {
+  local commit=$1 tip
+  [[ $commit =~ ^[0-9a-f]{40}$ ]] || { echo "ship takes a full commit" >&2; exit 2; }
+  {
+    lock wait
+    tip=$(fetch)
+    git_ merge-base --is-ancestor "$commit" "$tip" || { echo "${commit:0:7} is not on $BRANCH"; exit 1; }
+    [[ $(live_commit) == "$commit" ]] || deploy "$commit"
+  } >&2
+  tar -C "$ROOT/current/" --exclude=.next/cache -czf - .next
 }
 
 # Switches to the finished build for this host's backend before (-1) or after (+1) the live one. No Convex push.
@@ -466,6 +492,7 @@ show_config() {
     state: "$STATE" \
     service: "$SERVICE on 127.0.0.1:$PORT" \
     backend: "$BACKEND$([[ $BACKEND == elysia ]] && echo ", API $API_URL, never pushes Convex functions")" \
+    builds: "$BUILD_HOST" \
     checks: "$SITE_HOST/ $SITE_HOST/api/auth/get-session $LEAGUE_HOST/" \
     web.env: "$WEB_ENV, INCIDENT_WEBHOOK_URL $(have "$(env_value INCIDENT_WEBHOOK_URL "$WEB_ENV")")" \
     convex: "$convex, from $CONVEX_ENV" \
@@ -480,6 +507,8 @@ main() {
     { echo "GDGOC_WEB_CONVEX_PUSH is self-hosted or cloud-dev, not \"$CONVEX_PUSH\"" >&2; exit 2; }
   [[ $BACKEND == elysia || $BACKEND == convex ]] ||
     { echo "GDGOC_WEB_BACKEND is elysia or convex, not \"$BACKEND\"" >&2; exit 2; }
+  [[ $BUILD_HOST == local || $BACKEND == elysia ]] ||
+    { echo "GDGOC_WEB_BUILD_HOST makes Elysia builds only" >&2; exit 2; }
   case ${1:-auto} in
     auto)
       lock now || exit 0
@@ -497,11 +526,12 @@ main() {
       git_ merge-base --is-ancestor "$commit" "$tip" || { echo "${commit:0:7} is not on $BRANCH" >&2; exit 1; }
       deploy "$commit"
       ;;
+    ship) ship "${SSH_ORIGINAL_COMMAND:-${2:-}}" ;;
     rollback) lock wait; fetch >/dev/null; step -1 rollback ;;
     forward) lock wait; fetch >/dev/null; step 1 forward ;;
     status) status ;;
     config) show_config ;;
-    *) sed -n '2,25p' "$0" | sed 's/^# \{0,1\}//' >&2; exit 2 ;;
+    *) sed -n '2,27p' "$0" | sed 's/^# \{0,1\}//' >&2; exit 2 ;;
   esac
 }
 

@@ -1247,6 +1247,15 @@ th[aria-sort="ascending"] .dash-sort, th[aria-sort="descending"] .dash-sort { co
 .dash-dm-row[data-unread] strong, .dash-dm-row[data-unread] .dash-dm-preview { font-weight: 600; color: var(--ink); }
 .dash-dm-unread { flex: none; width: 9px; height: 9px; background: var(--blue); }
 .dash-dm-notice { margin: 0 0 14px; }
+.dash-dm-tools { margin: 0 0 16px; }
+.dash-dm-pick { display: grid; gap: 20px; margin-bottom: 16px; }
+.dash-dm-pick .app-field { margin: 0; }
+.dash-dm-username { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 10px; }
+.dash-dialog #gogo-dm-first { font-family: inherit; }
+.dash-dm-to { display: flex; align-items: center; gap: 12px; margin: 0 0 18px; padding: 12px 14px; border: 1px solid var(--line); background: #f4f3ea; }
+.dash-dm-to .account-avatar { flex: none; width: 44px; height: 44px; }
+.dash-dm-to p { display: grid; min-width: 0; margin: 0; font-size: 13px; line-height: 1.5; color: #4a5866; overflow-wrap: anywhere; }
+.dash-dm-to strong { font-size: 15px; font-weight: 600; color: var(--ink); }
 .dash-dm-pane:focus { outline: none; }
 .dash-dm-pane:focus-visible { outline: 3px solid #2563eb; outline-offset: -3px; }
 .dash-dm-held { font-size: 12px; font-weight: 500; padding: 3px 8px; background: #fff0c5; color: #6d4d0c; }

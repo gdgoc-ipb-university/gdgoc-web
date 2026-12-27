@@ -77,6 +77,7 @@ export function dmSentence({ action, person }: Pick<DmAuditEntry, "action" | "pe
   const who = person.name ?? `ID Discord ${person.discordId}`;
   switch (action) {
     case "opened": return `membuka DM dengan ${who}`;
+    case "started": return `memulai DM dengan ${who} sebagai Gogo`;
     case "replied": return `membalas DM ${who} sebagai Gogo`;
     case "takenOver": return `mengambil alih DM dengan ${who} dari Gogo`;
     case "handedBack": return `mengembalikan DM dengan ${who} ke Gogo`;
@@ -87,7 +88,7 @@ export function dmSentence({ action, person }: Pick<DmAuditEntry, "action" | "pe
 function DmAudit() {
   const log = useDmAudit();
   if (!log.entries) return log.isError ? <ListEmpty title="Riwayat DM tidak bisa dimuat.">{readableError(log.error)}</ListEmpty> : <LoadingPanel label="Memuat riwayat DM…" />;
-  if (!log.entries.length) return <ListEmpty title="Belum ada DM yang dibuka.">Siapa yang membuka, membalas, mengambil alih, mengembalikan, atau menghapus DM tercatat di sini.</ListEmpty>;
+  if (!log.entries.length) return <ListEmpty title="Belum ada DM yang dibuka.">Siapa yang membuka, memulai, membalas, mengambil alih, mengembalikan, atau menghapus DM tercatat di sini.</ListEmpty>;
   return <>
     <ul className="dash-member-activity dash-access-log">{log.entries.map((entry) => <li key={entry.id}>
       <div><span><strong>{entry.actor ?? "Akun yang sudah dihapus"}</strong> {dmSentence(entry)}</span><span className="app-small">{dateLabel(entry.at)}</span></div>

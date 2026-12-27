@@ -50,9 +50,10 @@ describe("/privasi: Bot Discord Gogo", () => {
       /Pemilik dan admin GDGoC IPB bisa melihat semua fakta dan aturan/, /Selain DM dengan Gogo, website tidak menerima isi pesan/, /Hitungan ini disimpan 90 hari/,
       /catatan itu disimpan setahun/, /Catatan Memori Gogo milik member tetap hanya di server Gogo/,
     ] },
-    { says: "that moderators read and answer DMs, only after the notice, and what is kept, attachments, stickers, reactions and replied-to messages included (#929, #938, #939, #944, #945)", patterns: [
+    { says: "that moderators read and answer DMs, only after the notice, and what is kept, attachments, stickers, reactions and replied-to messages included (#929, #938, #939, #944, #945, #947)", patterns: [
       /Moderator GDGoC IPB bisa membaca DM-mu dengan Gogo di dashboard website ini dan membalasnya sebagai Gogo/,
       /Gogo memberitahumu dulu lewat satu pesan di DM\. Hanya pesan sesudah pemberitahuan itu yang dikirim ke website/,
+      /Moderator juga bisa menulis lebih dulu lewat Gogo, ke satu orang yang ada di server Discord GDGoC IPB\. Pemberitahuan di bawah ini tetap dikirim lebih dulu/,
       /Pesan yang memicu pemberitahuan itu dan jawaban Gogo untuknya tidak ikut/,
       /ID, username, dan nama tampilan Discord-mu, serta nama dan jenis lampiran atau nama stiker\. File lampiran dan gambar stikernya tidak disalin/,
       /Moderator bisa membuka lampiran dan melihat stiker itu dari dashboard, dimuat langsung dari Discord, selama pesannya masih tersimpan di website ini dan masih ada di Discord/,
@@ -62,7 +63,7 @@ describe("/privasi: Bot Discord Gogo", () => {
     { says: "who reads DMs, that it is on record, how a takeover ends, and when DMs are deleted (#929)", patterns: [
       /Reaksi emoji di pesan itu juga disimpan, yaitu emojinya dan apakah dari kamu atau dari Gogo\. Reaksi yang ditarik ikut hilang dari website, dan semua reaksi dihapus bersama pesannya/,
       /hanya pemilik GDGoC IPB dan pemegang peran Moderator Discord, atau peran lain yang diberi izin khusus untuk itu\. Admin tidak otomatis bisa/,
-      /website mencatat siapa dan kapan beserta ID Discord-mu, tanpa isi pesannya, dan menyimpan catatan itu setahun/,
+      /Setiap kali seseorang membuka, memulai, membalas, mengambil alih/, /website mencatat siapa dan kapan beserta ID Discord-mu, tanpa isi pesannya, dan menyimpan catatan itu setahun/,
       /Gogo berhenti menjawab sendiri di DM itu sampai moderator mengembalikannya, atau sampai 12 jam setelah balasan terakhir moderator/,
       /Isi DM dihapus dari website 30 hari setelah dikirim, atau lebih cepat saat akunmu dihapus/, /DM tidak dipakai untuk ingatan komunitas Gogo/,
     ] },

@@ -34,12 +34,12 @@ const message = (id: string, text: string, extra: Partial<DmMessage> = {}): DmMe
   ({ id, author: "person", text, attachments: [], sentAt: now - 60_000, editedAt: null, deleted: false, staff: null, state: null, failure: null, replyTo: null, reactions: [], ...extra });
 const thread = (messages: DmMessage[], extra: Partial<DmThread> = {}): DmThread =>
   ({ id: "c1", version: 5, name: "Rina", username: "rina.contoh", member: false, takenOverUntil: null, takenOverBy: null, messages, changesOnly: false, before: null, ...extra });
-const list: DmPage = { version: 5, lastSeenAt: now - 5_000, list: { total: 2, page: 1, pageSize: 25, pageCount: 1, rows: [
+const list: DmPage = { version: 5, lastSeenAt: now - 5_000, canStart: false, list: { total: 2, page: 1, pageSize: 25, pageCount: 1, rows: [
   { id: "c1", name: "Rina", username: "rina.contoh", member: false, lastMessageAt: now - 60_000, takenOverUntil: null, unread: true, last: { author: "person", text: "Halo Gogo", attachments: 0, deleted: false, state: null } },
   { id: "c2", name: "Budi", username: "budi.contoh", member: true, lastMessageAt: now - hour, takenOverUntil: now + hour, unread: false, last: { author: "staff", text: "Siap", attachments: 0, deleted: false, state: "failed" } },
 ] } };
 
-type Body = { since?: number; before?: string; clientId?: string; text?: string; messageId?: string };
+type Body = { search?: string; username?: string; discordId?: string; since?: number; before?: string; clientId?: string; text?: string; messageId?: string };
 type Answers = Record<string, (body: Body) => unknown>;
 const calls: { name: string; body: Body }[] = [];
 const count = (name: string) => calls.filter((call) => call.name === name).length;
@@ -60,7 +60,7 @@ beforeEach(() => {
   calls.length = 0; viewing = null;
   answers = { dms: ({ since }) => since === list.version ? { ...list, list: null } : list, readDm: () => null, openDm: () => thread([message("m1", "Halo Gogo")]), dmThread: () => null };
   Element.prototype.scrollIntoView = () => {};
-  vi.stubGlobal("ResizeObserver", class { observe() {} disconnect() {} });
+  vi.stubGlobal("ResizeObserver", class { observe() {} unobserve() {} disconnect() {} });
   const watched = new Set<() => void>();
   approach = () => act(() => { for (const arrive of [...watched]) arrive(); });
   vi.stubGlobal("IntersectionObserver", class {
@@ -485,6 +485,112 @@ describe("attachments, live from Discord (#938)", () => {
   });
 });
 
+describe("starting a chat (#947)", () => {
+  const rina = { discordId: "223456789012345678", name: "Rina", username: "rina.contoh", avatar: "https://cdn.discordapp.com/embed/avatars/1.png", member: null, conversation: null as string | null };
+  const body = (name: string) => calls.filter((call) => call.name === name).map((call) => call.body);
+  beforeEach(() => { answers.dms = () => ({ ...list, canStart: true }); answers.dmRecipient = () => rina; });
+  async function begin() {
+    const view = show();
+    await user().click(await screen.findByRole("button", { name: "Pesan baru" }));
+    return { ...view, dialog: within(await screen.findByRole("dialog", { name: "Pesan baru" })) };
+  }
+  async function typed(username = "@rina.contoh") {
+    const { dialog } = await begin();
+    await user().type(dialog.getByRole("textbox", { name: "Atau username Discord" }), username);
+    await user().click(dialog.getByRole("button", { name: "Cari" }));
+    return dialog;
+  }
+
+  it("isn't offered while the bot running can't send the notice first", async () => {
+    answers.dms = () => list;
+    show();
+    await screen.findByRole("list", { name: "Percakapan" });
+    expect(screen.queryByRole("button", { name: "Pesan baru" })).toBeNull();
+  });
+
+  it("shows who a username is, then sends one message under one id, retried after a lost answer, and opens the chat", async () => {
+    let tries = 0;
+    answers.startDm = () => { if (++tries === 1) throw new TypeError("offline"); return { id: "c1", queued: true }; };
+    const dialog = await typed();
+    expect((await dialog.findByText("@rina.contoh")).closest("p")!.textContent).toBe("Rina@rina.contohDiscord tidak terhubung ke akun di situs ini");
+    expect(body("dmRecipient")).toEqual([{ username: "@rina.contoh" }]);
+    const send = dialog.getByRole("button", { name: "Kirim sebagai Gogo" }) as HTMLButtonElement;
+    expect(send.disabled).toBe(true);
+    expect(dialog.getByText(/Gogo lebih dulu memberi tahu orang ini/)).toBeTruthy();
+    await user().type(dialog.getByRole("textbox", { name: "Pesan pertama" }), "Halo Rina ");
+    await accessible(document.body);
+    vi.useFakeTimers({ now, shouldAdvanceTime: true });
+    await user().click(send);
+    expect((await dialog.findByRole("alert")).textContent).toContain("Periksa koneksi");
+    await user().click(send);
+    await waitFor(() => expect(window.location.search).toBe("?chat=c1"));
+    expect(screen.queryByRole("dialog")).toBeNull();
+    const [first, second] = body("startDm");
+    expect(first).toEqual({ discordId: rina.discordId, text: "Halo Rina", clientId: expect.any(String) });
+    expect(second).toEqual(first);
+  });
+
+  it("finds members from three characters on, and says why one may be missing", async () => {
+    answers.dmRecipients = ({ search }) => search === "rania" ? [{ discordId: rina.discordId, name: "Rania Member", username: "rina.contoh" }] : [];
+    const { dialog } = await begin();
+    const box = dialog.getByRole("combobox", { name: "Cari anggota" });
+    await user().type(box, "xy");
+    expect(count("dmRecipients")).toBe(0);
+    await user().type(box, "z");
+    expect((await screen.findAllByText(/Anggota yang belum menautkan Discord tidak muncul di sini/)).length).toBeGreaterThan(0);
+    await user().clear(box);
+    await user().type(box, "rania");
+    await user().click(await screen.findByRole("option", { name: /Rania Member/ }));
+    expect(await dialog.findByRole("textbox", { name: "Pesan pertama" })).toBeTruthy();
+    expect(body("dmRecipient")).toEqual([{ discordId: rina.discordId }]);
+  });
+
+  it.each(["DM_NOT_IN_SERVER", "DM_IS_BOT", "DISCORD_BUSY"])("stays with the pick and says why on %s", async (reason) => {
+    answers.dmRecipient = () => refuse(reason, 404);
+    const dialog = await typed();
+    expect((await dialog.findByRole("alert")).textContent).toBe(`Ditolak: ${reason}`);
+    expect((dialog.getByRole("textbox", { name: "Atau username Discord" }) as HTMLInputElement).value).toBe("@rina.contoh");
+  });
+
+  it("opens the conversation that is there rather than start another", async () => {
+    answers.dmRecipient = () => ({ ...rina, conversation: "c1" });
+    const dialog = await typed();
+    expect(await dialog.findByText("Percakapan dengan Rina sudah ada.")).toBeTruthy();
+    await user().click(dialog.getByRole("button", { name: "Buka percakapan" }));
+    expect(await screen.findByRole("textbox", { name: "Balas sebagai Gogo" })).toBeTruthy();
+    expect(count("startDm")).toBe(0);
+  });
+
+  it("keeps what was written as a draft when a colleague started the chat a moment ago", async () => {
+    answers.startDm = () => ({ id: "c1", queued: false });
+    const dialog = await typed();
+    await user().type(await dialog.findByRole("textbox", { name: "Pesan pertama" }), "Halo Rina");
+    await user().click(dialog.getByRole("button", { name: "Kirim sebagai Gogo" }));
+    expect(await dialog.findByText(/Pesanmu belum dikirim/)).toBeTruthy();
+    await user().click(dialog.getByRole("button", { name: "Buka percakapan" }));
+    expect((await screen.findByRole("textbox", { name: "Balas sebagai Gogo" }) as HTMLTextAreaElement).value).toBe("Halo Rina");
+  });
+
+  it("doesn't take what was written for one person along to another", async () => {
+    const dialog = await typed();
+    await user().type(await dialog.findByRole("textbox", { name: "Pesan pertama" }), "Khusus Rina");
+    await user().click(dialog.getByRole("button", { name: "Ganti orang" }));
+    answers.dmRecipient = () => ({ ...rina, discordId: "323456789012345678", name: "Budi", username: "budi.contoh" });
+    await user().type(dialog.getByRole("textbox", { name: "Atau username Discord" }), "budi.contoh");
+    await user().click(dialog.getByRole("button", { name: "Cari" }));
+    expect((await dialog.findByRole("textbox", { name: "Pesan pertama" }) as HTMLTextAreaElement).value).toBe("");
+  });
+
+  it("says when the day's limit is reached, and keeps the text", async () => {
+    answers.startDm = () => refuse("DM_START_LIMIT", 429);
+    const dialog = await typed();
+    await user().type(await dialog.findByRole("textbox", { name: "Pesan pertama" }), "Halo");
+    await user().click(dialog.getByRole("button", { name: "Kirim sebagai Gogo" }));
+    expect((await dialog.findByRole("alert")).textContent).toBe("Ditolak: DM_START_LIMIT");
+    expect((dialog.getByRole("textbox", { name: "Pesan pertama" }) as HTMLTextAreaElement).value).toBe("Halo");
+  });
+});
+
 describe("reactions (#945)", () => {
   const like = { id: null, name: "👍", animated: false }, party = { id: "523456789012345678", name: "pesta", animated: true };
   const chips = () => within(screen.getByRole("list", { name: "Reaksi" })).getAllByRole("listitem").map(({ textContent }) => textContent);
@@ -605,8 +711,8 @@ it("offers deleting a conversation only to those who may delete accounts", async
 describe("Riwayat's DM area", () => {
   it("lists who did what, without any text, and only for those who may read DMs", async () => {
     const person = { discordId: "223456789012345678", name: "Rina" };
-    expect((["opened", "replied", "takenOver", "handedBack", "deleted"] as const).map((action) => dmSentence({ action, person }))).toEqual([
-      "membuka DM dengan Rina", "membalas DM Rina sebagai Gogo", "mengambil alih DM dengan Rina dari Gogo", "mengembalikan DM dengan Rina ke Gogo", "menghapus DM dengan Rina dari situs",
+    expect((["opened", "started", "replied", "takenOver", "handedBack", "deleted"] as const).map((action) => dmSentence({ action, person }))).toEqual([
+      "membuka DM dengan Rina", "memulai DM dengan Rina sebagai Gogo", "membalas DM Rina sebagai Gogo", "mengambil alih DM dengan Rina dari Gogo", "mengembalikan DM dengan Rina ke Gogo", "menghapus DM dengan Rina dari situs",
     ]);
     answers.dmAudit = () => ({ page: [{ id: "a1", at: now, action: "opened", actor: "Moderator Satu", person: { ...person, name: null } }], isDone: true, continueCursor: "" });
     answers.auditLog = () => ({ page: [], isDone: true, continueCursor: "" });

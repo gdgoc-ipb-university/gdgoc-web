@@ -1297,6 +1297,15 @@ button.dash-dm-quote:focus-visible { outline: 3px solid #2563eb; outline-offset:
 .dash-dm-frame { position: relative; display: grid; place-items: center; max-width: 100%; overflow: hidden; border: 1px solid var(--line); background: #ecefe9; }
 .dash-dm-frame-name { display: grid; justify-items: center; gap: 6px; max-width: 100%; max-height: 100%; padding: 8px; font-size: 12px; line-height: 1.4; text-align: center; color: var(--muted); overflow-wrap: anywhere; }
 .dash-dm-frame img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: top; font-size: 0; }
+.dash-dm-frame[data-bare] { border-color: transparent; background: none; }
+.dash-dm-frame[data-bare] img { object-fit: contain; }
+.dash-dm-reactions { display: flex; flex-wrap: wrap; gap: 6px; max-width: 100%; margin: 0; padding: 0; list-style: none; }
+.dash-dm-message:not([data-author="person"]) .dash-dm-reactions { justify-content: flex-end; }
+.dash-dm-reactions li { display: flex; align-items: center; gap: 5px; min-width: 0; max-width: 100%; min-height: 28px; padding: 2px 8px; border: 1px solid var(--line); background: white; font-size: 12px; line-height: 1.4; color: var(--ink); }
+.dash-dm-reactors { display: flex; min-width: 0; white-space: pre; }
+.dash-dm-reactions img { flex: none; width: 20px; height: 20px; object-fit: contain; }
+.dash-dm-emoji { flex: none; font-size: 16px; line-height: 20px; }
+.dash-dm-emoji-name, .dash-dm-reactors span { overflow: hidden; max-width: 18ch; text-overflow: ellipsis; white-space: nowrap; }
 .dash-dm-state { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; margin: 0; font-size: 12px; color: var(--muted); }
 .dash-dm-message:not([data-author="person"]) .dash-dm-state { justify-content: flex-end; text-align: right; }
 .dash-dm-state[data-tone="danger"], .dash-dm-send [data-over] { color: #8e2c21; }

@@ -57,19 +57,21 @@ export function mergeThread(known: DmThread, next: DmThread): DmThread {
 
 const readFiles = async (id: string, messageId: string, signal: AbortSignal) =>
   unwrap(await eden().gogo.dmAttachments.post({ id, messageId }, { fetch: { signal } }));
-export type DmFile = Awaited<ReturnType<typeof readFiles>>[number];
+type DmFound = Awaited<ReturnType<typeof readFiles>>[number];
+export type DmFile = Extract<DmFound, { kind: "file" }>;
+export type DmSticker = Extract<DmFound, { kind: "sticker" }>;
 
 /** Discord's addresses work for about a day; this long an answer is used without asking again. */
 export const DM_FILES_MS = 3_600_000;
 
 /**
- * A message's files from Discord (#938), asked for once `wanted` and kept in memory only. "static" while fresh, as a
+ * A message's files and stickers from Discord (#938, #944), asked for once `wanted` and kept in memory only. "static" while fresh, as a
  * reply or another write makes every query here read again, which these don't need.
  */
 export function useDmFiles(id: string, { id: messageId, editedAt, attachments }: DmMessage, wanted: boolean) {
   return useQuery({
     // An edit can take a file away.
-    queryKey: ["gogo:dmFiles", id, messageId, editedAt], enabled: wanted && attachments.some(({ type }) => type !== "sticker"),
+    queryKey: ["gogo:dmFiles", id, messageId, editedAt], enabled: wanted && attachments.length > 0,
     queryFn: ({ signal }) => readFiles(id, messageId, signal),
     staleTime: ({ state }) => Date.now() - state.dataUpdatedAt < DM_FILES_MS ? "static" : 0, gcTime: DM_FILES_MS, throwOnError: false,
   });

@@ -3,8 +3,9 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testi
 import userEvent from "@testing-library/user-event";
 import axe from "axe-core";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { ExperienceProvider } from "@/components/experience-provider";
 import { MemberProvider } from "@/components/member-provider";
-import { DM_FILES_MS, DM_LIST_MS, DM_THREAD_MS, mergeThread, type DmFile, type DmMessage, type DmPage, type DmThread } from "@/lib/backend/gogo-dms";
+import { DM_FILES_MS, DM_LIST_MS, DM_THREAD_MS, mergeThread, type DmFile, type DmMessage, type DmPage, type DmSticker, type DmThread } from "@/lib/backend/gogo-dms";
 import { ViewerContext, type DashboardViewer } from "../viewer";
 import { keysFor, type TestViewer } from "../viewer.testing";
 import { dmSentence, GogoAudit } from "./audit";
@@ -30,7 +31,7 @@ vi.mock("next/navigation", () => {
 
 const now = Date.parse("2026-12-25T10:00:00+07:00"), hour = 3_600_000;
 const message = (id: string, text: string, extra: Partial<DmMessage> = {}): DmMessage =>
-  ({ id, author: "person", text, attachments: [], sentAt: now - 60_000, editedAt: null, deleted: false, staff: null, state: null, failure: null, replyTo: null, ...extra });
+  ({ id, author: "person", text, attachments: [], sentAt: now - 60_000, editedAt: null, deleted: false, staff: null, state: null, failure: null, replyTo: null, reactions: [], ...extra });
 const thread = (messages: DmMessage[], extra: Partial<DmThread> = {}): DmThread =>
   ({ id: "c1", version: 5, name: "Rina", username: "rina.contoh", member: false, takenOverUntil: null, takenOverBy: null, messages, changesOnly: false, before: null, ...extra });
 const list: DmPage = { version: 5, lastSeenAt: now - 5_000, list: { total: 2, page: 1, pageSize: 25, pageCount: 1, rows: [
@@ -325,12 +326,12 @@ describe("the message a reply answers (#939)", () => {
 
 describe("attachments, live from Discord (#938)", () => {
   const cdn = "https://cdn.discordapp.com/attachments/1/2/";
-  const file = (name: string, type: string | null, extra: Partial<DmFile> = {}): DmFile => ({ id: name, name, type, size: 1_572_864, width: null, height: null, url: `${cdn}${name}?ex=1`, ...extra });
+  const file = (name: string, type: string | null, extra: Partial<DmFile> = {}): DmFile => ({ kind: "file", id: name, name, type, size: 1_572_864, width: null, height: null, url: `${cdn}${name}?ex=1`, ...extra });
   const png = file("layar.png", "image/png", { width: 1080, height: 720 });
   const withFiles = (attachments: DmMessage["attachments"], extra: Partial<DmMessage> = {}) => { answers.openDm = () => thread([message("m1", "Lihat ini", { attachments, ...extra })]); };
   const stored = ({ name, type }: DmFile) => ({ name, type });
   const image = () => screen.findByRole("img", { name: "Gambar layar.png" });
-  async function shown(files: DmFile[], attachments = files.map(stored)) {
+  async function shown(files: (DmFile | DmSticker)[], attachments = files.map((each) => each.kind === "sticker" ? { name: each.name, type: "sticker" } : stored(each))) {
     openChat();
     withFiles(attachments);
     answers.dmAttachments = () => files;
@@ -365,11 +366,61 @@ describe("attachments, live from Discord (#938)", () => {
     expect(container.querySelector(".dash-dm-thread :is(img, iframe, object, embed)")).toBeNull();
   });
 
-  it("keeps a sticker's label, and asks nobody for it", async () => {
-    await shown([], [{ name: "Hore", type: "sticker" }]);
-    expect(screen.getByText("stiker").parentElement!.textContent).toBe("Horestiker");
-    await pass(100);
-    expect(count("dmAttachments")).toBe(0);
+  describe("stickers (#944)", () => {
+    const sticker = (name: string, address: string | null): DmSticker => ({ kind: "sticker", id: name, name, url: address, still: address && "https://media.discordapp.net/stickers/1.webp?size=320" });
+    const moving = (animated: boolean) => window.localStorage.setItem("gdgoc:motion", animated ? "on" : "off");
+    const inMotion = () => render(<ExperienceProvider><MemberProvider><ViewerContext.Provider value={moderator}><GogoFrame><GogoDms /></GogoFrame></ViewerContext.Provider></MemberProvider></ExperienceProvider>);
+    beforeEach(() => { vi.stubGlobal("matchMedia", () => ({ matches: false, addEventListener() {}, removeEventListener() {} })); });
+    afterEach(() => { window.localStorage.clear(); });
+
+    it.each([["PNG and APNG", "https://cdn.discordapp.com/stickers/1.png"], ["GIF", "https://media.discordapp.net/stickers/1.gif"]])("are a picture named after the sticker, %s, still with motion off", async (_, address) => {
+      openChat();
+      withFiles([{ name: "Hore", type: "sticker" }]);
+      answers.dmAttachments = () => [sticker("Hore", address)];
+      for (const [animated, expected] of [[true, address], [false, "https://media.discordapp.net/stickers/1.webp?size=320"]] as const) {
+        moving(animated);
+        const { container } = inMotion();
+        await screen.findByText("Lihat ini");
+        approach();
+        const picture = await screen.findByRole("img", { name: "Stiker Hore" });
+        expect([picture.getAttribute("src"), picture.getAttribute("referrerpolicy"), picture.closest("a")]).toEqual([expected, "no-referrer", null]);
+        fireEvent.load(picture);
+        // Its see-through parts don't show the name behind it.
+        expect(picture.parentElement!.textContent).toBe("");
+        if (!animated) await accessible(container);
+        cleanup();
+      }
+    });
+
+    it("keep a clear name for a Lottie one, beside a file with the same name", async () => {
+      const { container } = await shown([{ ...png, name: "Wumpus" }, sticker("Wumpus", null)]);
+      await screen.findByRole("img", { name: "Gambar Wumpus" });
+      expect(screen.getByText("stiker animasi, Discord tidak menyediakan gambarnya").parentElement!.textContent).toMatch(/^Wumpus/);
+      expect(container.querySelectorAll(".dash-dm-files img")).toHaveLength(1);
+    });
+
+    it("say when one doesn't load after a second try, with a way to try again, or to see it move if the still one is missing", async () => {
+      await shown([sticker("Hore", "https://media.discordapp.net/stickers/1.gif")]);
+      const picture = () => screen.findByRole("img", { name: "Stiker Hore" });
+      fireEvent.error(await picture());
+      await waitFor(() => expect(count("dmAttachments")).toBe(2));
+      fireEvent.error(await picture());
+      expect((await screen.findByText("Gambarnya tidak bisa dimuat.")).closest("p")!.textContent).toMatch(/^Horestiker/);
+      expect(screen.getByRole("button", { name: "Coba lagi memuat Hore" })).toBeTruthy();
+      await user().click(screen.getByRole("button", { name: "Tampilkan yang bergerak" }));
+      expect((await picture()).getAttribute("src")).toBe("https://media.discordapp.net/stickers/1.gif");
+    });
+
+    it("keep the name when Discord doesn't answer", async () => {
+      openChat();
+      withFiles([{ name: "Hore", type: "sticker" }]);
+      answers.dmAttachments = () => refuse("DISCORD_BUSY", 503);
+      show();
+      await screen.findByText("Lihat ini");
+      approach();
+      expect((await screen.findByText("stiker")).parentElement!.textContent).toBe("Horestiker");
+      expect(screen.getByRole("button", { name: "Coba lagi memuat lampiran" })).toBeTruthy();
+    });
   });
 
   it("asks once, whatever polls and writes come after, until an hour has passed", async () => {
@@ -431,6 +482,36 @@ describe("attachments, live from Discord (#938)", () => {
     await image();
     expect(screen.getAllByRole("img", { name: "Gambar layar.png" })).toHaveLength(1);
     expect(screen.getByText("File ini sudah tidak ada di Discord.")).toBeTruthy();
+  });
+});
+
+describe("reactions (#945)", () => {
+  const like = { id: null, name: "👍", animated: false }, party = { id: "523456789012345678", name: "pesta", animated: true };
+  const chips = () => within(screen.getByRole("list", { name: "Reaksi" })).getAllByRole("listitem").map(({ textContent }) => textContent);
+
+  it("say who gave each, with a custom emoji from Discord or else its name, and follow the poll", async () => {
+    openChat();
+    answers.openDm = () => thread([message("m1", "Oke?", { reactions: [{ ...like, by: ["person", "gogo"] }, { ...party, by: ["gogo"] }, { ...party, id: "623456789012345678", name: "", by: ["person"] }] }), message("m2", "Tanpa reaksi")]);
+    const { container } = show();
+    await screen.findByText("Oke?");
+    expect(chips()).toEqual(["👍 Rina dan Gogo", " Gogo", " Rina"]);
+    const custom = screen.getByRole("img", { name: ":pesta:" });
+    expect([custom.getAttribute("src"), custom.getAttribute("referrerpolicy")]).toEqual(["https://cdn.discordapp.com/emojis/523456789012345678.webp?size=48", "no-referrer"]);
+    fireEvent.error(custom);
+    fireEvent.error(screen.getByRole("img", { name: ":emoji:" }));
+    expect(chips()).toEqual(["👍 Rina dan Gogo", ":pesta: Gogo", ":emoji: Rina"]);
+    answers.dmThread = ({ since }) => since === 5 ? thread([message("m1", "Oke?", { reactions: [{ ...like, by: ["gogo"] }] })], { version: 6, changesOnly: true }) : null;
+    await pass(DM_THREAD_MS);
+    await waitFor(() => expect(chips()).toEqual(["👍 Gogo"]));
+    await accessible(container);
+  });
+
+  it("aren't on a deleted message", async () => {
+    openChat();
+    answers.openDm = () => thread([message("m1", "", { deleted: true, reactions: [{ ...like, by: ["person"] }] })]);
+    show();
+    await screen.findByText("Pesan ini dihapus di Discord.");
+    expect(screen.queryByRole("list", { name: "Reaksi" })).toBeNull();
   });
 });
 

@@ -50,16 +50,17 @@ describe("/privasi: Bot Discord Gogo", () => {
       /Pemilik dan admin GDGoC IPB bisa melihat semua fakta dan aturan/, /Selain DM dengan Gogo, website tidak menerima isi pesan/, /Hitungan ini disimpan 90 hari/,
       /catatan itu disimpan setahun/, /Catatan Memori Gogo milik member tetap hanya di server Gogo/,
     ] },
-    { says: "that moderators read and answer DMs, only after the notice, and what is kept, attachments and replied-to messages included (#929, #938, #939)", patterns: [
+    { says: "that moderators read and answer DMs, only after the notice, and what is kept, attachments, stickers, reactions and replied-to messages included (#929, #938, #939, #944, #945)", patterns: [
       /Moderator GDGoC IPB bisa membaca DM-mu dengan Gogo di dashboard website ini dan membalasnya sebagai Gogo/,
       /Gogo memberitahumu dulu lewat satu pesan di DM\. Hanya pesan sesudah pemberitahuan itu yang dikirim ke website/,
       /Pesan yang memicu pemberitahuan itu dan jawaban Gogo untuknya tidak ikut/,
-      /ID, username, dan nama tampilan Discord-mu, serta nama dan jenis lampiran\. File lampirannya tidak disalin/,
-      /Moderator bisa membuka lampiran itu dari dashboard, dimuat langsung dari Discord, selama pesannya masih tersimpan di website ini dan masih ada di Discord/,
+      /ID, username, dan nama tampilan Discord-mu, serta nama dan jenis lampiran atau nama stiker\. File lampiran dan gambar stikernya tidak disalin/,
+      /Moderator bisa membuka lampiran dan melihat stiker itu dari dashboard, dimuat langsung dari Discord, selama pesannya masih tersimpan di website ini dan masih ada di Discord/,
       /yang disimpan dari pesan yang dibalas hanya ID-nya, bukan isinya/, /Isinya disimpan apa adanya/,
       /isi catatan Memori Gogo atau tugasmu di DM, kalimat itu ikut terlihat/, /isi pesan yang kamu hapus ikut dihapus/,
     ] },
     { says: "who reads DMs, that it is on record, how a takeover ends, and when DMs are deleted (#929)", patterns: [
+      /Reaksi emoji di pesan itu juga disimpan, yaitu emojinya dan apakah dari kamu atau dari Gogo\. Reaksi yang ditarik ikut hilang dari website, dan semua reaksi dihapus bersama pesannya/,
       /hanya pemilik GDGoC IPB dan pemegang peran Moderator Discord, atau peran lain yang diberi izin khusus untuk itu\. Admin tidak otomatis bisa/,
       /website mencatat siapa dan kapan beserta ID Discord-mu, tanpa isi pesannya, dan menyimpan catatan itu setahun/,
       /Gogo berhenti menjawab sendiri di DM itu sampai moderator mengembalikannya, atau sampai 12 jam setelah balasan terakhir moderator/,

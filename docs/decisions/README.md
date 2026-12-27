@@ -49,3 +49,4 @@ Records are not edited after they are accepted, except to mark them superseded. 
 | [0026](0026-frontend-only-elysia-releases-after-the-switch.md) | After the switch to Elysia, frontend-only releases deploy again during the Convex retention window, built for Elysia and never pushing Convex functions | 2026-12-16 |
 | [0028](0028-gogo-dms-in-the-dashboard.md) | Moderators read and answer Gogo's DMs in the dashboard with a permission of their own, after the person was told; text kept 30 days | 2026-12-24 |
 | [0029](0029-production-on-aws-dev-built-on-evergarden.md) | Production's frontend and the bot run on aws-dev beside the API; Evergarden builds each release, serves it as the standby and ships it over SSH | 2026-12-27 |
+| [0030](0030-gogo-dm-attachments-live-from-discord.md) | Attachments in Gogo's DMs are opened live from Discord for moderators, never copied or stored | 2026-12-26 |

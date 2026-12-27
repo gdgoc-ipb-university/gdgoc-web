@@ -4,15 +4,15 @@ The frontend deploys itself on two hosts, with the same script and units, each f
 
 | | Production | Staging |
 | --- | --- | --- |
-| Host and user | Mitya, `arisu` | Tsukuru, `durin` |
+| Host and user | aws-dev, `arisu`; built on Evergarden, `arisu`, which serves the same build as the standby | Tsukuru, `durin` |
 | Branch | `release` | `main` |
-| Published as | `www.gdgocipb.com`, `league.gdgocipb.com` and the apex, by the tunnel "Fatir Mitya" | `www.gdgocipb.space` and `league.gdgocipb.space`, by the tunnel on Tsukuru |
+| Published as | `www.gdgocipb.com`, `league.gdgocipb.com` and the apex, by the tunnel "AWS Dev" | `www.gdgocipb.space` and `league.gdgocipb.space`, by the tunnel on Tsukuru |
 | Server | `next start` on 127.0.0.1:3320 from `~/gdgoc-web-prod/current` | `next start` on 127.0.0.1:3104 from `~/gdgoc-web-staging/current` |
 | Backend | Elysia (gdgoc-api at `https://api.gdgocipb.com`) since 16 December 2026; Convex frozen for the rollback ([Elysia releases](#elysia-releases)) | the script's default, Elysia at `https://api.gdgocipb.space`, unless its `deploy.env` says `GDGOC_WEB_BACKEND=convex` |
 | Convex functions go to (Convex builds only) | the self-hosted backend on `aws-dev`, through `https://convex.gdgocipb.com` | the Convex Cloud development deployment `proficient-bandicoot-256` |
-| Settings and units | none (the script's defaults) and the units in this directory | [`staging/`](staging/) |
+| Settings and units | `GDGOC_WEB_BUILD_HOST` only ([Production on aws-dev](#production-on-aws-dev-built-on-evergarden)) and the units in this directory | [`staging/`](staging/) |
 
-Production's frontend runs on Mitya since 26 November 2026 ([ADR 0016](../../docs/decisions/0016-production-on-mitya-and-aws.md)). From 18 November it ran on Evergarden, beside the Convex backend, which gave this directory its name ([ADR 0011](../../docs/decisions/0011-frontend-self-hosted-on-evergarden.md), [ADR 0013](../../docs/decisions/0013-frontend-on-evergarden-vercel-not-used.md)). Staging has followed `main` on its own since #465; before that someone ran `~/dev/gdgoc-web-refresh.sh` on Tsukuru by hand.
+Production's frontend runs on aws-dev since 27 December 2026 ([ADR 0029](../../docs/decisions/0029-production-on-aws-dev-built-on-evergarden.md)). Mitya served it from 26 November until it went offline on 26 December ([ADR 0016](../../docs/decisions/0016-production-on-mitya-and-aws.md)); where this file still says Mitya for production, read aws-dev. From 18 November it ran on Evergarden, beside the Convex backend, which gave this directory its name ([ADR 0011](../../docs/decisions/0011-frontend-self-hosted-on-evergarden.md), [ADR 0013](../../docs/decisions/0013-frontend-on-evergarden-vercel-not-used.md)). Staging has followed `main` on its own since #465; before that someone ran `~/dev/gdgoc-web-refresh.sh` on Tsukuru by hand.
 
 | File | Installed as | Does |
 | --- | --- | --- |
@@ -39,6 +39,7 @@ The script reads its settings from `~/.config/gdgoc-web/deploy.env`, one `NAME=v
 | `GDGOC_WEB_ANALYTICS_ENV` | `~/credentials/gdgoc-web/analytics.env` (optional) | leave absent | Elysia reads only `NEXT_PUBLIC_ANALYTICS_WWW_ID` and `NEXT_PUBLIC_ANALYTICS_LEAGUE_ID` at build time. |
 | `GDGOC_WEB_BACKEND` | `elysia` | the same | The backend the frontend is built for: `elysia` (gdgoc-api) or `convex`. A deploy refuses when it differs from the live build's, and a Convex deploy refuses while the functions are `frozen` ([Elysia releases](#elysia-releases)) |
 | `GDGOC_WEB_API_URL` | `https://api.gdgocipb.com` | `https://api.gdgocipb.space` | gdgoc-api's origin, built into an Elysia build as `NEXT_PUBLIC_API_URL`; by default `api.` and the site host without `www.` |
+| `GDGOC_WEB_BUILD_HOST` | `local`; `arisu@<Evergarden's address>` on aws-dev | `local` | Where an Elysia build is made: on this host, or on the one named, which ships it over SSH |
 | `GDGOC_WEB_CONVEX_PUSH` | `self-hosted` | `cloud-dev` | `self-hosted`: `convex deploy` with `CONVEX_SELF_HOSTED_URL` and `CONVEX_SELF_HOSTED_ADMIN_KEY`. `cloud-dev`: `convex deploy` with a development deploy key, `CONVEX_DEPLOY_KEY=dev:…`; the script refuses any other kind |
 | `GDGOC_WEB_CONVEX_ENV` | `~/credentials/convex/gdgoc-web-prod.env` | `~/credentials/convex/gdgoc-web-staging.env` | The file holding those credentials |
 | `GDGOC_WEB_UNITS` | `deploy/evergarden` | `deploy/evergarden/staging` | Where the reinstall warning finds this host's units and `deploy.env` |
@@ -191,6 +192,20 @@ systemctl --user daemon-reload
 Mitya has no `~/.config/gdgoc-web/deploy.env`; `gdgoc-web-deploy config` should say "(none: production defaults)". Before the first deploy, write the commit whose functions production already runs to `~/.local/state/gdgoc-web/functions`; without it the first deploy pushes them. Then run `gdgoc-web-deploy deploy`, and once it is live, `systemctl --user enable --now gdgoc-web-deploy.timer`. `arisu` needs lingering (`loginctl enable-linger arisu`) so its units run without a login.
 
 A release that changes these files does not install them: the deploy log warns when the live build's copies differ from the installed ones. Install them again with the commands above.
+
+## Production on aws-dev, built on Evergarden
+
+aws-dev also runs the API and its database, so it doesn't build. Its timer follows `release`; for a new commit the script installs the packages for its own architecture, then runs `ssh <GDGOC_WEB_BUILD_HOST> <commit>`. On Evergarden that key can only run `gdgoc-web-deploy ship`, which builds the commit, goes live with it as the standby on 127.0.0.1:3320, checks it, and writes its `.next` to stdout. aws-dev unpacks it, probes the auth route, switches and checks as for any deploy.
+
+- **Evergarden is unreachable or its build fails:** aws-dev keeps the live build and posts to the incident channel. To deploy anyway, build on aws-dev: `GDGOC_WEB_BUILD_HOST=local taskset -c 2,3 nice gdgoc-web-deploy deploy`.
+- **aws-dev is down:** point the `www`, `league` and apex DNS records at Evergarden's tunnel, which has the same three routes. Sign-in and the dashboard need the API, which is on aws-dev too.
+- **Setup.** On aws-dev: a key of its own at `~/.ssh/web-build`, chosen for that host in `~/.ssh/config`, Evergarden's host key in `~/.ssh/known_hosts`, and `GDGOC_WEB_BUILD_HOST` in `~/.config/gdgoc-web/deploy.env`. On Evergarden: the same `web.env` origins and `analytics.env` website IDs, `GDGOC_WEB_ENVIRONMENT=Standby` in `deploy.env`, the deploy timer off, and one line in `~/.ssh/authorized_keys`:
+
+  ```text
+  restrict,from="<aws-dev's public address>",command="PATH=$HOME/.nvm/versions/node/v24.20.0/bin:/usr/local/bin:/usr/bin:/bin $HOME/.local/bin/gdgoc-web-deploy ship" ssh-ed25519 …
+  ```
+
+Both hosts install the same `deploy.sh`; reinstall it on both when it changes.
 
 ## Staging on Tsukuru
 

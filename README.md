@@ -21,7 +21,7 @@ Versions are the ones in `package.json`.
 | Lint | ESLint with `eslint-config-next` | 9.39.5 |
 | Language and runtime | TypeScript on Node.js | ^5, 24.x |
 | Package manager | pnpm | 11.22.0 |
-| Hosting | Self-hosted behind Cloudflare tunnels, deployed from the `release` branch: the frontend with `next start` on Mitya, and Convex production on an AWS VM (see Deployment) | |
+| Hosting | Self-hosted behind Cloudflare tunnels, deployed from the `release` branch: the frontend with `next start` on `aws-dev`, an AWS VM that also runs the API, built on Evergarden (see Deployment) | |
 
 `docs/ARCHITECTURE.md` shows how these connect.
 
@@ -291,14 +291,14 @@ Live site: [www.gdgocipb.com](https://www.gdgocipb.com/). `gdgocipb.com` redirec
 
 The source repository is `gdgoc-ipb-university/gdgoc-web`. `release` is the production branch: every push to it deploys production. `main` is the integration branch. Pull requests merge there, and staging at [www.gdgocipb.space](https://www.gdgocipb.space), with the league at [league.gdgocipb.space](https://league.gdgocipb.space), follows it on its own, a few minutes after each merge, as the preview of the next release; a merge to `main` never reaches production on its own ([ADR 0006](docs/decisions/0006-production-deploys-from-release.md)). Staging runs on another VM against the Convex development deployment and signs in through its own Google OAuth project ([Staging](docs/ARCHITECTURE.md#staging-vm-and-cloudflare-tunnel), [ADR 0015](docs/decisions/0015-separate-google-oauth-project-for-development.md)).
 
-Production runs on two hosts since 26 November 2026, when it left Evergarden, the maintainer's VM, to free it for development work ([ADR 0016](docs/decisions/0016-production-on-mitya-and-aws.md)):
+Production runs on `aws-dev`, an AWS VM. The Convex backend moved there on 26 November 2026, when production left Evergarden, the maintainer's VM ([ADR 0016](docs/decisions/0016-production-on-mitya-and-aws.md)), and the frontend followed after a month on Mitya:
 
-- **Mitya**, a small VM, runs the frontend as the `arisu` user: `next start` on its loopback, which the Cloudflare tunnel "Fatir Mitya" publishes as `www.gdgocipb.com`, `league.gdgocipb.com` and the apex. The deploy timer below runs there, and so does the chapter's Discord bot, from its own repository.
+- **`aws-dev`** runs the frontend as the `arisu` user since 27 December 2026 ([ADR 0029](docs/decisions/0029-production-on-aws-dev-built-on-evergarden.md)): `next start` on its loopback, which the Cloudflare tunnel "AWS Dev" publishes as `www.gdgocipb.com`, `league.gdgocipb.com` and the apex. The deploy timer below runs there, and so does the chapter's Discord bot, from its own repository.
 - **`aws-dev`**, an AWS EC2 VM in `ap-southeast-2`, runs the Convex backend: Convex's open-source image, pinned by digest, under Docker Compose in `/srv/convex-prod`, with its data in SQLite on the VM's disk. The Cloudflare tunnel "AWS Dev" publishes its client API at `https://convex.gdgocipb.com` and its HTTP actions, which serve Better Auth and the bot API, at `https://convex-site.gdgocipb.com`.
 
 The frontend has been self-hosted since 18 November 2026, when Vercel's Hobby limit blocked the old project ([ADR 0011](docs/decisions/0011-frontend-self-hosted-on-evergarden.md)), apart from a few hours on 22 November back on Vercel that ended when Vercel blocked the team over an unpaid invoice ([ADR 0012](docs/decisions/0012-frontend-on-vercel-again-evergarden-standby.md), [ADR 0013](docs/decisions/0013-frontend-on-evergarden-vercel-not-used.md)), and the Convex backend since 13 November 2026 (#278). Both ran on Evergarden until 26 November. Until 13 November production's backend was the Convex Cloud deployment `adamant-lobster-969`; staging still runs on a Convex Cloud development deployment.
 
-A user timer on Mitya checks `release` every minute and deploys a new tip with [`deploy/evergarden/deploy.sh`](deploy/evergarden/README.md):
+A user timer on `aws-dev` checks `release` every minute and deploys a new tip, built on Evergarden, with [`deploy/evergarden/deploy.sh`](deploy/evergarden/README.md):
 
 1. Unpack the commit into its own build directory, beside the live one, and run `pnpm install --frozen-lockfile` and `next build` there.
 2. Push the Convex functions with `convex deploy`, only when something they are built from changed since the last push: `convex/`, the shared code it imports from `src/lib/`, or `pnpm-lock.yaml` (`FUNCTION_PATHS` in the script, kept honest by `convex/function-sources.test.ts`, #445). A push makes every open tab rerun its queries, so a release without backend changes skips it.
@@ -308,9 +308,9 @@ The backend therefore ships before the frontend that depends on it, as it did on
 
 Staging deploys itself from `main` the same way, with the same script and timer on Tsukuru as `durin`, set for staging by `deploy/evergarden/staging/deploy.env` (#465). A merge to `main` is live on [www.gdgocipb.space](https://www.gdgocipb.space) a few minutes later. Its functions go to the Convex development deployment with a development deploy key, and its failures post to the same channel, opening with "Staging".
 
-The frontend's build-time environment is `~/credentials/gdgoc-web/web.env` on Mitya, linked into each build as `.env.production.local`: `NEXT_PUBLIC_SITE_URL`, `NEXT_PUBLIC_LEAGUE_URL`, `NEXT_PUBLIC_CONVEX_URL`, `NEXT_PUBLIC_CONVEX_SITE_URL` and `INCIDENT_WEBHOOK_URL`. A change takes effect with the next build (`gdgoc-web-deploy deploy`). The admin key the deploy pushes functions with stays in a separate file only `arisu` can read, `~/credentials/convex/gdgoc-web-prod.env`, with `CONVEX_SELF_HOSTED_URL=https://convex.gdgocipb.com`: the backend is on another host, so the push goes through its public URL. Auth secrets live only in Convex.
+The frontend's build-time environment is `~/credentials/gdgoc-web/web.env` on Evergarden, which builds, and the same on `aws-dev`; a Convex build has it linked into each build as `.env.production.local`: `NEXT_PUBLIC_SITE_URL`, `NEXT_PUBLIC_LEAGUE_URL`, `NEXT_PUBLIC_CONVEX_URL`, `NEXT_PUBLIC_CONVEX_SITE_URL` and `INCIDENT_WEBHOOK_URL`. A change takes effect with the next build (`gdgoc-web-deploy deploy`). The admin key the deploy pushes functions with stays in a separate file only `arisu` can read, `~/credentials/convex/gdgoc-web-prod.env`, with `CONVEX_SELF_HOSTED_URL=https://convex.gdgocipb.com`: the backend is on another host, so the push goes through its public URL. Auth secrets live only in Convex.
 
-To deploy by hand, as `arisu` on Mitya:
+To deploy by hand, as `arisu` on `aws-dev`:
 
 ```sh
 gdgoc-web-deploy status          # what is live, release's tip, kept builds
@@ -318,7 +318,7 @@ gdgoc-web-deploy deploy          # rebuild and deploy release's tip, even if it 
 gdgoc-web-deploy deploy <commit> # deploy an older commit on release
 ```
 
-[`deploy/evergarden/README.md`](deploy/evergarden/README.md) covers each host's settings, installing the script and units on Mitya and Tsukuru, and recording deploys as GitHub deployments. See `docs/APRESIASI.md` for the backend environments and release checks.
+[`deploy/evergarden/README.md`](deploy/evergarden/README.md) covers each host's settings, installing the script and units, and recording deploys as GitHub deployments. See `docs/APRESIASI.md` for the backend environments and release checks.
 
 ### Convex production
 
@@ -334,7 +334,7 @@ gdgoc-web-deploy deploy <commit> # deploy an older commit on release
 
 ### Rolling back
 
-Mitya keeps the newest three builds. As `arisu`, `gdgoc-web-deploy rollback` switches to the build before the live one and restarts, in a few seconds; `gdgoc-web-deploy forward` switches back. Neither builds anything or pushes Convex functions, so the functions stay at the newest push. After a rollback the timer holds until `release` moves, so the fix ships with the next release. Prefer `rollback` to `deploy <older commit>`: a deploy pushes that commit's functions over production's when `convex/` differs.
+`aws-dev` keeps the newest three builds. As `arisu`, `gdgoc-web-deploy rollback` switches to the build before the live one and restarts, in a few seconds; `gdgoc-web-deploy forward` switches back. Neither builds anything or pushes Convex functions, so the functions stay at the newest push. After a rollback the timer holds until `release` moves, so the fix ships with the next release. Prefer `rollback` to `deploy <older commit>`: a deploy pushes that commit's functions over production's when `convex/` differs.
 
 ### Vercel
 

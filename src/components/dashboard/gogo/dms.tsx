@@ -16,6 +16,7 @@ import { NoAccess } from "../no-access";
 import { relativeLabel, useNow } from "../shared";
 import { can, useDashboardViewer } from "../viewer";
 import { DmFiles } from "./dm-files";
+import { DmReactions } from "./dm-reactions";
 
 type Row = DmList["rows"][number];
 
@@ -83,6 +84,7 @@ function Message({ message, conversation, person, busy, marked, onJump, onRetry 
         {!message.text && !message.attachments.length && <p className="dash-dm-gone">Pesan tanpa teks. Isinya hanya bisa dilihat di Discord.</p>}
       </>}
     </div>
+    {!message.deleted && <DmReactions reactions={message.reactions} person={person} />}
     {message.state === "waiting" && <p className="dash-dm-state"><PixelIcon name="clock" size={16} />Menunggu dikirim Gogo</p>}
     {message.state === "sent" && <p className="dash-dm-state"><PixelIcon name="check" size={16} />Terkirim</p>}
     {message.state === "failed" && message.failure && <p className="dash-dm-state" data-tone="danger">{failures[message.failure]}

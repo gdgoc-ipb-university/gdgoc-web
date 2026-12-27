@@ -52,17 +52,18 @@ A fact typed on the page, pushed by the bot or imported goes through `checkFact`
 Moderators read the DMs people have with Gogo and answer as Gogo (#929, [ADR 0028](decisions/0028-gogo-dms-in-the-dashboard.md)). The server side is gdgoc-api's `src/modules/gogo/dms.ts` and `dm-staff.ts`; nothing of it is in `convex/`.
 
 - **Who.** `gogo.dms`. Every function checks it, and none answers while viewing the site as another account. Deleting a conversation also needs `members.delete`.
-- **Told first.** The bot tells each person once, in the DM, and sends only what comes after. It sends nothing until `CHAT_DM_INBOX=true` on its host.
+- **Told first.** The bot tells each person once, in the DM, and sends only what comes after. When staff write first, the notice for that goes out before their message. It sends nothing until `CHAT_DM_INBOX=true` on its host.
 - **Polling.** The list every 30 seconds and the open conversation every 10, only while the browser tab is visible, and at once when it is shown again. A poll carries the version the page has, and the answer is `null` when nothing changed.
 - **Attachments** (#938, [ADR 0030](decisions/0030-gogo-dm-attachments-live-from-discord.md)) load from Discord while a moderator looks at the message. gdgoc-api reads that one message with Gogo's token after the same checks as the conversation itself, and answers with Discord's own addresses, which work for about a day. The page asks when a message comes near the visible part of the thread and keeps the answer in memory for an hour. jpeg, png, webp and gif show in the bubble; anything else, SVG and HTML included, is a link. A message or file deleted in Discord can't be opened any more.
 - **Stickers** (#944) come with the same call and show as pictures, still while motion is off. PNG and APNG ones are on `cdn.discordapp.com`, GIF ones on `media.discordapp.net`. Lottie stickers, most of Discord's own, keep their name: Discord serves only the animation's JSON, and a player for it isn't worth its size here.
 - **Reactions** (#945, [ADR 0031](decisions/0031-gogo-dm-reactions-are-kept.md)) of the person and of Gogo show under the message, view only. A reaction doesn't move the conversation up, mark it unread or change a takeover. The inbox doesn't have reactions from before the bot sent them, or ones made while the bot was offline.
 - **Quotes** (#939). A message that is a Discord reply shows who wrote the one it answers and its first 200 characters. They come from the inbox itself, never from the bot, so an original from before the notice, or already deleted after 30 days, shows only as not stored here. An edit or a delete of the original reaches the quote with the next poll. Messages from before the bot sent the link have none.
 - **Replies** wait for the bot's next check, about 10 seconds at most, and show as waiting, sent or failed. One that waits 12 hours fails.
+- **Starting a chat** (#947, [ADR 0032](decisions/0032-staff-start-gogo-dms-after-a-notice.md)). **Pesan baru** takes one person: a member who linked Discord, found by three or more characters with five results at most, or an exact Discord username in our server. Discord says who that is, and the page shows it before anything is sent. If a conversation exists, it opens. The first message counts as a staff reply. Five new chats a WIB day per moderator and twenty in total. The button is there only while the bot says it sends the notice first.
 - **Takeover.** A reply stops Gogo's own answers there until **Kembalikan ke Gogo**, or 12 hours after the last staff reply.
 - **Unread** is per moderator: a message from the person that hasn't been on their screen yet (`gogo_dm_reads`).
 - **Gogo away.** The page says when Gogo hasn't called for three minutes, since new messages and replies then wait.
-- **On record.** Riwayat's **DM** area, for holders of `gogo.dms`, lists who opened (once per person, conversation and WIB day), answered, took over, handed back or deleted a conversation, never the text. A conversation can't be read without that day's open on record.
+- **On record.** Riwayat's **DM** area, for holders of `gogo.dms`, lists who opened (once per person, conversation and WIB day), started, answered, took over, handed back or deleted a conversation, never the text. A conversation can't be read without that day's open on record.
 - **Deleted** after 30 days by the daily purge, with the account of a member whose Discord is linked, or by hand on request. Edits and deletes in Discord are followed.
 
 ## Sync API
@@ -279,7 +280,8 @@ What happened in DMs, what became of staff replies, and in return the replies wa
   "results": [
     { "id": "k3f…", "state": "sent", "messageId": "1571107405788618999" },
     { "id": "k3g…", "state": "failed", "reason": "closed" }
-  ]
+  ],
+  "startsDms": true
 }
 ```
 
@@ -289,6 +291,7 @@ What happened in DMs, what became of staff replies, and in return the replies wa
 - `reaction` (#945) is a change to the reactions on the message `id`, in the DM with `userId`. `change` is `add` or `remove`, with `by` `person` or `gogo`; or `clear`, without `by`, which takes away everyone's of `emoji`, or all when `emoji` is null. A custom emoji has its Discord `id`, and a `name` that may be empty.
 - `at` is when the bot saw the reaction, higher with every event. The site skips one that isn't newer than the last it applied to that message, so a retry changes nothing. A reaction on a message the site doesn't have yet waits a day for it, or for a staff reply's Discord id.
 - An `op` the site doesn't know makes the whole request a 400, and the bot's queue waits. So the site gets a new one first, and on the way back the bot goes first and empties its queue before the site.
+- `startsDms`, optional, is `true` from a bot that sends the notice before the first message of a chat staff start (#947). Without it, staff can't start one, and `replies` leaves out those of a started chat whose person may not have had the notice.
 - `reason` is `closed` (DMs closed, or no server in common), `gone` (no such account), `refused` or `expired`.
 
 The answer is `{ "replies": [{ "id", "userId", "text" }], "takeovers": [{ "userId", "until" }], "storeId": …, "serverTime": … }`. A reply comes back on every call until its result arrives, so the bot must send it once: it notes the send before it calls Discord and, after a crash, looks for the message before sending again. While `until` is in the future, Gogo doesn't answer that person itself.

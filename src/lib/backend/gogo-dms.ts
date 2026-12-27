@@ -1,4 +1,5 @@
 import { useCallback, useMemo } from "react";
+import { DM_SEARCH_MIN } from "gdgoc-api/packages/shared/gogo-dm";
 import { useInfiniteQuery, useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
 import { eden, unwrap } from "./eden";
 import { useWrite } from "./query";
@@ -131,6 +132,24 @@ export function useDmWrites(id: string) {
   const handBack = useWrite("gogo:handBackDm", async () => unwrap(await eden().gogo.handBackDm.post({ id })));
   const remove = useWrite("gogo:removeDm", async () => unwrap(await eden().gogo.removeDm.post({ id })));
   return useMemo(() => ({ reply, handBack, remove }), [reply, handBack, remove]);
+}
+
+const readRecipients = async (search: string, signal: AbortSignal) => unwrap(await eden().gogo.dmRecipients.post({ search }, { fetch: { signal } }));
+
+/** Members to start a chat with (#947), a few at most, once enough is typed. */
+export function useDmRecipients(search: string) {
+  return useQuery({
+    queryKey: ["gogo:dmRecipients", search], enabled: search.length >= DM_SEARCH_MIN, gcTime: 60_000, throwOnError: false,
+    queryFn: ({ signal }) => readRecipients(search, signal),
+  });
+}
+
+/** Who a Discord id or an exact username is in the server now, and the conversation with them if there is one. */
+export const findDmRecipient = async (who: { discordId: string } | { username: string }) => unwrap(await eden().gogo.dmRecipient.post(who));
+export type DmRecipient = Awaited<ReturnType<typeof findDmRecipient>>;
+
+export function useStartDm() {
+  return useWrite("gogo:startDm", async (args: { discordId: string; clientId: string; text: string }) => unwrap(await eden().gogo.startDm.post(args)));
 }
 
 /** Who opened, answered or held conversations, newest first. */

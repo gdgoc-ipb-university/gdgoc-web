@@ -17,6 +17,7 @@ import { relativeLabel, useNow } from "../shared";
 import { can, useDashboardViewer } from "../viewer";
 import { DmFiles } from "./dm-files";
 import { DmReactions } from "./dm-reactions";
+import { NewDm } from "./new-dm";
 
 type Row = DmList["rows"][number];
 
@@ -260,6 +261,8 @@ function Inbox() {
   if (!answer || !data) return isError ? <ListEmpty title="DM Gogo tidak bisa dimuat.">{readableError(error)}</ListEmpty> : <LoadingPanel label="Memuat DM Gogo…" />;
   return <>
     <p className="dash-gogo-lead">DM orang dengan Gogo, sejak Gogo memberi tahu mereka bahwa moderator bisa membacanya. Isinya pribadi: buka seperlunya. Setiap percakapan yang kamu buka tercatat di Riwayat, dan isinya dihapus setelah 30 hari.</p>
+    {/* Only while the bot that runs now sends the notice first (#947). */}
+    {answer.canStart && <div className="dash-dm-tools"><NewDm onOpen={(id, draft) => { if (draft) setDrafts((all) => ({ ...all, [id]: draft })); router.replace(withChat(id), { scroll: false }); }} /></div>}
     {!isError && answer.lastSeenAt !== null && now - answer.lastSeenAt > OFFLINE_MS && <p className="app-notice dash-dm-notice" role="status"><strong>Gogo tidak tersambung</strong> sejak {dateLabel(answer.lastSeenAt)}. Pesan baru belum masuk ke sini. Balasanmu menunggu sampai Gogo kembali, paling lama 12 jam.</p>}
     {isError && <p className="app-notice dash-dm-notice" role="status">Daftar terbaru belum bisa dimuat. Halaman ini mencoba lagi sendiri.</p>}
     {!data.total && !selected ? <ListEmpty title="Belum ada DM.">Percakapan muncul di sini setelah seseorang mengirim DM ke Gogo dan menerima pemberitahuannya.</ListEmpty>

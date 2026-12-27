@@ -50,11 +50,13 @@ describe("/privasi: Bot Discord Gogo", () => {
       /Pemilik dan admin GDGoC IPB bisa melihat semua fakta dan aturan/, /Selain DM dengan Gogo, website tidak menerima isi pesan/, /Hitungan ini disimpan 90 hari/,
       /catatan itu disimpan setahun/, /Catatan Memori Gogo milik member tetap hanya di server Gogo/,
     ] },
-    { says: "that moderators read and answer DMs, only after the notice, and what is kept (#929)", patterns: [
+    { says: "that moderators read and answer DMs, only after the notice, and what is kept, attachments and replied-to messages included (#929, #938, #939)", patterns: [
       /Moderator GDGoC IPB bisa membaca DM-mu dengan Gogo di dashboard website ini dan membalasnya sebagai Gogo/,
       /Gogo memberitahumu dulu lewat satu pesan di DM\. Hanya pesan sesudah pemberitahuan itu yang dikirim ke website/,
       /Pesan yang memicu pemberitahuan itu dan jawaban Gogo untuknya tidak ikut/,
-      /ID, username, dan nama tampilan Discord-mu, serta nama dan jenis lampiran\. File lampirannya tidak disalin/, /Isinya disimpan apa adanya/,
+      /ID, username, dan nama tampilan Discord-mu, serta nama dan jenis lampiran\. File lampirannya tidak disalin/,
+      /Moderator bisa membuka lampiran itu dari dashboard, dimuat langsung dari Discord, selama pesannya masih tersimpan di website ini dan masih ada di Discord/,
+      /yang disimpan dari pesan yang dibalas hanya ID-nya, bukan isinya/, /Isinya disimpan apa adanya/,
       /isi catatan Memori Gogo atau tugasmu di DM, kalimat itu ikut terlihat/, /isi pesan yang kamu hapus ikut dihapus/,
     ] },
     { says: "who reads DMs, that it is on record, how a takeover ends, and when DMs are deleted (#929)", patterns: [

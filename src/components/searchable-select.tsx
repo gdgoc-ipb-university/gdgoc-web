@@ -1,6 +1,7 @@
 "use client";
 
-import { useCallback, useRef, type ReactNode, type Ref } from "react";
+import { useCallback, useRef, useState, type ReactNode, type Ref } from "react";
+import { flushSync } from "react-dom";
 import { Button, ComboBox, FieldError, Input, Label, ListBox, ListBoxItem, Popover, Text } from "react-aria-components/ComboBox";
 import { Group } from "react-aria-components/Group";
 import { PixelIcon, type PixelIconName } from "./pixel-icons";
@@ -71,6 +72,16 @@ function setRef<T>(ref: Ref<T> | undefined, value: T | null) {
   else if (ref) (ref as { current: T | null }).current = value;
 }
 
+/** Resolves once nothing around an element is moving it any more, such as a dialog sliding in; null when nothing is. */
+function settled(element: Element | null) {
+  const moves: Promise<unknown>[] = [];
+  for (let each = element; each; each = each.parentElement) {
+    // jsdom has no animations.
+    for (const animation of each.getAnimations?.() ?? []) if (animation.effect?.getComputedTiming().endTime !== Infinity) moves.push(animation.finished);
+  }
+  return moves.length ? Promise.allSettled(moves) : null;
+}
+
 /** Where the list stands, said once for the list and once for screen readers. */
 export function searchNote({ search, options, minSearch = 0, emptyText = "Tidak ada yang cocok." }: Pick<Props, "search" | "options" | "minSearch" | "emptyText">) {
   const typed = search.trim().length;
@@ -93,6 +104,12 @@ export function SearchableSelect({
   const look = looks[lookName];
   const input = useRef<HTMLInputElement | null>(null);
   const attach = useCallback((node: HTMLInputElement | null) => { input.current = node; setRef(inputRef, node); }, [inputRef]);
+  // React Aria places the list when it opens, and not again when the field moves. Opened while its dialog still slides in,
+  // the list would end up over the field, so it is placed once more after that: off and on again is what asks for it.
+  const [placing, setPlacing] = useState(true);
+  const placeAgain = (open: boolean) => {
+    if (open) void settled(input.current)?.then(() => { flushSync(() => setPlacing(false)); setPlacing(true); });
+  };
   const ready = search.trim().length >= minSearch;
   const shown = ready ? options ?? [] : [];
   // The chosen option stays in the list while its label is what is typed, so the combobox keeps showing it.
@@ -111,7 +128,7 @@ export function SearchableSelect({
     className={`${look.root} ${className}`.trim()} items={items}
     inputValue={search} onInputChange={type}
     value={value?.id ?? null} onChange={pick}
-    allowsCustomValue={allowsCustomValue} allowsEmptyCollection menuTrigger={menuTrigger} formValue="key" name={name}
+    allowsCustomValue={allowsCustomValue} allowsEmptyCollection onOpenChange={placeAgain} menuTrigger={menuTrigger} formValue="key" name={name}
     isRequired={required} isDisabled={disabled} isInvalid={Boolean(error)} validationBehavior="aria"
   >
     <Label className={hideLabel ? "sr-only" : undefined}>{label}{required && look.mark}</Label>
@@ -126,7 +143,7 @@ export function SearchableSelect({
     </Group>
     {hint && <Text slot="description" className={look.hint}>{hint}</Text>}
     <FieldError className={look.error}>{error}</FieldError>
-    <Popover className={look.popover} offset={6} data-lenis-prevent>
+    <Popover className={look.popover} offset={6} shouldUpdatePosition={placing} data-lenis-prevent>
       {/* Inside the popover, which stays visible to screen readers while the rest of the page is hidden from them. */}
       <span className="sr-only" role="status">{note.text}</span>
       <ListBox<SearchOption> className={look.list}

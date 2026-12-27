@@ -1,6 +1,6 @@
 import { createRef, useState } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { cleanup, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import axe from "axe-core";
 import { filterOptions, SearchableSelect, searchNote, type SearchOption } from "./searchable-select";
@@ -40,6 +40,23 @@ beforeEach(() => {
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
 describe("SearchableSelect", () => {
+  it("places the list again once the dialog it opened in has stopped sliding", async () => {
+    const user = userEvent.setup();
+    let top = 600;
+    const { promise: finished, resolve: stop } = Promise.withResolvers<void>();
+    const { container } = render(<Picker onPick={() => {}} />);
+    const field = container.querySelector(".search-select-control")!;
+    field.getBoundingClientRect = () => new DOMRect(0, top, 300, 48);
+    container.getAnimations = () => [{ finished, effect: null } as unknown as Animation];
+    await user.type(screen.getByRole("combobox"), "ra");
+    const place = () => { const { top, bottom } = document.querySelector<HTMLElement>(".search-select-popover")!.style; return { top, bottom }; };
+    await waitFor(() => expect(Object.values(place()).join("")).toMatch(/px/));
+    const before = place();
+    top = 300;
+    await act(async () => { stop(); await finished; });
+    await waitFor(() => expect(place()).not.toEqual(before));
+  });
+
   it("asks for more typing, then lists what matches with its detail, and picks with the keyboard", async () => {
     const onPick = vi.fn();
     const user = userEvent.setup();

@@ -1,3 +1,5 @@
+// Checks that a build's compiled auth route forwards to gdgoc-api. gdgoc-web-deploy runs this file from each new build
+// by this path, and a host's installed copy of the script may be older than the build, so keep the name.
 import assert from "node:assert/strict";
 import { createRequire } from "node:module";
 import { resolve } from "node:path";

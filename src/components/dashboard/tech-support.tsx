@@ -139,7 +139,7 @@ export function TechSupportPage() {
       <section ref={top} aria-labelledby="support-mine-title" className="dash-support-mine dash-narrow-list">
         <h2 id="support-mine-title">Permintaanmu</h2>
         {!data.total ? <div className="app-empty"><h3>Belum ada permintaan.</h3><p>Permintaan yang kamu kirim muncul di sini dengan statusnya dan nama mentor yang dicocokkan.</p></div> : <>
-          <ul className="dash-support-list" aria-busy={reloading}>{data.rows.map((row) => <li key={row._id} className="app-panel">
+          <ul className="dash-support-list" aria-busy={reloading}>{data.rows.map((row) => <li key={row.id} className="app-panel">
             <span className="dash-badges"><TechSupportStatusBadge status={row.status} /></span>
             <h3><a href={row.competitionUrl} target="_blank" rel="noreferrer">{row.competition}<PixelIcon name="external-link" size={16} /></a></h3>
             <p className="app-small">Tenggat {deadlineLabel(row.deadline)} · {row.participation === "team" ? `Tim: ${row.teamName}` : "Sendiri"} · dikirim {dateLabel(row.submittedAt)}</p>

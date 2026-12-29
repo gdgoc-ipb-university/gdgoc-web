@@ -33,7 +33,7 @@ beforeEach(() => {
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
 const viewer = (role: TestViewer, id = "me"): DashboardViewer => ({
-  id: id as DashboardViewer["id"], name: "Saya", email: "me@example.com", role: roleFor(role), active: true, onboarded: true, permissions: keysFor(role), roles: role === "admin" ? ["Admin"] : [], memberType: null, division: null, tagConfirmed: false,
+  id, name: "Saya", email: "me@example.com", role: roleFor(role), active: true, onboarded: true, permissions: keysFor(role), roles: role === "admin" ? ["Admin"] : [], memberType: null, division: null, tagConfirmed: false,
   campus: "", studyProgram: "", instagram: "", doorHelper: false, photo: null, photoUploaded: false,
 });
 const show = (role: TestViewer = "admin", id = "me") => render(<ViewerContext.Provider value={viewer(role, id)}><MemberDetail ownerId="u1" /></ViewerContext.Provider>);

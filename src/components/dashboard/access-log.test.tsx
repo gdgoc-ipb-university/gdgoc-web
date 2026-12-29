@@ -32,7 +32,7 @@ beforeEach(() => {
 afterEach(() => { cleanup(); vi.restoreAllMocks(); rows = []; queried.length = 0; });
 
 const viewer = (role: TestViewer): DashboardViewer => ({
-  id: "me" as DashboardViewer["id"], name: "Saya", email: "me@example.com", role: roleFor(role), active: true, onboarded: true, permissions: keysFor(role), roles: role === "admin" ? ["Admin"] : [], memberType: null, division: null, tagConfirmed: false,
+  id: "me", name: "Saya", email: "me@example.com", role: roleFor(role), active: true, onboarded: true, permissions: keysFor(role), roles: role === "admin" ? ["Admin"] : [], memberType: null, division: null, tagConfirmed: false,
   campus: "", studyProgram: "", instagram: "", doorHelper: false, photo: null, photoUploaded: false,
 });
 const show = (role: TestViewer = "owner") => render(<ViewerContext.Provider value={viewer(role)}><AccessLogPage /></ViewerContext.Provider>);
@@ -61,7 +61,7 @@ describe("Riwayat akses (#685)", () => {
   });
 
   it("shows each change as a sentence with links to what it is about", async () => {
-    rows = [{ _id: "l1", at: Date.parse("2026-12-07T10:00:00+07:00"), change: "roleAssigned", from: "", to: "Admin", detail: null, actorId: "a", targetId: "u1", actor: "Pemilik", target: "Rania Putri", targetMember: true, targetTeamCode: null, cohort: null, gathering: null, assignment: null }];
+    rows = [{ id: "l1", at: Date.parse("2026-12-07T10:00:00+07:00"), change: "roleAssigned", from: "", to: "Admin", detail: null, actorId: "a", targetId: "u1", actor: "Pemilik", target: "Rania Putri", targetMember: true, targetTeamCode: null, cohort: null, gathering: null, assignment: null }];
     const { container } = show();
     const entry = container.querySelector<HTMLElement>(".dash-access-log li")!;
     expect(entry.textContent).toContain("Pemilik memberi Rania Putri peran “Admin”.");
@@ -73,9 +73,9 @@ describe("Riwayat akses (#685)", () => {
     const at = Date.parse("2026-12-07T10:00:00+07:00");
     const row = { at, change: "viewAsStarted", from: "15", to: "Cek", detail: "user", actorId: "a", actor: "Pemilik", cohort: null, gathering: null, assignment: null };
     rows = [
-      { ...row, _id: "l1", targetId: "p1", target: "Bima Peserta", targetMember: false, targetTeamCode: "CONTOH" },
-      { ...row, _id: "l2", targetId: "p2", target: "Sari Peserta", targetMember: false, targetTeamCode: null },
-      { ...row, _id: "l3", targetId: "u1", target: "Rania Putri", targetMember: true, targetTeamCode: null },
+      { ...row, id: "l1", targetId: "p1", target: "Bima Peserta", targetMember: false, targetTeamCode: "CONTOH" },
+      { ...row, id: "l2", targetId: "p2", target: "Sari Peserta", targetMember: false, targetTeamCode: null },
+      { ...row, id: "l3", targetId: "u1", target: "Rania Putri", targetMember: true, targetTeamCode: null },
     ];
     const { container } = show();
     const [seated, teamless, member] = [...container.querySelectorAll<HTMLElement>(".dash-access-log li")];

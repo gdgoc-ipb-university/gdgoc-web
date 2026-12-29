@@ -9,16 +9,14 @@ beforeEach(() => {
 });
 afterEach(() => { send.mockReset(); vi.unstubAllGlobals(); vi.unstubAllEnvs(); });
 
-it("posts the typed function body with cookies and gives rows their _id", async () => {
-  send.mockResolvedValue(Response.json({ assignment: { id: "a", creationTime: 2, dueAt: null }, submission: null,
-    files: [{ id: "b", name: "2026-12-01" }] }));
+it("posts the typed function body with cookies and returns the answer as sent", async () => {
+  const answer = { assignment: { id: "a", creationTime: 2, dueAt: null }, submission: null, files: [{ id: "b", name: "2026-12-01" }] };
+  send.mockResolvedValue(Response.json(answer));
   const data = await request(api.assignments.get, { id: "slug" });
   expect(send).toHaveBeenCalledWith("https://api.example.test/assignments/get", expect.objectContaining({
     method: "POST", credentials: "include", body: JSON.stringify({ id: "slug" }),
   }));
-  expect(data?.assignment).toMatchObject({ _id: "a", dueAt: null });
-  expect(data?.submission).toBeNull();
-  expect(data?.files[0]).toMatchObject({ _id: "b", name: "2026-12-01" });
+  expect(data).toEqual(answer);
 });
 
 it("keeps null, ordinary ids, and field errors distinct from transport failures", async () => {

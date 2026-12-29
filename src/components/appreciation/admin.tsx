@@ -49,7 +49,7 @@ function EmptyQueue({ status }: { status: QueueStatus }) {
 function PagedQueue({ status }: { status: QueueStatus }) {
   const queue = usePaginatedQuery(api.appreciations.queue, { status }, { initialNumItems: 12 });
   return <>
-    {queue.status === "LoadingFirstPage" ? <LoadingPanel label="Memuat kiriman…" /> : !queue.results.length ? <EmptyQueue status={status} /> : <div className="review-queue">{queue.results.map((record) => <ReviewCard key={`${record._id}:${record.revision}`} record={record} />)}</div>}
+    {queue.status === "LoadingFirstPage" ? <LoadingPanel label="Memuat kiriman…" /> : !queue.results.length ? <EmptyQueue status={status} /> : <div className="review-queue">{queue.results.map((record) => <ReviewCard key={`${record.id}:${record.revision}`} record={record} />)}</div>}
     {queue.status === "CanLoadMore" && <button className="button button-quiet app-load-more" onClick={() => queue.loadMore(12)}>Muat lainnya</button>}
     {queue.status === "LoadingMore" && <p role="status">Memuat kiriman…</p>}
   </>;
@@ -63,7 +63,7 @@ function FilteredQueue({ status, filter, onReset }: { status: QueueStatus; filte
     {/* With no match the empty state below says so; the line stays for screen readers, which hear it change. */}
     <p className={found.results.length ? "app-small" : "sr-only"} role="status">{found.results.length} kiriman cocok{found.truncated ? ` · hanya ${queueSearchLimits.scanned} kiriman ${statusLabels[status].toLowerCase()} terbaru yang diperiksa dan ${queueSearchLimits.results} hasil pertama yang ditampilkan` : ""}.</p>
     {!found.results.length ? <ListEmpty title="Tidak ada kiriman yang cocok." onReset={onReset}>Tidak ada kiriman {statusLabels[status].toLowerCase()} yang cocok{filter.search && <> dengan “{filter.search}”</>}{filter.level && ` di tingkat ${filter.level}`}. Periksa tab lain, atau hapus pencarian dan filter.</ListEmpty>
-      : <div className="review-queue">{found.results.map((record) => <ReviewCard key={`${record._id}:${record.revision}`} record={record} />)}</div>}
+      : <div className="review-queue">{found.results.map((record) => <ReviewCard key={`${record.id}:${record.revision}`} record={record} />)}</div>}
   </div>;
 }
 
@@ -73,7 +73,7 @@ function ReviewHistory({ id }: { id: string }) {
   const rows = useQuery(api.appreciations.history, open ? { id } : "skip");
   return <details className="review-history" onToggle={(event) => setOpen(event.currentTarget.open)}><summary>Riwayat tinjauan</summary>
     {!rows ? <p className="app-small" role="status">Memuat riwayat…</p> : !rows.length ? <p className="app-small">Belum ada tindak lanjut.</p>
-      : <ol>{rows.map((row) => <li key={row._id}><p className="app-small"><StatusBadge status={row.status} /> {dateLabel(row.createdAt)} · {row.reviewerName}</p>{row.note && <RichTextView json={row.noteDoc} text={row.note} plain={<p>{row.note}</p>} />}{row.postUrl && <a className="text-button" href={row.postUrl} target="_blank" rel="noopener noreferrer">Post Instagram <Arrow external /></a>}</li>)}</ol>}
+      : <ol>{rows.map((row) => <li key={row.id}><p className="app-small"><StatusBadge status={row.status} /> {dateLabel(row.createdAt)} · {row.reviewerName}</p>{row.note && <RichTextView json={row.noteDoc} text={row.note} plain={<p>{row.note}</p>} />}{row.postUrl && <a className="text-button" href={row.postUrl} target="_blank" rel="noopener noreferrer">Post Instagram <Arrow external /></a>}</li>)}</ol>}
   </details>;
 }
 
@@ -98,14 +98,14 @@ function ReviewCard({ record }: { record: QueueRow }) {
     // The editor is not a form control, so the browser no longer checks that a revision request has a note.
     if (action === "revision" && !note.note.trim()) { setError("Jelaskan apa yang perlu dilengkapi pengirim."); focusNote.current?.(); return; }
     setBusy(true); setError("");
-    try { await review({ id: record._id, revision: record.revision, status: action, ...note, postUrl }); }
+    try { await review({ id: record.id, revision: record.revision, status: action, ...note, postUrl }); }
     catch (error) { setError(readableError(error)); }
     finally { setBusy(false); }
   }
-  return <article className="app-panel review-card"><div className="app-record-top"><StatusBadge status={record.status} /><span className="app-small">{dateLabel(record.submittedAt ?? record.updatedAt)}</span></div><h2>{record.values.achievement}</h2><p>{record.values.fullName} · {record.values.eventName}</p><p className="app-small">Pengirim: {record.ownerName} ({record.ownerEmail}) · {record.values.level} · {record.values.campus}</p>{record.handlerName && <p className="app-small review-handler">Ditangani oleh {record.handlerName}</p>}<details><summary>Buka detail & dokumentasi</summary><RecordDetails record={record} /></details><ReviewHistory id={record._id} />
+  return <article className="app-panel review-card"><div className="app-record-top"><StatusBadge status={record.status} /><span className="app-small">{dateLabel(record.submittedAt ?? record.updatedAt)}</span></div><h2>{record.values.achievement}</h2><p>{record.values.fullName} · {record.values.eventName}</p><p className="app-small">Pengirim: {record.ownerName} ({record.ownerEmail}) · {record.values.level} · {record.values.campus}</p>{record.handlerName && <p className="app-small review-handler">Ditangani oleh {record.handlerName}</p>}<details><summary>Buka detail & dokumentasi</summary><RecordDetails record={record} /></details><ReviewHistory id={record.id} />
     {record.reviewNote && <RichTextView className="review-note" json={record.reviewNoteDoc} text={record.reviewNote} plain={<p className="review-note">{record.reviewNote}</p>} />}{record.postUrl && <a className="text-button" href={record.postUrl} target="_blank" rel="noopener noreferrer">Lihat post Instagram <Arrow external /></a>}
-    {canReview && <form className="review-form" onSubmit={(event) => { event.preventDefault(); void update(); }}><fieldset disabled={busy}><legend>Tindak lanjut kiriman</legend><Select id={`action-${record._id}`} label="Ubah status" value={action} onChange={setAction} disabled={busy} options={reviewActions} /><div className="app-field"><span className="dash-label" id={`note-${record._id}-label`}>Catatan untuk pengirim {action === "revision" ? "*" : "(opsional)"}</span>
-      <RichTextEditor id={`note-${record._id}`} labelledBy={`note-${record._id}-label`} initialDoc={seed} onChange={setEdited} disabled={busy} required={action === "revision"}
-        maxLength={1500} placeholder="Catatan ini bisa dilihat pengirim." focusRef={focusNote} toolbarLabel="Format catatan" /></div>{action === "published" && <div className="app-field"><label htmlFor={`post-${record._id}`}>Link postingan Instagram *</label><input id={`post-${record._id}`} type="url" required value={postUrl} onChange={(event) => setPostUrl(event.target.value)} placeholder="https://www.instagram.com/p/…" /><p className="field-hint">Isi setelah postingan terbit. Tombol ini hanya mencatat status, bukan memposting ke Instagram.</p></div>}{error && <p role="alert" className="field-error">{error}</p>}<button className="button button-blue" type="submit">{busy ? "Menyimpan…" : "Simpan tindak lanjut"}</button></fieldset></form>}
+    {canReview && <form className="review-form" onSubmit={(event) => { event.preventDefault(); void update(); }}><fieldset disabled={busy}><legend>Tindak lanjut kiriman</legend><Select id={`action-${record.id}`} label="Ubah status" value={action} onChange={setAction} disabled={busy} options={reviewActions} /><div className="app-field"><span className="dash-label" id={`note-${record.id}-label`}>Catatan untuk pengirim {action === "revision" ? "*" : "(opsional)"}</span>
+      <RichTextEditor id={`note-${record.id}`} labelledBy={`note-${record.id}-label`} initialDoc={seed} onChange={setEdited} disabled={busy} required={action === "revision"}
+        maxLength={1500} placeholder="Catatan ini bisa dilihat pengirim." focusRef={focusNote} toolbarLabel="Format catatan" /></div>{action === "published" && <div className="app-field"><label htmlFor={`post-${record.id}`}>Link postingan Instagram *</label><input id={`post-${record.id}`} type="url" required value={postUrl} onChange={(event) => setPostUrl(event.target.value)} placeholder="https://www.instagram.com/p/…" /><p className="field-hint">Isi setelah postingan terbit. Tombol ini hanya mencatat status, bukan memposting ke Instagram.</p></div>}{error && <p role="alert" className="field-error">{error}</p>}<button className="button button-blue" type="submit">{busy ? "Menyimpan…" : "Simpan tindak lanjut"}</button></fieldset></form>}
   </article>;
 }

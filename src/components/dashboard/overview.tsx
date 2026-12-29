@@ -35,8 +35,8 @@ function ProgramOverview() {
   if (!programs?.length) return null;
   return programs.map((program) => {
     const icon = catalyst.roles.find((role) => role.key === program.role.key)?.icon;
-    return <section key={program._id} aria-labelledby={`program-${program._id}`}>
-      <div className="app-section-heading"><div><p className="eyebrow">PROGRAM</p><h2 id={`program-${program._id}`}>{program.cohort.name}</h2></div></div>
+    return <section key={program.id} aria-labelledby={`program-${program.id}`}>
+      <div className="app-section-heading"><div><p className="eyebrow">PROGRAM</p><h2 id={`program-${program.id}`}>{program.cohort.name}</h2></div></div>
       <div className="app-panel dash-catalyst">
         <div className="dash-catalyst-role">{icon && <PixelIcon name={icon} size={28} />}<span><span className="app-small">Peranmu</span><strong>{program.role.name}</strong></span></div>
         <div><h3>Tim</h3>
@@ -47,7 +47,7 @@ function ProgramOverview() {
           </>}
         </div>
         <div><h3>Tugas yang dibuka</h3>
-          {program.tasks.length ? <ul className="dash-member-activity">{program.tasks.map((task) => <li key={task._id}>
+          {program.tasks.length ? <ul className="dash-member-activity">{program.tasks.map((task) => <li key={task.id}>
             <div><Link href={assignmentPath(task)}>{task.title}</Link><DueLabel dueAt={task.dueAt} now={now} open /></div>
             {task.revisionRequestedAt !== null ? <span className="app-status dash-status" data-status="revision">Revisi diminta</span> : task.kind === "flag" ? <SolveBadge points={task.points} /> : <SubmissionBadge submittedAt={task.submittedAt} late={task.late} />}
           </li>)}</ul> : <p className="app-small">Belum ada tugas yang dibuka untuk peranmu.</p>}
@@ -75,10 +75,10 @@ function MemberOverview() {
       <div><dt>Belum dikumpulkan</dt><dd>{pending.length}</dd></div>
       <div><dt>Sudah dikumpulkan</dt><dd>{assignments.filter((item) => item.submittedAt).length}</dd></div>
     </dl>
-    {revisions.length > 0 && <p className="app-notice">Revisi diminta untuk {revisions.map((item, index) => <span key={item._id}>{index ? ", " : ""}<Link href={assignmentPath(item)}>{item.title}</Link></span>)}. Perbaiki kirimanmu, lalu kirim lagi.</p>}
+    {revisions.length > 0 && <p className="app-notice">Revisi diminta untuk {revisions.map((item, index) => <span key={item.id}>{index ? ", " : ""}<Link href={assignmentPath(item)}>{item.title}</Link></span>)}. Perbaiki kirimanmu, lalu kirim lagi.</p>}
     {overdue.length > 0 && <p className="app-notice">{overdue.length} tugas sudah lewat tenggat tetapi masih dibuka. Kiriman tetap diterima dan akan ditandai terlambat.</p>}
     <section aria-labelledby="next-title"><div className="app-section-heading"><div><p className="eyebrow">BERIKUTNYA</p><h2 id="next-title">Tenggat terdekat</h2></div><Link className="text-button" href="/dashboard/tugas">Semua tugas <Arrow /></Link></div>
-      {next.length ? <div className="dash-card-grid">{next.map((item) => <article className="app-record" key={item._id}><div className="app-record-top">{item.kind === "flag" ? <SolveBadge points={item.points} /> : <SubmissionBadge submittedAt={item.submittedAt} late={item.late} />}</div><h3><Link href={assignmentPath(item)}>{item.title}</Link></h3><DueLabel dueAt={item.dueAt} now={now} open /></article>)}</div>
+      {next.length ? <div className="dash-card-grid">{next.map((item) => <article className="app-record" key={item.id}><div className="app-record-top">{item.kind === "flag" ? <SolveBadge points={item.points} /> : <SubmissionBadge submittedAt={item.submittedAt} late={item.late} />}</div><h3><Link href={assignmentPath(item)}>{item.title}</Link></h3><DueLabel dueAt={item.dueAt} now={now} open /></article>)}</div>
         : <div className="app-empty"><PixelSpark /><h3>Tidak ada tenggat yang menunggu.</h3><p>{!open.length ? "Belum ada tugas yang dibuka. Tugas baru akan muncul di sini." : undated ? `${undated} tugas yang belum kamu kumpulkan tidak punya tenggat. Kerjakan kapan saja selama tugasnya masih dibuka.` : "Semua tugas yang dibuka sudah kamu kumpulkan. Mantap!"}</p></div>}
     </section>
   </>;
@@ -96,7 +96,7 @@ function StaffOverview() {
     </dl>
     <div className="dash-actions"><Link className="button button-blue" href="/dashboard/tugas/baru">Buat tugas <PixelIcon name="plus" size={18} /></Link><Link className="button button-quiet" href="/dashboard/anggota">Kelola anggota</Link></div>
     <section aria-labelledby="recent-title"><div className="app-section-heading"><div><p className="eyebrow">TERBARU</p><h2 id="recent-title">Tugas yang diperbarui</h2></div><Link className="text-button" href="/dashboard/tugas">Semua tugas <Arrow /></Link></div>
-      {recent.status === "LoadingFirstPage" ? <LoadingPanel label="Memuat tugas…" /> : recent.results.length ? <div className="dash-card-grid">{recent.results.map((item) => <article className="app-record" key={item._id}><div className="app-record-top"><AssignmentStatusBadge status={item.status} /><span className="app-small">{item.submissionCount} kiriman{item.lateCount ? ` · ${item.lateCount} terlambat` : ""}</span></div><h3><Link href={assignmentPath(item)}>{item.title}</Link></h3><DueLabel dueAt={item.dueAt} now={now} open={item.status === "published"} /></article>)}</div>
+      {recent.status === "LoadingFirstPage" ? <LoadingPanel label="Memuat tugas…" /> : recent.results.length ? <div className="dash-card-grid">{recent.results.map((item) => <article className="app-record" key={item.id}><div className="app-record-top"><AssignmentStatusBadge status={item.status} /><span className="app-small">{item.submissionCount} kiriman{item.lateCount ? ` · ${item.lateCount} terlambat` : ""}</span></div><h3><Link href={assignmentPath(item)}>{item.title}</Link></h3><DueLabel dueAt={item.dueAt} now={now} open={item.status === "published"} /></article>)}</div>
         : <div className="app-empty"><PixelSpark /><h3>Belum ada tugas.</h3><p>Buat tugas pertama. Simpan sebagai draft dulu atau langsung buka untuk member.</p><Link className="text-button" href="/dashboard/tugas/baru">Buat tugas <Arrow /></Link></div>}
     </section>
   </>;

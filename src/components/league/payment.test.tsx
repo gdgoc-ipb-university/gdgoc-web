@@ -23,16 +23,16 @@ vi.mock("@/lib/backend/hooks", () => ({
 const now = Date.parse("2026-12-10T10:00:00+07:00");
 const minute = 60000;
 const profile = { fullName: "Rania Putri", institutionKind: "campus", campus: "IPB University", studyProgram: "Ilmu Komputer" } as const;
-const member = (id: string, name: string, extra: object = {}) => ({ _id: id, name, captain: false, you: false, joinedAt: 1, profile: true, ...extra });
+const member = (id: string, name: string, extra: object = {}) => ({ id, name, captain: false, you: false, joinedAt: 1, profile: true, ...extra });
 const lock = { wave: "early", price: 150000, payBy: Date.parse("2026-12-12T23:59:59.999+07:00"), lockedAt: Date.parse("2026-12-08T09:30:00+07:00") };
 const team = {
-  _id: "t1", name: "Tim Hujan", track: "software", trackName: "Software Development", captain: true, inviteCode: "ABCD2345", trackLocked: false, accepted: false, withdrawnAt: null, works: { submittedAt: null, changed: false }, documents: { needed: 6, accepted: 0, waiting: 6, again: 0, missing: 0, complete: false, submitted: true },
+  id: "t1", name: "Tim Hujan", track: "software", trackName: "Software Development", captain: true, inviteCode: "ABCD2345", trackLocked: false, accepted: false, withdrawnAt: null, works: { submittedAt: null, changed: false }, documents: { needed: 6, accepted: 0, waiting: 6, again: 0, missing: 0, complete: false, submitted: true },
   standing: "complete", size: { min: 2, max: 4 }, lock, registration: null, paid: null,
   members: [member("m1", "Rania Putri", { captain: true, you: true }), member("m2", "Bima Sakti")],
 };
 const mine = (extra: object = {}, teamExtra: object = {}) => ({ eligible: true as const, openEarly: false, paymentConfigured: true, paymentTest: false, member: false, profile, team: { ...team, ...teamExtra }, ...extra });
 const attempt = (extra: object = {}) => ({
-  _id: "p1", status: "pending", method: "qris", bank: null, amount: 154959, price: 150000, fee: 4959, reference: "TL23456789ABCDEFGHJK", qrCode: "00020101021226670016COM.NOBUBANK.WWW01189360050300000898240214TL23456789ABCD0303UMI51440014ID.CO.QRIS.WWW0215ID20232921359410303UMI5204541153033605406150000.005802ID5912GDGOC IPB6005BOGOR6304A1B2",
+  id: "p1", status: "pending", method: "qris", bank: null, amount: 154959, price: 150000, fee: 4959, reference: "TL23456789ABCDEFGHJK", qrCode: "00020101021226670016COM.NOBUBANK.WWW01189360050300000898240214TL23456789ABCD0303UMI51440014ID.CO.QRIS.WWW0215ID20232921359410303UMI5204541153033605406150000.005802ID5912GDGOC IPB6005BOGOR6304A1B2",
   vaNumber: null, expiresAt: now + 45 * minute, createdAt: now - 15 * minute, paidAt: null, ...extra,
 });
 function show(data: ReturnType<typeof mine>, current: unknown = null) {

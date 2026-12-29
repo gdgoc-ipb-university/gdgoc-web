@@ -62,8 +62,8 @@ export function DocumentDownload({ documentId, label }: { documentId: string; la
 export function DocumentsBoard({ documents, canUpload, closed }: { documents: Documents; canUpload: boolean; closed: boolean }) {
   return <div className="league-docs">{documents.members.map((member) => {
     const done = member.documents.filter((item) => item.review === "accepted").length;
-    return <section className="league-docs-member" key={member._id} aria-labelledby={`league-docs-${member._id}`}>
-      <h3 id={`league-docs-${member._id}`}>{member.name}{member.you && " (kamu)"}{member.captain && " · kapten"}</h3>
+    return <section className="league-docs-member" key={member.id} aria-labelledby={`league-docs-${member.id}`}>
+      <h3 id={`league-docs-${member.id}`}>{member.name}{member.you && " (kamu)"}{member.captain && " · kapten"}</h3>
       <p className="app-small">{done} dari {member.documents.length} dokumen diterima.</p>
       <ul>{leagueDocuments.kinds.map((kind) => {
         const item = member.documents.find((entry) => entry.kind === kind.key)!;
@@ -91,7 +91,7 @@ function DocumentItem({ kind, member, item, canUpload, locked, ready, closed, to
   const [note, setNote] = useState("");
   const active = useRef<AbortController | null>(null);
   useEffect(() => () => active.current?.abort(), []);
-  const id = `league-doc-${member._id}-${kind.key}`;
+  const id = `league-doc-${member.id}-${kind.key}`;
   const busy = progress !== null || deleting || preparing;
   const what = `${kind.label} untuk ${member.name}`;
 
@@ -129,7 +129,7 @@ function DocumentItem({ kind, member, item, canUpload, locked, ready, closed, to
     let keep = false;
     try {
       if (!sent) {
-        const args = { memberId: member._id, kind: kind.key, name: chosen.name, type, size: chosen.size };
+        const args = { memberId: member.id, kind: kind.key, name: chosen.name, type, size: chosen.size };
         for (let renewed = false; ; renewed = true) {
           const grant = await uploadStep(() => request(args), signal, setWaiting);
           try {

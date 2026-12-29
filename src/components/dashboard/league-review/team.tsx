@@ -45,7 +45,7 @@ function ReviewTeam({ code }: { code: string }) {
   if (!can(viewer, "league.documents.review")) return <NoAccess permission="league.documents.review" />;
   if (team === undefined) return <>{back()}<LoadingPanel label="Memuat dokumen tim…" /></>;
   if (team === null) return <>{back()}<div className="app-empty"><h1>Tim tidak ditemukan.</h1><p>Kode {code.toUpperCase()} tidak cocok dengan tim musim ini. Periksa kodenya, atau cari tim dari daftar.</p></div></>;
-  return <>{back(team.name)}<TeamReview key={team._id} team={team} /></>;
+  return <>{back(team.name)}<TeamReview key={team.id} team={team} /></>;
 }
 
 function TeamReview({ team }: { team: Team }) {
@@ -66,8 +66,8 @@ function TeamReview({ team }: { team: Team }) {
   const nextLink = useRef<HTMLAnchorElement>(null);
 
   const canDecide = !team.own && !team.withdrawnAt;
-  const entries: Entry[] = team.members.flatMap((member) => member.documents.map((item) => ({ id: `${member._id}:${item.kind}`, member, item })));
-  const reviewOf = (entry: Entry): DocumentReview | "missing" => entry.item.file ? decided[entry.item.file._id] ?? entry.item.file.review : "missing";
+  const entries: Entry[] = team.members.flatMap((member) => member.documents.map((item) => ({ id: `${member.id}:${item.kind}`, member, item })));
+  const reviewOf = (entry: Entry): DocumentReview | "missing" => entry.item.file ? decided[entry.item.file.id] ?? entry.item.file.review : "missing";
   const name = (entry: Entry) => `${entry.item.label} · ${entry.member.name}`;
 
   function focus(id: string | null) {
@@ -78,7 +78,7 @@ function TeamReview({ team }: { team: Team }) {
   function moveOn(from: string, also: Record<string, DocumentReview>) {
     const index = entries.findIndex((entry) => entry.id === from);
     const order = [...entries.slice(index + 1), ...entries.slice(0, index)];
-    const next = order.find((entry) => entry.item.file && (also[entry.item.file._id] ?? decided[entry.item.file._id] ?? entry.item.file.review) === "waiting");
+    const next = order.find((entry) => entry.item.file && (also[entry.item.file.id] ?? decided[entry.item.file.id] ?? entry.item.file.review) === "waiting");
     focus(next?.id ?? null);
   }
 
@@ -88,8 +88,8 @@ function TeamReview({ team }: { team: Team }) {
     if (decision === "again" && !reason?.trim()) { setErrors({ ...errors, [entry.id]: "Tulis alasan supaya tim tahu apa yang perlu diperbaiki." }); return; }
     setBusy(entry.id); setErrors({ ...errors, [entry.id]: "" });
     try {
-      await decide({ documentId: file._id, decision: decision === "accepted" ? "accepted" : "again", ...(decision === "again" ? { reason } : {}) });
-      const also = { ...decided, [file._id]: decision };
+      await decide({ documentId: file.id, decision: decision === "accepted" ? "accepted" : "again", ...(decision === "again" ? { reason } : {}) });
+      const also = { ...decided, [file.id]: decision };
       setDecided(also); setAsking(null); setPreviewing(null);
       setSaid(`${decision === "accepted" ? "Diterima" : "Diminta ulang"}: ${name(entry)}.`);
       reload();
@@ -98,9 +98,9 @@ function TeamReview({ team }: { team: Team }) {
   }
 
   /** The documents still waiting: the whole team's, or one member's. */
-  const waitingEntries = (member?: Member) => entries.filter((entry) => entry.item.file && reviewOf(entry) === "waiting" && (!member || entry.member._id === member._id));
+  const waitingEntries = (member?: Member) => entries.filter((entry) => entry.item.file && reviewOf(entry) === "waiting" && (!member || entry.member.id === member.id));
   /** Where a batch's busy state and its error show: under the team's header, or under the member's name. */
-  const batchKey = (member: Member | null) => member ? `member:${member._id}` : "team";
+  const batchKey = (member: Member | null) => member ? `member:${member.id}` : "team";
 
   /**
    * "Terima semua" for the team or one member: accepts the documents the confirmation counted, one `decide` each and one
@@ -114,7 +114,7 @@ function TeamReview({ team }: { team: Team }) {
     const done: Record<string, DocumentReview> = {};
     let failed = 0, reason = "";
     for (const entry of counted) {
-      try { await decide({ documentId: entry.item.file!._id, decision: "accepted" }); done[entry.item.file!._id] = "accepted"; }
+      try { await decide({ documentId: entry.item.file!.id, decision: "accepted" }); done[entry.item.file!.id] = "accepted"; }
       catch (cause) { failed += 1; reason ||= readableError(cause); }
     }
     const accepted = counted.length - failed;
@@ -172,11 +172,11 @@ function TeamReview({ team }: { team: Team }) {
     <p className="sr-only" role="status">{said}</p>
 
     {team.members.map((member) => {
-      const waiting = member.documents.filter((item) => item.file && (decided[item.file._id] ?? item.file.review) === "waiting").length;
-      const memberKey = `member:${member._id}`;
-      return <section key={member._id} className="app-panel dash-review-member" aria-labelledby={`member-${member._id}`}>
+      const waiting = member.documents.filter((item) => item.file && (decided[item.file.id] ?? item.file.review) === "waiting").length;
+      const memberKey = `member:${member.id}`;
+      return <section key={member.id} className="app-panel dash-review-member" aria-labelledby={`member-${member.id}`}>
         <div className="dash-review-member-head">
-          <h2 id={`member-${member._id}`}>{member.name}{member.you && <span className="app-small"> (kamu)</span>}</h2>
+          <h2 id={`member-${member.id}`}>{member.name}{member.you && <span className="app-small"> (kamu)</span>}</h2>
           {member.captain && <span className="app-status">Kapten</span>}
           {member.memberPage && <Link className="text-button" href={memberPath(member.ownerId)}>Halaman anggota</Link>}
           {canDecide && waiting > 0 && <button type="button" className="button button-quiet dash-review-all" disabled={busy !== null} aria-label={`Terima semua (${waiting}) milik ${member.name}`} onClick={() => setBatch({ entries: waitingEntries(member), member })}>
@@ -184,7 +184,7 @@ function TeamReview({ team }: { team: Team }) {
         </div>
         {errors[memberKey] && <p className="field-error" role="alert">{errors[memberKey]}</p>}
         <ul className="dash-review-docs">{member.documents.map((item) => {
-          const entry = { id: `${member._id}:${item.kind}`, member, item };
+          const entry = { id: `${member.id}:${item.kind}`, member, item };
           return <DocumentRow key={entry.id} entry={entry} review={reviewOf(entry)} active={active === entry.id} canDecide={canDecide} busy={busy === entry.id} error={errors[entry.id] ?? ""}
             asking={asking === entry.id} rowRef={(element) => { if (element) rows.current.set(entry.id, element); else rows.current.delete(entry.id); }}
             onFocus={() => setActive(entry.id)} onPreview={() => setPreviewing(entry)} onAccept={() => void send(entry, "accepted")}
@@ -196,7 +196,7 @@ function TeamReview({ team }: { team: Team }) {
     {papers.length > 0 && <section className="app-panel dash-review-papers" aria-labelledby="review-papers">
       <h2 id="review-papers">Surat pengunduran diri</h2>
       <p className="app-small">Staf memutuskan surat ini di halaman Tech League.</p>
-      <ul>{papers.map((paper) => <li key={paper._id}>
+      <ul>{papers.map((paper) => <li key={paper.id}>
         <span>{paper.kind === "removal" ? `Kapten mengeluarkan anggota · ${paper.target ?? "anggota"}` : paper.kind === "member" ? `${leagueWithdrawals.member.label} · ${paper.member}` : leagueWithdrawals.team.label}</span>
         <span className="app-status dash-status" data-status={paper.state === "waiting" ? "missing" : paper.state === "confirmed" ? "done" : "closed"}>{withdrawalLabels[paper.state]}</span>
         <span className="app-small">{dateLabel(paper.decidedAt ?? paper.askedAt)}{paper.reason && ` · ${paper.reason}`}</span>
@@ -209,7 +209,7 @@ function TeamReview({ team }: { team: Team }) {
     </div>
     {batch && <ConfirmDialog open title={batch.member ? `Terima semua dokumen ${batch.member.name}?` : "Terima semua dokumen yang menunggu?"} confirmLabel={`Ya, terima ${batch.entries.length} dokumen`} busy={busy === batchKey(batch.member)} error=""
       onClose={() => setBatch(null)} onConfirm={() => void acceptBatch(batch)}
-      message={<>Kamu akan menerima {batch.entries.length} dokumen {batch.member ? `milik ${batch.member.name} di tim ${team.name}` : `dari ${new Set(batch.entries.map((entry) => entry.member._id)).size} anggota tim ${team.name}`} yang masih menunggu pemeriksaan. Dokumen yang diminta ulang dan yang belum diunggah tidak diubah. Setiap keputusan tercatat di riwayat akses atas namamu, dan tim melihat dokumennya terkunci sebagai diterima.</>} />}
+      message={<>Kamu akan menerima {batch.entries.length} dokumen {batch.member ? `milik ${batch.member.name} di tim ${team.name}` : `dari ${new Set(batch.entries.map((entry) => entry.member.id)).size} anggota tim ${team.name}`} yang masih menunggu pemeriksaan. Dokumen yang diminta ulang dan yang belum diunggah tidak diubah. Setiap keputusan tercatat di riwayat akses atas namamu, dan tim melihat dokumennya terkunci sebagai diterima.</>} />}
     {previewing?.item.file && <Preview entry={previewing} review={reviewOf(previewing)} canDecide={canDecide} busy={busy === previewing.id}
       onClose={() => { const id = previewing.id; setPreviewing(null); focus(id); }} onAccept={() => void send(previewing, "accepted")}
       onAsk={() => { setAsking(previewing.id); setPreviewing(null); }} />}
@@ -238,7 +238,7 @@ function DocumentRow({ entry, review, active, canDecide, busy, error, asking, ro
       <button type="button" className="button button-quiet" aria-label={`Lihat ${what}`} onClick={onPreview}><PixelIcon name="eye" size={18} />Lihat</button>
       {canDecide && review !== "accepted" && <button type="button" className="button button-blue" disabled={busy} aria-label={`Terima ${what}`} onClick={onAccept}>{busy ? "Menyimpan…" : "Terima"}</button>}
       {canDecide && <button type="button" className="text-button" disabled={busy} aria-label={`Minta ulang ${what}`} onClick={onAsk}>Minta ulang</button>}
-      <DocumentDownload documentId={file._id as string} label={what} />
+      <DocumentDownload documentId={file.id} label={what} />
     </div>}
     {file && asking && <AskAgain id={id} kind={item.kind} what={what} busy={busy} error={error} onCancel={onCancel} onSend={onSend} />}
     {error && !asking && <p className="field-error" role="alert">{error}</p>}
@@ -274,9 +274,9 @@ function Preview({ entry, review, canDecide, busy, onClose, onAccept, onAsk }: {
   const [error, setError] = useState("");
   useEffect(() => {
     let current = true;
-    open({ documentId: file._id as string, preview: true }).then((address) => { if (current) setUrl(address); }, (cause: unknown) => { if (current) setError(readableError(cause)); });
+    open({ documentId: file.id, preview: true }).then((address) => { if (current) setUrl(address); }, (cause: unknown) => { if (current) setError(readableError(cause)); });
     return () => { current = false; };
-  }, [open, file._id]);
+  }, [open, file.id]);
   const what = `${entry.item.label} · ${entry.member.name}`;
   return <DashboardDialog open onClose={onClose} title={what} wide>
     <DialogContent>

@@ -40,24 +40,24 @@ type Door = NonNullable<Extract<Result, { gatherings?: unknown }>["gatherings"]>
  */
 function DoorCheckIn({ token, name, doors }: { token: string; name: string; doors: Door[] }) {
   const checkIn = useMutation(api.gatherings.checkIn);
-  const [chosen, setChosen] = useState(doors.length === 1 ? doors[0]._id : "");
+  const [chosen, setChosen] = useState(doors.length === 1 ? doors[0].id : "");
   const [outside, setOutside] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  const door = doors.find((item) => item._id === chosen);
+  const door = doors.find((item) => item.id === chosen);
   async function record(allowOutside: boolean) {
     if (!door) return;
     setBusy(true); setError("");
     try {
-      const result = await checkIn({ id: door._id, token, allowOutside });
+      const result = await checkIn({ id: door.id, token, allowOutside });
       setOutside(result.result === "outside");
     } catch (cause) { setError(readableError(cause)); } finally { setBusy(false); }
   }
   return <section className="card-check-door" aria-labelledby="door-title">
     <h2 id="door-title">Catat kehadiran</h2>
     {doors.length > 1
-      ? <fieldset disabled={busy}><legend>Kegiatan hari ini</legend>{doors.map((item) => <label key={item._id} className="card-check-option">
-        <input type="radio" name="gathering" value={item._id} checked={chosen === item._id} onChange={() => { setChosen(item._id); setOutside(false); setError(""); }} />
+      ? <fieldset disabled={busy}><legend>Kegiatan hari ini</legend>{doors.map((item) => <label key={item.id} className="card-check-option">
+        <input type="radio" name="gathering" value={item.id} checked={chosen === item.id} onChange={() => { setChosen(item.id); setOutside(false); setError(""); }} />
         <span><strong>{item.title}</strong><small>{item.venue}{item.checkedInAt !== null ? ` · hadir ${clockLabel(item.checkedInAt)}` : ""}</small></span>
       </label>)}</fieldset>
       : <p><strong>{doors[0].title}</strong> · {doors[0].venue}</p>}

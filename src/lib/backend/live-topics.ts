@@ -4,11 +4,8 @@ function isRow(value: unknown): value is Record<string, unknown> {
   return value !== null && typeof value === "object";
 }
 
-// The API sends id; the web adapter exposes the same value as _id.
 function rowId(row: unknown) {
-  if (!isRow(row)) return;
-  const id = row._id ?? row.id;
-  return typeof id === "string" ? id : undefined;
+  return isRow(row) && typeof row.id === "string" ? row.id : undefined;
 }
 
 /** Only reads named by /live producers. The four league `current` results omit the team ID; use league.mine's. */

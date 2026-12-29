@@ -6,7 +6,7 @@ import { LeagueReviewTeam } from "./team";
 
 // One team's documents for a reviewer (#681), against a fake backend.
 const at = Date.parse("2026-12-09T08:00:00+07:00");
-const file = (id: string, review: string, extra: object = {}) => ({ _id: id, name: `${id}.jpg`, size: 734_003, format: "jpg", review, reason: null, uploadedAt: at, reviewedAt: null, reviewedBy: null, ...extra });
+const file = (id: string, review: string, extra: object = {}) => ({ id, name: `${id}.jpg`, size: 734_003, format: "jpg", review, reason: null, uploadedAt: at, reviewedAt: null, reviewedBy: null, ...extra });
 const docs = (files: [object | null, object | null, object | null]) => [
   { kind: "pelajar", label: "Bukti pelajar atau mahasiswa aktif", file: files[0] },
   { kind: "instagram", label: "Bukti mengikuti Instagram @gdgoc.ipb", file: files[1] },
@@ -14,15 +14,15 @@ const docs = (files: [object | null, object | null, object | null]) => [
 ];
 function teamData(extra: object = {}) {
   return {
-    _id: "team1", name: "Garuda Works", code: "K7M2Q9XA", trackName: "Software Development", captainless: false, withdrawnAt: null, paid: true, accepted: false,
+    id: "team1", name: "Garuda Works", code: "K7M2Q9XA", trackName: "Software Development", captainless: false, withdrawnAt: null, paid: true, accepted: false,
     progress: { needed: 6, accepted: 1, waiting: 3, again: 1, missing: 1, complete: false, submitted: false }, state: "waiting", own: false, next: "ZZZ999",
     members: [
-      { _id: "m1", ownerId: "u1", name: "Bima Sakti", captain: true, you: false, memberPage: false, documents: docs([file("d1", "waiting"), file("d2", "accepted", { reviewedBy: "Aldio", reviewedAt: at }), file("d3", "waiting")]) },
-      { _id: "m2", ownerId: "u2", name: "Citra Lestari", captain: false, you: false, memberPage: false, documents: docs([file("d4", "again", { reason: "Buram." }), null, file("d6", "waiting")]) },
+      { id: "m1", ownerId: "u1", name: "Bima Sakti", captain: true, you: false, memberPage: false, documents: docs([file("d1", "waiting"), file("d2", "accepted", { reviewedBy: "Aldio", reviewedAt: at }), file("d3", "waiting")]) },
+      { id: "m2", ownerId: "u2", name: "Citra Lestari", captain: false, you: false, memberPage: false, documents: docs([file("d4", "again", { reason: "Buram." }), null, file("d6", "waiting")]) },
     ],
     papers: [
-      { _id: "w1", kind: "member", state: "waiting", member: "Citra Lestari", target: null, askedAt: at, decidedAt: null, reason: null },
-      { _id: "w2", kind: "removal", state: "refused", member: "Bima Sakti", target: "Citra Lestari", askedAt: at, decidedAt: at, reason: "Belum ada bukti." },
+      { id: "w1", kind: "member", state: "waiting", member: "Citra Lestari", target: null, askedAt: at, decidedAt: null, reason: null },
+      { id: "w2", kind: "removal", state: "refused", member: "Bima Sakti", target: "Citra Lestari", askedAt: at, decidedAt: at, reason: "Belum ada bukti." },
     ],
     ...extra,
   };

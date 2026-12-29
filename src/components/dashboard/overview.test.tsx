@@ -8,9 +8,9 @@ import { keysFor } from "./viewer.testing";
 // The member overview against a fake backend: `cohorts.mine` is what the signed-in member's enrolment returns (#106).
 const day = 86400000;
 const now = Date.now();
-const task = (id: string, title: string, dueAt: number | null, extra: object = {}) => ({ _id: id, slug: id, title, dueAt, submittedAt: null, late: false, revisionRequestedAt: null, ...extra });
+const task = (id: string, title: string, dueAt: number | null, extra: object = {}) => ({ id, slug: id, title, dueAt, submittedAt: null, late: false, revisionRequestedAt: null, ...extra });
 const hacker = {
-  _id: "e1", cohort: { name: "GDGoC Catalyst 2026/27", slug: "catalyst-2026" }, role: { key: "hacker", name: "Hacker" },
+  id: "e1", cohort: { name: "GDGoC Catalyst 2026/27", slug: "catalyst-2026" }, role: { key: "hacker", name: "Hacker" },
   team: { name: "Tim Kopi", teammates: [{ name: "Citra Dewi", role: "Hipster" }, { name: "Fina Rahma", role: "Hustler" }] },
   tasks: [task("tugas-sesi-1", "Tugas sesi 1", now + 2 * day, { submittedAt: now - day }), task("tugas-hacker", "Setup repositori", now + 5 * day)],
 };
@@ -21,7 +21,7 @@ vi.mock("@/lib/backend/hooks", () => ({
   usePaginatedQuery: () => ({ status: "Exhausted", results: [], loadMore: () => {} }),
 }));
 
-const viewer: DashboardViewer = { id: "me" as DashboardViewer["id"], name: "Budi Santoso", email: "budi@example.com", role: "member", active: true, onboarded: true, permissions: keysFor("member"), roles: [], memberType: "member", division: null, tagConfirmed: false, campus: "", studyProgram: "", instagram: "", doorHelper: false, photo: null, photoUploaded: false };
+const viewer: DashboardViewer = { id: "me", name: "Budi Santoso", email: "budi@example.com", role: "member", active: true, onboarded: true, permissions: keysFor("member"), roles: [], memberType: "member", division: null, tagConfirmed: false, campus: "", studyProgram: "", instagram: "", doorHelper: false, photo: null, photoUploaded: false };
 const show = (programs: unknown[], list: unknown[] = []) => { mine = programs; assignments = list; return render(<ViewerContext.Provider value={viewer}><DashboardOverview /></ViewerContext.Provider>); };
 const card = () => screen.getByRole("region", { name: "GDGoC Catalyst 2026/27" });
 

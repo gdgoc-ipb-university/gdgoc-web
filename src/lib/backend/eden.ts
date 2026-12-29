@@ -19,19 +19,10 @@ export function unwrap<T>(result: Result<T>): T {
   throw Object.assign(data instanceof Error ? data : new Error("API request failed"), { status });
 }
 
-/** Pages still read a row's `id` as `_id` (`WithId` in api.ts). */
-function withIds<T>(value: T): T {
-  if (!value || typeof value !== "object") return value;
-  const row = value as { id?: unknown; _id?: unknown };
-  if (typeof row.id === "string") row._id ??= row.id;
-  Object.values(value).forEach(withIds);
-  return value;
-}
-
 type Post = { post(body: unknown, options: { fetch?: RequestInit }): Promise<Result<unknown>> };
 
 export async function request<Args, Answer>(endpoint: Endpoint<Args, Answer>, args: NoInfer<Args>, init?: RequestInit): Promise<Answer> {
   const [module, name] = endpoint.split(":");
   const routes = eden() as unknown as Record<string, Record<string, Post>>;
-  return withIds(unwrap(await routes[module][name].post(args, { fetch: init }))) as Answer;
+  return unwrap(await routes[module][name].post(args, { fetch: init })) as Answer;
 }

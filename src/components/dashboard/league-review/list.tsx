@@ -118,7 +118,7 @@ function ReviewList() {
               <th scope="col">Menunggu</th>
               <th scope="col">Pendaftaran</th>
             </tr></thead>
-            <tbody>{data.rows.map((row) => <TeamRow key={row._id} row={row} now={now} />)}</tbody>
+            <tbody>{data.rows.map((row) => <TeamRow key={row.id} row={row} now={now} />)}</tbody>
           </table>
         </div>
         <Pagination label="Halaman tim" noun="tim" page={data.page} pageCount={data.pageCount} pageSize={data.pageSize} total={data.total}

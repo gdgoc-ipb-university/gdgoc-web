@@ -7,11 +7,11 @@ import { LeagueTeamArea } from "./team";
 // The league's team area against a fake backend.
 const code = "ABCD2345";
 const team = {
-  _id: "t1", name: "Tim Hujan", track: "software", trackName: "Software Development", captain: true, inviteCode: code,
+  id: "t1", name: "Tim Hujan", track: "software", trackName: "Software Development", captain: true, inviteCode: code,
   trackLocked: false, accepted: false, withdrawnAt: null, works: { submittedAt: null, changed: false }, documents: { needed: 6, accepted: 0, waiting: 6, again: 0, missing: 0, complete: false, submitted: true }, standing: "complete", size: { min: 2, max: 4 },
   members: [
-    { _id: "m1", name: "Rania Putri", captain: true, you: true, joinedAt: 1, profile: true },
-    { _id: "m2", name: "Bima Sakti", captain: false, you: false, joinedAt: 2, profile: true },
+    { id: "m1", name: "Rania Putri", captain: true, you: true, joinedAt: 1, profile: true },
+    { id: "m2", name: "Bima Sakti", captain: false, you: false, joinedAt: 2, profile: true },
   ],
 };
 const invite = { name: "Tim Hujan", trackName: "Software Development", captain: "Rania Putri", members: 2, max: 4, full: false, joined: false, otherTeam: null };
@@ -119,7 +119,7 @@ describe("league team area", () => {
     expect(screen.getByRole("button", { name: "Salin tautan" })).toBeTruthy();
     cleanup();
 
-    const full = [...team.members, { ...team.members[1], _id: "m3", name: "Sari Dewi" }, { ...team.members[1], _id: "m4", name: "Joko Anwar" }];
+    const full = [...team.members, { ...team.members[1], id: "m3", name: "Sari Dewi" }, { ...team.members[1], id: "m4", name: "Joko Anwar" }];
     queries["league:mine"] = { eligible: true, team: { ...team, members: full } };
     render(<LeagueTeamArea invite={null} onInvite={() => {}} registration="open" />);
     expect(screen.getByText(/Tim sudah penuh/)).toBeTruthy();

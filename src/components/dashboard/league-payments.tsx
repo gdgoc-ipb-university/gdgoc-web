@@ -18,7 +18,7 @@ import { ListEmpty, ListSearch, StateTabs, useListParams, useServerPage } from "
 import { STAFF_RELOAD_MS, useLoadedQuery } from "./loaded-query";
 
 /** The team "Tandai lunas" marks, or "Perpanjang batas bayar" extends, from the Tim tab. */
-type Team = Pick<Answer<typeof api.leagueStaff.teams>["rows"][number], "_id" | "name" | "lock">;
+type Team = Pick<Answer<typeof api.leagueStaff.teams>["rows"][number], "id" | "name" | "lock">;
 const statusTone: Record<PaymentStatus, string> = { claimed: "missing", pending: "missing", paid: "done", expired: "closed", failed: "late" };
 // The page's `?tab=` is in the spec so the list's own links keep the Pembayaran tab open.
 const spec: ListSpec<{ tab: StaffTab; status: PaymentFilter }> = { tab: staffTabs, status: paymentFilters };
@@ -76,7 +76,7 @@ export function LeaguePayments() {
       <h3>Perlu dicek ({unmatched.length + twice.length})</h3>
       {unmatched.length > 0 && <p>Ngonlenin melaporkan pembayaran lunas ini, tetapi tidak cocok dengan percobaan mana pun atau jumlahnya berbeda. Cek di dasbor Ngonlenin, lalu tandai tim yang membayar dengan “Tandai lunas” beserta alasannya.</p>}
       {twice.length > 0 && <p>Tim ini membayar lebih dari sekali, misalnya kode yang kedaluwarsa tetap dibayar setelah ditandai lunas. Kembalikan kelebihannya secara manual.</p>}
-      <ul className="dash-league-preview">{twice.map((team) => <li key={team._id}>{team.name} <span className="dash-league-code">{team.code}</span> · dibayar dua kali, perlu refund manual</li>)}{unmatched.map((event) => <li key={event._id}>
+      <ul className="dash-league-preview">{twice.map((team) => <li key={team.id}>{team.name} <span className="dash-league-code">{team.code}</span> · dibayar dua kali, perlu refund manual</li>)}{unmatched.map((event) => <li key={event.id}>
         <span className="dash-league-code">{event.paymentTransactionId}</span> · {event.amount === null ? "jumlah tidak terbaca" : priceLabel(event.amount)} · diterima {dateLabel(event.receivedAt)}
         {event.outcome === "mismatch" ? ` · ${event.team?.name ?? "tim yang sudah dihapus"}, seharusnya ${priceLabel(event.expected)}` : " · tanpa percobaan"}
       </li>)}</ul>
@@ -94,7 +94,7 @@ export function LeaguePayments() {
             <table className="dash-table dash-table-cards" aria-busy={reloading}>
               <caption id="league-payments-caption" className="sr-only">Pembayaran Tech League, terbaru dulu</caption>
               <thead><tr><th scope="col">Tim</th><th scope="col">Jumlah</th><th scope="col">Cara bayar</th><th scope="col">Status</th><th scope="col">Waktu</th><th scope="col">ID Ngonlenin</th></tr></thead>
-              <tbody>{data.rows.map((row) => <tr key={row._id}>
+              <tbody>{data.rows.map((row) => <tr key={row.id}>
                 <th scope="row"><span className="dash-table-stack">{row.team?.name ?? "Tim yang sudah dihapus"}{row.team && <small className="dash-league-code">{row.team.code}</small>}</span></th>
                 <td data-label="Jumlah"><span className="dash-table-stack">{priceLabel(row.price)}<small>{row.fee ? `+ biaya layanan ${priceLabel(row.fee)} · ` : ""}{waveOf(row.wave).label}</small></span></td>
                 <td data-label="Cara bayar"><span className="dash-table-stack">{paymentMethodText(row)}<small className="dash-league-code dash-league-id">{row.reference}</small></span></td>
@@ -126,7 +126,7 @@ export function MarkPaid({ team, onDone }: { team: Team; onDone: () => void }) {
     if (!value) { setError("Isi jumlah yang diterima dalam rupiah."); return; }
     if (!reason.trim()) { setError("Tulis alasannya, misalnya bukti transfer yang diterima."); return; }
     setBusy(true); setError("");
-    try { await markPaid({ teamId: team._id, amount: value, reason }); onDone(); } catch (cause) { setError(readableError(cause)); setBusy(false); }
+    try { await markPaid({ teamId: team.id, amount: value, reason }); onDone(); } catch (cause) { setError(readableError(cause)); setBusy(false); }
   }
   return <>
     <DialogContent>
@@ -188,7 +188,7 @@ export function ExtendPayBy({ team, onDone }: { team: Team; onDone: () => void }
     if (count === null) { setError(extendDaysProblem); return; }
     if (!reason.trim()) { setError(extendReasonProblem); return; }
     setBusy(true); setError("");
-    try { await extend({ teamId: team._id, days: count, reason }); onDone(); } catch (cause) { setError(readableError(cause)); setBusy(false); }
+    try { await extend({ teamId: team.id, days: count, reason }); onDone(); } catch (cause) { setError(readableError(cause)); setBusy(false); }
   }
   return <>
     <DialogContent>
@@ -250,7 +250,7 @@ function ExtendAll({ busy, onBusy, onClose, onDone }: { busy: boolean; onBusy: (
     try {
       while (rest.length) {
         const batch = rest.slice(0, payByExtension.batch);
-        const answer = await extendAll({ teamIds: batch.map((team) => team._id), days: count, reason });
+        const answer = await extendAll({ teamIds: batch.map((team) => team.id), days: count, reason });
         done.extended += answer.extended; done.skipped += answer.skipped;
         rest = rest.slice(batch.length);
         setSaved(teams.length - rest.length);
@@ -283,7 +283,7 @@ function ExtendAll({ busy, onBusy, onClose, onDone }: { busy: boolean; onBusy: (
       <p className="dash-dialog-body">{teams.length} tim sudah menekan Daftar, belum lunas, dan belum mengundurkan diri{lapsed > 0 && `; ${lapsed} di antaranya sudah lewat batas`}. Batas bayar masing-masing diundur sebanyak hari yang sama, gelombang dan harganya tetap, dan setiap tim tercatat di riwayat akses dengan alasan ini.</p>
       <ExtendFields id="league-payby-all" days={days} reason={reason} busy={busy} onDays={setDays} onReason={setReason}>
         <ul className="dash-league-preview dash-payby-list" aria-label={`${teams.length} tim yang diperpanjang`}>
-          {teams.map((team) => <li key={team._id}><span>{team.name}</span>
+          {teams.map((team) => <li key={team.id}><span>{team.name}</span>
             <span className="dash-payby-change"><span data-late={team.payBy < now || undefined}>{dateLabel(team.payBy)}</span><PixelIcon name="arrow-right" size={14} className="dash-payby-arrow" /><span className="sr-only"> menjadi </span>{count === null ? "…" : <strong>{dateLabel(team.payBy + count * day)}</strong>}</span></li>)}
         </ul>
       </ExtendFields>

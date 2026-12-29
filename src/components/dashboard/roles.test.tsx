@@ -60,7 +60,7 @@ beforeEach(() => {
 });
 
 const owner: DashboardViewer = {
-  id: "me" as DashboardViewer["id"], name: "Saya", email: "me@example.com", role: "owner", active: true, onboarded: true, permissions: keysFor("owner"), roles: [],
+  id: "me", name: "Saya", email: "me@example.com", role: "owner", active: true, onboarded: true, permissions: keysFor("owner"), roles: [],
   memberType: null, division: null, tagConfirmed: false, campus: "", studyProgram: "", instagram: "", doorHelper: false, photo: null, photoUploaded: false,
 };
 /** A member whose roles give Admin's keys and `roles.manage`, so the keys Admin lacks stay locked. */

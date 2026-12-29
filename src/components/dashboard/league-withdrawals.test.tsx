@@ -9,7 +9,7 @@ import { LeagueWithdrawals } from "./league-withdrawals";
 
 // The staff's withdrawal requests (#589) against a fake backend.
 const row = (extra: object = {}) => ({
-  _id: "w1", kind: "member", state: "waiting", reason: null, askedAt: Date.parse("2026-12-20T10:00:00+07:00"), name: "pernyataan.pdf", size: 204_800, member: "Bima Sakti",
+  id: "w1", kind: "member", state: "waiting", reason: null, askedAt: Date.parse("2026-12-20T10:00:00+07:00"), name: "pernyataan.pdf", size: 204_800, member: "Bima Sakti",
   team: { name: "Tim Hujan", code: "K7M2Q9XA", trackName: "Software Development", paid: true, members: 3 }, decidedAt: null, decidedBy: null, ...extra,
 });
 type Row = ReturnType<typeof row> & { target?: string | null };
@@ -136,7 +136,7 @@ describe("Tech League withdrawals for staff", () => {
   });
 
   it("shows the requests by state with counts after the search, all in the URL (#685)", async () => {
-    rows = [row(), row({ _id: "w2", member: "Rania Putri", team: { ...row().team, name: "Tim Pelangi", code: "PLG12345" } }), row({ _id: "w3", state: "confirmed", decidedAt: 1, decidedBy: "Panitia Uji" })];
+    rows = [row(), row({ id: "w2", member: "Rania Putri", team: { ...row().team, name: "Tim Pelangi", code: "PLG12345" } }), row({ id: "w3", state: "confirmed", decidedAt: 1, decidedBy: "Panitia Uji" })];
     const { container } = render(<LeagueWithdrawals />);
     const tab = (name: RegExp) => screen.getByRole("button", { name });
     const headings = () => screen.getAllByRole("heading", { level: 3 }).map((heading) => heading.textContent);
@@ -178,7 +178,7 @@ describe("Tech League withdrawals for staff", () => {
   });
 
   it("asks the server for one page at a time, and follows it back from a page past the end (#787)", () => {
-    rows = Array.from({ length: 12 }, (_, index) => row({ _id: `w${index}`, member: `Anggota ${index + 1}` }));
+    rows = Array.from({ length: 12 }, (_, index) => row({ id: `w${index}`, member: `Anggota ${index + 1}` }));
     window.history.replaceState(null, "", "/dashboard/tech-league?tab=pengunduran&size=10&page=5");
     render(<LeagueWithdrawals />);
     expect(asked[0]).toEqual({ search: "", state: "all", page: 5, pageSize: 10 });

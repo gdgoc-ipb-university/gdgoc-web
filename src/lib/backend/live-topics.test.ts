@@ -18,22 +18,19 @@ describe("API change notices", () => {
   it("uses the resolved flag task ID for slugs and refreshes the staff list on the same attempt", () => {
     const notice = [{ topic: "challenge:task1", query: "assignments.get" }];
     const args = { id: "old-slug" };
-    for (const key of [{ id: "task1" }, { _id: "task1" }]) {
-      expect(liveTopics("assignments:get", args, { assignment: { ...key, kind: "flag" } }, "student")).toEqual(notice);
-    }
+    expect(liveTopics("assignments:get", args, { assignment: { id: "task1", kind: "flag" } }, "student")).toEqual(notice);
     expect(liveTopics("flags:solves", { id: "task1", page: 2 }, {}, "staff")).toEqual(notice);
-    expect(liveTopics("assignments:get", args, { assignment: { _id: "task2", kind: "submission" } }, "student")).toEqual([]);
+    expect(liveTopics("assignments:get", args, { assignment: { id: "task2", kind: "submission" } }, "student")).toEqual([]);
     expect(liveTopics("assignments:get", args, null, "student")).toEqual([]);
   });
 
   it("never mistakes a payment, member or withdrawal request for the participant's team", () => {
-    const team = { _id: "team1", members: [{ _id: "member1" }] };
+    const team = { id: "team1", members: [{ id: "member1" }] };
     const notice = [{ topic: "team:team1", query: "league.mine" }];
     expect(liveTopics("league:mine", {}, { team }, "member")).toEqual(notice);
-    expect(liveTopics("league:mine", {}, { team: { id: "team1" } }, "member")).toEqual(notice);
     expect(liveTopics("league:mine", {}, { team: null }, "member", "oldTeam")).toEqual([]);
-    expect(liveTopics("leaguePayments:current", {}, { _id: "attempt" }, "member")).toEqual([]);
-    expect(liveTopics("leagueWithdrawals:current", {}, { team: { _id: "request" } }, "member", team._id))
+    expect(liveTopics("leaguePayments:current", {}, { id: "attempt" }, "member")).toEqual([]);
+    expect(liveTopics("leagueWithdrawals:current", {}, { team: { id: "request" } }, "member", team.id))
       .toEqual([{ topic: "team:team1", query: "leagueWithdrawals.current" }]);
   });
 

@@ -152,7 +152,7 @@ function Teams({ list, removalsHref, manages }: { list: List; removalsHref: stri
           <table className="dash-table dash-table-cards dash-league-table" aria-busy={reloading}>
             <caption id="league-caption" className="sr-only">Tim Tech League, {registrationFilterLabels[filters.registration]}, halaman {data.page} dari {data.pageCount}</caption>
             <thead><tr><th scope="col">Tim</th><th scope="col">Kategori</th><th scope="col">Anggota</th><th scope="col">Kapten</th><th scope="col">Status</th></tr></thead>
-            <tbody>{data.rows.map((row) => <TeamRow key={row._id} row={row} removalsHref={removalsHref} onMarkPaid={() => setMarking(row)} onExtend={manages ? () => setExtending(row) : null} />)}</tbody>
+            <tbody>{data.rows.map((row) => <TeamRow key={row.id} row={row} removalsHref={removalsHref} onMarkPaid={() => setMarking(row)} onExtend={manages ? () => setExtending(row) : null} />)}</tbody>
           </table>
         </div>
         <Pagination label="Halaman tim" noun="tim" page={data.page} pageCount={data.pageCount} pageSize={data.pageSize} total={data.total}

@@ -11,16 +11,16 @@ import { keysFor } from "./viewer.testing";
 // The gathering pages against a fake backend that serves three gatherings, one of them open, a page at a time.
 const at = (value: string) => Date.parse(`${value}+07:00`);
 const gathering = {
-  _id: "g1", title: "Kumpul member November", startsAt: at("2026-11-21T09:00:00"), endsAt: at("2026-11-21T13:00:00"), venue: "Javano Coffee, Private Room 2",
+  id: "g1", title: "Kumpul member November", startsAt: at("2026-11-21T09:00:00"), endsAt: at("2026-11-21T13:00:00"), venue: "Javano Coffee, Private Room 2",
   audience: ["member", "core", "bod"], status: "open", staff: true, helpers: [{ ownerId: "h1", name: "Sari Sekben" }], came: 2, absent: 1,
 };
 const checkIns = [
-  { _id: "c2", ownerId: "u2", name: "Tamu", memberType: "member", division: null, checkedInAt: at("2026-11-21T09:20:00"), method: "manual", by: "Sari Sekben", outsideAudience: true },
-  { _id: "c1", ownerId: "u1", name: "Rania Putri", memberType: "core", division: "Technical", checkedInAt: at("2026-11-21T09:05:00"), method: "scan", by: "Pemilik", outsideAudience: false },
+  { id: "c2", ownerId: "u2", name: "Tamu", memberType: "member", division: null, checkedInAt: at("2026-11-21T09:20:00"), method: "manual", by: "Sari Sekben", outsideAudience: true },
+  { id: "c1", ownerId: "u1", name: "Rania Putri", memberType: "core", division: "Technical", checkedInAt: at("2026-11-21T09:05:00"), method: "scan", by: "Pemilik", outsideAudience: false },
 ];
 const absent = { rows: [{ ownerId: "u3", name: "Bima Sakti", campus: "IPB University", memberType: "member", division: null }], more: false };
 const card = (id: string, title: string, status: string, startsAt: string) =>
-  ({ _id: id, title, startsAt: at(startsAt), endsAt: at(startsAt) + 2 * 3600000, venue: "Javano Coffee, Private Room 2", audience: ["member"], status, checkIns: 2, audienceSize: 3 });
+  ({ id, title, startsAt: at(startsAt), endsAt: at(startsAt) + 2 * 3600000, venue: "Javano Coffee, Private Room 2", audience: ["member"], status, checkIns: 2, audienceSize: 3 });
 const gatherings = [
   { ...card("g1", gathering.title, "open", "2026-11-21T09:00:00"), audience: gathering.audience, endsAt: gathering.endsAt },
   card("g2", "Rapat Core Team", "closed", "2026-11-10T19:00:00"),
@@ -74,7 +74,7 @@ vi.mock("next/navigation", () => ({
   },
 }));
 
-const viewer: DashboardViewer = { id: "me" as DashboardViewer["id"], name: "Saya", email: "me@example.com", role: "member", active: true, onboarded: true, permissions: keysFor("admin"), roles: ["Admin"], memberType: null, division: null, tagConfirmed: false, campus: "", studyProgram: "", instagram: "", doorHelper: false, photo: null, photoUploaded: false };
+const viewer: DashboardViewer = { id: "me", name: "Saya", email: "me@example.com", role: "member", active: true, onboarded: true, permissions: keysFor("admin"), roles: ["Admin"], memberType: null, division: null, tagConfirmed: false, campus: "", studyProgram: "", instagram: "", doorHelper: false, photo: null, photoUploaded: false };
 const show = (node: React.ReactNode, extra: Partial<DashboardViewer> = {}) => render(<ViewerContext.Provider value={{ ...viewer, ...extra }}>{node}</ViewerContext.Provider>);
 const accessible = async (container: HTMLElement) => {
   const result = await axe.run(container, { runOnly: { type: "tag", values: ["wcag2a", "wcag2aa", "wcag21aa", "wcag22aa"] }, rules: { "color-contrast": { enabled: false } } });

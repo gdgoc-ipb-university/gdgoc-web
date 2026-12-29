@@ -54,7 +54,7 @@ export function ProgramsPage() {
       <p>Peserta program dengan pendaftaran sendiri, seperti GDGoC Catalyst. Impor daftar peserta yang diterima dari hasil oprec; peserta terhubung ke akunnya saat masuk dengan email yang sama.</p></div>
     {shown === undefined ? <LoadingPanel label="Memuat program…" />
       : !shown.total ? <div className="app-empty"><h2>Belum ada program.</h2><p>Hubungi tim Web Tech untuk menyiapkan program sebelum mengimpor peserta.</p></div>
-      : <><ul ref={top} className="dash-program-list">{shown.rows.map((cohort) => <li key={cohort._id}><Link className="app-panel dash-program-card" href={programPath(cohort.slug)}>
+      : <><ul ref={top} className="dash-program-list">{shown.rows.map((cohort) => <li key={cohort.id}><Link className="app-panel dash-program-card" href={programPath(cohort.slug)}>
         <span className="dash-badges"><span className="dash-role">{cohortStatusLabels[cohort.status]}</span></span>
         <h2>{cohort.name}</h2>
         <p className="app-small">{cohort.roles.map((role) => role.name).join(" · ")}</p>
@@ -95,7 +95,7 @@ export function ProgramRoster({ slug }: { slug: string }) {
       <BevyExport cohort={cohort} count={counts.active} onDone={() => setExporting(false)} />
     </DashboardDialog>
     <DashboardDialog open={importing} onClose={() => setImporting(false)} title={`Impor peserta ${cohort.name}`} wide>
-      <ImportForm cohortId={cohort._id} roles={cohort.roles} onDone={() => setImporting(false)} />
+      <ImportForm cohortId={cohort.id} roles={cohort.roles} onDone={() => setImporting(false)} />
     </DashboardDialog>
   </>;
 }
@@ -107,10 +107,10 @@ export function ProgramRoster({ slug }: { slug: string }) {
 function Participants({ cohort, teams, participants }: { cohort: Roster["cohort"]; teams: Roster["teams"]; participants: number }) {
   const list = useListParams({ role: ["all", ...cohort.roles.map((item) => item.key)], status: participantStatuses, team: teamFilters }, { shared: true });
   const { search, filters: { role, status, team }, page, pageSize } = list.state;
-  const { data, reloading } = useKeptResult(useQuery(api.cohorts.participants, { cohortId: cohort._id, search, role, status, team, page, pageSize }));
+  const { data, reloading } = useKeptResult(useQuery(api.cohorts.participants, { cohortId: cohort.id, search, role, status, team, page, pageSize }));
   useServerPage(list, data && !reloading ? data.page : undefined);
   const top = useRef<HTMLDivElement>(null);
-  const teamName = new Map(teams.map((item) => [item._id, item.name]));
+  const teamName = new Map(teams.map((item) => [item.id, item.name]));
   if (!participants) return <div className="app-empty"><h2>Belum ada peserta.</h2><p>Impor daftar peserta yang diterima dari hasil oprec: file CSV atau sel yang disalin dari Google Sheets.</p></div>;
   return <div id="peserta" className="dash-participants">
     <div className="dash-toolbar dash-roster-toolbar" role="search" aria-label="Cari dan saring peserta">
@@ -127,7 +127,7 @@ function Participants({ cohort, teams, participants }: { cohort: Roster["cohort"
           <table className="dash-table dash-table-cards dash-roster-table" aria-busy={reloading}>
             <caption id="roster-caption" className="sr-only">Peserta {cohort.name}, {data.total} dari {participants}</caption>
             <thead><tr><th scope="col">Peserta</th><th scope="col">Peran</th><th scope="col">Status</th><th scope="col">Tim</th><th scope="col">Diimpor</th><th scope="col" className="dash-table-actions"><span className="sr-only">Aksi</span></th></tr></thead>
-            <tbody>{data.rows.map((row) => <tr key={row._id} data-active={row.status === "active"}>
+            <tbody>{data.rows.map((row) => <tr key={row.id} data-active={row.status === "active"}>
               <th scope="row" className="dash-table-member"><span className="dash-table-stack">
                 {row.ownerId ? <Link href={`/dashboard/anggota/${encodeURIComponent(row.ownerId)}`}>{row.fullName ?? row.name}</Link> : row.name}
                 <small title={row.email}>{row.email}</small>
@@ -159,7 +159,7 @@ function BevyExport({ cohort, count, onDone }: { cohort: Roster["cohort"]; count
   async function download() {
     setBusy(true); setError("");
     try {
-      const rows = await backend.query(api.cohorts.exportBevy, { cohortId: cohort._id });
+      const rows = await backend.query(api.cohorts.exportBevy, { cohortId: cohort.id });
       const url = URL.createObjectURL(new Blob([bevyCsv(rows)], { type: "text/csv;charset=utf-8" }));
       const link = document.createElement("a");
       link.href = url; link.download = bevyFileName(cohort.slug, Date.now());
@@ -193,7 +193,7 @@ const teamSpec = {};
 function CohortTeams({ cohort }: { cohort: Roster["cohort"] }) {
   const list = useListParams(teamSpec, { prefix: "tim-", shared: true });
   const { page, pageSize } = list.state;
-  const { data, reloading } = useKeptResult(useQuery(api.cohorts.teamList, { cohortId: cohort._id, page, pageSize }));
+  const { data, reloading } = useKeptResult(useQuery(api.cohorts.teamList, { cohortId: cohort.id, page, pageSize }));
   useServerPage(list, data && !reloading ? data.page : undefined);
   const top = useRef<HTMLUListElement>(null);
   const createTeam = useMutation(api.cohorts.createTeam);
@@ -218,19 +218,19 @@ function CohortTeams({ cohort }: { cohort: Roster["cohort"] }) {
     <div className="app-section-heading"><div><p className="eyebrow">TIM</p><h2 id="teams-title">Tim</h2></div>
       <span className="app-small">{data.total} tim · {data.assigned} dari {data.active} peserta aktif sudah punya tim</span></div>
     <p className="app-small">Setiap peserta masuk satu tim. Peserta melihat nama timnya dan nama rekan setimnya saja, tanpa email.</p>
-    <form className="dash-team-create" onSubmit={(event) => { event.preventDefault(); void run(() => createTeam({ cohortId: cohort._id, name })).then((done) => { if (done) setName(""); }); }}>
+    <form className="dash-team-create" onSubmit={(event) => { event.preventDefault(); void run(() => createTeam({ cohortId: cohort.id, name })).then((done) => { if (done) setName(""); }); }}>
       <div className="app-field"><label htmlFor="team-name">Nama tim baru</label><input id="team-name" value={name} maxLength={cohortLimits.teamName} disabled={busy} onChange={(event) => setName(event.target.value)} placeholder="Contoh: Tim 1" autoComplete="off" /></div>
       <button className="button button-quiet" type="submit" disabled={busy || !name.trim()}><PixelIcon name="plus" size={18} />Buat tim</button>
     </form>
     {error && <p className="field-error" role="alert">{error}</p>}
     {data.total > 0 && <><ul ref={top} className="dash-team-list" aria-busy={reloading}>{data.rows.map((team) => {
       const { members } = team;
-      return <li key={team._id} className="app-panel dash-team">
+      return <li key={team.id} className="app-panel dash-team">
         <div className="dash-team-head"><h3>{team.name}</h3><span className="app-small">{members.length ? roleMix(cohort.roles, members.map((row) => row.role)) : "Belum ada anggota"}</span></div>
-        {members.length > 0 && <ul className="dash-reviewer-list">{members.map((row) => <li key={row._id}><span>{nameOf(row)}<small className="app-small"> · {roleName(cohort.roles, row.role)}</small></span>
-          <button type="button" className="text-button text-danger" disabled={busy} onClick={() => void run(() => setTeam({ id: row._id, teamId: null }))} aria-label={`Keluarkan ${nameOf(row)} dari ${team.name}`}>Keluarkan</button></li>)}</ul>}
-        {unassigned.length > 0 && <Select id={`team-add-${team._id}`} label="Tambah anggota" value="" disabled={busy} placeholder="Pilih peserta tanpa tim"
-          onChange={(id: string) => void run(() => setTeam({ id: id as string, teamId: team._id }))} options={unassigned.map((row) => ({ value: row._id as string, label: `${nameOf(row)} · ${roleName(cohort.roles, row.role)}` }))} />}
+        {members.length > 0 && <ul className="dash-reviewer-list">{members.map((row) => <li key={row.id}><span>{nameOf(row)}<small className="app-small"> · {roleName(cohort.roles, row.role)}</small></span>
+          <button type="button" className="text-button text-danger" disabled={busy} onClick={() => void run(() => setTeam({ id: row.id, teamId: null }))} aria-label={`Keluarkan ${nameOf(row)} dari ${team.name}`}>Keluarkan</button></li>)}</ul>}
+        {unassigned.length > 0 && <Select id={`team-add-${team.id}`} label="Tambah anggota" value="" disabled={busy} placeholder="Pilih peserta tanpa tim"
+          onChange={(id: string) => void run(() => setTeam({ id, teamId: team.id }))} options={unassigned.map((row) => ({ value: row.id, label: `${nameOf(row)} · ${roleName(cohort.roles, row.role)}` }))} />}
         <div className="app-inline-actions">
           <button type="button" className="text-button" disabled={busy} onClick={() => { setNewName(team.name); setDialogError(""); setRenaming(team); }}>Ubah nama</button>
           <button type="button" className="text-button text-danger" disabled={busy} onClick={() => { setDialogError(""); setDeleting(team); }}>Hapus tim</button>
@@ -245,7 +245,7 @@ function CohortTeams({ cohort }: { cohort: Roster["cohort"] }) {
     </div>
 
     <DashboardDialog open={renaming !== null} onClose={() => { if (!busy) setRenaming(null); }} busy={busy} title={`Ubah nama ${renaming?.name ?? "tim"}`}>
-      <form className="dash-dialog-form" onSubmit={(event) => { event.preventDefault(); if (renaming) void run(() => renameTeam({ id: renaming._id, name: newName }), true).then((done) => { if (done) setRenaming(null); }); }}>
+      <form className="dash-dialog-form" onSubmit={(event) => { event.preventDefault(); if (renaming) void run(() => renameTeam({ id: renaming.id, name: newName }), true).then((done) => { if (done) setRenaming(null); }); }}>
         <DialogContent>
           <div className="app-field"><label htmlFor="team-rename">Nama tim</label><input id="team-rename" value={newName} maxLength={cohortLimits.teamName} disabled={busy} onChange={(event) => setNewName(event.target.value)} autoComplete="off" /></div>
           {dialogError && <p className="field-error" role="alert">{dialogError}</p>}
@@ -255,7 +255,7 @@ function CohortTeams({ cohort }: { cohort: Roster["cohort"] }) {
     </DashboardDialog>
     <ConfirmDialog open={deleting !== null} busy={busy} error={dialogError} danger title={`Hapus ${deleting?.name ?? "tim"}?`}
       message="Anggotanya tetap menjadi peserta, tetapi tidak lagi punya tim sampai dimasukkan ke tim lain." confirmLabel="Ya, hapus tim"
-      onConfirm={() => { if (deleting) void run(() => deleteTeam({ id: deleting._id }), true).then((done) => { if (done) setDeleting(null); }); }} onClose={() => { if (!busy) setDeleting(null); }} />
+      onConfirm={() => { if (deleting) void run(() => deleteTeam({ id: deleting.id }), true).then((done) => { if (done) setDeleting(null); }); }} onClose={() => { if (!busy) setDeleting(null); }} />
   </section>;
 }
 
@@ -269,12 +269,12 @@ function CohortMentors({ cohort, mentors }: { cohort: Roster["cohort"]; mentors:
   const [role, setRole] = useState(cohort.roles[0]?.key ?? "");
   const [search, setSearch] = useState("");
   const term = search.trim();
-  const found = useQuery(api.cohorts.mentorOptions, manage && role && term.length >= memberSearchMin ? { cohortId: cohort._id, role, search: term } : "skip");
+  const found = useQuery(api.cohorts.mentorOptions, manage && role && term.length >= memberSearchMin ? { cohortId: cohort.id, role, search: term } : "skip");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   async function remove(ownerId: string, key: string) {
     setBusy(true); setError("");
-    try { await setMentor({ cohortId: cohort._id, ownerId, role: key, mentor: false }); }
+    try { await setMentor({ cohortId: cohort.id, ownerId, role: key, mentor: false }); }
     catch (cause) { setError(readableError(cause)); }
     finally { setBusy(false); }
   }
@@ -285,14 +285,14 @@ function CohortMentors({ cohort, mentors }: { cohort: Roster["cohort"]; mentors:
     <div className="dash-mentor-roles">{cohort.roles.map((item) => {
       const list = mentors.filter((mentor) => mentor.role === item.key).sort((a, b) => a.name.localeCompare(b.name, "id"));
       return <div key={item.key}><h3>{item.name}</h3>
-        {list.length ? <ul className="dash-reviewer-list">{list.map((mentor) => <li key={mentor._id}><span>{mentor.name}{!mentor.active && <small className="app-small"> · nonaktif</small>}</span>
+        {list.length ? <ul className="dash-reviewer-list">{list.map((mentor) => <li key={mentor.id}><span>{mentor.name}{!mentor.active && <small className="app-small"> · nonaktif</small>}</span>
           {manage && <button type="button" className="text-button text-danger" disabled={busy} onClick={() => void remove(mentor.ownerId, item.key)} aria-label={`Hapus ${mentor.name} dari mentor ${item.name}`}>Hapus</button>}</li>)}</ul>
           : <p className="app-small">Belum ada mentor.</p>}
       </div>;
     })}</div>
     {error && <p className="field-error" role="alert">{error}</p>}
     {manage && cohort.roles.length > 0 && <MemberPicker id="mentor-search" label="Tambah mentor" noun={noun} search={search} onSearchChange={setSearch} found={found}
-      onAdd={(ownerId) => setMentor({ cohortId: cohort._id, ownerId, role, mentor: true })}
+      onAdd={(ownerId) => setMentor({ cohortId: cohort.id, ownerId, role, mentor: true })}
       emptyText={`Tidak ada member aktif dengan nama itu yang bisa ditambahkan. Mentor peran ini, peserta ${cohort.name}, dan yang sudah bisa menilai lewat perannya tidak muncul.`}>
       <Select id="mentor-role" label="Peran" value={role} onChange={setRole} options={cohort.roles.map((item) => ({ value: item.key, label: item.name }))} />
     </MemberPicker>}
@@ -338,21 +338,21 @@ function EnrolmentActions({ row, roles }: { row: Row; roles: CohortRole[] }) {
       </Popover>
     </MenuTrigger>
     <DashboardDialog open={open === "role"} onClose={close} busy={busy} title={`Peran ${name}`}>
-      <form className="dash-dialog-form" onSubmit={(event) => { event.preventDefault(); void run(() => setRole({ id: row._id, role })); }}>
+      <form className="dash-dialog-form" onSubmit={(event) => { event.preventDefault(); void run(() => setRole({ id: row.id, role })); }}>
         <DialogContent>
           <p className="dash-dialog-body">Tugas untuk peran baru langsung muncul untuknya; tugas peran lama tidak lagi.</p>
-          <Select id={`role-${row._id}`} label="Peran" value={role} disabled={busy} onChange={setRoleValue} options={roles.map((item) => ({ value: item.key, label: item.name }))} />
+          <Select id={`role-${row.id}`} label="Peran" value={role} disabled={busy} onChange={setRoleValue} options={roles.map((item) => ({ value: item.key, label: item.name }))} />
           {error && <p className="field-error" role="alert">{error}</p>}
         </DialogContent>
         {footer("Simpan peran")}
       </form>
     </DashboardDialog>
     <DashboardDialog open={open === "email"} onClose={close} busy={busy} title={`Email ${name}`}>
-      <form className="dash-dialog-form" onSubmit={(event) => { event.preventDefault(); void run(() => setEmail({ id: row._id, email })); }}>
+      <form className="dash-dialog-form" onSubmit={(event) => { event.preventDefault(); void run(() => setEmail({ id: row.id, email })); }}>
         <DialogContent>
           <p className="dash-dialog-body">Pakai email Google yang dipakai peserta untuk masuk. Jika akun dengan email itu sudah ada, peserta langsung terhubung; jika belum, ia terhubung saat pertama kali masuk.</p>
-          <div className="app-field"><label htmlFor={`email-${row._id}`}>Email</label>
-            <input id={`email-${row._id}`} type="email" required value={email} disabled={busy} onChange={(event) => setEmailValue(event.target.value)} autoComplete="off" /></div>
+          <div className="app-field"><label htmlFor={`email-${row.id}`}>Email</label>
+            <input id={`email-${row.id}`} type="email" required value={email} disabled={busy} onChange={(event) => setEmailValue(event.target.value)} autoComplete="off" /></div>
           {error && <p className="field-error" role="alert">{error}</p>}
         </DialogContent>
         {footer("Simpan email")}
@@ -362,7 +362,7 @@ function EnrolmentActions({ row, roles }: { row: Row; roles: CohortRole[] }) {
       title={open === "withdraw" ? "Catat mengundurkan diri?" : "Aktifkan kembali?"}
       message={open === "withdraw" ? `${name} tidak lagi mendapat tugas ${roleName(roles, row.role)}. Kiriman dan nilainya tetap tersimpan, dan ia bisa diaktifkan kembali.` : `${name} kembali mendapat tugas untuk perannya.`}
       confirmLabel={open === "withdraw" ? "Ya, catat mengundurkan diri" : "Ya, aktifkan kembali"}
-      onConfirm={() => void run(() => setStatus({ id: row._id, status: open === "withdraw" ? "withdrawn" : "active" }))} onClose={close} />
+      onConfirm={() => void run(() => setStatus({ id: row.id, status: open === "withdraw" ? "withdrawn" : "active" }))} onClose={close} />
   </>;
 }
 

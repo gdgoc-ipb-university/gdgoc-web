@@ -42,7 +42,7 @@ export function LeagueWithdrawals() {
   const heading = useRef<HTMLHeadingElement>(null);
   const where = `${search}|${state}|${page}|${pageSize}`;
   const [moved, setMoved] = useState<{ id: string; message: string; where: string } | null>(null);
-  const left = moved && moved.where === where && shown && !shown.rows.some((row) => row._id === moved.id) ? moved.message : "";
+  const left = moved && moved.where === where && shown && !shown.rows.some((row) => row.id === moved.id) ? moved.message : "";
   useEffect(() => {
     if (left && (!document.activeElement || document.activeElement === document.body)) heading.current?.focus();
   }, [left]);
@@ -62,8 +62,8 @@ export function LeagueWithdrawals() {
         ? <ListEmpty title="Tidak ada pengajuan yang cocok." onReset={list.reset}>Tidak ada tim, kode, atau nama anggota yang cocok dengan “{search}”{state !== "all" && ` di tab “${withdrawalFilterLabels[state]}”`}.</ListEmpty>
         : <ListEmpty title={emptyTabs[state][0]}>{emptyTabs[state][1]}</ListEmpty>)
         : <>
-          <ul ref={top} className="dash-league-docs" aria-busy={reloading}>{shown.rows.map((row) => <Withdrawal key={row._id} row={row}
-            onDecided={state === "all" ? undefined : (message) => setMoved({ id: row._id, message, where })} />)}</ul>
+          <ul ref={top} className="dash-league-docs" aria-busy={reloading}>{shown.rows.map((row) => <Withdrawal key={row.id} row={row}
+            onDecided={state === "all" ? undefined : (message) => setMoved({ id: row.id, message, where })} />)}</ul>
           <Pagination label="Halaman pengunduran diri" noun="pengajuan" page={shown.page} pageCount={shown.pageCount} pageSize={shown.pageSize} total={shown.total}
             onPage={(next) => list.turnPage(next, top)} onPageSize={(size) => list.go({ pageSize: size, page: 1 })} />
         </>}
@@ -79,13 +79,13 @@ function Withdrawal({ row, onDecided }: { row: Row; onDecided?: (message: string
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const what = row.kind === "team" ? `Tim mengundurkan diri · ${row.team.name}` : row.kind === "removal" ? `Kapten mengeluarkan anggota · ${row.target}` : `Anggota mengundurkan diri · ${row.member}`;
-  const id = `league-withdrawal-${row._id}`;
+  const id = `league-withdrawal-${row.id}`;
 
   async function send(decision: "confirmed" | "refused") {
     if (decision === "refused" && !reason.trim()) { setError("Tulis alasan supaya pengaju tahu kenapa ditolak."); return; }
     setBusy(true); setError("");
     try {
-      await decide({ withdrawalId: row._id, decision, ...(decision === "refused" ? { reason } : {}) });
+      await decide({ withdrawalId: row.id, decision, ...(decision === "refused" ? { reason } : {}) });
       setMode(null); setReason(""); reload();
       onDecided?.(`“${what}” ${decision === "confirmed" ? "dikonfirmasi" : "ditolak"} dan pindah ke tab “${withdrawalFilterLabels[decision]}”.`);
     } catch (cause) { setError(readableError(cause)); } finally { setBusy(false); }
@@ -98,7 +98,7 @@ function Withdrawal({ row, onDecided }: { row: Row; onDecided?: (message: string
     </div>
     <p className="app-small">{row.team.name} <span className="dash-league-code">{row.team.code}</span> · {row.team.trackName} · {row.team.members} anggota · {row.team.paid ? "lunas" : "belum bayar"} · diajukan {row.member}{row.kind === "removal" && " (kapten)"}, {dateLabel(row.askedAt)}</p>
     {row.captainReason && <p className="app-small">Alasan kapten: {row.captainReason}</p>}
-    <p className="dash-league-doc-file"><span>{row.name} · {megabytes(row.size)}</span> <StatementDownload withdrawalId={row._id} label={`surat ${what}`} /></p>
+    <p className="dash-league-doc-file"><span>{row.name} · {megabytes(row.size)}</span> <StatementDownload withdrawalId={row.id} label={`surat ${what}`} /></p>
     {row.state !== "waiting" && <p className="app-small">{withdrawalLabels[row.state]}{row.decidedBy && ` oleh ${row.decidedBy}`}{row.decidedAt && `, ${dateLabel(row.decidedAt)}`}.{row.reason && ` Alasan: ${row.reason}`}</p>}
     {row.state === "waiting" && (mode === "refuse" ? <form className="dash-league-doc-ask" onSubmit={(event) => { event.preventDefault(); void send("refused"); }} noValidate>
       <label htmlFor={`${id}-reason`}>Alasan menolak</label>

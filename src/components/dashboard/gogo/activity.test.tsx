@@ -84,8 +84,8 @@ describe("Riwayat", () => {
   it.each([
     { who: "the account that made a change", change: {}, actor: "Nadia" },
     { who: "a deleted account", change: { actor: null }, actor: "Akun yang sudah dihapus" },
-    { who: "someone in Discord", change: { via: "discord", discord: { id: "123456789012345678", _id: "", name: "Raka" } }, actor: "Raka di Discord" },
-    { who: "someone in Discord by id when the name is unknown", change: { via: "discord", discord: { id: "123456789012345678", _id: "", name: null } }, actor: "ID Discord 123456789012345678 di Discord" },
+    { who: "someone in Discord", change: { via: "discord", discord: { id: "123456789012345678", name: "Raka" } }, actor: "Raka di Discord" },
+    { who: "someone in Discord by id when the name is unknown", change: { via: "discord", discord: { id: "123456789012345678", name: null } }, actor: "ID Discord 123456789012345678 di Discord" },
     { who: "no one for a learned fact", change: { via: "chat" }, actor: "Gogo, dari obrolan" },
   ] as const)("names $who", ({ change, actor }) => {
     expect(auditActor({ ...entry, ...change })).toBe(actor);
@@ -108,7 +108,7 @@ describe("Riwayat", () => {
   });
 
   it("lists entries newest first as the server sends them", async () => {
-    results = { "gogo:auditLog": [{ ...entry, _id: "a1", at: Date.parse("2026-11-23T10:00:00+07:00") }, { ...entry, _id: "a2", at: 1, action: "channelsReset", target: "all", detail: null, subject: null }] };
+    results = { "gogo:auditLog": [{ ...entry, id: "a1", at: Date.parse("2026-11-23T10:00:00+07:00") }, { ...entry, id: "a2", at: 1, action: "channelsReset", target: "all", detail: null, subject: null }] };
     const { container } = render(<ViewerContext.Provider value={{ permissions: [] as Permission[] } as unknown as DashboardViewer}><GogoAudit /></ViewerContext.Provider>);
     const items = container.querySelectorAll("li");
     expect(items[0].textContent).toContain('Nadia menambahkan fakta (isi sekarang: "Nongkrong tiap Jumat")');

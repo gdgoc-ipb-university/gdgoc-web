@@ -10,15 +10,15 @@ import { ViewerContext, type DashboardViewer } from "./viewer";
 import { keysFor } from "./viewer.testing";
 
 // Kelola tugas a page at a time (#685), against a fake server that pages, filters and counts as `assignments.staffList`.
-type Task = { _id: string; slug: string; title: string; status: "draft" | "published" | "closed" };
+type Task = { id: string; slug: string; title: string; status: "draft" | "published" | "closed" };
 const row = (task: Task) => ({
   ...task, summary: `Instruksi ${task.title}`, kind: "assignment", audience: ["member"], cohort: null, cohortRoles: undefined,
   dueAt: Date.parse("2026-12-20T23:59:00+07:00"), submissionCount: 2, solveCount: 0, lateCount: 0, reviewedCount: 1,
 });
 const named: Task[] = [
-  { _id: "t1", slug: "landing-page", title: "Landing page komunitas", status: "published" },
-  { _id: "t2", slug: "poster", title: "Desain poster acara", status: "closed" },
-  { _id: "t3", slug: "riset-ux", title: "Wawancara pengguna", status: "draft" },
+  { id: "t1", slug: "landing-page", title: "Landing page komunitas", status: "published" },
+  { id: "t2", slug: "poster", title: "Desain poster acara", status: "closed" },
+  { id: "t3", slug: "riset-ux", title: "Wawancara pengguna", status: "draft" },
 ];
 let tasks: Task[] = named;
 // The same arguments give the same object, as the query cache does.
@@ -44,7 +44,7 @@ function mine(args: (typeof asked)[number]) {
     const slice = pageSlice(tab(args.status).length, args.page, args.pageSize);
     results.set(key, {
       rows: tab(args.status).slice(slice.start, slice.end).map((task) => ({
-        _id: task._id, slug: task.slug, title: task.title, summary: `Instruksi ${task.title}`, dueAt: Date.parse("2026-12-20T23:59:00+07:00"), status: task.status,
+        id: task.id, slug: task.slug, title: task.title, summary: `Instruksi ${task.title}`, dueAt: Date.parse("2026-12-20T23:59:00+07:00"), status: task.status,
         kind: null, points: null, submittedAt: null, late: false, maxScore: 100, score: null, reviewedAt: null, stale: false, revisionRequestedAt: null,
       })),
       counts: { published: tab("published").length, closed: tab("closed").length }, total: tab(args.status).length, page: slice.page, pageSize: slice.pageSize, pageCount: slice.pageCount,
@@ -71,7 +71,7 @@ vi.mock("next/navigation", () => ({
   },
 }));
 
-const viewer: DashboardViewer = { id: "me" as DashboardViewer["id"], name: "Saya", email: "me@example.com", role: "member", active: true, onboarded: true, permissions: keysFor("admin"), roles: ["Admin"], memberType: null, division: null, tagConfirmed: false, campus: "", studyProgram: "", instagram: "", doorHelper: false, photo: null, photoUploaded: false };
+const viewer: DashboardViewer = { id: "me", name: "Saya", email: "me@example.com", role: "member", active: true, onboarded: true, permissions: keysFor("admin"), roles: ["Admin"], memberType: null, division: null, tagConfirmed: false, campus: "", studyProgram: "", instagram: "", doorHelper: false, photo: null, photoUploaded: false };
 const show = (extra: Partial<DashboardViewer> = {}) => render(<ViewerContext.Provider value={{ ...viewer, ...extra }}><AssignmentsPage /></ViewerContext.Provider>);
 const titles = () => screen.queryAllByRole("heading", { level: 3 }).map((heading) => heading.textContent);
 const tabs = () => screen.getByRole("group", { name: "Status tugas" });
@@ -112,7 +112,7 @@ describe("Kelola tugas (#685)", () => {
   });
 
   it("opens on the tab in the URL, says when it is empty, and turns pages", async () => {
-    tasks = [...named, ...Array.from({ length: 30 }, (_, index): Task => ({ _id: `n${index}`, slug: `tugas-${index + 1}`, title: `Tugas nomor ${index + 1}`, status: "published" }))];
+    tasks = [...named, ...Array.from({ length: 30 }, (_, index): Task => ({ id: `n${index}`, slug: `tugas-${index + 1}`, title: `Tugas nomor ${index + 1}`, status: "published" }))];
     window.history.replaceState(null, "", "/dashboard/tugas?status=published");
     show();
     expect(within(tabs()).getByRole("button", { name: /Dibuka 31/ }).getAttribute("aria-pressed")).toBe("true");
@@ -146,7 +146,7 @@ describe("a member's Tugas (#787)", () => {
   const memberTabs = () => screen.getByRole("group", { name: "Tugas yang ditampilkan" });
 
   it("asks for a page of open tasks with both tabs' counts, follows it back from a page past the end, and is accessible", async () => {
-    tasks = [...Array.from({ length: 30 }, (_, index): Task => ({ _id: `o${index}`, slug: `tugas-${index + 1}`, title: `Tugas nomor ${index + 1}`, status: "published" })), named[1]];
+    tasks = [...Array.from({ length: 30 }, (_, index): Task => ({ id: `o${index}`, slug: `tugas-${index + 1}`, title: `Tugas nomor ${index + 1}`, status: "published" })), named[1]];
     window.history.replaceState(null, "", "/dashboard/tugas?size=10&page=5");
     const { container } = show(member);
     expect(asked[0]).toEqual({ status: "published", page: 5, pageSize: 10 });

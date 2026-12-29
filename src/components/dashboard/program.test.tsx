@@ -10,17 +10,17 @@ import { ViewerContext, type DashboardViewer } from "./viewer";
 import { keysFor, roleFor, type TestViewer } from "./viewer.testing";
 
 // The roster and its import against a fake backend that serves one Catalyst cohort, its participants a page at a time.
-const cohort = { _id: "c1", slug: "catalyst-2026", name: "GDGoC Catalyst 2026/27", status: "setup", roles: catalystCohort.roles };
+const cohort = { id: "c1", slug: "catalyst-2026", name: "GDGoC Catalyst 2026/27", status: "setup", roles: catalystCohort.roles };
 const row = (id: string, email: string, name: string, role: string, extra: object = {}) =>
-  ({ _id: id, email, name, role, status: "active", ownerId: null, claimedAt: null, teamId: null, importedAt: Date.UTC(2026, 10, 27), fullName: null, campus: null, ...extra });
+  ({ id, email, name, role, status: "active", ownerId: null, claimedAt: null, teamId: null, importedAt: Date.UTC(2026, 10, 27), fullName: null, campus: null, ...extra });
 const rows = [
   row("e1", "budi@gmail.com", "Budi", "hacker", { ownerId: "u1", fullName: "Budi Santoso", claimedAt: 1 }),
   row("e2", "citra@gmail.com", "Citra", "hipster", { teamId: "t1" }),
   row("e4", "fina@gmail.com", "Fina", "hustler"),
   row("e3", "dina@gmail.com", "Dina", "hustler", { status: "withdrawn" }),
 ];
-const mentors = [{ _id: "m1", ownerId: "u9", role: "hacker", name: "Raka Mentor", active: true }];
-const teams = [{ _id: "t1", name: "Tim Kopi" }, { _id: "t2", name: "Tim Teh" }];
+const mentors = [{ id: "m1", ownerId: "u9", role: "hacker", name: "Raka Mentor", active: true }];
+const teams = [{ id: "t1", name: "Tim Kopi" }, { id: "t2", name: "Tim Teh" }];
 const active = rows.filter((row) => row.status === "active");
 const roster = { cohort, mentors, teams, counts: { participants: rows.length, active: active.length, claimed: active.filter((row) => row.ownerId).length } };
 // The team section's page (#787): teams by name with their active members, and who has no team by the form's name.
@@ -31,9 +31,9 @@ function teamList(args: { page: number; pageSize: number }) {
   const key = `teams:${JSON.stringify(args)}:${teamRows.length}`;
   if (!results.has(key)) {
     const slice = pageSlice(teamRows.length, args.page, args.pageSize);
-    const unassigned = active.filter((row) => !row.teamId).map((row) => ({ _id: row._id, name: row.name, role: row.role }));
+    const unassigned = active.filter((row) => !row.teamId).map((row) => ({ id: row.id, name: row.name, role: row.role }));
     results.set(key, {
-      rows: teamRows.slice(slice.start, slice.end).map((team) => ({ ...team, members: active.filter((row) => row.teamId === team._id).map((row) => ({ _id: row._id, name: row.fullName ?? row.name, role: row.role })) })),
+      rows: teamRows.slice(slice.start, slice.end).map((team) => ({ ...team, members: active.filter((row) => row.teamId === team.id).map((row) => ({ id: row.id, name: row.fullName ?? row.name, role: row.role })) })),
       unassigned, active: active.length, assigned: active.length - unassigned.length, total: teamRows.length, page: slice.page, pageSize: slice.pageSize, pageCount: slice.pageCount,
     });
   }
@@ -57,7 +57,7 @@ function participants(args: Record<string, unknown>) {
   return results.get(key);
 }
 const importRoster = rows.map(({ email, name, role }) => ({ email, name, role }));
-const program = (index: number) => ({ _id: `c${index}`, slug: `program-${index}`, name: `Program ${index}`, status: "active", roles: catalystCohort.roles, active: 10, claimed: 4, withdrawn: 0 });
+const program = (index: number) => ({ id: `c${index}`, slug: `program-${index}`, name: `Program ${index}`, status: "active", roles: catalystCohort.roles, active: 10, claimed: 4, withdrawn: 0 });
 let programs: ReturnType<typeof program>[] = [];
 // The server leaves out Hacker's mentors, the cohort's participants and those who review every task by role (#683).
 const mentorOptions: Record<string, unknown> = { hacker: [{ ownerId: "u8", name: "Rani Putri", campus: "IPB University" }], hipster: [], hustler: [] };
@@ -85,7 +85,7 @@ vi.mock("next/navigation", () => ({
   },
 }));
 
-const viewer: DashboardViewer = { id: "me" as DashboardViewer["id"], name: "Saya", email: "me@example.com", role: "member", active: true, onboarded: true, permissions: keysFor("admin"), roles: ["Admin"], memberType: null, division: null, tagConfirmed: false, campus: "", studyProgram: "", instagram: "", doorHelper: false, photo: null, photoUploaded: false };
+const viewer: DashboardViewer = { id: "me", name: "Saya", email: "me@example.com", role: "member", active: true, onboarded: true, permissions: keysFor("admin"), roles: ["Admin"], memberType: null, division: null, tagConfirmed: false, campus: "", studyProgram: "", instagram: "", doorHelper: false, photo: null, photoUploaded: false };
 const show = (role: TestViewer = "admin") => render(<ViewerContext.Provider value={{ ...viewer, role: roleFor(role), permissions: keysFor(role) }}><ProgramRoster slug="catalyst-2026" /></ViewerContext.Provider>);
 const bodyRows = () => within(screen.getByRole("table")).getAllByRole("row").slice(1);
 
@@ -157,7 +157,7 @@ describe("program roster", () => {
   });
 
   it("pages the teams with their page in the URL beside the participants table's own (#787)", async () => {
-    teamRows = Array.from({ length: 30 }, (_, index) => ({ _id: `t${index + 1}`, name: `Tim ${index + 1}` }));
+    teamRows = Array.from({ length: 30 }, (_, index) => ({ id: `t${index + 1}`, name: `Tim ${index + 1}` }));
     window.history.replaceState(null, "", "/dashboard/program/catalyst-2026?status=claimed&tim-size=10&tim-page=5");
     show();
     const section = screen.getByRole("region", { name: "Tim" });

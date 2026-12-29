@@ -32,7 +32,7 @@ export function useLive(name: string, args: unknown, data: unknown, reload: () =
   const client = useContext(QueryClientContext);
   const mine = name.endsWith(":current") && session?.userId
     ? client?.getQueryData<Answer<typeof api.league.mine>>(["league:mine", {}]) : null;
-  const topics = JSON.stringify(liveTopics(name, args, data, session?.userId, mine?.eligible ? mine.team?._id : undefined));
+  const topics = JSON.stringify(liveTopics(name, args, data, session?.userId, mine?.eligible ? mine.team?.id : undefined));
   useEffect(() => {
     if (!session || skip) return;
     const notify = () => run();

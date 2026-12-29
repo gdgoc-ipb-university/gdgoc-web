@@ -23,24 +23,24 @@ vi.mock("next/navigation", () => ({
 const at = (iso: string) => Date.parse(iso);
 const lock = { wave: "regular", price: 150000, lockedAt: at("2026-12-10T09:00:00+07:00"), payBy: at("2099-12-13T23:59:59.999+07:00") };
 const team = (id: string, name: string, code: string, extra: object = {}) => ({
-  _id: id, name, code, track: "software", trackName: "Software Development", standing: "complete", registration: "pending", accepted: false, documents: { needed: 6, accepted: 0 }, withdrawnAt: null, submittedAt: null, lock,
+  id, name, code, track: "software", trackName: "Software Development", standing: "complete", registration: "pending", accepted: false, documents: { needed: 6, accepted: 0 }, withdrawnAt: null, submittedAt: null, lock,
   captain: { name: "Rania Putri", email: `${id}@example.com` }, members: [{ ownerId: `${id}-c`, name: "Rania Putri", captain: true, member: false }], pendingRemovals: [], ...extra,
 });
 const rows = [team("t1", "Tim Hujan", "ABC234"), team("t2", "Tim Pelangi", "XYZ789", { registration: "paid" })];
 const teams = { rows, counts: { none: 0, pending: 1, lapsed: 0, paid: 1 }, all: 2, total: 2, page: 1, pageSize: 25, pageCount: 1, season: { teams: 2, people: 2, tracks: [] } };
 const summary = { teams: 2, payments: { attempts: 3, check: 2, log: 18 }, works: 0, withdrawals: { all: 0, waiting: 0, removals: 0 } };
 const attempt = (extra: object) => ({
-  _id: "p1", team: { _id: "t2", name: "Tim Pelangi", code: "XYZ789" }, wave: "regular", price: 150000, fee: 4959, amount: 154959, method: "qris", bank: null, status: "paid", reference: "TL23456789ABCDEFGHJK",
+  id: "p1", team: { id: "t2", name: "Tim Pelangi", code: "XYZ789" }, wave: "regular", price: 150000, fee: 4959, amount: 154959, method: "qris", bank: null, status: "paid", reference: "TL23456789ABCDEFGHJK",
   paymentTransactionId: "0193a1b2-0000-7000-8000-000000000001", createdAt: at("2026-12-10T10:15:00+07:00"), expiresAt: at("2026-12-10T11:15:00+07:00"),
   paidAt: at("2026-12-10T10:20:00+07:00"), confirmedVia: "webhook", confirmedBy: null, reason: null, error: null, ...extra,
 });
 const payments = {
   attempts: [
-    attempt({ _id: "p3", team: { _id: "t1", name: "Tim Hujan", code: "ABC234" }, fee: 7436, amount: 157436, method: "va", bank: "bca", status: "failed", paymentTransactionId: null, expiresAt: null, paidAt: null, confirmedVia: null, error: "API key tidak valid (HTTP 401)" }),
-    attempt({ _id: "p2", fee: 0, amount: 150000, method: "transfer", paymentTransactionId: null, expiresAt: null, confirmedVia: "staff", confirmedBy: "Aldio Lisafron", reason: "Transfer BCA 10 Des" }),
+    attempt({ id: "p3", team: { id: "t1", name: "Tim Hujan", code: "ABC234" }, fee: 7436, amount: 157436, method: "va", bank: "bca", status: "failed", paymentTransactionId: null, expiresAt: null, paidAt: null, confirmedVia: null, error: "API key tidak valid (HTTP 401)" }),
+    attempt({ id: "p2", fee: 0, amount: 150000, method: "transfer", paymentTransactionId: null, expiresAt: null, confirmedVia: "staff", confirmedBy: "Aldio Lisafron", reason: "Transfer BCA 10 Des" }),
     attempt({}),
   ],
-  unmatched: [{ _id: "e1", paymentTransactionId: "tx-lost", receivedAt: at("2026-12-10T12:00:00+07:00"), outcome: "unmatched", amount: 150000, status: "paid", team: null, expected: null }],
+  unmatched: [{ id: "e1", paymentTransactionId: "tx-lost", receivedAt: at("2026-12-10T12:00:00+07:00"), outcome: "unmatched", amount: 150000, status: "paid", team: null, expected: null }],
 };
 type Attempt = ReturnType<typeof attempt>;
 type Args = { search: string; status: PaymentFilter; page: number; pageSize: number };
@@ -57,15 +57,15 @@ function staffPayments(args: Args) {
   if (!pages.has(key)) {
     const status = (row: Attempt) => row.status as PaymentStatus;
     const paid = attempts.filter((row) => row.status === "paid");
-    const times = (id?: string) => paid.filter((row) => row.team?._id === id).length;
+    const times = (id?: string) => paid.filter((row) => row.team?.id === id).length;
     const found = attempts.filter((row) => matchesSearch(args.search, row.team?.name, row.team?.code, row.reference, row.paymentTransactionId));
     const shown = pageOf(found.filter((row) => inPaymentFilter(status(row), args.status)), args.page, args.pageSize);
     pages.set(key, {
-      rows: shown.rows.map((row) => ({ ...row, paidTwice: row.status === "paid" && times(row.team?._id) > 1 })),
+      rows: shown.rows.map((row) => ({ ...row, paidTwice: row.status === "paid" && times(row.team?.id) > 1 })),
       counts: Object.fromEntries(paymentFilters.map((filter) => [filter, found.filter((row) => inPaymentFilter(status(row), filter)).length])),
       total: shown.total, page: shown.page, pageSize: shown.pageSize, pageCount: shown.pageCount,
       summary: { attempts: attempts.length, paid: paid.length, price: paid.reduce((sum, row) => sum + row.price, 0) },
-      twice: [...new Map(paid.filter((row) => times(row.team?._id) > 1).map((row) => [row.team!._id, row.team!])).values()],
+      twice: [...new Map(paid.filter((row) => times(row.team?.id) > 1).map((row) => [row.team!.id, row.team!])).values()],
       unmatched: payments.unmatched,
     });
   }
@@ -75,7 +75,7 @@ const exportAttempts = vi.fn(async () => attempts);
 const markPaid = vi.fn(async () => "p9");
 const exportPayments = vi.fn(async () => 3);
 // "Perpanjang batas bayar" (#835): 150 teams qualify, two of them lapsed; the server skips Tim 7, paid since.
-const extendable = Array.from({ length: 150 }, (_, index) => ({ _id: `e${index}`, name: `Tim ${index}`, payBy: index < 2 ? at("2000-12-12T23:59:59.999+07:00") : at("2099-12-12T23:59:59.999+07:00") }));
+const extendable = Array.from({ length: 150 }, (_, index) => ({ id: `e${index}`, name: `Tim ${index}`, payBy: index < 2 ? at("2000-12-12T23:59:59.999+07:00") : at("2099-12-12T23:59:59.999+07:00") }));
 const payByExtendable = vi.fn(async () => extendable);
 const extendPayBy = vi.fn(async () => at("2099-12-16T23:59:59.999+07:00"));
 const extendPayByAll = vi.fn(async ({ teamIds }: { teamIds: string[]; days: number; reason: string }) => ({ extended: teamIds.filter((id) => id !== "e7").length, skipped: teamIds.includes("e7") ? 1 : 0 }));
@@ -253,7 +253,7 @@ describe("the Pembayaran tab's pages (#787)", () => {
   });
 
   it("asks the server for one page at a time, and follows it back from a page past the end", () => {
-    attempts = Array.from({ length: 27 }, (_, index) => attempt({ _id: `p${index}`, team: { _id: `t${index}`, name: `Tim ${index + 1}`, code: `KODE${index}` } }));
+    attempts = Array.from({ length: 27 }, (_, index) => attempt({ id: `p${index}`, team: { id: `t${index}`, name: `Tim ${index + 1}`, code: `KODE${index}` } }));
     show("/dashboard/tech-league?tab=pembayaran&page=4");
     expect(asked[0]).toEqual({ search: "", status: "all", page: 4, pageSize: 25 });
     expect(window.location.search).toBe("?tab=pembayaran&page=2");

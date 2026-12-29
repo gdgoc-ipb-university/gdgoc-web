@@ -16,7 +16,7 @@ vi.mock("@/lib/backend/hooks", () => ({
 }));
 
 const base: DashboardViewer = {
-  id: "me" as DashboardViewer["id"], name: "Rania Putri", email: "rania@example.com", role: "member", active: true, onboarded: true, permissions: keysFor("member"), roles: [],
+  id: "me", name: "Rania Putri", email: "rania@example.com", role: "member", active: true, onboarded: true, permissions: keysFor("member"), roles: [],
   memberType: "core", division: "Technical", tagConfirmed: false, campus: "IPB University", studyProgram: "Ilmu Komputer", instagram: "", doorHelper: false,
   photo: "https://lh3.googleusercontent.com/a/example=s96-c", photoUploaded: false,
 };

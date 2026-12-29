@@ -18,7 +18,7 @@ vi.mock("next/navigation", () => ({
 }));
 
 const team = (id: string, name: string, code: string, trackName: string, captain: { name: string; email: string } | null, extra: object = {}) => ({
-  _id: id, name, code, track: "software", trackName, standing: "complete", registration: "none", accepted: false, documents: { needed: 6, accepted: 0 }, withdrawnAt: null, submittedAt: null, lock: null, captain,
+  id, name, code, track: "software", trackName, standing: "complete", registration: "none", accepted: false, documents: { needed: 6, accepted: 0 }, withdrawnAt: null, submittedAt: null, lock: null, captain,
   members: captain ? [{ ownerId: `${id}-c`, name: captain.name, captain: true, member: true }, { ownerId: `${id}-m`, name: "Bima Sakti", captain: false, member: false }] : [], pendingRemovals: [], ...extra,
 });
 const removal = { withdrawalId: "w1", ownerId: "t5-m", member: "Bima Sakti", captain: "Laras Permata", reason: "Tidak pernah hadir.", askedAt: Date.parse("2026-12-09T08:00:00+07:00"), file: { name: "keluar.pdf", size: 2048 } };
@@ -64,7 +64,7 @@ vi.mock("@/lib/backend/hooks", () => ({
   useMutation: (ref: string) => ({ "league:importRegistrations": importRegistrations } as Record<string, unknown>)[ref] ?? vi.fn(async () => null),
 }));
 
-const viewer: DashboardViewer = { id: "me" as DashboardViewer["id"], name: "Saya", email: "me@example.com", role: "member", active: true, onboarded: true, permissions: keysFor("admin"), roles: ["Admin"], memberType: null, division: null, tagConfirmed: false, campus: "", studyProgram: "", instagram: "", doorHelper: false, photo: null, photoUploaded: false };
+const viewer: DashboardViewer = { id: "me", name: "Saya", email: "me@example.com", role: "member", active: true, onboarded: true, permissions: keysFor("admin"), roles: ["Admin"], memberType: null, division: null, tagConfirmed: false, campus: "", studyProgram: "", instagram: "", doorHelper: false, photo: null, photoUploaded: false };
 const show = (permissions = keysFor("admin")) => render(<ViewerContext.Provider value={{ ...viewer, permissions }}><TechLeagueTeams /></ViewerContext.Provider>);
 const names = (name: string) => asked.filter(([asked]) => asked === name).map(([, args]) => args);
 

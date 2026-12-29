@@ -53,7 +53,7 @@ function HandleDialog({ request, onClose }: { request: Request; onClose: () => v
     setError(""); setMentorError("");
     if (needsMentor(status) && !mentorName.trim()) { setMentorError("Tulis nama mentornya."); return; }
     setBusy(true);
-    try { await handle({ id: request._id, status, mentorName, note }); onClose(); }
+    try { await handle({ id: request.id, status, mentorName, note }); onClose(); }
     catch (cause) { setError(readableError(cause)); } finally { setBusy(false); }
   }
   const options = [request.status, ...techSupportTransitions[request.status]].map((value) => ({ value, label: value === request.status ? `${techSupportStatusLabels[value]} (sekarang)` : techSupportStatusLabels[value] }));
@@ -125,7 +125,7 @@ export function TechSupportQueue() {
         : <>
           <div ref={top} className="dash-table-wrap" tabIndex={0} role="region" aria-label="Antrean permintaan"><table className="dash-table dash-table-cards dash-support-table" aria-busy={reloading}>
             <thead><tr><th scope="col">Kompetisi</th><th scope="col">Pemohon</th><th scope="col">Kontak</th><th scope="col">Masuk</th><th scope="col">Status</th><th scope="col"><span className="sr-only">Aksi</span></th></tr></thead>
-            <tbody>{data.rows.map((request) => <tr key={request._id} data-overdue={isOverdue(request, now) || undefined}>
+            <tbody>{data.rows.map((request) => <tr key={request.id} data-overdue={isOverdue(request, now) || undefined}>
               <th scope="row" className="dash-table-member"><a className="dash-support-competition" href={request.competitionUrl} target="_blank" rel="noreferrer"><strong>{request.competition}</strong><PixelIcon name="external-link" size={14} /></a>
                 <small className="app-small dash-support-clock">Tenggat {deadlineLabel(request.deadline)} · {request.participation === "team" ? `Tim: ${request.teamName}` : "Sendiri"} · {request.helpKinds.join(", ")}</small></th>
               <td data-label="Pemohon"><span className="dash-table-stack">{request.member.name}<small className="app-small dash-support-clock">{request.member.campus}</small></span></td>
@@ -141,7 +141,7 @@ export function TechSupportQueue() {
         </>}
     </>}
     <DashboardDialog open={Boolean(handling)} onClose={() => setHandling(null)} title="Kelola permintaan" wide>
-      {handling && <HandleDialog key={handling._id} request={handling} onClose={() => setHandling(null)} />}
+      {handling && <HandleDialog key={handling.id} request={handling} onClose={() => setHandling(null)} />}
     </DashboardDialog>
   </>;
 }

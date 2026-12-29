@@ -12,7 +12,7 @@ Priorities: **P0** ships this season by its milestone, **P1** ships this season 
 
 ## 1. Summary
 
-Tech League is the chapter's flagship competition: national, paid, and team-based, in three tracks (Software Development, UI/UX Design, Business Plan). Active SMA/SMK (or equivalent) students and active D3, D4 and S1 students can enter, members of the chapter or not: each participant makes a participant profile on the league, which does not make them a member (D4, D19). A team of 2 to 4 forms from 7 December and registers and pays on the league through Ngonlenin until 4 January 2027 (D7, D20): Rp69.000 per team in the early wave, Rp79.000 after it. The team submits its track's works and a poster by 6 January 2027, 23.59 WIB. Judges pick five finalists per track by 11 January, the finalists pitch online on 17 January, the public picks a favourite per track on Instagram, results come on 20 January, and winners are celebrated offline on 30 January.
+Tech League is the chapter's flagship competition: national, paid, and team-based, in three tracks (Software Development, UI/UX Design, Business Plan). Active SMA/SMK (or equivalent) students and active D3, D4 and S1 students can enter, members of the chapter or not: each participant makes a participant profile on the league, which does not make them a member (D4, D19). A team of 2 to 4 forms from 7 December and registers and pays on the league through Ngonlenin until 4 January 2027 (D7, D20): Rp69.000 per team in the early wave, Rp79.000 after it. The team submits its track's works and a poster by 6 January 2027, 23.59 WIB. Judges pick five finalists per track by 11 January, the finalists pitch online on 17 January, the public picks a favourite per track on Instagram, results come on 20 January, and winners are celebrated offline on 31 January.
 
 The committee is 8 to 10 people, fully online, with no mentoring of its own; help is a "Bantuan" menu and a contact per track (8.11). The platform's job is to make the competition run itself: every participant should always know where their team stands and what to do next without messaging anyone, every submission should arrive intact and on time, and every committee task that repeats per team (screening, sheets, certificates) should be a button, not a spreadsheet session.
 
@@ -111,7 +111,7 @@ Changed 5 Dec 2026: per P&D's guidebook draft. Dates and the 23.59 deadlines are
 | Sun 17 Jan | Online final on Zoom, three tracks in parallel | Jadwal final |
 | Tue 19 Jan, 23.59 | The favourite vote closes on Instagram | |
 | Wed 20 Jan | Results; certificates | Lihat hasil / Unduh sertifikat |
-| Sat 30 Jan | Offline awarding, check-in with the finalist pass | |
+| Sun 31 Jan | Offline awarding, check-in with the finalist pass | |
 | Feb onward | Winners' gallery; files kept until 30 June 2027 (D18) | Lihat pemenang |
 
 The season's dates, hours and wave prices live in `src/lib/tech-league.ts`, so a change from Program & Development is one pull request, and every page reads the state from them.
@@ -313,7 +313,7 @@ Changed 5 Dec 2026: per P&D's guidebook draft. The favourite vote runs on Instag
 - **P0** On 20 January, `/hasil` and each team home show the winners per track and the favourite per track.
 - **P0** Certificates for every member of every team that submitted (competition rules), in variants: Peserta, Finalis, Juara 1, 2 and 3, Juara Favorit. Drawn as PDF in the browser with the existing PDF writer, each with a QR to `/sertifikat/<id>` that confirms it.
 - **P0** Prizes per track, from the guidebooks: Juara 1, 2 and 3 and Favorit each get uang pembinaan and a certificate. Winners in UI/UX Design and Business Plan also get a trophy; the Software Development draft lists none. The amounts are open (section 13).
-- **P1** The awarding on 30 January: venue and time on the finalists' homes, the pass, and check-in at the door. Each winning team sends at least one member in person, or its prize is forfeited. Travel and accommodation are the team's own (guidebooks).
+- **P1** The awarding on 31 January: venue and time on the finalists' homes, the pass, and check-in at the door. Each winning team sends at least one member in person, or its prize is forfeited. Travel and accommodation are the team's own (guidebooks).
 - **P1** Winners added to Apresiasi after the awarding.
 - **P2** A season gallery of finalists' and winners' work, for teams that agree.
 
@@ -454,7 +454,7 @@ The platform reads these from config, so none blocks the build; each blocks the 
 10. **Answered.** Links next to the files: each track's own links are part of its submission (8.6).
 11. **Partly answered.** The preliminary runs from 7 to 10 January (T2). Who judges it is open (item 8).
 12. **Answered.** Final day: 10 minutes of presentation, then 10 of questions, on Zoom, with the three tracks in parallel rooms and two judges per room.
-13. **Partly answered.** The awarding is offline on 30 January. Each winning team sends at least one member, or forfeits the prize, and travels at its own cost (T3). Still open: the venue.
+13. **Partly answered.** The awarding is offline on 31 January. Each winning team sends at least one member, or forfeits the prize, and travels at its own cost (T3). Still open: the venue.
 14. **Open.** Who signs the certificates.
 15. **Open.** The season theme.
 

@@ -47,7 +47,7 @@ describe("the league's home (#512)", () => {
 
   it("writes a signpost's date short", () => {
     expect(signDate("2026-12-07")).toBe("7 Des");
-    expect(signDate("2027-01-30")).toBe("30 Jan");
+    expect(signDate("2027-01-31")).toBe("31 Jan");
   });
 
   it("passes axe", async () => {

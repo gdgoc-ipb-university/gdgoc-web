@@ -57,7 +57,7 @@ describe("Tech League schedule", () => {
     // Everything happens before Ramadan: nothing after the awarding, and nothing before registration opens.
     for (const step of techLeague.timeline) {
       expect(step.start >= techLeague.registration.opensAt, step.label).toBe(true);
-      expect(end(step) <= "2027-01-30", step.label).toBe(true);
+      expect(end(step) <= "2027-01-31", step.label).toBe(true);
     }
   });
 
@@ -69,12 +69,13 @@ describe("Tech League schedule", () => {
     expect(techLeague.milestones[1].start).toBe(item("Batas pengumpulan karya dan poster").start);
     expect(techLeague.milestones[2]).toMatchObject({ start: item("Seleksi preliminary").start, end: end(item("Seleksi preliminary")) });
     expect(techLeague.milestones[3].start).toBe(item("Final daring").start);
+    expect(item("Awarding luring")).toMatchObject({ start: "2027-01-31", note: expect.stringMatching(/^Minggu\./) });
     expect(techLeague.milestones[4].start).toBe(item("Awarding luring").start);
   });
 
-  it("describes the competition as one online event, from 7 December 2026 to the awarding on 30 January 2027", () => {
+  it("describes the competition as one online event, from 7 December 2026 to the awarding on 31 January 2027", () => {
     const event = techLeagueJsonLd();
-    expect(event).toMatchObject({ "@type": "Event", startDate: "2026-12-07", endDate: "2027-01-30", url: `${siteUrl}/program/tech-league`, eventAttendanceMode: "https://schema.org/OnlineEventAttendanceMode" });
+    expect(event).toMatchObject({ "@type": "Event", startDate: "2026-12-07", endDate: "2027-01-31", url: `${siteUrl}/program/tech-league`, eventAttendanceMode: "https://schema.org/OnlineEventAttendanceMode" });
     expect(event.location).toEqual({ "@type": "VirtualLocation", url: event.url });
     expect(event.organizer["@id"]).toBe(`${siteUrl}/#organization`);
     expect(indexablePaths).toContain(techLeague.path);

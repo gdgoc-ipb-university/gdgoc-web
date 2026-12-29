@@ -13,7 +13,6 @@ import { GogoDms } from "./dms";
 import { GogoFrame } from "./frame";
 
 vi.hoisted(() => {
-  vi.stubEnv("NEXT_PUBLIC_BACKEND", "elysia");
   vi.stubEnv("NEXT_PUBLIC_API_URL", "https://api.example.test");
 });
 vi.mock("@/lib/auth-client", () => ({ authClient: { useSession: () => ({ data: { user: { id: "me" }, session: { id: "me" } } }) } }));

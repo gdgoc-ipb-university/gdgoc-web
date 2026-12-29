@@ -122,7 +122,7 @@ describe("the roles list", () => {
     data["roles:list"] = [];
     show(<RolesPage />);
     expect(screen.getByRole("heading", { name: "Peran bawaan belum dibuat." })).toBeTruthy();
-    expect(screen.getByText("npx convex run access:seedRoles")).toBeTruthy();
+    expect(screen.getByText("Pilih “Buat peran” untuk mengatur izin anggota.")).toBeTruthy();
   });
 });
 

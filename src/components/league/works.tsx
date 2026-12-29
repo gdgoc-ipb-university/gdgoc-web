@@ -1,7 +1,6 @@
 "use client";
 
 import { useEffect, useEffectEvent, useRef, useState, type FormEvent } from "react";
-import { elysia } from "@/lib/backend/config";
 import { record } from "@/lib/visits";
 import Link from "next/link";
 import { useAction, useMutation } from "@/lib/backend/hooks";
@@ -242,7 +241,7 @@ function FileItem({ field, file, ready, disabled, sameAs, onChange, onBusy }: { 
     return () => { controller.abort(); clearTimeout(timer); };
   }, [pendingId, busy, disabled]);
 
-  async function upload(input: HTMLInputElement, sent?: Id<"leagueUploads">, requestId = elysia ? crypto.randomUUID() : undefined) {
+  async function upload(input: HTMLInputElement, sent?: Id<"leagueUploads">, requestId = crypto.randomUUID()) {
     const chosen = input.files?.[0];
     if (!chosen || active.current) return;
     setRetry(null);
@@ -257,7 +256,7 @@ function FileItem({ field, file, ready, disabled, sameAs, onChange, onBusy }: { 
     try {
       if (!sent) {
         record("upload_started", field.key);
-        const args = { field: field.key, name: chosen.name, type, size: chosen.size, ...(requestId && { requestId }) };
+        const args = { field: field.key, name: chosen.name, type, size: chosen.size, requestId };
         for (let renewed = false; ; renewed = true) {
           const grant = await uploadStep(() => request(args), signal, setWaiting);
           try {

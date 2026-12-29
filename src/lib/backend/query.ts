@@ -14,7 +14,7 @@ type Session = {
   readOnly: string | null; reload: Set<() => void>;
 };
 export const SessionContext = createContext<Session | null>(null);
-export function useConvexAuth() {
+export function useBackendAuth() {
   const session = useContext(SessionContext)!;
   return { isLoading: session.isLoading, isAuthenticated: Boolean(session.userId) };
 }
@@ -113,4 +113,4 @@ export function useMutation<F extends FunctionReference<"mutation" | "action">>(
 }
 export { useMutation as useAction };
 const reads = { query: request };
-export function useConvex() { return reads; }
+export function useBackend() { return reads; }

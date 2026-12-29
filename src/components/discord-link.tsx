@@ -67,7 +67,7 @@ export function useDiscord() {
   // Better Auth answers with Discord's consent page and the browser leaves; it comes back with `discord=…`. When the site
   // is busy (a 429 or an overloaded server), the button says so and starts again by itself, up to LINK_RETRIES times (#329).
   async function connect() {
-    // Linking goes through Better Auth, not Convex, and would link the viewer's own Discord: never during a view (#804).
+    // Linking goes through Better Auth, not the backend hooks, and would link the viewer's own Discord: never during a view (#804).
     if (view) { setError(readOnlyTip(view)); return; }
     setBusy("connect"); setError(""); setMoment(null); setWaiting(false);
     record("discord_connect_start");
@@ -90,7 +90,7 @@ export function useDiscord() {
   }
   async function run(kind: "unlink" | "retry", done: Moment) {
     setBusy(kind); setError(""); setMoment(null);
-    // Convex shows the mutation's write in `state` before this resolves, so "Coba lagi" never reads the old failure.
+    // The page reads `state` again before this resolves, so "Coba lagi" never reads the old failure.
     try { await (kind === "unlink" ? unlink({}) : retry({})); setMoment(done); return true; }
     catch (cause) { setError(readableError(cause)); return false; }
     finally { setBusy(null); }

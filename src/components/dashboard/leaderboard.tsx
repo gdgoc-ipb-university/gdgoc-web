@@ -71,7 +71,7 @@ export function LeaderboardPage() {
     onChallengePage={(page, pageSize) => setChallengePage({ page, pageSize })} onSetHidden={(entryId, hidden) => setHidden({ entryId, hidden })} />;
 }
 
-/** The page body, driven by props so it can be tested and previewed without Convex. */
+/** The page body, driven by props so it can be tested and previewed without a backend. */
 export function Leaderboard({ week, role, boards, challenge, onChallengePage = () => {}, onSetHidden }: {
   week: string; role: Role; boards: Record<BoardPeriod, Board | undefined>; challenge?: ChallengeBoardData;
   onChallengePage?: (page: number, pageSize: number) => void; onSetHidden: SetHidden;

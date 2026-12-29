@@ -3,7 +3,6 @@
 import { usePaginatedQuery } from "@/lib/backend/hooks";
 import type { FunctionReturnType } from "convex/server";
 import { api } from "@/lib/backend/api";
-import { elysia } from "@/lib/backend/config";
 import { useDmAudit, type DmAuditEntry } from "@/lib/backend/gogo-dms";
 import { readableError } from "@/lib/draft-session";
 import { auditAreaLabels, auditAreas, livelinessLabels, type AuditArea, type Liveliness } from "@/lib/gogo";
@@ -102,7 +101,7 @@ export function GogoAudit({ pageSize = 25 }: { pageSize?: number }) {
   const list = useListParams(listSpec);
   const viewer = useDashboardViewer();
   // DMs have a log of their own, for those who may read them (#929); it isn't part of "Semua bagian".
-  const dms = elysia && can(viewer, "gogo.dms");
+  const dms = can(viewer, "gogo.dms");
   const picked = list.state.filters.area, area = picked === "dms" ? "all" : picked, showDms = dms && picked === "dms";
   const log = usePaginatedQuery(api.gogo.auditLog, showDms ? "skip" : { area }, { initialNumItems: pageSize });
   return <>

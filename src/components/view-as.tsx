@@ -62,7 +62,7 @@ function chromeRoot() {
 }
 
 /**
- * Mounted by `MemberProvider` inside its Convex provider: reads the view, locks the page's write controls, shows the
+ * Mounted by `MemberProvider` inside its session: reads the view, locks the page's write controls, shows the
  * bar, and hands `onReadOnly` the refusal its client gives every write while the view runs (null when none runs).
  */
 export function ViewAsLayer({ children, onReadOnly }: { children: ReactNode; onReadOnly?: (tip: string | null) => void }) {

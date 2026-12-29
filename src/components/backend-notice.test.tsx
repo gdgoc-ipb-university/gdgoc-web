@@ -10,9 +10,8 @@ vi.mock("next/navigation", () => ({ usePathname: () => route.path }));
 
 const title = "Backend kami sudah pindah";
 
-/** A page load of a build for `backend` (`null`: unset). Imported per load because the flag is read when the module loads. */
-async function pageLoad(backend: string | null = "elysia") {
-  vi.stubEnv("NEXT_PUBLIC_BACKEND", backend ?? undefined);
+/** A page load: the module starts afresh. */
+async function pageLoad() {
   vi.resetModules();
   return (await import("./backend-notice")).BackendNotice;
 }
@@ -30,7 +29,7 @@ beforeEach(() => {
   vi.useFakeTimers({ toFake: ["Date"] });
   vi.setSystemTime(new Date("2026-12-20T09:00:00+07:00"));
 });
-afterEach(() => { cleanup(); vi.useRealTimers(); vi.unstubAllEnvs(); vi.restoreAllMocks(); });
+afterEach(() => { cleanup(); vi.useRealTimers(); vi.restoreAllMocks(); });
 
 describe("backend notice", () => {
   it("is never in the server's HTML, so hydration matches", async () => {
@@ -38,7 +37,7 @@ describe("backend notice", () => {
     expect(renderToString(<BackendNotice />)).toBe("");
   });
 
-  it("opens on an Elysia build as a modal over an inert page, with focus inside", async () => {
+  it("opens as a modal over an inert page, with focus inside", async () => {
     const BackendNotice = await pageLoad();
     const { container } = render(<><main><a href="/tentang">Tentang kami</a></main><BackendNotice /></>);
     const dialog = await findNotice();
@@ -90,18 +89,6 @@ describe("backend notice", () => {
       expect(screen.queryByRole("dialog")).toBeNull();
     });
   }
-
-  it("never renders on a Convex build", async () => {
-    for (const backend of ["convex", null]) {
-      const BackendNotice = await pageLoad(backend);
-      const { container } = render(<BackendNotice />);
-      await settle();
-      expect(container.innerHTML, String(backend)).toBe("");
-      expect(screen.queryByRole("dialog")).toBeNull();
-      cleanup();
-    }
-    expect(stored()).toBeNull();
-  });
 
   it("shows until 31 January 2027 23:59 WIB and never after", async () => {
     for (const [at, shows] of [["2027-01-31T23:59:59+07:00", true], ["2027-02-01T00:00:00+07:00", false], ["2027-06-01T00:00:00+07:00", false]] as const) {

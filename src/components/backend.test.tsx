@@ -9,9 +9,7 @@ import { memberOprecStatus } from "@/lib/member-oprec-status";
 import { issueRun, signedIn } from "@/lib/bogor-run/online";
 
 const auth = vi.hoisted(() => {
-  vi.stubEnv("NEXT_PUBLIC_BACKEND", "elysia");
   vi.stubEnv("NEXT_PUBLIC_API_URL", "https://api.example.test");
-  vi.stubEnv("NEXT_PUBLIC_CONVEX_URL", undefined);
   return { user: "one", getSession: vi.fn() };
 });
 vi.mock("@/lib/auth-client", () => ({ authClient: {
@@ -28,6 +26,7 @@ beforeEach(() => {
   auth.user = "one";
   requests.length = 0;
   vi.stubGlobal("WebSocket", class { constructor() { return socket; } });
+  vi.stubGlobal("ResizeObserver", class { observe() {} disconnect() {} });
   vi.stubGlobal("fetch", async (url: string, init: RequestInit) => {
     const path = new URL(url).pathname;
     requests.push({ path, body: JSON.parse(String(init.body)), init });
@@ -112,7 +111,7 @@ it("subscribes loaded staff lists, refetches only notified lists and closes on s
   expect(socket.close).toHaveBeenCalled();
 });
 
-it("uses the API for public server, league and ticket reads without a Convex token or cookies", async () => {
+it("uses the API for public server, league and ticket reads without cookies", async () => {
   reply = (path) => path === "/memberOprec/status" ? { open: true, message: null } : { seed: 3, issuedAt: 5, token: "ticket" };
   auth.getSession.mockResolvedValue({ data: { user: { id: "one" } } });
   expect(await signedIn(true)).toBe(true);
@@ -134,4 +133,34 @@ it("uses the signed PUT requirements and returns action results", async () => {
   expect(requests.find(({ path }) => path === "/photos/set")?.body).toEqual({ key: "photo" });
   expect(requests.find(({ path }) => path === "/assignments/generateUploadUrl")?.body).toEqual({ assignmentId: "task", size: 4, contentType: file.type });
   expect(put).toHaveBeenLastCalledWith("signed", file, file.type, opts.onProgress, opts.signal, true);
+});
+
+it("refuses every write during a view except ending it and opening a file (#804, #810), and writes again after", async () => {
+  let viewing = true;
+  const view = { mode: "user", kind: "member", name: "Rania Putri", startedAt: 1, expiresAt: Date.now() + 60_000, reason: "Tiket #12", allowed: true };
+  vi.stubGlobal("fetch", async (url: string, init: RequestInit) => {
+    const path = new URL(url).pathname;
+    requests.push({ path, body: JSON.parse(String(init.body)), init });
+    if (path === "/viewAs/stop") viewing = false;
+    return Response.json(path === "/viewAs/current" && viewing ? view : null);
+  });
+  const hook = renderHook(() => ({
+    ensure: useMutation(api.cards.ensure), request: useMutation(api.leagueUploads.request), stop: useMutation(api.viewAs.stop),
+    document: useMutation(api.leagueDocuments.download), upload: useMutation(api.leagueUploads.download), statement: useMutation(api.leagueWithdrawals.download),
+  }), { wrapper });
+  const sent = (path: string) => requests.filter((request) => request.path === path).length;
+  await waitFor(() => expect(document.querySelector("[data-view-as-root]")?.textContent).toContain("Rania Putri"));
+  const refused = { message: expect.stringContaining("Hanya baca"), data: { code: "VIEW_AS_READ_ONLY" } };
+  await act(async () => {
+    await expect(hook.result.current.ensure({})).rejects.toMatchObject(refused);
+    await expect(hook.result.current.request({} as never)).rejects.toMatchObject(refused);
+    await hook.result.current.document({ documentId: "d" } as never);
+    await hook.result.current.upload({ uploadId: "u" } as never);
+    await hook.result.current.statement({ withdrawalId: "w" } as never);
+  });
+  expect(["/cards/ensure", "/leagueUploads/request", "/leagueDocuments/download", "/leagueUploads/download", "/leagueWithdrawals/download"].map(sent)).toEqual([0, 0, 1, 1, 1]);
+  await act(() => hook.result.current.stop({}));
+  await waitFor(() => expect(document.querySelector("[data-view-as-root]")?.textContent).toContain("Selesai melihat"));
+  await act(() => hook.result.current.ensure({}));
+  expect(sent("/cards/ensure")).toBe(1);
 });

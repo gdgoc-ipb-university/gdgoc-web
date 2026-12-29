@@ -35,6 +35,7 @@ const requestRevision = vi.fn(async () => null);
 const setReviewer = vi.fn(async () => null);
 // The server's answer for "ra": the members it would add as reviewers (#683).
 const reviewerOptions = [{ ownerId: "u1", name: "Rania Putri", campus: "IPB University" }];
+vi.mock("@/lib/backend/uploads", () => ({ useAttachment: () => vi.fn() }));
 vi.mock("@/lib/backend/hooks", () => ({
   useQuery: (ref: FunctionReference<"query">, args: unknown) => args === "skip" ? undefined : ({ "assignments:get": detail, "assignments:slugPreview": "landing-page", "cohorts:list": [], "assignments:submissions": submissionPage(), "assignments:reviewerOptions": reviewerOptions } as Record<string, unknown>)[getFunctionName(ref)],
   useMutation: (ref: FunctionReference<"mutation">) => ({ "assignments:create": create, "assignments:update": update, "assignments:review": review, "assignments:requestRevision": requestRevision, "assignments:setReviewer": setReviewer } as Record<string, unknown>)[getFunctionName(ref)] ?? vi.fn(async () => null),

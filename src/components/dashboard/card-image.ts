@@ -51,7 +51,7 @@ async function loadImage(src: string | null) {
 }
 
 /**
- * The member's photo (uploaded on Convex storage, or Google's), fetched to a blob first so the canvas is never tainted
+ * The member's photo (uploaded, or Google's), fetched to a blob first so the canvas is never tainted
  * by another origin, and so a photo that does not load falls back to the initial instead of failing the save.
  */
 export async function loadPhoto(src: string | null) {

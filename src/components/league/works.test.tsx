@@ -8,10 +8,6 @@ import { PesertaShell, PesertaStatus } from "./peserta";
 import { PesertaWorks } from "./peserta-sections";
 
 // Karya on Dashboard Peserta (#180) against a fake backend: every state of the section, and the captain's form.
-const backend = vi.hoisted(() => ({ elysia: false }));
-vi.mock("@/lib/backend/config", async (original) => ({
-  ...await original<object>(), get elysia() { return backend.elysia; },
-}));
 let pathname = "/league/peserta/karya";
 const queries: Record<string, unknown> = {};
 const calls: [string, unknown][] = [];
@@ -61,7 +57,7 @@ const at = (iso: string) => vi.setSystemTime(Date.parse(iso));
 const choose = (label: RegExp, file: File) => fireEvent.change(screen.getByLabelText(label), { target: { files: [file] } });
 
 beforeEach(() => { vi.spyOn(Math, "random").mockReturnValue(0.5); });
-afterEach(() => { backend.elysia = false; vi.restoreAllMocks(); });
+afterEach(() => { vi.restoreAllMocks(); });
 beforeEach(() => { vi.useFakeTimers({ toFake: ["Date"] }); at("2026-12-22T10:00:00+07:00"); });
 afterEach(() => { cleanup(); vi.useRealTimers(); calls.length = 0; puts.length = 0; for (const key of Object.keys(answers)) delete answers[key]; for (const key of Object.keys(queries)) delete queries[key]; });
 
@@ -173,7 +169,7 @@ describe("the captain's form", () => {
     show();
     choose(/^Proposal Teknis/, new File(["%PDF-1.7"], "Proposal Tim Hujan.pdf", { type: "application/pdf" }));
     await waitFor(() => expect(section().textContent).toContain("Proposal Tim Hujan.pdf · 1,2 MB"));
-    expect(calls).toEqual([["leagueUploads:request", { field: "proposal", name: "Proposal Tim Hujan.pdf", type: "application/pdf", size: 8 }], ["leagueUploads:confirm", { uploadId: "u1" }]]);
+    expect(calls).toEqual([["leagueUploads:request", { field: "proposal", name: "Proposal Tim Hujan.pdf", type: "application/pdf", size: 8, requestId: expect.any(String) }], ["leagueUploads:confirm", { uploadId: "u1" }]]);
     expect(puts).toEqual([["https://bucket.example/put?sig=1", "application/pdf"]]);
     // "Hapus" takes it out of the form, without a call.
     press(/^Hapus Proposal Teknis/);
@@ -211,7 +207,6 @@ describe("the captain's form", () => {
   });
 
   it.each([400, 403])("recovers a lost request and renews an expired PUT (%i) for the same selection", async (status) => {
-    backend.elysia = true;
     vi.useFakeTimers({ toFake: ["Date", "setTimeout", "clearTimeout"] });
     at("2026-12-22T10:00:00+07:00");
     let attempt = 0;

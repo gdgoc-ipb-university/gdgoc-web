@@ -4,7 +4,6 @@
 needs-api-twin:
   - changed-files:
       - any-glob-to-any-file:
-          - convex/**
           - src/lib/access-log.ts
           - src/lib/appreciation.ts
           - src/lib/assignment-export.ts

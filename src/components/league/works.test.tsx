@@ -7,7 +7,7 @@ import { techLeague } from "@/lib/tech-league";
 import { PesertaShell, PesertaStatus } from "./peserta";
 import { PesertaWorks } from "./peserta-sections";
 
-// Karya on Dashboard Peserta (#180) against a fake Convex: every state of the section, and the captain's form.
+// Karya on Dashboard Peserta (#180) against a fake backend: every state of the section, and the captain's form.
 const backend = vi.hoisted(() => ({ elysia: false }));
 vi.mock("@/lib/backend/config", async (original) => ({
   ...await original<object>(), get elysia() { return backend.elysia; },
@@ -22,8 +22,8 @@ const call = (ref: FunctionReference<"mutation" | "action">) => async (args: unk
   return answers[name]?.(args as never) ?? null;
 };
 vi.mock("next/navigation", () => ({ usePathname: () => pathname, useRouter: () => ({ replace: vi.fn(), push: vi.fn() }) }));
-vi.mock("convex/react", () => ({
-  useConvexAuth: () => ({ isLoading: false, isAuthenticated: true }),
+vi.mock("@/lib/backend/hooks", () => ({
+  useBackendAuth: () => ({ isLoading: false, isAuthenticated: true }),
   useQuery: (ref: FunctionReference<"query">, args: unknown) => args === "skip" ? undefined : queries[getFunctionName(ref)],
   useMutation: (ref: FunctionReference<"mutation">) => call(ref),
   useAction: (ref: FunctionReference<"action">) => call(ref),

@@ -7,14 +7,14 @@ import { ProfilePhotoPanel } from "./profile-photo";
 import { ViewerContext, type DashboardViewer } from "./viewer";
 import { keysFor } from "./viewer.testing";
 
-// The photo panel against a fake Convex and a browser that decodes images to the size each test asks for.
-const uploadUrl = vi.fn(async () => "https://example.convex.cloud/upload");
+// The photo panel against a fake backend and a browser that decodes images to the size each test asks for.
+const uploadUrl = vi.fn(async () => "https://files.example.com/upload");
 const attach = vi.fn(async (): Promise<{ error?: string }> => ({}));
 const remove = vi.fn(async () => null);
 const sendFile = vi.fn(async (_url: string, _file: Blob, onProgress: (fraction: number) => void) => { onProgress(.5); return "storage1"; });
 vi.mock("next/font/local", () => ({ default: () => ({ className: "font-vcr", variable: "font-vcr", style: { fontFamily: "'vcr'" } }) }));
 vi.mock("@/lib/upload", () => ({ sendFile: (...args: Parameters<typeof sendFile>) => sendFile(...args) }));
-vi.mock("convex/react", () => ({
+vi.mock("@/lib/backend/hooks", () => ({
   useMutation: (ref: FunctionReference<"mutation">) => ({ "photos:uploadUrl": uploadUrl, "photos:remove": remove })[getFunctionName(ref)] ?? vi.fn(),
   useAction: (ref: FunctionReference<"action">) => getFunctionName(ref) === "photos:set" ? attach : vi.fn(),
 }));
@@ -91,7 +91,7 @@ describe("profile photo panel", () => {
     await user.click(screen.getByRole("button", { name: /Simpan foto/ }));
     await waitFor(() => expect(attach).toHaveBeenCalledWith({ storageId: "storage1" }));
     expect(blob).toHaveBeenCalledWith({ width: 800, height: 800, type: "image/jpeg", quality: .88 });
-    expect(sendFile.mock.calls[0][0]).toBe("https://example.convex.cloud/upload");
+    expect(sendFile.mock.calls[0][0]).toBe("https://files.example.com/upload");
     expect((await screen.findByRole("status")).textContent).toContain("Foto profil tersimpan");
     expect(screen.queryByRole("group", { name: "Posisi foto" })).toBeNull();
   });
@@ -110,7 +110,7 @@ describe("profile photo panel", () => {
 
   it("removes an uploaded photo after confirming", async () => {
     const user = userEvent.setup();
-    show({ photo: "https://example.convex.cloud/api/storage/photo", photoUploaded: true });
+    show({ photo: "https://files.example.com/photo", photoUploaded: true });
     expect(screen.getByText("Foto yang kamu unggah.")).toBeTruthy();
     expect(screen.getByRole("button", { name: "Ganti foto" })).toBeTruthy();
     await user.click(screen.getByRole("button", { name: "Hapus foto" }));

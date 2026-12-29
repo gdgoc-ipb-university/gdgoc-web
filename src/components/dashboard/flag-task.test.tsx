@@ -12,7 +12,7 @@ import { MemberFlag, type Challenge, type SubmitFlag } from "./flag-task";
 import { TutorialBlock } from "./flag-tutorial";
 import { keysFor } from "./viewer.testing";
 
-// Flag tasks (#240), and turning the deadline off for either kind (#276), in Kelola tugas against a fake Convex.
+// Flag tasks (#240), and turning the deadline off for either kind (#276), in Kelola tugas against a fake backend.
 const task = {
   _id: "a1", _creationTime: 1, title: "Join Discord", slug: "join-discord", description: "Flag-nya ada di #pengumuman.", dueAt: Date.parse("2026-11-20T23:59:00+07:00"),
   status: "published", revision: 3, createdBy: "me", createdAt: 1, updatedAt: 1, audience: ["member"], kind: "flag", maxPoints: 100, minPoints: 20, decrement: 10,
@@ -23,7 +23,7 @@ const solved = [
   { order: 1, name: "Rania Putri", inactive: false, solvedAt: Date.parse("2026-11-11T10:42:00+07:00"), points: 100, wrong: 2 },
   { order: 2, name: "Bima Sakti", inactive: true, solvedAt: Date.parse("2026-11-11T11:05:00+07:00"), points: 90, wrong: 0 },
 ];
-// The staff solves a page at a time, searched by name; the same arguments give the same object, as Convex's cache does.
+// The staff solves a page at a time, searched by name; the same arguments give the same object, as the query cache does.
 const results = new Map<string, unknown>();
 function solves(args: Record<string, unknown>) {
   const key = JSON.stringify(args);
@@ -36,12 +36,12 @@ function solves(args: Record<string, unknown>) {
 }
 const create = vi.fn(async () => "a2");
 const update = vi.fn(async () => "join-discord");
-vi.mock("convex/react", () => ({
+vi.mock("@/lib/backend/hooks", () => ({
   useQuery: (ref: FunctionReference<"query">, args: Record<string, unknown> | "skip") => args === "skip" ? undefined
     : getFunctionName(ref) === "flags:solves" ? solves(args) : ({ "assignments:get": detail, "assignments:slugPreview": "join-discord" } as Record<string, unknown>)[getFunctionName(ref)],
   useMutation: (ref: FunctionReference<"mutation">) => ({ "assignments:create": create, "assignments:update": update } as Record<string, unknown>)[getFunctionName(ref)] ?? vi.fn(async () => null),
   usePaginatedQuery: () => ({ results: [], status: "Exhausted", loadMore: vi.fn() }),
-  useConvex: () => ({}),
+  useBackend: () => ({}),
 }));
 // Next updates `useSearchParams` after pushState and replaceState; the fake does the same with an event.
 vi.mock("next/navigation", () => ({

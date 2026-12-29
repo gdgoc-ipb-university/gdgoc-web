@@ -5,7 +5,7 @@ import axe from "axe-core";
 import { getFunctionName, type FunctionReference } from "convex/server";
 import { LeagueReviewTeam } from "./team";
 
-// One team's documents for a reviewer (#681), against a fake Convex.
+// One team's documents for a reviewer (#681), against a fake backend.
 const at = Date.parse("2026-12-09T08:00:00+07:00");
 const file = (id: string, review: string, extra: object = {}) => ({ _id: id, name: `${id}.jpg`, size: 734_003, format: "jpg", review, reason: null, uploadedAt: at, reviewedAt: null, reviewedBy: null, ...extra });
 const docs = (files: [object | null, object | null, object | null]) => [
@@ -32,7 +32,7 @@ let team: unknown;
 const decide = vi.fn<(args: object) => Promise<null>>(async () => null);
 const acceptMember = vi.fn<(args: object) => Promise<number>>(async () => 2);
 const download = vi.fn<(args: object) => Promise<string>>(async () => "https://files.example/d1.jpg?sig");
-vi.mock("convex/react", () => ({
+vi.mock("@/lib/backend/hooks", () => ({
   useQuery: () => undefined,
   useMutation: (ref: FunctionReference<"mutation">) => ({ "leagueDocuments:decide": decide, "leagueDocuments:acceptMember": acceptMember } as Record<string, unknown>)[getFunctionName(ref)],
   useAction: () => download,

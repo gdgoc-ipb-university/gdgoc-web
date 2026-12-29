@@ -8,7 +8,7 @@ import { emptyAppreciation } from "@/lib/appreciation";
 import { parseRichDoc } from "@/lib/rich-text";
 import { AppreciationReview } from "./admin";
 
-// The reviewer's note in the rich-text editor (#288), against a fake Convex. The stub types plain lines into paragraphs.
+// The reviewer's note in the rich-text editor (#288), against a fake backend. The stub types plain lines into paragraphs.
 const noteDoc = JSON.stringify({ type: "doc", content: [{ type: "paragraph", content: [{ type: "text", text: "Contoh foto", marks: [{ type: "link", attrs: { href: "https://example.com/contoh" } }] }] }] });
 const base = {
   _id: "r1", _creationTime: 1, ownerId: "u1", ownerName: "Rania Putri", ownerEmail: "rania@example.com", clientId: "client-id-long-enough",
@@ -20,7 +20,7 @@ const review = vi.fn(async () => null);
 type SearchArgs = { status: string; search: string; level: string; campus: string };
 const paged = vi.fn((args: { status: string }) => args);
 const searched = vi.fn((args: SearchArgs) => ({ results: rows.filter((row) => (row as typeof base).status === args.status), truncated: false }));
-vi.mock("convex/react", () => ({
+vi.mock("@/lib/backend/hooks", () => ({
   usePaginatedQuery: (ref: FunctionReference<"query">, args: { status: string }) => { paged(args); return { results: getFunctionName(ref) === "appreciations:queue" ? rows : [], status: "Exhausted", loadMore: vi.fn() }; },
   useQuery: (ref: FunctionReference<"query">, args: SearchArgs | "skip") => args !== "skip" && getFunctionName(ref) === "appreciations:search" ? searched(args) : undefined,
   useMutation: () => review,

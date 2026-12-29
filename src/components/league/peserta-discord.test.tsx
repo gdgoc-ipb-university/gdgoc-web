@@ -5,9 +5,9 @@ import axe from "axe-core";
 import { getFunctionName, type FunctionReference } from "convex/server";
 import { PesertaDiscord } from "./peserta-discord";
 
-// Hubungkan Discord on Dashboard Peserta (#630), against a fake Convex, on the league's own host.
+// Hubungkan Discord on Dashboard Peserta (#630), against a fake backend, on the league's own host.
 const mocks = vi.hoisted(() => ({ state: undefined as unknown, unlink: vi.fn(), retry: vi.fn(), linkSocial: vi.fn() }));
-vi.mock("convex/react", () => ({
+vi.mock("@/lib/backend/hooks", () => ({
   useQuery: (query: FunctionReference<"query">) => getFunctionName(query) === "discord:mine" ? mocks.state : undefined,
   useMutation: (mutation: FunctionReference<"mutation">) => (...args: unknown[]) => (getFunctionName(mutation) === "discord:unlink" ? mocks.unlink : mocks.retry)(...args),
 }));

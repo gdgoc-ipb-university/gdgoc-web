@@ -9,7 +9,7 @@ import { AssignmentDetail } from "./assignment-detail";
 import { ViewerContext, type DashboardViewer } from "./viewer";
 import { keysFor } from "./viewer.testing";
 
-// Task instructions, review feedback and revision notes in the rich-text editor (#288), against a fake Convex. The stub
+// Task instructions, review feedback and revision notes in the rich-text editor (#288), against a fake backend. The stub
 // types plain lines into paragraphs.
 const plainTask = {
   _id: "a1", _creationTime: 1, title: "Landing page", slug: "landing-page", description: "Langkah 1\nLangkah 2", dueAt: Date.parse("2026-11-20T23:59:00+07:00"),
@@ -22,7 +22,7 @@ const richDoc = { type: "doc", content: [
 const richTask = { ...plainTask, description: "Langkah\nGabung Discord", descriptionDoc: JSON.stringify(richDoc) };
 let detail: object = {};
 let submissions: object[] = [];
-// One page of every submission, the same object for the same list, as Convex's cache gives.
+// One page of every submission, the same object for the same list, as the query cache gives.
 const pages = new WeakMap<object[], object>();
 function submissionPage() {
   if (!pages.has(submissions)) pages.set(submissions, { rows: submissions, total: submissions.length, page: 1, pageSize: 25, pageCount: 1, counts: { all: submissions.length, waiting: 0, reviewed: 0, revision: 0 }, submitted: submissions.length, late: 0 });
@@ -35,10 +35,10 @@ const requestRevision = vi.fn(async () => null);
 const setReviewer = vi.fn(async () => null);
 // The server's answer for "ra": the members it would add as reviewers (#683).
 const reviewerOptions = [{ ownerId: "u1", name: "Rania Putri", campus: "IPB University" }];
-vi.mock("convex/react", () => ({
+vi.mock("@/lib/backend/hooks", () => ({
   useQuery: (ref: FunctionReference<"query">, args: unknown) => args === "skip" ? undefined : ({ "assignments:get": detail, "assignments:slugPreview": "landing-page", "cohorts:list": [], "assignments:submissions": submissionPage(), "assignments:reviewerOptions": reviewerOptions } as Record<string, unknown>)[getFunctionName(ref)],
   useMutation: (ref: FunctionReference<"mutation">) => ({ "assignments:create": create, "assignments:update": update, "assignments:review": review, "assignments:requestRevision": requestRevision, "assignments:setReviewer": setReviewer } as Record<string, unknown>)[getFunctionName(ref)] ?? vi.fn(async () => null),
-  useConvex: () => ({}),
+  useBackend: () => ({}),
 }));
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn(), replace: vi.fn() }), usePathname: () => "/dashboard/tugas/landing-page", useSearchParams: () => new URLSearchParams() }));
 vi.mock("./rich-text-editor", async () => ({ RichTextEditor: (await import("./rich-text-editor.stub")).RichTextEditorStub }));

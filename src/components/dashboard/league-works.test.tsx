@@ -4,11 +4,11 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-li
 import userEvent from "@testing-library/user-event";
 import axe from "axe-core";
 import { getFunctionName, type FunctionReference } from "convex/server";
-import { ConvexError } from "convex/values";
+import { apiError } from "@/lib/backend/api-error.stub";
 import { matchesSearch, pageOf } from "@/lib/list-params";
 import { LeagueWorks } from "./league-works";
 
-// What teams handed in, for staff (#180), against a fake Convex.
+// What teams handed in, for staff (#180), against a fake backend.
 const at = (iso: string) => Date.parse(iso);
 const file = (field: string, name: string) => ({ field, uploadId: `u-${field}`, name, size: 2 * 1024 * 1024, type: "application/pdf", sha256: "ab".repeat(32), uploadedAt: 1 });
 const works = {
@@ -27,7 +27,7 @@ const once = {
 type Team = Omit<typeof once, "history"> & { history: (typeof earlier)[] };
 let rows: Team[] = [];
 // The server's page (#787) for the arguments: found by name or code and track, latest first as given. Each set of
-// arguments gives the same object, as Convex does, so the kept result settles.
+// arguments gives the same object, as the query cache does, so the kept result settles.
 const pages = new Map<string, unknown>();
 const asked: { search: string; track: string; page: number; pageSize: number }[] = [];
 function staffSubmissions(args: (typeof asked)[number]) {
@@ -39,15 +39,15 @@ function staffSubmissions(args: (typeof asked)[number]) {
   }
   return pages.get(key);
 }
-const download = vi.fn<(args: { uploadId: string }) => Promise<string>>(async () => { throw new ConvexError({ code: "NOT_FOUND", message: "Berkas tidak ditemukan." }); });
-vi.mock("convex/react", () => ({
+const download = vi.fn<(args: { uploadId: string }) => Promise<string>>(async () => { throw apiError({ code: "NOT_FOUND", message: "Berkas tidak ditemukan." }); });
+vi.mock("@/lib/backend/hooks", () => ({
   useQuery: (ref: FunctionReference<"query">, args: (typeof asked)[number]) => getFunctionName(ref) === "leagueSubmissions:staffSubmissions" ? staffSubmissions(args) : undefined,
   useAction: () => download,
 }));
 // The page's lists load once (#471); here they read the same fake as `useQuery`, and `reloaded` records each reload.
 const { reloaded } = vi.hoisted(() => ({ reloaded: vi.fn() }));
 vi.mock("./loaded-query", async (importOriginal) => {
-  const { useQuery } = await import("convex/react");
+  const { useQuery } = await import("@/lib/backend/hooks");
   return { ...await importOriginal<typeof import("./loaded-query")>(), useLoadedQuery: useQuery, useReloadLoaded: () => reloaded };
 });
 

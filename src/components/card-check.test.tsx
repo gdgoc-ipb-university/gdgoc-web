@@ -4,7 +4,7 @@ import userEvent from "@testing-library/user-event";
 import axe from "axe-core";
 import { CardCheck } from "./card-check";
 
-// The scan page against a fake Convex: each test sets what `cards.verify` answers.
+// The scan page against a fake backend: each test sets what `cards.verify` answers.
 const full = {
   status: "valid", ownerId: "u1", number: "2627-0042", token: "abcdefghijklmnopqrst_-", period: "2026/27", issuedAt: 1, revokedAt: null,
   name: "Rania Putri", photo: null, campus: "IPB University", studyProgram: "Ilmu Komputer", memberType: "core", division: "Technical", tagConfirmed: true,
@@ -15,8 +15,8 @@ const query = vi.fn();
 const checkIn = vi.fn();
 // next/font runs at build time; in tests it only has to name the font.
 vi.mock("next/font/local", () => ({ default: () => ({ className: "font-vcr", variable: "font-vcr", style: { fontFamily: "'vcr'" } }) }));
-vi.mock("convex/react", () => ({
-  useConvexAuth: () => ({ isLoading: authLoading, isAuthenticated: false }),
+vi.mock("@/lib/backend/hooks", () => ({
+  useBackendAuth: () => ({ isLoading: authLoading, isAuthenticated: false }),
   useQuery: (_ref: unknown, args: unknown) => { query(args); return args === "skip" ? undefined : answer; },
   useMutation: () => checkIn,
 }));

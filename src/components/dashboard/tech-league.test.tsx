@@ -8,7 +8,7 @@ import { TechLeagueTeams } from "./tech-league";
 import { ViewerContext, type DashboardViewer } from "./viewer";
 import { keysFor } from "./viewer.testing";
 
-// The staff page of Tech League in tabs (#684), against a fake Convex and a URL kept in the test's window.
+// The staff page of Tech League in tabs (#684), against a fake backend and a URL kept in the test's window.
 vi.mock("next/navigation", () => ({
   usePathname: () => "/dashboard/tech-league",
   useSearchParams: () => {
@@ -60,8 +60,8 @@ vi.mock("./loaded-query", async (importOriginal) => ({
 }));
 const importRegistrations = vi.fn(async (args: { rows: unknown[] }) => ({ registered: args.rows.length, updated: 0, unchanged: 0, unmatched: [] }));
 const exportQuery = vi.fn(async () => everyTeam);
-vi.mock("convex/react", () => ({
-  useConvex: () => ({ query: exportQuery }),
+vi.mock("@/lib/backend/hooks", () => ({
+  useBackend: () => ({ query: exportQuery }),
   useMutation: (ref: FunctionReference<"mutation">) => ({ "league:importRegistrations": importRegistrations } as Record<string, unknown>)[getFunctionName(ref)] ?? vi.fn(async () => null),
 }));
 

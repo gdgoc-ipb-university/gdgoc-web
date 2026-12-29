@@ -10,13 +10,13 @@ import { techLeagueFees } from "@/lib/tech-league";
 import { LeagueTeamHome } from "./home";
 import { narrow } from "./server-clock";
 
-// The Pendaftaran step once payment opens (#461), against a fake Convex on 10 December, 10.00 WIB.
+// The Pendaftaran step once payment opens (#461), against a fake backend on 10 December, 10.00 WIB.
 const pay = vi.fn(async () => "p1");
 /** How far the phone's clock runs ahead of the server's (#807); `leaguePayments.clock` answers the server's time. */
 let ahead = 0;
 const clock = vi.fn(async () => Date.now() - ahead);
 const queries: Record<string, unknown> = {};
-vi.mock("convex/react", () => ({
+vi.mock("@/lib/backend/hooks", () => ({
   useQuery: (ref: FunctionReference<"query">, args: unknown) => args === "skip" ? undefined : queries[getFunctionName(ref)],
   useMutation: (ref: FunctionReference<"mutation">) => ({ "leaguePayments:pay": pay, "leaguePayments:clock": clock })[getFunctionName(ref)] ?? vi.fn(async () => null),
 }));

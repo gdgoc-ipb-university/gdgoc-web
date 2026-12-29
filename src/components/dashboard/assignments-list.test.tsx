@@ -22,7 +22,7 @@ const named: Task[] = [
   { _id: "t3", slug: "riset-ux", title: "Wawancara pengguna", status: "draft" },
 ];
 let tasks: Task[] = named;
-// The same arguments give the same object, as Convex's cache does.
+// The same arguments give the same object, as the query cache does.
 const results = new Map<string, unknown>();
 function staffList(args: { search: string; status: AssignmentListFilter; page: number; pageSize: number }) {
   const key = JSON.stringify(args);
@@ -53,7 +53,7 @@ function mine(args: (typeof asked)[number]) {
   }
   return results.get(key);
 }
-vi.mock("convex/react", () => ({
+vi.mock("@/lib/backend/hooks", () => ({
   useQuery: (ref: FunctionReference<"query">, args: "skip" | Parameters<typeof staffList>[0] & Parameters<typeof mine>[0]) => {
     if (args === "skip") return undefined;
     const name = getFunctionName(ref);

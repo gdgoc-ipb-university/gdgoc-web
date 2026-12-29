@@ -8,7 +8,7 @@ import { CardPrintPage } from "./card-print";
 import { ViewerContext, type DashboardViewer } from "./viewer";
 import { keysFor, roleFor, type TestViewer } from "./viewer.testing";
 
-// The "Cetak kartu" page (#159) against a fake Convex: the selection read page by page, and issuing numbers.
+// The "Cetak kartu" page (#159) against a fake backend: the selection read page by page, and issuing numbers.
 const member = (name: string, number: string | null, extra: Partial<PrintCandidate> = {}): PrintCandidate => ({
   ownerId: name.toLowerCase().replace(/\s+/g, "-"), name, memberType: "member", division: null, active: true, number, blocked: false, photo: "uploaded", ...extra,
 });
@@ -17,7 +17,7 @@ const queried: { selection: unknown; cursor: string | null }[] = [];
 const query = vi.fn(async (ref: FunctionReference<"query">, args: { selection: unknown; paginationOpts: { cursor: string | null }; ownerIds: string[] }) => {
   if (getFunctionName(ref) === "cards:printCards") return args.ownerIds.map((ownerId) => {
     const row = people.find((person) => person.ownerId === ownerId)!;
-    return { ...row, token: `token-${ownerId}`, photo: "https://example.convex.cloud/photo", campus: "IPB University", studyProgram: "Ilmu Komputer", period: "2026/27", photoSource: row.photo };
+    return { ...row, token: `token-${ownerId}`, photo: "https://files.example.com/photo", campus: "IPB University", studyProgram: "Ilmu Komputer", period: "2026/27", photoSource: row.photo };
   });
   expect(getFunctionName(ref)).toBe("cards:printSelection");
   queried.push({ selection: args.selection, cursor: args.paginationOpts.cursor });
@@ -31,8 +31,8 @@ const issueFor = vi.fn(async ({ ownerIds }: { ownerIds: string[] }) => {
   people = people.map((row) => ({ ...row, number: issued.find((card) => card.ownerId === row.ownerId)?.number ?? row.number }));
   return { issued, skipped: [] };
 });
-const convex = { query };
-vi.mock("convex/react", () => ({ useConvex: () => convex, useMutation: () => issueFor }));
+const backend = { query };
+vi.mock("@/lib/backend/hooks", () => ({ useBackend: () => backend, useMutation: () => issueFor }));
 const buildCardPdf = vi.fn(async (cards: { number: string }[], onProgress: (done: number, total: number) => void) => {
   onProgress(0, cards.length);
   for (let done = 1; done <= cards.length; done++) { await new Promise((resolve) => setTimeout(resolve, 5)); onProgress(done, cards.length); }

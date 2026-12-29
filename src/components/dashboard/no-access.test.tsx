@@ -20,11 +20,11 @@ import { permissionCatalog, type Permission } from "@/lib/permissions";
 
 // Every staff page for a member who holds no key (#700): the page names the permission it needs, and asks the server nothing.
 const asked: unknown[] = [];
-vi.mock("convex/react", () => ({
+vi.mock("@/lib/backend/hooks", () => ({
   useQuery: (_fn: unknown, args: unknown) => { if (args !== "skip") asked.push(args); return undefined; },
   usePaginatedQuery: (_fn: unknown, args: unknown) => { if (args !== "skip") asked.push(args); return { results: [], status: "LoadingFirstPage", loadMore: () => {} }; },
   useMutation: () => vi.fn(), useAction: () => vi.fn(),
-  useConvex: () => ({ query: vi.fn(async (...args: unknown[]) => { asked.push(args); return null; }) }),
+  useBackend: () => ({ query: vi.fn(async (...args: unknown[]) => { asked.push(args); return null; }) }),
 }));
 vi.mock("next/navigation", () => ({
   usePathname: () => "/dashboard", useRouter: () => ({ push: vi.fn(), replace: vi.fn() }), useSearchParams: () => new URLSearchParams(),

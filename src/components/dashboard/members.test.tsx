@@ -11,7 +11,7 @@ import { MembersPage } from "./members";
 import { ViewerContext, type DashboardViewer } from "./viewer";
 import { keysFor, roleFor, type TestViewer } from "./viewer.testing";
 
-// The members page against a fake Convex: the list is cut and sorted the way `dashboard.members` does it.
+// The members page against a fake backend: the list is cut and sorted the way `dashboard.members` does it.
 type Row = { ownerId: string; fullName: string; email: string; campus: string; studyProgram: string; role: "owner" | "member"; active: boolean; joinedAt: number; memberType: "member" | "core" | "bod" | null; division: string | null; roles: string[]; permissions: string[]; protected: boolean; tagConfirmed: boolean; card?: { number: string; revoked: boolean } | null; photo?: string | null; photoUploaded?: boolean; instagramChangedAt?: number | null; discord?: { username: string | null; linkedAt: number; joinStatus: "pending" | "joined" | "failed"; lastError: string | null } | null; joinedVia?: "league" | null };
 const names = ["Adi", "Bima", "Citra", "Dewi", "Eka", "Fajar", "Gita", "Hana", "Indra", "Joko", "Kiki", "Lina", "Mira", "Nadia", "Oki", "Putri", "Qori", "Rania", "Sari", "Tono", "Umar", "Vina", "Wati", "Xena", "Yusuf", "Zahra", "Agus", "Bayu", "Cahya", "Dina"];
 const rows: Row[] = names.map((fullName, index) => ({
@@ -21,7 +21,7 @@ const rows: Row[] = names.map((fullName, index) => ({
 rows[1] = { ...rows[1], memberType: "core", division: "Technical" };
 rows[2] = { ...rows[2], active: false };
 rows[29] = { ...rows[29], card: { number: "2627-0030", revoked: false } };
-rows[28] = { ...rows[28], photo: "https://example.convex.cloud/api/storage/cahya", photoUploaded: true };
+rows[28] = { ...rows[28], photo: "https://files.example.com/cahya", photoUploaded: true };
 const instagramChangedAt = Date.UTC(2026, 10, 12, 3);
 rows[27] = { ...rows[27], instagramChangedAt };
 rows[26] = { ...rows[26], discord: { username: "agus.dev", linkedAt: instagramChangedAt, joinStatus: "joined", lastError: null } };
@@ -33,12 +33,12 @@ const setCardRevoked = vi.fn(async () => null);
 const removePhoto = vi.fn(async () => null);
 const setOprec = vi.fn(async () => null);
 const mutations: Record<string, ReturnType<typeof vi.fn>> = { "dashboard:setActive": setActive, "cards:setRevoked": setCardRevoked, "photos:removeFor": removePhoto, "memberOprec:set": setOprec };
-// Like Convex, the same arguments return the same object, so results can be compared by reference.
+// Like the query cache, the same arguments return the same object, so results can be compared by reference.
 const results = new Map<string, unknown>();
 // Filtered and name-sorted views load once through the client rather than subscribing (#471); `loads` counts those reads.
 const loads = vi.fn();
 const client = { query: async (ref: FunctionReference<"query">, args: Args) => { loads(getFunctionName(ref), args); return list(getFunctionName(ref), args); } };
-vi.mock("convex/react", () => ({
+vi.mock("@/lib/backend/hooks", () => ({
   useQuery: (ref: FunctionReference<"query">, args: Args | "skip") => {
     if (args === "skip") return undefined;
     const key = `${getFunctionName(ref)}${JSON.stringify(args)}`;
@@ -46,7 +46,7 @@ vi.mock("convex/react", () => ({
     return results.get(key);
   },
   useMutation: (ref: FunctionReference<"mutation">) => mutations[getFunctionName(ref)] ?? vi.fn(async () => null),
-  useConvex: () => client,
+  useBackend: () => client,
 }));
 type Args = { search: string; filters: Partial<MemberFilters>; sort?: MemberSort; page: number; pageSize: number };
 const healthy = { configured: true, problem: null as string | null, failing: 0, failingMembers: [] as { ownerId: string; name: string }[], removals: 0, removalError: null as string | null };
@@ -285,7 +285,7 @@ describe("members table", () => {
     const user = userEvent.setup();
     show("admin");
     const row = screen.getByRole("link", { name: "Cahya" }).closest("tr") as HTMLElement;
-    expect(row.querySelector("img.account-avatar")?.getAttribute("src")).toBe("https://example.convex.cloud/api/storage/cahya");
+    expect(row.querySelector("img.account-avatar")?.getAttribute("src")).toBe("https://files.example.com/cahya");
     await user.click(screen.getByRole("button", { name: "Kelola Cahya" }));
     await user.click(screen.getByRole("menuitem", { name: "Hapus foto profil" }));
     const dialog = await screen.findByRole("alertdialog", { name: "Hapus foto profil?" });

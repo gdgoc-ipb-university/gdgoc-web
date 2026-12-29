@@ -18,7 +18,7 @@ vi.mock("./card-image", async (original) => ({ ...await original<typeof import("
 let animated = false;
 vi.mock("../experience-provider", () => ({ useExperience: () => ({ animated }) }));
 
-// The card page against a fake Convex that serves one card.
+// The card page against a fake backend that serves one card.
 const card = {
   status: "valid", ownerId: "u1", number: "2627-0042", token: "abcdefghijklmnopqrst_-", period: "2026/27", issuedAt: 1, revokedAt: null,
   name: "Rania Putri", photo: null, campus: "IPB University", studyProgram: "Ilmu Komputer", memberType: "core", division: "Technical", tagConfirmed: true,
@@ -39,7 +39,7 @@ function checkInPage(args: (typeof asked)[number]) {
   if (checkIns && !checkInPages.has(key)) checkInPages.set(key, pageOf(checkIns, args.page, args.pageSize));
   return checkIns && checkInPages.get(key);
 }
-vi.mock("convex/react", () => ({
+vi.mock("@/lib/backend/hooks", () => ({
   useQuery: (ref: FunctionReference<"query">, args: (typeof asked)[number]) => ({ "cards:mine": () => mine, "gatherings:mine": () => checkInPage(args) } as Record<string, () => unknown>)[getFunctionName(ref)]?.(),
   useMutation: (ref: FunctionReference<"mutation">) => ({ "cards:ensure": ensure, "cards:reissue": reissue })[getFunctionName(ref)] ?? vi.fn(),
 }));

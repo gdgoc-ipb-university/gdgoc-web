@@ -17,7 +17,7 @@ const mutations: Record<string, ReturnType<typeof vi.fn>> = {
   "gogo:allowTeacher": vi.fn(async () => null), "gogo:removeTeacher": vi.fn(async () => null),
   "gogo:saveChannel": vi.fn(async () => null), "gogo:resetChannels": vi.fn(async () => null),
 };
-// A result may be a fake server (#787) that answers each set of arguments; each set gives the same object, as Convex
+// A result may be a fake server (#787) that answers each set of arguments; each set gives the same object, as the query cache
 // does, so the kept result settles. `asked` records the arguments the page sent.
 const answers = new WeakMap<object, Map<string, unknown>>();
 const asked: Record<string, unknown>[] = [];
@@ -29,7 +29,7 @@ function answer(result: unknown, args: Record<string, unknown>) {
   if (!pages.has(key)) pages.set(key, result(args));
   return pages.get(key);
 }
-vi.mock("convex/react", () => ({
+vi.mock("@/lib/backend/hooks", () => ({
   useQuery: (ref: FunctionReference<"query">, args: "skip" | Record<string, unknown>) => (args === "skip" ? undefined : answer(results[getFunctionName(ref)], args)),
   useMutation: (ref: FunctionReference<"mutation">) => mutations[getFunctionName(ref)],
 }));

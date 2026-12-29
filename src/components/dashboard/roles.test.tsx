@@ -3,14 +3,14 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import axe from "axe-core";
-import { ConvexError } from "convex/values";
+import { apiError } from "@/lib/backend/api-error.stub";
 import { getFunctionName, type FunctionReference } from "convex/server";
 import { permissions, roleLimits, type Permission } from "@/lib/permissions";
 import { MemberRoles, NewRolePage, RolePage, RolesPage } from "./roles";
 import { ViewerContext, type DashboardViewer } from "./viewer";
 import { keysFor } from "./viewer.testing";
 
-// The Peran pages (#701) against a fake Convex.
+// The Peran pages (#701) against a fake backend.
 const roleRow = (id: string, name: string, extra: Partial<{ description: string; permissions: Permission[]; tagDivision: string | null; system: boolean; members: number }> = {}) =>
   ({ id, name, description: "", permissions: [] as Permission[], tagDivision: null as string | null, system: false, members: 0, updatedAt: 1, ...extra });
 const listed = [
@@ -38,7 +38,7 @@ const mutations: Record<string, ReturnType<typeof vi.fn>> = {
   "roles:remove": vi.fn(async () => null),
 };
 const push = vi.fn();
-vi.mock("convex/react", () => ({
+vi.mock("@/lib/backend/hooks", () => ({
   useQuery: (ref: FunctionReference<"query">, args: unknown) => args === "skip" ? undefined : data[getFunctionName(ref)],
   useMutation: (ref: FunctionReference<"mutation">) => mutations[getFunctionName(ref)] ?? vi.fn(async () => null),
 }));
@@ -228,7 +228,7 @@ describe("a role's page", () => {
   });
 
   it("shows what the server refused", async () => {
-    mutations["roles:update"].mockRejectedValueOnce(new ConvexError("Sudah ada peran bernama “Admin”."));
+    mutations["roles:update"].mockRejectedValueOnce(apiError({ code: "ROLE_NAME_TAKEN", message: "Sudah ada peran bernama “Admin”." }));
     show(<RolePage id="r2" />);
     await userEvent.click(screen.getByRole("button", { name: "Simpan perubahan" }));
     const alert = await screen.findByRole("alert");

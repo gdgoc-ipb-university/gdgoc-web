@@ -8,7 +8,7 @@ import { withdrawalFilters } from "@/lib/league-staff";
 import { matchesSearch, pageOf } from "@/lib/list-params";
 import { LeagueWithdrawals } from "./league-withdrawals";
 
-// The staff's withdrawal requests (#589) against a fake Convex.
+// The staff's withdrawal requests (#589) against a fake backend.
 const row = (extra: object = {}) => ({
   _id: "w1", kind: "member", state: "waiting", reason: null, askedAt: Date.parse("2026-12-20T10:00:00+07:00"), name: "pernyataan.pdf", size: 204_800, member: "Bima Sakti",
   team: { name: "Tim Hujan", code: "K7M2Q9XA", trackName: "Software Development", paid: true, members: 3 }, decidedAt: null, decidedBy: null, ...extra,
@@ -16,7 +16,7 @@ const row = (extra: object = {}) => ({
 type Row = ReturnType<typeof row> & { target?: string | null };
 let rows: Row[] = [];
 // The server's page (#787) for the arguments, as `leagueWithdrawals.staffList` cuts it from `rows`, in their order. The
-// same rows and arguments give the same object, as Convex does, so the kept result settles.
+// same rows and arguments give the same object, as the query cache does, so the kept result settles.
 type Args = { search: string; state: (typeof withdrawalFilters)[number]; page: number; pageSize: number };
 const asked: Args[] = [];
 const served = new WeakMap<Row[], Map<string, unknown>>();
@@ -37,7 +37,7 @@ function staffList(args: Args) {
 }
 const calls: [string, unknown][] = [];
 const call = (ref: FunctionReference<"mutation" | "action">) => async (args: unknown) => { calls.push([getFunctionName(ref), args]); return getFunctionName(ref) === "leagueWithdrawals:download" ? "https://bucket.example/get" : null; };
-vi.mock("convex/react", () => ({
+vi.mock("@/lib/backend/hooks", () => ({
   useQuery: (ref: FunctionReference<"query">, args: Args) => getFunctionName(ref) === "leagueWithdrawals:staffList" ? staffList(args) : undefined,
   useMutation: (ref: FunctionReference<"mutation">) => call(ref),
   useAction: (ref: FunctionReference<"action">) => call(ref),
@@ -45,7 +45,7 @@ vi.mock("convex/react", () => ({
 // The page's lists load once (#471); here they read the same fake as `useQuery`, and `reloaded` records each reload.
 const { reloaded } = vi.hoisted(() => ({ reloaded: vi.fn() }));
 vi.mock("./loaded-query", async (importOriginal) => {
-  const { useQuery } = await import("convex/react");
+  const { useQuery } = await import("@/lib/backend/hooks");
   return { ...await importOriginal<typeof import("./loaded-query")>(), useLoadedQuery: useQuery, useReloadLoaded: () => reloaded };
 });
 const accessible = async (container: HTMLElement) => {

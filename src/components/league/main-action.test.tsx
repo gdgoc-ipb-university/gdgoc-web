@@ -5,14 +5,14 @@ import { getFunctionName, type FunctionReference } from "convex/server";
 import type { NavViewer } from "@/lib/nav-viewer";
 import { LeagueActions } from "./main-action";
 
-// The landing's actions against a fake session check and a fake Convex: what `league.mine` answers decides the button.
+// The landing's actions against a fake session check and a fake backend: what `league.mine` answers decides the button.
 let viewer: NavViewer | null | undefined = null;
 let mine: unknown;
 const asked: string[] = [];
 vi.mock("@/components/header", () => ({ useNavViewer: () => viewer }));
 vi.mock("@/components/member-provider", () => ({ MemberProvider: ({ children }: { children: React.ReactNode }) => children }));
-vi.mock("convex/react", () => ({
-  useConvexAuth: () => ({ isLoading: false, isAuthenticated: true }),
+vi.mock("@/lib/backend/hooks", () => ({
+  useBackendAuth: () => ({ isLoading: false, isAuthenticated: true }),
   useQuery: (ref: FunctionReference<"query">, args: unknown) => { if (args !== "skip") asked.push(getFunctionName(ref)); return mine; },
 }));
 
@@ -46,7 +46,7 @@ describe("the league landing's main button (#460)", () => {
     expect(screen.queryByText("Dibuka 14.00 WIB")).toBeNull();
   });
 
-  it("shows a guest the static Daftar without asking Convex, and nothing once registration closes", () => {
+  it("shows a guest the static Daftar without asking the backend, and nothing once registration closes", () => {
     renderActions();
     expect(main().textContent?.trim()).toBe("Daftar");
     expect(main().getAttribute("href")).toBe("/league/daftar");

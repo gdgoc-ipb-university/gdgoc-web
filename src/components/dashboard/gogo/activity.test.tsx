@@ -11,7 +11,7 @@ import { auditActor, auditSentence, GogoAudit } from "./audit";
 
 let results: Record<string, unknown> = {};
 const queried: unknown[] = [];
-vi.mock("convex/react", () => ({
+vi.mock("@/lib/backend/hooks", () => ({
   useQuery: (ref: FunctionReference<"query">, args: unknown) => { queried.push(args); return results[getFunctionName(ref)]; },
   usePaginatedQuery: (ref: FunctionReference<"query">, args: unknown) => { queried.push(args); return { results: results[getFunctionName(ref)] ?? [], status: "Exhausted", loadMore: () => {} }; },
 }));

@@ -7,14 +7,14 @@ import type { NavViewer } from "@/lib/nav-viewer";
 import { leagueTwibbonCaption } from "@/lib/league-twibbon";
 import { LeagueTwibbonCaption } from "./twibbon-caption";
 
-// The twibbon page's caption against a fake session check and a fake Convex: what `league.mine` answers fills it in.
+// The twibbon page's caption against a fake session check and a fake backend: what `league.mine` answers fills it in.
 let viewer: NavViewer | null | undefined = null;
 let mine: unknown;
 const asked: string[] = [];
 vi.mock("@/components/header", () => ({ useNavViewer: () => viewer }));
 vi.mock("@/components/member-provider", () => ({ MemberProvider: ({ children }: { children: React.ReactNode }) => children }));
-vi.mock("convex/react", () => ({
-  useConvexAuth: () => ({ isLoading: false, isAuthenticated: true }),
+vi.mock("@/lib/backend/hooks", () => ({
+  useBackendAuth: () => ({ isLoading: false, isAuthenticated: true }),
   useQuery: (ref: FunctionReference<"query">, args: unknown) => { if (args !== "skip") asked.push(getFunctionName(ref)); return mine; },
 }));
 
@@ -26,7 +26,7 @@ const signedIn = { firstName: "Rania", initial: "R" };
 afterEach(() => { cleanup(); viewer = null; mine = undefined; asked.length = 0; });
 
 describe("the league twibbon page's caption (#654)", () => {
-  it("gives a guest the league's caption and a way to sign in, without asking Convex", async () => {
+  it("gives a guest the league's caption and a way to sign in, without asking the backend", async () => {
     const { container } = render(<LeagueTwibbonCaption />);
     expect(captionText()).toBe(leagueTwibbonCaption());
     expect(screen.getByRole("link", { name: "Masuk" }).getAttribute("href")).toBe("/league/daftar");

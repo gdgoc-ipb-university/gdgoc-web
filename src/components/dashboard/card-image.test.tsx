@@ -49,8 +49,8 @@ describe("saved card image", () => {
       vi.stubGlobal("fetch", fetch);
       Object.assign(URL, { createObjectURL: create, revokeObjectURL: revoke });
       Object.defineProperty(HTMLImageElement.prototype, "decode", { configurable: true, value: () => Promise.resolve() });
-      const image = await loadPhoto("https://example.convex.cloud/api/storage/photo");
-      expect(fetch).toHaveBeenCalledWith("https://example.convex.cloud/api/storage/photo", expect.objectContaining({ mode: "cors", credentials: "omit" }));
+      const image = await loadPhoto("https://files.example.com/photo");
+      expect(fetch).toHaveBeenCalledWith("https://files.example.com/photo", expect.objectContaining({ mode: "cors", credentials: "omit" }));
       expect(image?.src).toBe("blob:photo");
       expect(revoke).toHaveBeenCalledWith("blob:photo");
     });

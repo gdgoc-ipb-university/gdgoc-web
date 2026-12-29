@@ -10,7 +10,7 @@ import { AccessLogPage } from "./access-log";
 
 let rows: unknown[] = [];
 const queried: unknown[] = [];
-vi.mock("convex/react", () => ({
+vi.mock("@/lib/backend/hooks", () => ({
   usePaginatedQuery: (_: unknown, args: unknown) => { queried.push(args); return { results: rows, status: "Exhausted", loadMore: () => {} }; },
 }));
 // Next updates `useSearchParams` after pushState and replaceState; the fake does the same with an event.

@@ -6,7 +6,7 @@ import { DashboardOverview } from "./overview";
 import { ViewerContext, type DashboardViewer } from "./viewer";
 import { keysFor } from "./viewer.testing";
 
-// The member overview against a fake Convex: `cohorts.mine` is what the signed-in member's enrolment returns (#106).
+// The member overview against a fake backend: `cohorts.mine` is what the signed-in member's enrolment returns (#106).
 const day = 86400000;
 const now = Date.now();
 const task = (id: string, title: string, dueAt: number | null, extra: object = {}) => ({ _id: id, slug: id, title, dueAt, submittedAt: null, late: false, revisionRequestedAt: null, ...extra });
@@ -17,7 +17,7 @@ const hacker = {
 };
 let mine: unknown[] = [];
 let assignments: unknown[] = [];
-vi.mock("convex/react", () => ({
+vi.mock("@/lib/backend/hooks", () => ({
   useQuery: (ref: FunctionReference<"query">) => ({ "cohorts:mine": mine, "assignments:list": assignments } as Record<string, unknown>)[getFunctionName(ref)],
   usePaginatedQuery: () => ({ status: "Exhausted", results: [], loadMore: () => {} }),
 }));

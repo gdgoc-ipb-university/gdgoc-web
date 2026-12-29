@@ -15,7 +15,7 @@ const client = {
     return ++loads;
   },
 };
-vi.mock("convex/react", () => ({ useConvex: () => client }));
+vi.mock("@/lib/backend/hooks", () => ({ useBackend: () => client }));
 
 const list = makeFunctionReference<"query", { page: number }, number>("example:list");
 

@@ -1,7 +1,7 @@
 import Image from "next/image";
 import { Reveal } from "@/components/reveal";
-import { catalyst } from "@/lib/catalyst";
-import { techLeague } from "@/lib/tech-league";
+import { catalyst } from "gdgoc-api/packages/shared/src/lib/catalyst";
+import { techLeague } from "gdgoc-api/packages/shared/src/lib/tech-league";
 import { Chapter, ChapterTitle } from "./chapter";
 import { YearTimeline, type Track } from "./year-timeline";
 

@@ -1,7 +1,7 @@
 import {
   applyInput, autopilot, BEST_KEY, BIRD, createRun, DINO, INPUT, LIMITS, OBSTACLES, poseOf, readBest, replayRun, resumeRun,
   scoreOf, speedOf, startRun, step, TICK_RATE, type InputCode, type ObstacleKind, type Phase, type Run,
-} from "./engine";
+} from "gdgoc-api/packages/shared/src/lib/bogor-run/engine";
 import { buzz, CRASH_BUZZ } from "./haptics";
 import { createSound, MILESTONE_EVERY, milestoneCrossed } from "./sound";
 import { SKIN_SHEETS, type DinoSkin } from "./skin";

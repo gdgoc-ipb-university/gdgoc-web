@@ -2,8 +2,8 @@ import { describe, expect, it, vi } from "vitest";
 import {
   addIps, ALERT_WINDOW_MS, alertMessage, callbackError, createThrottle, hostOf, isFailureStatus, limiterIp, MAX_HELD_IPS,
   pathOf, postAlert, responseError, safeIp, scrub, thrownError, visitorIp, wibTime,
-} from "./incident-alert";
-import { CLIENT_IP_HEADER } from "./client-ip";
+} from "gdgoc-api/packages/shared/src/lib/incident-alert";
+import { CLIENT_IP_HEADER } from "gdgoc-api/packages/shared/src/lib/client-ip";
 
 describe("incident alert helpers", () => {
   it("counts server errors and rate limits as failures", () => {

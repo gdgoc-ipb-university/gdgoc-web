@@ -48,8 +48,8 @@ importers:
         specifier: 1.4.32
         version: 1.4.32(@sinclair/typebox@0.34.52)(@types/bun@1.4.5)(exact-mirror@0.2.9(@sinclair/typebox@0.34.52))(file-type@22.3.0(supports-color@7.2.0))(openapi-types@12.1.3)(typescript@5.9.3)
       gdgoc-api:
-        specifier: https://codeload.github.com/gdgoc-ipb-university/gdgoc-api/tar.gz/e4f137b3abe52576eecf007be15d44e7285db895
-        version: https://codeload.github.com/gdgoc-ipb-university/gdgoc-api/tar.gz/e4f137b3abe52576eecf007be15d44e7285db895(@opentelemetry/api@1.10.0)(@types/bun@1.4.5)(bun-types@1.4.5)(exact-mirror@0.2.9(@sinclair/typebox@0.34.52))(file-type@22.3.0(supports-color@7.2.0))(kysely@0.29.6)(next@16.3.5(@babel/core@7.29.7(supports-color@7.2.0))(@opentelemetry/api@1.10.0)(@types/node@24.13.6)(react-dom@19.2.8(react@19.2.8))(react@19.2.8))(openapi-types@12.1.3)(pg@8.23.1)(react-dom@19.2.8(react@19.2.8))(react@19.2.8)(typescript@5.9.3)(vitest@4.1.11(@edge-runtime/vm@5.0.0)(@opentelemetry/api@1.10.0)(@types/node@24.13.6)(jsdom@30.1.1(@noble/hashes@2.4.0))(vite@7.3.6(@types/node@24.13.6)(lightningcss@1.33.0)))
+        specifier: https://codeload.github.com/gdgoc-ipb-university/gdgoc-api/tar.gz/8c36e41b43009d25fa82744f3fdf028e4cc093e9
+        version: https://codeload.github.com/gdgoc-ipb-university/gdgoc-api/tar.gz/8c36e41b43009d25fa82744f3fdf028e4cc093e9(@opentelemetry/api@1.10.0)(@types/bun@1.4.5)(bun-types@1.4.5)(exact-mirror@0.2.9(@sinclair/typebox@0.34.52))(file-type@22.3.0(supports-color@7.2.0))(kysely@0.29.6)(next@16.3.5(@babel/core@7.29.7(supports-color@7.2.0))(@opentelemetry/api@1.10.0)(@types/node@24.13.6)(react-dom@19.2.8(react@19.2.8))(react@19.2.8))(openapi-types@12.1.3)(pg@8.23.1)(react-dom@19.2.8(react@19.2.8))(react@19.2.8)(typescript@5.9.3)(vitest@4.1.11(@edge-runtime/vm@5.0.0)(@opentelemetry/api@1.10.0)(@types/node@24.13.6)(jsdom@30.1.1(@noble/hashes@2.4.0))(vite@7.3.6(@types/node@24.13.6)(lightningcss@1.33.0)))
       lenis:
         specifier: 1.3.26
         version: 1.3.26(react@19.2.8)
@@ -2233,8 +2233,8 @@ packages:
   functions-have-names@1.2.3:
     resolution: {integrity: sha512-xckBUXyTIqT97tq2x2AMb+g163b5JFysYk0x4qxNFwbfQkmNZoiRHb6sPzI9/QV33WeuvVYBUIiD4NzNIyqaRQ==}
 
-  gdgoc-api@https://codeload.github.com/gdgoc-ipb-university/gdgoc-api/tar.gz/e4f137b3abe52576eecf007be15d44e7285db895:
-    resolution: {gitHosted: true, integrity: sha512-iLRusYIrIekw1P0hRgebXB4ie2pQA7ChWww8PkWWxn2+0d/k25YtbWGz7wX1Cm84CDbtfD44J4skSHepyBSNHA==, tarball: https://codeload.github.com/gdgoc-ipb-university/gdgoc-api/tar.gz/e4f137b3abe52576eecf007be15d44e7285db895}
+  gdgoc-api@https://codeload.github.com/gdgoc-ipb-university/gdgoc-api/tar.gz/8c36e41b43009d25fa82744f3fdf028e4cc093e9:
+    resolution: {gitHosted: true, integrity: sha512-j8ywYxl4JBG+v+va9DO2Zef5GIyxbiL9OUJd1pWayT/j8knmpjf0BUA08+qZHBkF81u7Pm+++5aXth3ueL9EbQ==, tarball: https://codeload.github.com/gdgoc-ipb-university/gdgoc-api/tar.gz/8c36e41b43009d25fa82744f3fdf028e4cc093e9}
     version: 0.0.0
 
   generator-function@2.0.1:
@@ -5455,7 +5455,7 @@ snapshots:
 
   functions-have-names@1.2.3: {}
 
-  gdgoc-api@https://codeload.github.com/gdgoc-ipb-university/gdgoc-api/tar.gz/e4f137b3abe52576eecf007be15d44e7285db895(@opentelemetry/api@1.10.0)(@types/bun@1.4.5)(bun-types@1.4.5)(exact-mirror@0.2.9(@sinclair/typebox@0.34.52))(file-type@22.3.0(supports-color@7.2.0))(kysely@0.29.6)(next@16.3.5(@babel/core@7.29.7(supports-color@7.2.0))(@opentelemetry/api@1.10.0)(@types/node@24.13.6)(react-dom@19.2.8(react@19.2.8))(react@19.2.8))(openapi-types@12.1.3)(pg@8.23.1)(react-dom@19.2.8(react@19.2.8))(react@19.2.8)(typescript@5.9.3)(vitest@4.1.11(@edge-runtime/vm@5.0.0)(@opentelemetry/api@1.10.0)(@types/node@24.13.6)(jsdom@30.1.1(@noble/hashes@2.4.0))(vite@7.3.6(@types/node@24.13.6)(lightningcss@1.33.0))):
+  gdgoc-api@https://codeload.github.com/gdgoc-ipb-university/gdgoc-api/tar.gz/8c36e41b43009d25fa82744f3fdf028e4cc093e9(@opentelemetry/api@1.10.0)(@types/bun@1.4.5)(bun-types@1.4.5)(exact-mirror@0.2.9(@sinclair/typebox@0.34.52))(file-type@22.3.0(supports-color@7.2.0))(kysely@0.29.6)(next@16.3.5(@babel/core@7.29.7(supports-color@7.2.0))(@opentelemetry/api@1.10.0)(@types/node@24.13.6)(react-dom@19.2.8(react@19.2.8))(react@19.2.8))(openapi-types@12.1.3)(pg@8.23.1)(react-dom@19.2.8(react@19.2.8))(react@19.2.8)(typescript@5.9.3)(vitest@4.1.11(@edge-runtime/vm@5.0.0)(@opentelemetry/api@1.10.0)(@types/node@24.13.6)(jsdom@30.1.1(@noble/hashes@2.4.0))(vite@7.3.6(@types/node@24.13.6)(lightningcss@1.33.0))):
     dependencies:
       '@elysiajs/cors': 1.4.3(elysia@1.4.32(@sinclair/typebox@0.34.52)(@types/bun@1.4.5)(exact-mirror@0.2.9(@sinclair/typebox@0.34.52))(file-type@22.3.0(supports-color@7.2.0))(openapi-types@12.1.3)(typescript@5.9.3))
       '@elysiajs/openapi': 1.4.17(@sinclair/typebox@0.34.52)(elysia@1.4.32(@sinclair/typebox@0.34.52)(@types/bun@1.4.5)(exact-mirror@0.2.9(@sinclair/typebox@0.34.52))(file-type@22.3.0(supports-color@7.2.0))(openapi-types@12.1.3)(typescript@5.9.3))(typescript@5.9.3)

@@ -1,9 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { divisions } from "./onboarding";
+import { divisions } from "gdgoc-api/packages/shared/src/lib/onboarding";
 import {
   adminPermissions, isPermission, normalizePermissions, permissionCatalog, permissionGroups, permissions, permissionsIn, protectedPermissions,
   roleLimits, systemRoles, type Permission,
-} from "./permissions";
+} from "gdgoc-api/packages/shared/src/lib/permissions";
 
 describe("permission catalog (#696)", () => {
   it("has the keys the epic lists, each in a known group with a label and a description", () => {

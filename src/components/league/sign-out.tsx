@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { authClient } from "@/lib/auth-client";
-import { leagueHref } from "@/lib/league";
+import { leagueHref } from "gdgoc-api/packages/shared/src/lib/league";
 import { forgetNavViewer } from "@/lib/nav-viewer";
 
 /** Signing out here clears the shared cookies, so it signs out of the main site too. */

@@ -3,9 +3,9 @@ import Link from "next/link";
 import { Arrow } from "@/components/icons";
 import { PixelIcon, type PixelIconName } from "@/components/pixel-icons";
 import { Reveal } from "@/components/reveal";
-import { catalyst } from "@/lib/catalyst";
-import { techLeague } from "@/lib/tech-league";
-import { techSupport } from "@/lib/tech-support";
+import { catalyst } from "gdgoc-api/packages/shared/src/lib/catalyst";
+import { techLeague } from "gdgoc-api/packages/shared/src/lib/tech-league";
+import { techSupport } from "gdgoc-api/packages/shared/src/lib/tech-support";
 import { Chapter, ChapterTitle } from "./chapter";
 
 const programs: {

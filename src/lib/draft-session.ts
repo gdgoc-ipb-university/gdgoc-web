@@ -1,4 +1,4 @@
-import { emptyAppreciation, fieldLimits, storyLength, type AppreciationValues } from "./appreciation";
+import { emptyAppreciation, fieldLimits, storyLength, type AppreciationValues } from "gdgoc-api/packages/shared/src/lib/appreciation";
 
 export type SavePhase = "saved" | "dirty" | "saving" | "error" | "conflict";
 type Version = { values: AppreciationValues; revision: number; updatedAt: number };

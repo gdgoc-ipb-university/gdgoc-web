@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { guestAction, guestVisitor, leagueAction, leagueLinks, type LeagueVisitor } from "./league-status";
+import { guestAction, guestVisitor, leagueAction, leagueLinks, type LeagueVisitor } from "gdgoc-api/packages/shared/src/lib/league-status";
 
 const at = (iso: string) => Date.parse(iso);
 const before = at("2026-12-01T10:00:00+07:00");

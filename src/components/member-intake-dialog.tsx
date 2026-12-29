@@ -2,9 +2,9 @@
 
 import Link from "next/link";
 import { Button, Dialog, Heading, Modal, ModalOverlay } from "react-aria-components/Modal";
-import { communityLinks } from "@/lib/community";
+import { communityLinks } from "gdgoc-api/packages/shared/src/lib/community";
 import { memberIntake, memberIntakeDates } from "@/lib/member-intake";
-import { dayLabel } from "@/lib/schedule";
+import { dayLabel } from "gdgoc-api/packages/shared/src/lib/schedule";
 import { Arrow } from "./icons";
 import { PixelIcon } from "./pixel-icons";
 import "./member-intake.css";

@@ -1,7 +1,7 @@
 import type { CSSProperties } from "react";
 import { Arrow } from "@/components/icons";
-import { communityLinks } from "@/lib/community";
-import { mainHref } from "@/lib/league";
+import { communityLinks } from "gdgoc-api/packages/shared/src/lib/community";
+import { mainHref } from "gdgoc-api/packages/shared/src/lib/league";
 import { leaguePortal } from "@/lib/league-pages";
 import { portalBlocks } from "@/lib/league-portal";
 import { PortalExit } from "./page-frame";

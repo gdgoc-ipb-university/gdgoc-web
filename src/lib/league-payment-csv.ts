@@ -1,7 +1,7 @@
-import { toCsv } from "./assignment-export";
-import { bankLabel, methodLabels, statusLabels, viaLabels, type AttemptMethod, type PaymentStatus, type PaymentVia } from "./league-payment";
-import { jakartaStamp } from "./league-team";
-import { waveOf, type LeagueWave } from "./tech-league";
+import { toCsv } from "gdgoc-api/packages/shared/src/lib/assignment-export";
+import { bankLabel, methodLabels, statusLabels, viaLabels, type AttemptMethod, type PaymentStatus, type PaymentVia } from "gdgoc-api/packages/shared/src/lib/league-payment";
+import { jakartaStamp } from "gdgoc-api/packages/shared/src/lib/league-team";
+import { waveOf, type LeagueWave } from "gdgoc-api/packages/shared/src/lib/tech-league";
 
 /** One payment attempt as staff see it (`leaguePayments.staffPayments`, and every one for the CSV from `leaguePayments.exportAttempts`). */
 export type StaffPayment = {

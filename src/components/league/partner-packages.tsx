@@ -1,5 +1,5 @@
 import { PixelIcon } from "@/components/pixel-icons";
-import { rupiah } from "@/lib/league-prices";
+import { rupiah } from "gdgoc-api/packages/shared/src/lib/league-prices";
 import { mediaComparison, mediaExecution, mediaPackages, mediaTerms, otherPartnerships, partnerProposals, sponsorComparison, sponsorPackages, sponsorReasons, type PartnerCell, type PartnerGroup, type PartnerRow } from "@/lib/league-partner";
 import { PartnerSection, ProposalDownload } from "./partner";
 

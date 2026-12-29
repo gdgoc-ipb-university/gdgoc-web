@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { maintenanceFrom, maintenanceMessage, maintenanceWording, pausedAt, pausedLabel, upcomingAt, upcomingMessage } from "./league-maintenance";
+import { maintenanceFrom, maintenanceMessage, maintenanceWording, pausedAt, pausedLabel, upcomingAt, upcomingMessage } from "gdgoc-api/packages/shared/src/lib/league-maintenance";
 
 const until = Date.parse("2026-12-08T03:00:00+07:00");
 

@@ -1,5 +1,5 @@
 import { isIP } from "node:net";
-import { CLIENT_IP_HEADER } from "../client-ip";
+import { CLIENT_IP_HEADER } from "gdgoc-api/packages/shared/src/lib/client-ip";
 import { apiOrigin } from "./config";
 
 const FORWARD_KEY_HEADER = "x-gdgoc-forward-key";

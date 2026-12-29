@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { DraftSession } from "./draft-session";
-import { emptyAppreciation } from "./appreciation";
+import { emptyAppreciation } from "gdgoc-api/packages/shared/src/lib/appreciation";
 
 const initial = { values: { ...emptyAppreciation }, revision: 0, updatedAt: 1 };
 function cache() {

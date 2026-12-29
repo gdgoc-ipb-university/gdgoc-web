@@ -1,6 +1,6 @@
 import type { PixelIconName } from "@/components/pixel-icons";
 import { leagueArt, type LeagueArt } from "@/lib/league-art";
-import type { techLeague } from "@/lib/tech-league";
+import type { techLeague } from "gdgoc-api/packages/shared/src/lib/tech-league";
 
 /**
  * Each track's icon and colour, fixed across seasons (PRD section 9): blue, yellow under dark ink, and green. `scene`

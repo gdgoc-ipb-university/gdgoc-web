@@ -4,7 +4,7 @@ import { lazy, Suspense } from "react";
 import Link from "next/link";
 import { useNavViewer } from "@/components/header";
 import { TwibbonCaption } from "@/components/twibbon/twibbon-maker";
-import { leagueHref } from "@/lib/league";
+import { leagueHref } from "gdgoc-api/packages/shared/src/lib/league";
 import { leagueTwibbonCaption } from "@/lib/league-twibbon";
 
 // The API and auth clients and `league.mine`, fetched only once the session check finds someone signed in.

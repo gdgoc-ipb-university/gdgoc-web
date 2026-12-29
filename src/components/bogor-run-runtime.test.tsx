@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { applyInput, autopilot, LIMITS, replayRun, scoreOf, startRun, step, type InputCode, type Run } from "@/lib/bogor-run/engine";
+import { applyInput, autopilot, LIMITS, replayRun, scoreOf, startRun, step, type InputCode, type Run } from "gdgoc-api/packages/shared/src/lib/bogor-run/engine";
 import { CRASH_BUZZ } from "@/lib/bogor-run/haptics";
 import { FINISH_MESSAGE, JUMP_BUFFER, mountRunner, PAUSED_KEY, PAUSED_TTL, readPausedRun, RESUME_BEAT, RESUME_BEATS, type FinishedRun, type PausedRun, type Runner, type RunnerOptions, type Snapshot, type Ticket } from "@/lib/bogor-run/runtime";
 import { DINO_SHEET, type Frame } from "@/lib/bogor-run/sprites";

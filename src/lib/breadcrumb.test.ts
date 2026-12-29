@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { breadcrumbJsonLd } from "./breadcrumb";
-import { siteUrl } from "./site";
+import { siteUrl } from "gdgoc-api/packages/shared/src/lib/site";
 
 describe("breadcrumb structured data", () => {
   it("starts at Beranda and numbers each step after it, with absolute URLs", () => {

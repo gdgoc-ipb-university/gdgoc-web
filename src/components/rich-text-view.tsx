@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { parseRichDoc, safeHref, type RichMark, type RichNode } from "@/lib/rich-text";
+import { parseRichDoc, safeHref, type RichMark, type RichNode } from "gdgoc-api/packages/shared/src/lib/rich-text";
 
 function withMarks(text: string, marks: RichMark[] = []) {
   let out: ReactNode = text;

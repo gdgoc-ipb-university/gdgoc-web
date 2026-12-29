@@ -6,7 +6,7 @@ import { LeaguePortal } from "@/components/league/portal";
 import { breadcrumbJsonLd } from "@/lib/breadcrumb";
 import { leagueHomeMetadata } from "@/lib/metadata";
 import { leagueEvent } from "@/lib/league-pages";
-import { techLeague } from "@/lib/tech-league";
+import { techLeague } from "gdgoc-api/packages/shared/src/lib/tech-league";
 
 /**
  * The old Tech League page. Where the league has its own host, the proxy answers this path with a 301 to the league

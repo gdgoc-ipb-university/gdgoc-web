@@ -5,7 +5,7 @@ import { useEffect, useEffectEvent, useId, useRef, useState, type ReactNode } fr
 import { useExperience } from "./experience-provider";
 import { Arrow } from "./icons";
 import { PixelIcon } from "./pixel-icons";
-import { formatRunTime, isoRunTime, spokenRunTime, weekKey, weekLabel } from "@/lib/bogor-run/leaderboard";
+import { formatRunTime, isoRunTime, spokenRunTime, weekKey, weekLabel } from "gdgoc-api/packages/shared/src/lib/bogor-run/leaderboard";
 import type { Board, Period, Saved } from "@/lib/bogor-run/online";
 import type { FinishedRun, Runner, Snapshot } from "@/lib/bogor-run/runtime";
 import { readSkin, type DinoSkin } from "@/lib/bogor-run/skin";

@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState, useSyncExternalStore, type DragEvent, type KeyboardEvent, type MouseEvent, type PointerEvent, type ReactNode } from "react";
 import {
   clampPlacement, initialPlacement, isInAppBrowser, isMobileBrowser, photoRect, twibbon, twibbonCaption, type CaptionFields, type ImageSize, type Placement, type TwibbonFrame,
-} from "@/lib/twibbon";
+} from "gdgoc-api/packages/shared/src/lib/twibbon";
 import { PixelIcon } from "../pixel-icons";
 import { record } from "@/lib/visits";
 

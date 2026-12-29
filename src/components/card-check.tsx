@@ -5,8 +5,8 @@ import { useEffect, useState, type ReactNode } from "react";
 import { useBackendAuth, useMutation, useQuery } from "@/lib/backend/hooks";
 import { api, type Answer } from "@/lib/backend/api";
 import { readableError } from "@/lib/draft-session";
-import { clockLabel } from "@/lib/gathering";
-import { cardStatusLabels } from "@/lib/member-card";
+import { clockLabel } from "gdgoc-api/packages/shared/src/lib/gathering";
+import { cardStatusLabels } from "gdgoc-api/packages/shared/src/lib/member-card";
 import { MemberCard } from "./member-card-face";
 import { PixelIcon } from "./pixel-icons";
 

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { changedProfileFields, instagramChangedLabel, normalizeProfile, profileDraft, profileFieldsLabel, validateProfile } from "./profile-edit";
+import { changedProfileFields, instagramChangedLabel, normalizeProfile, profileDraft, profileFieldsLabel, validateProfile } from "gdgoc-api/packages/shared/src/lib/profile-edit";
 
 const values = { fullName: "Rania Putri", institutionKind: "campus" as const, campus: "IPB University", studyProgram: "Ilmu Komputer", instagram: "rania.putri" };
 

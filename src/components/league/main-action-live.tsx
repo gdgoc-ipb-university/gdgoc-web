@@ -5,7 +5,7 @@ import { useBackendAuth, useQuery } from "@/lib/backend/hooks";
 import { api } from "@/lib/backend/api";
 import { useNow } from "@/components/dashboard/shared";
 import { MemberProvider } from "@/components/member-provider";
-import { leagueAction, type LeagueAction } from "@/lib/league-status";
+import { leagueAction, type LeagueAction } from "gdgoc-api/packages/shared/src/lib/league-status";
 import { visitorFromMine } from "@/lib/league-visitor";
 import { LeagueActionsView } from "./main-action";
 

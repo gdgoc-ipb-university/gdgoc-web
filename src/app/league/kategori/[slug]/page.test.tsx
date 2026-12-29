@@ -1,8 +1,8 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { cleanup, render, screen, within } from "@testing-library/react";
-import { categoryHref, leagueCategories, whatsapp, type LeagueJudging } from "@/lib/league-categories";
-import { guidebookFor } from "@/lib/league-guidebook";
-import { techLeague } from "@/lib/tech-league";
+import { categoryHref, leagueCategories, whatsapp, type LeagueJudging } from "gdgoc-api/packages/shared/src/lib/league-categories";
+import { guidebookFor } from "gdgoc-api/packages/shared/src/lib/league-guidebook";
+import { techLeague } from "gdgoc-api/packages/shared/src/lib/tech-league";
 import CategoryPage, { generateMetadata } from "./page";
 
 vi.mock("@/components/header", () => ({ useNavViewer: () => null }));

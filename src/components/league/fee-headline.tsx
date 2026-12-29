@@ -1,8 +1,8 @@
 "use client";
 
 import { useSyncExternalStore } from "react";
-import { feeBlock, feeStageAt } from "@/lib/league-prices";
-import type { LeagueWaveFee } from "@/lib/tech-league";
+import { feeBlock, feeStageAt } from "gdgoc-api/packages/shared/src/lib/league-prices";
+import type { LeagueWaveFee } from "gdgoc-api/packages/shared/src/lib/tech-league";
 
 function subscribe(notify: () => void) {
   const timer = window.setInterval(notify, 60000);

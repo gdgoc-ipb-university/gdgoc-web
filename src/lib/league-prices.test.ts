@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { feeBlock, feeStageAt, rupiah } from "./league-prices";
-import { techLeagueFees, waveAt, type LeagueWaveFee } from "./tech-league";
+import { feeBlock, feeStageAt, rupiah } from "gdgoc-api/packages/shared/src/lib/league-prices";
+import { techLeagueFees, waveAt, type LeagueWaveFee } from "gdgoc-api/packages/shared/src/lib/tech-league";
 
 // Made-up amounts for the tests only: the real ones are Program & Development's, set in `techLeagueFees`.
 const priced: LeagueWaveFee[] = techLeagueFees.waves.map((wave, index) => ({ ...wave, price: [100000, 1250000][index] }));

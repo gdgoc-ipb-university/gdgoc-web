@@ -4,7 +4,7 @@ import axe from "axe-core";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { BogorRun } from "./bogor-run";
 import type { Board, Saved, SubmitResult } from "@/lib/bogor-run/online";
-import { weekKey, weekLabel } from "@/lib/bogor-run/leaderboard";
+import { weekKey, weekLabel } from "gdgoc-api/packages/shared/src/lib/bogor-run/leaderboard";
 import type { FinishedRun, RunnerOptions, Snapshot } from "@/lib/bogor-run/runtime";
 
 const game = vi.hoisted(() => ({

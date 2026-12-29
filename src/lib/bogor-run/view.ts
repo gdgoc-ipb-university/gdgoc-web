@@ -1,4 +1,4 @@
-import { DINO } from "./engine";
+import { DINO } from "gdgoc-api/packages/shared/src/lib/bogor-run/engine";
 
 /** The most world units a play view shows ahead of the dino; the engine spawns 1400 ahead, so nothing pops in. */
 export const MAX_AHEAD = 1120;

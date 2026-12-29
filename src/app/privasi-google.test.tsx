@@ -1,6 +1,6 @@
 import { cleanup, render, screen, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { communityLinks } from "@/lib/community";
+import { communityLinks } from "gdgoc-api/packages/shared/src/lib/community";
 import PrivacyPage from "./privasi/page";
 
 vi.mock("@/components/header", () => ({ Header: () => null }));

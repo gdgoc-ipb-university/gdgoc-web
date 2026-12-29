@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { admission, closedMessage, joinPathFrom, normalizeOprecMessage, oprecClosed, oprecMessageMax, oprecMessageProblem } from "./member-oprec";
+import { admission, closedMessage, joinPathFrom, normalizeOprecMessage, oprecClosed, oprecMessageMax, oprecMessageProblem } from "gdgoc-api/packages/shared/src/lib/member-oprec";
 
 const wib = (iso: string) => Date.parse(`${iso}+07:00`);
 

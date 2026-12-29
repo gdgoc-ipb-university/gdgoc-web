@@ -3,9 +3,9 @@
 import { useRef, useState } from "react";
 import { useMutation, usePaginatedQuery, useQuery } from "@/lib/backend/hooks";
 import { api, type Answer } from "@/lib/backend/api";
-import { achievementLevels, isQueueFilterActive, queueSearchLimits, statusLabels, type QueueFilter } from "@/lib/appreciation";
+import { achievementLevels, isQueueFilterActive, queueSearchLimits, statusLabels, type QueueFilter } from "gdgoc-api/packages/shared/src/lib/appreciation";
 import { readableError } from "@/lib/draft-session";
-import { editorDoc, richText, type RichDoc } from "@/lib/rich-text";
+import { editorDoc, richText, type RichDoc } from "gdgoc-api/packages/shared/src/lib/rich-text";
 import { LoadingPanel, RecordDetails, StatusBadge, dateLabel } from "./shared";
 import { Arrow } from "../icons";
 import { Select } from "../select";
@@ -13,7 +13,7 @@ import { RichTextView } from "../rich-text-view";
 import { RichTextEditor } from "../dashboard/rich-text-editor";
 import { ListEmpty, ListSearch, StateTabs, useListParams } from "../dashboard/list-tools";
 import { useKeptResult } from "../dashboard/data-table";
-import type { ListSpec } from "@/lib/list-params";
+import type { ListSpec } from "gdgoc-api/packages/shared/src/lib/list-params";
 
 type QueueRow = Answer<typeof api.appreciations.queue>["page"][number];
 const queueStatuses = ["submitted", "reviewing", "revision", "published"] as const;

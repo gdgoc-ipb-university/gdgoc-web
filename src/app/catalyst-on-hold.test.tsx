@@ -1,7 +1,7 @@
 import { cleanup, render, screen, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { catalyst } from "@/lib/catalyst";
-import { dayLabel, rangeLabel } from "@/lib/schedule";
+import { catalyst } from "gdgoc-api/packages/shared/src/lib/catalyst";
+import { dayLabel, rangeLabel } from "gdgoc-api/packages/shared/src/lib/schedule";
 import JoinPage from "./bergabung/page";
 import ProgramPage from "./program/page";
 import CatalystPage from "./program/catalyst/page";

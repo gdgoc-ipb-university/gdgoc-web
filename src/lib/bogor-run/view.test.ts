@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { BIRD, DINO, FIELD, OBSTACLES, PHYSICS } from "./engine";
+import { BIRD, DINO, FIELD, OBSTACLES, PHYSICS } from "gdgoc-api/packages/shared/src/lib/bogor-run/engine";
 import { getView, isShort, MAX_AHEAD, MIN_AHEAD, SHORT } from "./view";
 
 const apexOf = () => PHYSICS.jump * PHYSICS.jump / (2 * PHYSICS.gravity);

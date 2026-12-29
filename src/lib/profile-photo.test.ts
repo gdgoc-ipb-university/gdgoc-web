@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { clampCrop, cropPlacement, imageFacts, initialCrop, maxZoom, photoLimits, photoProblem } from "./profile-photo";
+import { clampCrop, cropPlacement, imageFacts, initialCrop, maxZoom, photoLimits, photoProblem } from "gdgoc-api/packages/shared/src/lib/profile-photo";
 
 /** The first bytes of real files, cut after the size: enough for the reader, and small enough to write by hand. */
 function pngHead(width: number, height: number) {

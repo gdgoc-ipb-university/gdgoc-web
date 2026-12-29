@@ -1,8 +1,8 @@
 import type { Metadata } from "next";
-import { leagueHref, leagueUrl } from "./league";
-import { leagueCategories } from "./league-categories";
+import { leagueHref, leagueUrl } from "gdgoc-api/packages/shared/src/lib/league";
+import { leagueCategories } from "gdgoc-api/packages/shared/src/lib/league-categories";
 import { type Card, chapterOrigin, leagueDescription, leagueMetadata, leagueOrigin, shareImage } from "./metadata";
-import { techLeagueJsonLd } from "./tech-league";
+import { techLeagueJsonLd } from "gdgoc-api/packages/shared/src/lib/tech-league";
 
 /** The league's pages (#512). A new page is one entry here; `leagueIndexablePaths` says whether search engines see it. */
 export const leaguePages = [

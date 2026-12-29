@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import vectors from "./gogo-fact-vectors.json";
-import { checkFact, cleanKeywords, cleanTopic, inFactFilter, isDay, isPaused, isSnowflake, matchesFact, namesIn, recentDays, validPauseEnd, type FactInput } from "./gogo";
+import { checkFact, cleanKeywords, cleanTopic, inFactFilter, isDay, isPaused, isSnowflake, matchesFact, namesIn, recentDays, validPauseEnd, type FactInput } from "gdgoc-api/packages/shared/src/lib/gogo";
 
 const teacher = "123456789012345678";
 const fact = (over: Partial<FactInput> = {}): FactInput => ({ kind: "fact", text: "Nongkrong rutin tiap Jumat sore di Kantin Sapta", topic: "Acara", source: "member", teacherId: null, triggers: [], ...over });

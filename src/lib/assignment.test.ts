@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { assignmentAudience, audienceLabel, byDeadline, cleanFileName, fileProblem, inAudience, isLate, fromJakartaInput, matchesAssignment, matchesRubric, maxFileBytes, normalizeAssignment, slugify, submissionState, toJakartaInput, validateAssignment } from "./assignment";
+import { assignmentAudience, audienceLabel, byDeadline, cleanFileName, fileProblem, inAudience, isLate, fromJakartaInput, matchesAssignment, matchesRubric, maxFileBytes, normalizeAssignment, slugify, submissionState, toJakartaInput, validateAssignment } from "gdgoc-api/packages/shared/src/lib/assignment";
 
 describe("assignment rules", () => {
   it("reads and writes deadlines in WIB regardless of the runtime time zone", () => {

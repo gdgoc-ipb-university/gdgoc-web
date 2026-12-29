@@ -7,8 +7,8 @@ import { LeaguePartnerPage } from "@/components/league/partner";
 import { MediaPackages, SponsorPackages } from "@/components/league/partner-packages";
 import { breadcrumbJsonLd } from "@/lib/breadcrumb";
 import { leaguePageMetadata, leaguePageUrl } from "@/lib/league-pages";
-import { organizationId, siteUrl } from "@/lib/site";
-import { techLeague } from "@/lib/tech-league";
+import { organizationId, siteUrl } from "gdgoc-api/packages/shared/src/lib/site";
+import { techLeague } from "gdgoc-api/packages/shared/src/lib/tech-league";
 
 /** Partner and sponsor (#550): the two proposals as a page search engines read, with both PDFs to download. */
 export const metadata: Metadata = leaguePageMetadata("/partner", "Partner & Sponsor", "Bandingkan paket sponsor dan media partner Tech League. Unduh proposal kerja sama dan hubungi panitia untuk membahas pilihan yang sesuai.", "partner");

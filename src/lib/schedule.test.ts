@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { dayLabel, opensAtTime, rangeLabel, startOfDay, windowState } from "./schedule";
+import { dayLabel, opensAtTime, rangeLabel, startOfDay, windowState } from "gdgoc-api/packages/shared/src/lib/schedule";
 
 describe("program schedules", () => {
   it("writes Indonesian dates without shifting the calendar day", () => {

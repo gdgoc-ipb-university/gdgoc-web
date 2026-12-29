@@ -8,12 +8,12 @@ import { LoadingPanel } from "@/components/appreciation/shared";
 import { useNow } from "@/components/dashboard/shared";
 import { Arrow } from "@/components/icons";
 import { readableError } from "@/lib/draft-session";
-import { leagueHref } from "@/lib/league";
-import { formatInviteCode, inviteCodeFrom, inviteMessage, invitePath, leagueTeamSize, leagueTracks, whatsappShareUrl, type LeagueTrack } from "@/lib/league-team";
-import { teamLocked } from "@/lib/league-withdrawal";
-import { dayLabel } from "@/lib/schedule";
-import { windowLabels } from "@/lib/league-time";
-import { techLeague, type teamRegistrationState } from "@/lib/tech-league";
+import { leagueHref } from "gdgoc-api/packages/shared/src/lib/league";
+import { formatInviteCode, inviteCodeFrom, inviteMessage, invitePath, leagueTeamSize, leagueTracks, whatsappShareUrl, type LeagueTrack } from "gdgoc-api/packages/shared/src/lib/league-team";
+import { teamLocked } from "gdgoc-api/packages/shared/src/lib/league-withdrawal";
+import { dayLabel } from "gdgoc-api/packages/shared/src/lib/schedule";
+import { windowLabels } from "gdgoc-api/packages/shared/src/lib/league-time";
+import { techLeague, type teamRegistrationState } from "gdgoc-api/packages/shared/src/lib/tech-league";
 import { gogoMoods, PesertaArt } from "./peserta-art";
 import { LeagueRemovals, LeagueWithdrawal, type Removing } from "./withdrawal";
 

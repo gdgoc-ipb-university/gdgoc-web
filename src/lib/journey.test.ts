@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { catalyst } from "./catalyst";
+import { catalyst } from "gdgoc-api/packages/shared/src/lib/catalyst";
 import {
   chapterAt,
   laneRows,
@@ -13,7 +13,7 @@ import {
   wibDate,
   type RoadChapter,
 } from "./journey";
-import { techLeague } from "./tech-league";
+import { techLeague } from "gdgoc-api/packages/shared/src/lib/tech-league";
 
 describe("mission step activation", () => {
   it("activates the step crossing the middle of the screen", () => {

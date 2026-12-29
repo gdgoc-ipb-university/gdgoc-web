@@ -5,8 +5,8 @@ import { Arrow } from "@/components/icons";
 import { JsonLd } from "@/components/json-ld";
 import { JoinFooter } from "@/components/join-footer";
 import { breadcrumbJsonLd } from "@/lib/breadcrumb";
-import { communityLinks } from "@/lib/community";
-import { flagshipCount, programs } from "@/lib/programs";
+import { communityLinks } from "gdgoc-api/packages/shared/src/lib/community";
+import { flagshipCount, programs } from "gdgoc-api/packages/shared/src/lib/programs";
 import { chapterMetadata } from "@/lib/metadata";
 
 export const metadata: Metadata = chapterMetadata("/program", "Program", "Bandingkan kegiatan belajar, kompetisi, dan pendampingan mentor di GDGoC IPB. Lihat sasaran peserta dan cara mengikuti tiap program.", "program");

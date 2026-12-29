@@ -2,9 +2,9 @@
 
 import Link from "next/link";
 import { Arrow } from "@/components/icons";
-import { rupiah } from "@/lib/league-prices";
-import { countdownLabel, wibTimeLabel } from "@/lib/league-time";
-import { waveBreakAt, waveLastDayAt } from "@/lib/tech-league";
+import { rupiah } from "gdgoc-api/packages/shared/src/lib/league-prices";
+import { countdownLabel, wibTimeLabel } from "gdgoc-api/packages/shared/src/lib/league-time";
+import { waveBreakAt, waveLastDayAt } from "gdgoc-api/packages/shared/src/lib/tech-league";
 import { useMinute } from "./clock";
 import { LeagueNoticeDialog } from "./notice-dialog";
 

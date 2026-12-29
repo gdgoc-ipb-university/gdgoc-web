@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { weekKey, weekStart } from "./leaderboard";
+import { weekKey, weekStart } from "gdgoc-api/packages/shared/src/lib/bogor-run/leaderboard";
 
 const auth = vi.hoisted(() => ({ getSession: vi.fn(), social: vi.fn() }));
 const request = vi.hoisted(() => vi.fn());
@@ -106,7 +106,7 @@ describe("tickets", () => {
   });
 
   it("asks for tickets for its engine version, and stops asking once the server runs another", async () => {
-    const { ENGINE_VERSION } = await import("./engine");
+    const { ENGINE_VERSION } = await import("gdgoc-api/packages/shared/src/lib/bogor-run/engine");
     await online.prefetchTicket();
     expect(request).toHaveBeenLastCalledWith(expect.anything(), { engine: ENGINE_VERSION }, { credentials: "omit" });
     expect(online.isOutdated()).toBe(false);

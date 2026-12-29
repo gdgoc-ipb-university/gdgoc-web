@@ -6,7 +6,7 @@ import axe from "axe-core";
 import { OnboardingFlow, type Profile } from "./flow";
 import { EducationCombobox } from "./education-combobox";
 import { campusOptions } from "@/lib/education-options";
-import { onboardingDestination, stepAfter, techSupportRequestPath, type OnboardingStep, type OnboardingValues } from "@/lib/onboarding";
+import { onboardingDestination, stepAfter, techSupportRequestPath, type OnboardingStep, type OnboardingValues } from "gdgoc-api/packages/shared/src/lib/onboarding";
 
 vi.mock("@/lib/auth-client", () => ({ authClient: { signOut: vi.fn() } }));
 const viewer = { name: "Nama Google", email: "onboarding@example.com" };

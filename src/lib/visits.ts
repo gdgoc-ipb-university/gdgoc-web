@@ -1,5 +1,5 @@
-import { leagueUrl } from "./league";
-import { siteUrl } from "./site";
+import { leagueUrl } from "gdgoc-api/packages/shared/src/lib/league";
+import { siteUrl } from "gdgoc-api/packages/shared/src/lib/site";
 
 export const hosts = [new URL(siteUrl).hostname, leagueUrl && new URL(leagueUrl).hostname];
 

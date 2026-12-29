@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { documentFileName, documentProgress, documentsClosed, documentsWindow, leagueDocuments } from "./league-document";
-import { fileProblem } from "./league-submission";
-import { techLeague } from "./tech-league";
+import { documentFileName, documentProgress, documentsClosed, documentsWindow, leagueDocuments } from "gdgoc-api/packages/shared/src/lib/league-document";
+import { fileProblem } from "gdgoc-api/packages/shared/src/lib/league-submission";
+import { techLeague } from "gdgoc-api/packages/shared/src/lib/tech-league";
 
 describe("Tech League registration documents", () => {
   it("asks three kinds of each member, as a picture or a PDF up to 2 MB", () => {

@@ -1,13 +1,13 @@
 "use client";
 
-import type { MemberType } from "@/lib/onboarding";
+import type { MemberType } from "gdgoc-api/packages/shared/src/lib/onboarding";
 import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { useMutation, useQuery } from "@/lib/backend/hooks";
 import { api } from "@/lib/backend/api";
-import { chapterPeriod } from "@/lib/chapter";
-import { achievementLevels, fieldLimits, memberTypes, participationTypes, todayInWib, validateAppreciation, type AppreciationField, type AppreciationValues, type FieldErrors } from "@/lib/appreciation";
+import { chapterPeriod } from "gdgoc-api/packages/shared/src/lib/chapter";
+import { achievementLevels, fieldLimits, memberTypes, participationTypes, todayInWib, validateAppreciation, type AppreciationField, type AppreciationValues, type FieldErrors } from "gdgoc-api/packages/shared/src/lib/appreciation";
 import { DraftSession, readableError } from "@/lib/draft-session";
-import { editorDoc, richText, type RichDoc } from "@/lib/rich-text";
+import { editorDoc, richText, type RichDoc } from "gdgoc-api/packages/shared/src/lib/rich-text";
 import { Arrow } from "../icons";
 import { LoadingPanel, RecordDetails, StatusBadge, dateLabel, type Appreciation } from "./shared";
 import { PixelIcon } from "@/components/pixel-icons";

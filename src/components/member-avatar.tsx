@@ -2,7 +2,7 @@
 
 import Image from "next/image";
 import { useState } from "react";
-import { photoAt } from "@/lib/member-card";
+import { photoAt } from "gdgoc-api/packages/shared/src/lib/member-card";
 
 /**
  * A member's small square picture: their photo (uploaded, else Google, #146), or the pixel initial when there is none

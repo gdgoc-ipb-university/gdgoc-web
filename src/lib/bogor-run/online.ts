@@ -7,8 +7,8 @@ import { authClient } from "@/lib/auth-client";
 import { apiOrigin } from "@/lib/backend/config";
 import { request } from "@/lib/backend/eden";
 import { createLiveClient } from "gdgoc-api/packages/shared/live";
-import { ENGINE_VERSION } from "./engine";
-import { packInputs, weekKey, weekStart } from "./leaderboard";
+import { ENGINE_VERSION } from "gdgoc-api/packages/shared/src/lib/bogor-run/engine";
+import { packInputs, weekKey, weekStart } from "gdgoc-api/packages/shared/src/lib/bogor-run/leaderboard";
 import type { FinishedRun, Ticket } from "./runtime";
 
 export type Period = "week" | "all";

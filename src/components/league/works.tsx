@@ -9,11 +9,11 @@ import { Arrow } from "@/components/icons";
 import { readableError } from "@/lib/draft-session";
 import {
   acceptOf, declaredType, documentsFirst, duplicateFiles, duplicateProblem, fileProblem, fileRule, leagueWorks, linkProblem, megabytes, missingWorks, workLabels, type FileField, type LinkField, type WorkField,
-} from "@/lib/league-submission";
-import { guidebookFor } from "@/lib/league-guidebook";
+} from "gdgoc-api/packages/shared/src/lib/league-submission";
+import { guidebookFor } from "gdgoc-api/packages/shared/src/lib/league-guidebook";
 import { pesertaHref } from "@/lib/league-peserta";
-import type { LeagueTrack } from "@/lib/league-team";
-import { wibLabel } from "@/lib/league-time";
+import type { LeagueTrack } from "gdgoc-api/packages/shared/src/lib/league-team";
+import { wibLabel } from "gdgoc-api/packages/shared/src/lib/league-time";
 import { putFile } from "@/lib/upload";
 import { transientUploadError, uploadStep } from "@/lib/league-upload";
 

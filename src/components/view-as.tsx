@@ -6,7 +6,7 @@ import { createPortal } from "react-dom";
 import { useBackendAuth, useMutation, useQuery } from "@/lib/backend/hooks";
 import { api, type Answer } from "@/lib/backend/api";
 import { readableError } from "@/lib/draft-session";
-import { leagueHref, leagueUrl, mainHref } from "@/lib/league";
+import { leagueHref, leagueUrl, mainHref } from "gdgoc-api/packages/shared/src/lib/league";
 import { PixelIcon } from "./pixel-icons";
 
 // "Lihat sebagai" in the browser (#804, ADR 0024). While the session views the site as someone, a bar sits on top of

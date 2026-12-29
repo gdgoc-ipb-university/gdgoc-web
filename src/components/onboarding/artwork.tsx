@@ -1,6 +1,6 @@
 import { PixelDino, PixelSpark } from "../icons";
-import { whatsappGroupOpen } from "@/lib/community";
-import type { OnboardingStep } from "@/lib/onboarding";
+import { whatsappGroupOpen } from "gdgoc-api/packages/shared/src/lib/community";
+import type { OnboardingStep } from "gdgoc-api/packages/shared/src/lib/onboarding";
 
 const captions: Record<OnboardingStep, string> = { 1: "Teman belajarmu, mulai di sini.", 2: "Kampus, SMA, atau SMK. Bisa bikin bareng.", 3: "Follow, pasang twibbon, lalu kenalan.", 4: "Ada teman buat tanya & cerita.", 5: "Satu komunitas, banyak kesempatan.", 6: "Ikut lomba? Ada mentor yang menemani." };
 

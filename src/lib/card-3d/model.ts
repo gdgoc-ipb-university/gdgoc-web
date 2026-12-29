@@ -1,6 +1,6 @@
 import * as THREE from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
-import { cr80 } from "@/lib/member-card";
+import { cr80 } from "gdgoc-api/packages/shared/src/lib/member-card";
 import type { Point } from "./swing";
 
 /** World units per trim pixel, and where things sit from the origin: the top edge of the punch slot, where the clip's bar holds the card. */

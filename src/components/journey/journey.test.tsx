@@ -1,8 +1,8 @@
 import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { catalyst } from "@/lib/catalyst";
+import { catalyst } from "gdgoc-api/packages/shared/src/lib/catalyst";
 import { activationBand, storyQuery } from "@/lib/journey";
-import { dayLabel, rangeLabel } from "@/lib/schedule";
+import { dayLabel, rangeLabel } from "gdgoc-api/packages/shared/src/lib/schedule";
 import { DariIpbUntukBogor } from "./bogor";
 import { Journey } from "./journey";
 import { Kenalan } from "./kenalan";

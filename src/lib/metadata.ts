@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
-import { leagueUrl } from "./league";
+import { leagueUrl } from "gdgoc-api/packages/shared/src/lib/league";
 import alt from "./share-alt.json";
-import { type indexablePaths, siteName, siteUrl } from "./site";
+import { type indexablePaths, siteName, siteUrl } from "gdgoc-api/packages/shared/src/lib/site";
 
 // Keep search policy here, not in the backend's shared site.ts. Staging must never advertise itself.
 export const chapterOrigin = "https://www.gdgocipb.com";

@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { withAuthAlert } from "./auth-alert";
-import { ALERT_WINDOW_MS, ALERTED_HEADER, createThrottle } from "./incident-alert";
+import { ALERT_WINDOW_MS, ALERTED_HEADER, createThrottle } from "gdgoc-api/packages/shared/src/lib/incident-alert";
 
 const webhookUrl = "https://discord.example/api/webhooks/1/token";
 const request = (path = "/api/auth/get-session?disableCookieCache=true", ip = "203.0.113.45") =>

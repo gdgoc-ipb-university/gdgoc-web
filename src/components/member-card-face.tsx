@@ -3,9 +3,9 @@
 import Image from "next/image";
 import { Fragment, useId, useState, type CSSProperties, type ReactNode } from "react";
 import { vcr } from "@/app/fonts";
-import { chapterPeriod } from "@/lib/chapter";
-import { cr80, divisionAccent, nameFit, photoAt } from "@/lib/member-card";
-import { memberTagLabel, type MemberType } from "@/lib/onboarding";
+import { chapterPeriod } from "gdgoc-api/packages/shared/src/lib/chapter";
+import { cr80, divisionAccent, nameFit, photoAt } from "gdgoc-api/packages/shared/src/lib/member-card";
+import { memberTagLabel, type MemberType } from "gdgoc-api/packages/shared/src/lib/onboarding";
 import { PixelIcon } from "./pixel-icons";
 import "./member-card.css";
 

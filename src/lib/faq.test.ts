@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { faqJsonLd, faqText, type FaqItem } from "./faq";
+import { faqJsonLd, faqText, type FaqItem } from "gdgoc-api/packages/shared/src/lib/faq";
 
 const items: FaqItem[] = [
   { question: "Ada biaya?", answer: ["Gratis."] },

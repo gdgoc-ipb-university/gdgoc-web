@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { normalizeParticipant, participantPrefill, validateParticipant } from "./league-participant";
+import { normalizeParticipant, participantPrefill, validateParticipant } from "gdgoc-api/packages/shared/src/lib/league-participant";
 
 describe("league participant profile", () => {
   it("checks the name, the level and the campus or school with onboarding's rules, and never asks for Instagram", () => {

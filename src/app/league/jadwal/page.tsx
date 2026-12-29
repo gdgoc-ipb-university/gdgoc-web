@@ -8,7 +8,7 @@ import { LeaguePageFrame } from "@/components/league/page-frame";
 import { breadcrumbJsonLd } from "@/lib/breadcrumb";
 import { leagueArt } from "@/lib/league-art";
 import { leaguePageMetadata, leaguePageUrl } from "@/lib/league-pages";
-import { techLeague } from "@/lib/tech-league";
+import { techLeague } from "gdgoc-api/packages/shared/src/lib/tech-league";
 
 /** The league's full timeline by phase and its price per wave (#512), which the landing carried until the redesign. */
 export const metadata: Metadata = leaguePageMetadata("/jadwal", "Jadwal", "Lihat tahapan Tech League dari pendaftaran hingga pengumuman pemenang, tenggat pengumpulan karya, dan biaya tiap gelombang.", "jadwal");

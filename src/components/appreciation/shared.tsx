@@ -5,13 +5,13 @@ import { useState } from "react";
 import type { Answer, api } from "@/lib/backend/api";
 import { authClient } from "@/lib/auth-client";
 import { forgetNavViewer } from "@/lib/nav-viewer";
-import { documentLinks, isDocumentUrl, statusLabels } from "@/lib/appreciation";
-import { chapterPeriod } from "@/lib/chapter";
+import { documentLinks, isDocumentUrl, statusLabels } from "gdgoc-api/packages/shared/src/lib/appreciation";
+import { chapterPeriod } from "gdgoc-api/packages/shared/src/lib/chapter";
 import { readableError } from "@/lib/draft-session";
 import { Arrow, PixelSpark } from "../icons";
 import { MemberAvatar } from "../member-avatar";
 import { RichTextView } from "../rich-text-view";
-import { communityLinks } from "@/lib/community";
+import { communityLinks } from "gdgoc-api/packages/shared/src/lib/community";
 
 export function Trophy() {
   return <svg className="pixel-trophy" viewBox="0 0 100 100" aria-hidden="true" shapeRendering="crispEdges">

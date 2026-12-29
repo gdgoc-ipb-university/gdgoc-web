@@ -1,7 +1,7 @@
 "use client";
 
 import { Button, Dialog, Heading, Modal, ModalOverlay } from "react-aria-components/Modal";
-import { communityLinks } from "@/lib/community";
+import { communityLinks } from "gdgoc-api/packages/shared/src/lib/community";
 import { Arrow } from "./icons";
 import { PixelIcon } from "./pixel-icons";
 import "./member-intake.css";

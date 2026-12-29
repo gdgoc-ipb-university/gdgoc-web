@@ -1,7 +1,7 @@
 import {
   ALERTED_HEADER, alertKey, alertMessage, createThrottle, hostOf, isFailureStatus, pathOf, postAlert, responseError,
   thrownError, visitorIp, type Failure,
-} from "./incident-alert";
+} from "gdgoc-api/packages/shared/src/lib/incident-alert";
 
 /** Per server instance. The backend may be what's down, so the site's throttle can't live there (#303). */
 const instanceThrottle = createThrottle();

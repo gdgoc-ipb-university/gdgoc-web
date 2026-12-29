@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { isQueueFilterActive, matchesQueueFilter } from "./appreciation";
+import { isQueueFilterActive, matchesQueueFilter } from "gdgoc-api/packages/shared/src/lib/appreciation";
 
 const record = { ownerName: "Akun Google", values: { achievement: "Juara 1 Lomba UI/UX", fullName: "Sári Pengujian", level: "Nasional", campus: "IPB University" } };
 const none = { search: "", level: "", campus: "" };

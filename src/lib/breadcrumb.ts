@@ -1,4 +1,4 @@
-import { siteUrl } from "@/lib/site";
+import { siteUrl } from "gdgoc-api/packages/shared/src/lib/site";
 
 type BreadcrumbItem = { name: string; path: string };
 

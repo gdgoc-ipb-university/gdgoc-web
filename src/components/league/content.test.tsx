@@ -1,8 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, render, screen, within } from "@testing-library/react";
-import { communityLinks } from "@/lib/community";
-import type { LeagueLinkUrls } from "@/lib/league-status";
-import { leagueFaq, techLeagueFaq } from "@/lib/league-faq";
+import { communityLinks } from "gdgoc-api/packages/shared/src/lib/community";
+import type { LeagueLinkUrls } from "gdgoc-api/packages/shared/src/lib/league-status";
+import { leagueFaq, techLeagueFaq } from "gdgoc-api/packages/shared/src/lib/league-faq";
 import { LeagueQuestions } from "./content";
 import { LeagueLanding } from "./landing";
 import { GuidebookLinks, LeagueGuidebooks, LeagueLinks } from "./links";

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { docFromPlainText, editorDoc, parseRichDoc, richField, richLength, richText, safeHref, sanitizeRichDoc } from "./rich-text";
+import { docFromPlainText, editorDoc, parseRichDoc, richField, richLength, richText, safeHref, sanitizeRichDoc } from "gdgoc-api/packages/shared/src/lib/rich-text";
 
 const text = (value: string, marks?: unknown[]) => ({ type: "text", text: value, ...(marks ? { marks } : {}) });
 const paragraph = (...content: unknown[]) => ({ type: "paragraph", ...(content.length ? { content } : {}) });

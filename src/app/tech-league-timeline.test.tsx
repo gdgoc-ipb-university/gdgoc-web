@@ -1,7 +1,7 @@
 import { cleanup, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { rangeLabel } from "@/lib/schedule";
-import { techLeague } from "@/lib/tech-league";
+import { rangeLabel } from "gdgoc-api/packages/shared/src/lib/schedule";
+import { techLeague } from "gdgoc-api/packages/shared/src/lib/tech-league";
 import SchedulePage from "./league/jadwal/page";
 import LeaguePage from "./league/page";
 

@@ -1,6 +1,6 @@
 import type { Answer, api } from "@/lib/backend/api";
-import { paymentReady, registrationState } from "./league-registration";
-import { guestVisitor, type LeagueVisitor } from "./league-status";
+import { paymentReady, registrationState } from "gdgoc-api/packages/shared/src/lib/league-registration";
+import { guestVisitor, type LeagueVisitor } from "gdgoc-api/packages/shared/src/lib/league-status";
 
 // Apart from league-status.ts because it is typed by Convex's generated api: league-status.ts is shared with the
 // gdgoc-api backend, which has neither (ADR 0025).

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { catalystCohort } from "./cohort";
-import { SKIP, guessColumns, guessRoles, isEmail, parseDelimited, planImport } from "./enrolment-import";
+import { catalystCohort } from "gdgoc-api/packages/shared/src/lib/cohort";
+import { SKIP, guessColumns, guessRoles, isEmail, parseDelimited, planImport } from "gdgoc-api/packages/shared/src/lib/enrolment-import";
 
 const roles = catalystCohort.roles;
 

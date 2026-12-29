@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { VoyageError, dimensions, embed, embedText, fuse, parseSearch, queryLimit, voyageUrl, wordsQuery } from "./gogo-memory";
+import { VoyageError, dimensions, embed, embedText, fuse, parseSearch, queryLimit, voyageUrl, wordsQuery } from "gdgoc-api/packages/shared/src/lib/gogo-memory";
 
 const vector = (seed: number) => Array.from({ length: dimensions }, (_, i) => (i === seed ? 1 : 0));
 

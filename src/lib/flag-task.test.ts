@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { flagMatches, flagPointsFor, flagPreview, floorPlace, nextTryAt, parseFlagPoints, triesAvailable, tutorialCost, normalizeFlag, validateFlag } from "./flag-task";
+import { flagMatches, flagPointsFor, flagPreview, floorPlace, nextTryAt, parseFlagPoints, triesAvailable, tutorialCost, normalizeFlag, validateFlag } from "gdgoc-api/packages/shared/src/lib/flag-task";
 
 const value = { maxPoints: 100, minPoints: 20, decrement: 10 };
 

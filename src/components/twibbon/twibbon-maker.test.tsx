@@ -3,8 +3,8 @@ import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/re
 import userEvent from "@testing-library/user-event";
 import axe from "axe-core";
 import { leagueTwibbonCaption } from "@/lib/league-twibbon";
-import { techLeagueTwibbon } from "@/lib/tech-league";
-import { twibbon } from "@/lib/twibbon";
+import { techLeagueTwibbon } from "gdgoc-api/packages/shared/src/lib/tech-league";
+import { twibbon } from "gdgoc-api/packages/shared/src/lib/twibbon";
 import { TwibbonCaption, TwibbonMaker } from "./twibbon-maker";
 
 // The maker against a browser that decodes every photo to 4000 × 3000 and records what is drawn and saved.

@@ -7,7 +7,7 @@ import { JsonLd } from "@/components/json-ld";
 import { PixelIcon, type PixelIconName } from "@/components/pixel-icons";
 import { about, aboutPageJsonLd } from "@/lib/about";
 import { breadcrumbJsonLd } from "@/lib/breadcrumb";
-import { communityLinks } from "@/lib/community";
+import { communityLinks } from "gdgoc-api/packages/shared/src/lib/community";
 import { chapterMetadata } from "@/lib/metadata";
 import { team } from "@/lib/team";
 

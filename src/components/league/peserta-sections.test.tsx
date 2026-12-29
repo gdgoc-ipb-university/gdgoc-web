@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, render, screen, within } from "@testing-library/react";
 import axe from "axe-core";
-import { techLeague } from "@/lib/tech-league";
+import { techLeague } from "gdgoc-api/packages/shared/src/lib/tech-league";
 import { PesertaShell } from "./peserta";
 import { PesertaHelp } from "./peserta-sections";
 

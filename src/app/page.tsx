@@ -1,9 +1,9 @@
 import type { Metadata } from "next";
 import { JsonLd } from "@/components/json-ld";
 import { Landing } from "@/components/landing";
-import { communityLinks } from "@/lib/community";
+import { communityLinks } from "gdgoc-api/packages/shared/src/lib/community";
 import { chapterMetadata } from "@/lib/metadata";
-import { organizationId, siteName, siteUrl, websiteId } from "@/lib/site";
+import { organizationId, siteName, siteUrl, websiteId } from "gdgoc-api/packages/shared/src/lib/site";
 
 // `?motion=` and `?webgl=` are previews of this same page.
 export const metadata: Metadata = chapterMetadata("/", "Komunitas Teknologi Mahasiswa Bogor", "Kenali komunitas mahasiswa Bogor di IPB University. Temukan sesi belajar coding dan desain, proyek bersama, serta cara bergabung dengan GDGoC IPB.", "home");

@@ -1,4 +1,4 @@
-import { startOfDay } from "./schedule";
+import { startOfDay } from "gdgoc-api/packages/shared/src/lib/schedule";
 
 /**
  * The landing's member journey (#165): the pure parts of its scroll effects and its year timeline, so they can be

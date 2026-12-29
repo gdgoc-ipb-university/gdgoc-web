@@ -1,4 +1,4 @@
-import { leagueHref } from "./league";
+import { leagueHref } from "gdgoc-api/packages/shared/src/lib/league";
 
 /**
  * Dashboard Peserta's sections in menu order (#512): the participant's own pages on the league host, under `/peserta`.

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { guestVisitor, leagueAction } from "./league-status";
+import { guestVisitor, leagueAction } from "gdgoc-api/packages/shared/src/lib/league-status";
 import { visitorFromMine } from "./league-visitor";
 
 const at = (iso: string) => Date.parse(iso);

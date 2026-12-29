@@ -7,10 +7,10 @@ import { LeaguePageFrame } from "@/components/league/page-frame";
 import { LeagueTwibbonCaption } from "@/components/league/twibbon-caption";
 import { TwibbonMaker } from "@/components/twibbon/twibbon-maker";
 import { breadcrumbJsonLd } from "@/lib/breadcrumb";
-import { leagueHref } from "@/lib/league";
+import { leagueHref } from "gdgoc-api/packages/shared/src/lib/league";
 import { leagueArt } from "@/lib/league-art";
 import { leaguePageMetadata, leaguePageUrl } from "@/lib/league-pages";
-import { techLeague, techLeagueTwibbon } from "@/lib/tech-league";
+import { techLeague, techLeagueTwibbon } from "gdgoc-api/packages/shared/src/lib/tech-league";
 import "../../dashboard/apresiasi.css";
 import "../../twibbon/twibbon.css";
 

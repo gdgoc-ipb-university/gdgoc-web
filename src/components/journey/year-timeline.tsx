@@ -15,7 +15,7 @@ import {
   type Milestone,
   type MilestoneStatus,
 } from "@/lib/journey";
-import { dayLabel, rangeLabel } from "@/lib/schedule";
+import { dayLabel, rangeLabel } from "gdgoc-api/packages/shared/src/lib/schedule";
 
 export type Track = { name: string; href: string; color: "blue" | "green"; milestones: readonly Milestone[] };
 

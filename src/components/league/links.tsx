@@ -1,9 +1,9 @@
 import { Arrow } from "@/components/icons";
 import { PixelIcon } from "@/components/pixel-icons";
-import { leagueCategories } from "@/lib/league-categories";
-import { anyGuidebook, guidebookDownload, guidebookPending, type Guidebooks } from "@/lib/league-guidebook";
-import { leagueLinks, type LeagueLinkUrls } from "@/lib/league-status";
-import { techLeague } from "@/lib/tech-league";
+import { leagueCategories } from "gdgoc-api/packages/shared/src/lib/league-categories";
+import { anyGuidebook, guidebookDownload, guidebookPending, type Guidebooks } from "gdgoc-api/packages/shared/src/lib/league-guidebook";
+import { leagueLinks, type LeagueLinkUrls } from "gdgoc-api/packages/shared/src/lib/league-status";
+import { techLeague } from "gdgoc-api/packages/shared/src/lib/tech-league";
 
 /** The rubric and helpdesk as buttons, each once it is set (PRD 8.1): on the landing and Dashboard Peserta. */
 export function LeagueLinks({ urls = techLeague }: { urls?: LeagueLinkUrls }) {

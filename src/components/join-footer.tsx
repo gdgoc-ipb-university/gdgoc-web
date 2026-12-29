@@ -3,11 +3,11 @@ import { DecodeText } from "./decode-text";
 import { Entrances } from "./entrances";
 import { PixelClusters } from "./pixel-clusters";
 import { Reveal } from "./reveal";
-import { communityLinks } from "@/lib/community";
-import { closedMessage, oprecClosed } from "@/lib/member-oprec";
+import { communityLinks } from "gdgoc-api/packages/shared/src/lib/community";
+import { closedMessage, oprecClosed } from "gdgoc-api/packages/shared/src/lib/member-oprec";
 import { memberOprecStatus, type PublicOprec } from "@/lib/member-oprec-status";
 import { team } from "@/lib/team";
-import { techLeague } from "@/lib/tech-league";
+import { techLeague } from "gdgoc-api/packages/shared/src/lib/tech-league";
 import Link from "next/link";
 import { BogorRun } from "./bogor-run";
 

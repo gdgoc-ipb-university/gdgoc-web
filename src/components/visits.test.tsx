@@ -3,8 +3,8 @@ import { afterEach, expect, it, vi } from "vitest";
 import { beforeSend, pauseVisits, record } from "@/lib/visits";
 import { Visits } from "./visits";
 
-vi.mock("@/lib/site", () => ({ siteUrl: location.origin }));
-vi.mock("@/lib/league", () => ({ leagueUrl: "https://league.test" }));
+vi.mock("gdgoc-api/packages/shared/src/lib/site", () => ({ siteUrl: location.origin }));
+vi.mock("gdgoc-api/packages/shared/src/lib/league", () => ({ leagueUrl: "https://league.test" }));
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); vi.unstubAllEnvs(); delete window.umami; delete window.cleanVisit; });
 
 it.each([

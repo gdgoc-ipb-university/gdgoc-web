@@ -3,7 +3,7 @@ import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/re
 import userEvent from "@testing-library/user-event";
 import { DraftEditor } from "./editor";
 import type { Appreciation } from "./shared";
-import { emptyAppreciation } from "@/lib/appreciation";
+import { emptyAppreciation } from "gdgoc-api/packages/shared/src/lib/appreciation";
 
 vi.mock("@/lib/auth-client", () => ({ authClient: { signOut: vi.fn() } }));
 vi.mock("@/components/dashboard/rich-text-editor", async () => ({ RichTextEditor: (await import("../dashboard/rich-text-editor.stub")).RichTextEditorStub }));

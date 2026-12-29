@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { catalystCohort } from "@/lib/cohort";
+import { catalystCohort } from "gdgoc-api/packages/shared/src/lib/cohort";
 import { privateMetadata } from "@/lib/metadata";
 import { Suspense } from "react";
 import { LoadingPanel } from "@/components/appreciation/shared";

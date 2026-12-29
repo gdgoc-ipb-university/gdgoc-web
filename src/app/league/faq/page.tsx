@@ -5,10 +5,10 @@ import { LeagueFooter } from "@/components/league/footer";
 import { LeagueHeader } from "@/components/league/header";
 import { LeaguePageFrame } from "@/components/league/page-frame";
 import { breadcrumbJsonLd } from "@/lib/breadcrumb";
-import { faqJsonLd } from "@/lib/faq";
-import { techLeagueFaq } from "@/lib/league-faq";
+import { faqJsonLd } from "gdgoc-api/packages/shared/src/lib/faq";
+import { techLeagueFaq } from "gdgoc-api/packages/shared/src/lib/league-faq";
 import { leaguePageMetadata, leaguePageUrl } from "@/lib/league-pages";
-import { techLeague } from "@/lib/tech-league";
+import { techLeague } from "gdgoc-api/packages/shared/src/lib/tech-league";
 
 /** Every question of the league by topic, with their `FAQPage` data (#512, #548); the home shows the most asked. */
 export const metadata: Metadata = leaguePageMetadata("/faq", "Tanya Jawab", "Temukan jawaban tentang syarat peserta, pembentukan tim, biaya, dan pengumpulan karya. Buka panduan untuk tiap kategori Tech League.", "faq");

@@ -1,4 +1,4 @@
-import type { FaqItem } from "@/lib/faq";
+import type { FaqItem } from "gdgoc-api/packages/shared/src/lib/faq";
 
 /** A question list; links in an answer open in a new tab. Pair it with `faqJsonLd` on the same items. */
 export function Faq({ items, className }: { items: readonly FaqItem[]; className?: string }) {

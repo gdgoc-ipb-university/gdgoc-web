@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { compareReviewRows, countDocuments, filterReviewFacts, matchesTeamSearch, noReviewFilters, presetReasons, reviewKindLabels, reviewStateOf, teamLevel, waitedLabel, type ReviewFact } from "./league-review";
-import { leagueDocuments, maxReasonLength } from "./league-document";
+import { compareReviewRows, countDocuments, filterReviewFacts, matchesTeamSearch, noReviewFilters, presetReasons, reviewKindLabels, reviewStateOf, teamLevel, waitedLabel, type ReviewFact } from "gdgoc-api/packages/shared/src/lib/league-review";
+import { leagueDocuments, maxReasonLength } from "gdgoc-api/packages/shared/src/lib/league-document";
 
 describe("league document review", () => {
   it("names the most pressing state of a team's documents", () => {

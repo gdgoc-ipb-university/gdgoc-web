@@ -8,9 +8,9 @@ import { useNavViewer } from "@/components/header";
 import { Arrow } from "@/components/icons";
 import { MotionSwitch } from "@/components/motion-switch";
 import { PixelIcon } from "@/components/pixel-icons";
-import { leagueHref, mainHref } from "@/lib/league";
+import { leagueHref, mainHref } from "gdgoc-api/packages/shared/src/lib/league";
 import { leagueLogo } from "@/lib/league-logo";
-import { teamRegistrationState } from "@/lib/tech-league";
+import { teamRegistrationState } from "gdgoc-api/packages/shared/src/lib/tech-league";
 import { useMinute } from "./clock";
 
 /** The partner and sponsor page (#550), a link of its own in the header from 760 px and in the menu on phones. */

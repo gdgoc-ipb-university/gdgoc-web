@@ -3,8 +3,7 @@
 import Link from "next/link";
 import { useEffect, useState, type ReactNode } from "react";
 import { useBackendAuth, useMutation, useQuery } from "@/lib/backend/hooks";
-import type { FunctionReturnType } from "convex/server";
-import { api } from "@/lib/backend/api";
+import { api, type Answer } from "@/lib/backend/api";
 import { readableError } from "@/lib/draft-session";
 import { clockLabel } from "@/lib/gathering";
 import { cardStatusLabels } from "@/lib/member-card";
@@ -32,7 +31,7 @@ function Verdict({ valid, title, children }: { valid: boolean; title: string; ch
   </section>;
 }
 
-type Result = FunctionReturnType<typeof api.cards.verify>;
+type Result = Answer<typeof api.cards.verify>;
 type Door = NonNullable<Extract<Result, { gatherings?: unknown }>["gatherings"]>[number];
 
 /**

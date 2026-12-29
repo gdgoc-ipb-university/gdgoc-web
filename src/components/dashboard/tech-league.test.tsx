@@ -3,7 +3,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import axe from "axe-core";
-import { getFunctionName, type FunctionReference } from "convex/server";
 import { TechLeagueTeams } from "./tech-league";
 import { ViewerContext, type DashboardViewer } from "./viewer";
 import { keysFor } from "./viewer.testing";
@@ -48,9 +47,9 @@ const answers = new Map<string, unknown>();
 const { reloaded } = vi.hoisted(() => ({ reloaded: vi.fn() }));
 vi.mock("./loaded-query", async (importOriginal) => ({
   ...await importOriginal<typeof import("./loaded-query")>(),
-  useLoadedQuery: (ref: FunctionReference<"query">, args: Args | "skip") => {
+  useLoadedQuery: (ref: string, args: Args | "skip") => {
     if (args === "skip") return undefined;
-    const name = getFunctionName(ref);
+    const name = ref;
     asked.push([name, args]);
     const key = `${name}:${JSON.stringify(args)}`;
     if (!answers.has(key)) answers.set(key, answer(name, args));
@@ -62,7 +61,7 @@ const importRegistrations = vi.fn(async (args: { rows: unknown[] }) => ({ regist
 const exportQuery = vi.fn(async () => everyTeam);
 vi.mock("@/lib/backend/hooks", () => ({
   useBackend: () => ({ query: exportQuery }),
-  useMutation: (ref: FunctionReference<"mutation">) => ({ "league:importRegistrations": importRegistrations } as Record<string, unknown>)[getFunctionName(ref)] ?? vi.fn(async () => null),
+  useMutation: (ref: string) => ({ "league:importRegistrations": importRegistrations } as Record<string, unknown>)[ref] ?? vi.fn(async () => null),
 }));
 
 const viewer: DashboardViewer = { id: "me" as DashboardViewer["id"], name: "Saya", email: "me@example.com", role: "member", active: true, onboarded: true, permissions: keysFor("admin"), roles: ["Admin"], memberType: null, division: null, tagConfirmed: false, campus: "", studyProgram: "", instagram: "", doorHelper: false, photo: null, photoUploaded: false };

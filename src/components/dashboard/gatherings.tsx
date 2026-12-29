@@ -4,8 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useRef, useState, type FormEvent } from "react";
 import { useBackend, useMutation, useQuery } from "@/lib/backend/hooks";
-import type { FunctionReturnType } from "convex/server";
-import { api } from "@/lib/backend/api";
+import { api, type Answer } from "@/lib/backend/api";
 import { audienceGroups, audienceLabels, toJakartaInput, type AudienceGroup } from "@/lib/assignment";
 import { readableError } from "@/lib/draft-session";
 import type { ListSpec } from "@/lib/list-params";
@@ -21,7 +20,7 @@ import { AudienceBadge } from "./shared";
 import { can, useDashboardViewer } from "./viewer";
 import { Breadcrumbs } from "./breadcrumbs";
 
-type Detail = NonNullable<FunctionReturnType<typeof api.gatherings.get>>;
+type Detail = NonNullable<Answer<typeof api.gatherings.get>>;
 const gatheringPath = (id: string) => `/dashboard/kehadiran/${id}`;
 /** A gathering's page keeps only the check-ins' search and page in its URL. */
 const noFilters: ListSpec<Record<never, string>> = {};

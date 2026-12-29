@@ -1,11 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { getFunctionName, type FunctionReference } from "convex/server";
 import { LeagueMaintenance, LeagueMaintenanceNotice } from "./maintenance";
 
 const queries: Record<string, unknown> = {};
-vi.mock("@/lib/backend/hooks", () => ({ useQuery: (ref: FunctionReference<"query">) => queries[getFunctionName(ref)] }));
+vi.mock("@/lib/backend/hooks", () => ({ useQuery: (ref: string) => queries[ref] }));
 
 const until = Date.parse("2026-12-08T03:00:00+07:00");
 

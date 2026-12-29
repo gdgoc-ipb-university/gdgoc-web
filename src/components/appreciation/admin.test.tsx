@@ -3,7 +3,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import axe from "axe-core";
 import userEvent from "@testing-library/user-event";
-import { getFunctionName, type FunctionReference } from "convex/server";
 import { emptyAppreciation } from "@/lib/appreciation";
 import { parseRichDoc } from "@/lib/rich-text";
 import { AppreciationReview } from "./admin";
@@ -21,8 +20,8 @@ type SearchArgs = { status: string; search: string; level: string; campus: strin
 const paged = vi.fn((args: { status: string }) => args);
 const searched = vi.fn((args: SearchArgs) => ({ results: rows.filter((row) => (row as typeof base).status === args.status), truncated: false }));
 vi.mock("@/lib/backend/hooks", () => ({
-  usePaginatedQuery: (ref: FunctionReference<"query">, args: { status: string }) => { paged(args); return { results: getFunctionName(ref) === "appreciations:queue" ? rows : [], status: "Exhausted", loadMore: vi.fn() }; },
-  useQuery: (ref: FunctionReference<"query">, args: SearchArgs | "skip") => args !== "skip" && getFunctionName(ref) === "appreciations:search" ? searched(args) : undefined,
+  usePaginatedQuery: (ref: string, args: { status: string }) => { paged(args); return { results: ref === "appreciations:queue" ? rows : [], status: "Exhausted", loadMore: vi.fn() }; },
+  useQuery: (ref: string, args: SearchArgs | "skip") => args !== "skip" && ref === "appreciations:search" ? searched(args) : undefined,
   useMutation: () => review,
 }));
 // Next updates `useSearchParams` after pushState and replaceState; the fake does the same with an event.

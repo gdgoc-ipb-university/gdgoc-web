@@ -3,7 +3,6 @@ import { useEffect, useReducer } from "react";
 import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import axe from "axe-core";
-import { getFunctionName, type FunctionReference } from "convex/server";
 import { catalystCohort } from "@/lib/cohort";
 import { pageSlice } from "@/lib/member-table";
 import { ProgramRoster, ProgramsPage } from "./program";
@@ -67,12 +66,12 @@ const setMentor = vi.fn(async () => null);
 const setTeam = vi.fn(async () => null);
 const deleteTeam = vi.fn(async () => null);
 vi.mock("@/lib/backend/hooks", () => ({
-  useQuery: (ref: FunctionReference<"query">, args: Record<string, unknown> | "skip") => args === "skip" ? undefined
-    : getFunctionName(ref) === "cohorts:participants" ? participants(args)
-    : getFunctionName(ref) === "cohorts:teamList" ? teamList(args as { page: number; pageSize: number })
-    : getFunctionName(ref) === "cohorts:mentorOptions" ? mentorOptions[String(args.role)]
-    : ({ "cohorts:roster": roster, "cohorts:importRoster": importRoster, "cohorts:list": programs } as Record<string, unknown>)[getFunctionName(ref)],
-  useMutation: (ref: FunctionReference<"mutation">) => ({ "cohorts:importEnrolments": importEnrolments, "cohorts:setMentor": setMentor, "cohorts:setTeam": setTeam, "cohorts:deleteTeam": deleteTeam } as Record<string, unknown>)[getFunctionName(ref)] ?? vi.fn(async () => null),
+  useQuery: (ref: string, args: Record<string, unknown> | "skip") => args === "skip" ? undefined
+    : ref === "cohorts:participants" ? participants(args)
+    : ref === "cohorts:teamList" ? teamList(args as { page: number; pageSize: number })
+    : ref === "cohorts:mentorOptions" ? mentorOptions[String(args.role)]
+    : ({ "cohorts:roster": roster, "cohorts:importRoster": importRoster, "cohorts:list": programs } as Record<string, unknown>)[ref],
+  useMutation: (ref: string) => ({ "cohorts:importEnrolments": importEnrolments, "cohorts:setMentor": setMentor, "cohorts:setTeam": setTeam, "cohorts:deleteTeam": deleteTeam } as Record<string, unknown>)[ref] ?? vi.fn(async () => null),
   useBackend: () => ({ query: exportBevy }),
 }));
 const exportBevy = vi.fn(async () => [{ email: "budi@gmail.com", name: "Budi Santoso" }, { email: "citra@gmail.com", name: "Citra" }]);

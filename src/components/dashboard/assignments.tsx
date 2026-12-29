@@ -33,7 +33,7 @@ export function AssignmentsPage() {
 
 /** Assignments a member was asked to review, above their own tasks. */
 function ReviewingAssignments() {
-  const reviewing = useQuery(api.assignments.reviewing);
+  const reviewing = useQuery(api.assignments.reviewing, {});
   if (!reviewing?.length) return null;
   return <section aria-labelledby="reviewing-title"><div className="app-section-heading"><div><p className="eyebrow">PENILAI</p><h2 id="reviewing-title">Tugas yang kamu nilai</h2></div></div>
     <div className="dash-card-grid">{reviewing.map((item) => <article className="app-record" key={item._id}>
@@ -46,7 +46,7 @@ function ReviewingAssignments() {
 
 /** A participant's team in each cohort: its name and their active teammates' names and roles (#107). Nothing outside a team. */
 function MyTeams() {
-  const teams = useQuery(api.cohorts.myTeams);
+  const teams = useQuery(api.cohorts.myTeams, {});
   if (!teams?.length) return null;
   return <section aria-labelledby="my-team-title"><div className="app-section-heading"><div><p className="eyebrow">TIM</p><h2 id="my-team-title">Tim kamu</h2></div></div>
     {teams.map((team) => <div className="app-panel dash-my-team" key={team._id}>
@@ -59,7 +59,7 @@ function MyTeams() {
 
 /** A mentor's roles with their active participants, by name only (#32, decision 5). Nothing for anyone else. */
 function MentoredParticipants() {
-  const mentoring = useQuery(api.cohorts.mentoring);
+  const mentoring = useQuery(api.cohorts.mentoring, {});
   if (!mentoring?.length) return null;
   return <section aria-labelledby="mentoring-title"><div className="app-section-heading"><div><p className="eyebrow">MENTOR</p><h2 id="mentoring-title">Peserta yang kamu dampingi</h2></div></div>
     {mentoring.flatMap((cohort) => cohort.roles.map((role) => <details className="app-panel dash-mentees" key={`${cohort._id}-${role.key}`} open={mentoring.length === 1 && cohort.roles.length === 1}>
@@ -179,7 +179,7 @@ export function AssignmentForm({ initial, onSave, onCancel, creating, assignment
   const maxScoreField = useRef<HTMLInputElement>(null);
   const audienceField = useRef<HTMLInputElement>(null);
   const rolesField = useRef<HTMLInputElement>(null);
-  const cohorts = useQuery(api.cohorts.list);
+  const cohorts = useQuery(api.cohorts.list, {});
   function update(field: Exclude<keyof AssignmentValues, "rubric" | "audience" | "cohortId" | "cohortRoles" | "noDue">, value: string) {
     setValues((current) => ({ ...current, [field]: value, ...(field === "title" && !slugEdited ? { slug: slugify(value) } : {}) }));
     setErrors((current) => ({ ...current, [field]: undefined }));

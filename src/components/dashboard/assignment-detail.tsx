@@ -4,8 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { useBackend, useMutation, useQuery } from "@/lib/backend/hooks";
-import type { FunctionReturnType } from "convex/server";
-import { api } from "@/lib/backend/api";
+import { api, type Answer } from "@/lib/backend/api";
 import type { Doc } from "../../../convex/_generated/dataModel";
 import { assignmentAudience, assignmentLimits, assignmentMaxScore, assignmentPath, matchesRubric, scoreLabel, submissionFilterLabels, submissionFilters, type RubricCriterion, type RubricScore, type SubmissionFilter } from "@/lib/assignment";
 import { exportFileName, submissionsCsv, type ExportRow } from "@/lib/assignment-export";
@@ -30,7 +29,7 @@ import type { FlagTutorial } from "@/lib/backend/flag-tutorial";
 import { Breadcrumbs } from "./breadcrumbs";
 
 /** `tutorial` is for staff who manage a flag task (#970); a server from before tutorials sends none. */
-export type Detail = NonNullable<FunctionReturnType<typeof api.assignments.get>> & { tutorial?: FlagTutorial | null };
+export type Detail = NonNullable<Answer<typeof api.assignments.get>> & { tutorial?: FlagTutorial | null };
 
 export function AssignmentDetail({ id }: { id: string }) {
   const data: Detail | null | undefined = useQuery(api.assignments.get, { id });
@@ -161,7 +160,7 @@ function StaffControls({ assignment }: { assignment: Doc<"assignments"> }) {
   </section>;
 }
 
-type SubmissionRow = FunctionReturnType<typeof api.assignments.submissions>["rows"][number];
+type SubmissionRow = Answer<typeof api.assignments.submissions>["rows"][number];
 
 const count = new Intl.NumberFormat("id-ID");
 const submissionSpec = { review: submissionFilters };
@@ -229,7 +228,7 @@ function ExportButton({ assignment }: { assignment: Doc<"assignments"> }) {
       let cursor: string | null = null;
       let includesEmail = false;
       for (;;) {
-        const page: FunctionReturnType<typeof api.assignments.exportPage> = await backend.query(api.assignments.exportPage, { id: assignment._id, paginationOpts: { numItems: 100, cursor } });
+        const page: Answer<typeof api.assignments.exportPage> = await backend.query(api.assignments.exportPage, { id: assignment._id, paginationOpts: { numItems: 100, cursor } });
         rows.push(...page.page); includesEmail = page.includesEmail;
         if (page.isDone) break;
         cursor = page.continueCursor;

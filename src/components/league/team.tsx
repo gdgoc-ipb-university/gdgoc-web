@@ -3,8 +3,7 @@
 import { useState, useSyncExternalStore, type FormEvent, type ReactNode } from "react";
 import { useMutation, useQuery } from "@/lib/backend/hooks";
 import { record } from "@/lib/visits";
-import type { FunctionReturnType } from "convex/server";
-import { api } from "@/lib/backend/api";
+import { api, type Answer } from "@/lib/backend/api";
 import { LoadingPanel } from "@/components/appreciation/shared";
 import { useNow } from "@/components/dashboard/shared";
 import { Arrow } from "@/components/icons";
@@ -18,7 +17,7 @@ import { techLeague, type teamRegistrationState } from "@/lib/tech-league";
 import { gogoMoods, PesertaArt } from "./peserta-art";
 import { LeagueRemovals, LeagueWithdrawal, type Removing } from "./withdrawal";
 
-type Mine = FunctionReturnType<typeof api.league.mine>;
+type Mine = Answer<typeof api.league.mine>;
 type Team = NonNullable<Extract<Mine, { eligible: true }>["team"]>;
 type Registration = ReturnType<typeof teamRegistrationState>;
 
@@ -44,7 +43,7 @@ function useAction() {
  * forms and the invite give way to when team registration opens, or that it has closed; a team that exists still shows.
  */
 export function LeagueTeamArea({ invite, onInvite, registration }: { invite: string | null; onInvite: (code: string | null) => void; registration: Registration }) {
-  const mine = useQuery(api.league.mine);
+  const mine = useQuery(api.league.mine, {});
   if (mine === undefined) return <LoadingPanel label="Membuka timmu…" />;
   if (!mine.eligible) return null;
   const open = registration === "open";

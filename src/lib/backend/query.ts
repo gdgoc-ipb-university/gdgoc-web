@@ -1,10 +1,8 @@
-import { createContext, useCallback, useContext, useEffect, useEffectEvent, useRef } from "react";
+import { createContext, useContext, useEffect, useEffectEvent, useRef } from "react";
 import { QueryClientContext, useInfiniteQuery, useMutation as useCommand, useQuery as useRead, useQueryClient, type QueryClient } from "@tanstack/react-query";
 import type { createLiveClient } from "gdgoc-api/packages/shared/live";
-import type { OptionalRestArgsOrSkip, PaginatedQueryArgs, PaginatedQueryReference, UsePaginatedQueryReturnType } from "convex/react";
-import { getFunctionName, type FunctionArgs, type FunctionReference, type FunctionReturnType, type OptionalRestArgs } from "convex/server";
 import { fileOpens } from "../view-as";
-import type { api } from "./api";
+import type { Answer, api, Endpoint } from "./api";
 import { request } from "./eden";
 import { liveTopics } from "./live-topics";
 
@@ -33,7 +31,7 @@ export function useLive(name: string, args: unknown, data: unknown, reload: () =
   const skip = args === "skip";
   const client = useContext(QueryClientContext);
   const mine = name.endsWith(":current") && session?.userId
-    ? client?.getQueryData<FunctionReturnType<typeof api.league.mine>>(["league:mine", {}]) : null;
+    ? client?.getQueryData<Answer<typeof api.league.mine>>(["league:mine", {}]) : null;
   const topics = JSON.stringify(liveTopics(name, args, data, session?.userId, mine?.eligible ? mine.team?._id : undefined));
   useEffect(() => {
     if (!session || skip) return;
@@ -45,12 +43,11 @@ export function useLive(name: string, args: unknown, data: unknown, reload: () =
   }, [session, topics, loaded, skip]);
 }
 
-export function useQuery<Q extends FunctionReference<"query">>(ref: Q, ...rest: OptionalRestArgsOrSkip<Q>): FunctionReturnType<Q> | undefined {
-  const args = rest[0] ?? {};
-  const name = getFunctionName(ref);
+/** An endpoint's answer, or undefined while it loads or its arguments are "skip". */
+export function useQuery<Args, Answer>(name: Endpoint<Args, Answer>, args: NoInfer<Args> | "skip"): Answer | undefined {
   const client = useQueryClient();
   const { data } = useRead({ queryKey: [name, args], enabled: args !== "skip",
-    queryFn: ({ signal }) => request(ref, args, { signal }),
+    queryFn: ({ signal }) => request(name, args as Args, { signal }),
   });
   useLive(name, args, data, () => {
     void refresh(client, name);
@@ -62,14 +59,18 @@ export function useQuery<Q extends FunctionReference<"query">>(ref: Q, ...rest: 
   return data;
 }
 
-export function usePaginatedQuery<Q extends PaginatedQueryReference>(ref: Q, args: PaginatedQueryArgs<Q> | "skip", { initialNumItems }: { initialNumItems: number }): UsePaginatedQueryReturnType<Q> {
+type PageArgs = { paginationOpts: { cursor: string | null; numItems: number } };
+type Page<Row> = { page: Row[]; isDone: boolean; continueCursor: string };
+
+/** A list read page by page: `loadMore` adds the next one below. */
+export function usePaginatedQuery<Args extends PageArgs, Row>(name: Endpoint<Args, Page<Row>>, args: Omit<NoInfer<Args>, "paginationOpts"> | "skip", { initialNumItems }: { initialNumItems: number }) {
   const next = useRef(initialNumItems);
   const list = useInfiniteQuery({
-    queryKey: [getFunctionName(ref), args, initialNumItems], enabled: args !== "skip",
+    queryKey: [name, args, initialNumItems], enabled: args !== "skip",
     initialPageParam: null as string | null,
-    queryFn: ({ pageParam, signal }) => request(ref, { ...(args === "skip" ? {} : args), paginationOpts: {
+    queryFn: ({ pageParam, signal }) => request(name, { ...(args === "skip" ? {} : args), paginationOpts: {
       cursor: pageParam, numItems: pageParam === null ? initialNumItems : next.current,
-    } }, { signal }),
+    } } as Args, { signal }),
     getNextPageParam: (page) => page.isDone ? undefined : page.continueCursor,
   });
   const results = list.data?.pages.flatMap((page) => page.page) ?? [];
@@ -78,9 +79,8 @@ export function usePaginatedQuery<Q extends PaginatedQueryReference>(ref: Q, arg
     next.current = count;
     void list.fetchNextPage({ cancelRefetch: false });
   };
-  if (!list.data) return { results, loadMore, status: "LoadingFirstPage", isLoading: true };
-  if (list.hasNextPage && list.isFetching) return { results, loadMore, status: "LoadingMore", isLoading: true };
-  return { results, loadMore, status: list.hasNextPage ? "CanLoadMore" : "Exhausted", isLoading: false };
+  const status = !list.data ? "LoadingFirstPage" : !list.hasNextPage ? "Exhausted" : list.isFetching ? "LoadingMore" : "CanLoadMore";
+  return { results, loadMore, status };
 }
 
 export function useWrite<Args, T>(name: string, send: (args: Args) => Promise<T>) {
@@ -107,10 +107,8 @@ export function useWrite<Args, T>(name: string, send: (args: Args) => Promise<T>
   }).mutateAsync;
 }
 
-export function useMutation<F extends FunctionReference<"mutation" | "action">>(ref: F) {
-  const send = useWrite(getFunctionName(ref), (args: FunctionArgs<F>) => request(ref, args));
-  return useCallback((...args: OptionalRestArgs<F>) => send(args[0] ?? {}), [send]);
+export function useMutation<Args, Answer>(name: Endpoint<Args, Answer>) {
+  return useWrite(name, (args: Args) => request(name, args as NoInfer<Args>));
 }
-export { useMutation as useAction };
 const reads = { query: request };
 export function useBackend() { return reads; }

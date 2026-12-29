@@ -1,9 +1,8 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { useAction, useMutation } from "@/lib/backend/hooks";
-import type { FunctionReturnType } from "convex/server";
-import { api } from "@/lib/backend/api";
+import { useMutation } from "@/lib/backend/hooks";
+import { api, type Answer } from "@/lib/backend/api";
 import type { Id } from "../../../convex/_generated/dataModel";
 import { readableError } from "@/lib/draft-session";
 import { leagueHref } from "@/lib/league";
@@ -16,7 +15,7 @@ import { techLeagueTwibbon } from "@/lib/tech-league";
 import { putFile } from "@/lib/upload";
 import { Confirm } from "./team";
 
-type Documents = NonNullable<FunctionReturnType<typeof api.leagueDocuments.current>>;
+type Documents = NonNullable<Answer<typeof api.leagueDocuments.current>>;
 type Member = Documents["members"][number];
 type Item = Member["documents"][number];
 
@@ -45,7 +44,7 @@ export function KindHint({ kind }: { kind: FileField }) {
 
 /** Opens a five-minute download address for one document the caller may open. */
 export function DocumentDownload({ documentId, label }: { documentId: Id<"leagueDocuments">; label: string }) {
-  const download = useAction(api.leagueDocuments.download);
+  const download = useMutation(api.leagueDocuments.download);
   const [error, setError] = useState("");
   async function open() {
     setError("");
@@ -81,8 +80,8 @@ export function DocumentsBoard({ documents, canUpload, closed }: { documents: Do
  * document that is not there yet says where the file goes.
  */
 function DocumentItem({ kind, member, item, canUpload, locked, ready, closed, toCaptain }: { kind: FileField; member: Member; item: Item; canUpload: boolean; locked: boolean; ready: boolean; closed: boolean; toCaptain: boolean }) {
-  const request = useAction(api.leagueDocuments.request);
-  const confirm = useAction(api.leagueDocuments.confirm);
+  const request = useMutation(api.leagueDocuments.request);
+  const confirm = useMutation(api.leagueDocuments.confirm);
   const remove = useMutation(api.leagueDocuments.remove);
   const [progress, setProgress] = useState<number | "checking" | null>(null);
   const [preparing, setPreparing] = useState(false);

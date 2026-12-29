@@ -3,9 +3,8 @@
 import { useEffect, useEffectEvent, useRef, useState, type FormEvent } from "react";
 import { record } from "@/lib/visits";
 import Link from "next/link";
-import { useAction, useMutation } from "@/lib/backend/hooks";
-import type { FunctionReturnType } from "convex/server";
-import { api } from "@/lib/backend/api";
+import { useMutation } from "@/lib/backend/hooks";
+import { api, type Answer } from "@/lib/backend/api";
 import type { Id } from "../../../convex/_generated/dataModel";
 import { Arrow } from "@/components/icons";
 import { readableError } from "@/lib/draft-session";
@@ -19,11 +18,11 @@ import { wibLabel } from "@/lib/league-time";
 import { putFile } from "@/lib/upload";
 import { transientUploadError, uploadStep } from "@/lib/league-upload";
 
-type Submission = NonNullable<FunctionReturnType<typeof api.leagueSubmissions.current>>;
+type Submission = NonNullable<Answer<typeof api.leagueSubmissions.current>>;
 type Works = Pick<NonNullable<Submission["final"]>, "links" | "files">;
 type StoredFile = Works["files"][number] & { checking?: boolean };
 export type Verification = { submittedAt: number; error: string | null; refused?: string; form: Works | null };
-type Verdict = FunctionReturnType<typeof api.leagueUploads.confirm> & { checking?: boolean };
+type Verdict = Answer<typeof api.leagueUploads.confirm> & { checking?: boolean };
 const required = <span className="field-required" aria-hidden="true">*</span>;
 const noWorks: Works = { links: [], files: [] };
 const unsaved = "Perubahan karya belum disimpan. Tinggalkan halaman ini?";
@@ -37,7 +36,7 @@ function serverErrors(cause: unknown): Record<string, string> {
 
 /** Opens a five-minute download address for one stored file of the caller's team. */
 function Download({ file, label }: { file: StoredFile; label: string }) {
-  const download = useAction(api.leagueUploads.download);
+  const download = useMutation(api.leagueUploads.download);
   const [error, setError] = useState("");
   async function open() {
     setError("");
@@ -202,8 +201,8 @@ export function WorksForm({ track, submission, verification, onSaved, onCancel }
  * says what to fix, under the field, and so does a file that another item already holds (`sameAs`).
  */
 function FileItem({ field, file, ready, disabled, sameAs, onChange, onBusy }: { field: FileField; file?: StoredFile; ready: boolean; disabled: boolean; sameAs: string; onChange: (file: StoredFile | undefined) => void; onBusy: (busy: boolean) => void }) {
-  const request = useAction(api.leagueUploads.request);
-  const confirm = useAction(api.leagueUploads.confirm);
+  const request = useMutation(api.leagueUploads.request);
+  const confirm = useMutation(api.leagueUploads.confirm);
   const [progress, setProgress] = useState<number | "checking" | null>(null);
   const [waiting, setWaiting] = useState(0);
   const [retry, setRetry] = useState<(() => void) | null>(null);

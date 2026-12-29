@@ -2,14 +2,13 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import axe from "axe-core";
-import { getFunctionName, type FunctionReference } from "convex/server";
 import { PesertaDiscord } from "./peserta-discord";
 
 // Hubungkan Discord on Dashboard Peserta (#630), against a fake backend, on the league's own host.
 const mocks = vi.hoisted(() => ({ state: undefined as unknown, unlink: vi.fn(), retry: vi.fn(), linkSocial: vi.fn() }));
 vi.mock("@/lib/backend/hooks", () => ({
-  useQuery: (query: FunctionReference<"query">) => getFunctionName(query) === "discord:mine" ? mocks.state : undefined,
-  useMutation: (mutation: FunctionReference<"mutation">) => (...args: unknown[]) => (getFunctionName(mutation) === "discord:unlink" ? mocks.unlink : mocks.retry)(...args),
+  useQuery: (query: string) => query === "discord:mine" ? mocks.state : undefined,
+  useMutation: (mutation: string) => (...args: unknown[]) => (mutation === "discord:unlink" ? mocks.unlink : mocks.retry)(...args),
 }));
 vi.mock("@/lib/auth-client", () => ({ authClient: { linkSocial: (...args: unknown[]) => mocks.linkSocial(...args) } }));
 vi.mock("@/lib/league", async (original) => ({ ...await original<typeof import("@/lib/league")>(), leagueUrl: window.location.origin }));

@@ -3,8 +3,7 @@
 import { createContext, useContext, useEffect, type ReactNode } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import { useBackendAuth, useQuery } from "@/lib/backend/hooks";
-import type { FunctionReturnType } from "convex/server";
-import { api } from "@/lib/backend/api";
+import { api, type Answer } from "@/lib/backend/api";
 import { useNow } from "@/components/dashboard/shared";
 import { leagueHref } from "@/lib/league";
 import { pesertaSectionAt, pesertaSections } from "@/lib/league-peserta";
@@ -17,7 +16,7 @@ import { PesertaDiscord } from "./peserta-discord";
 import { PesertaFrame } from "./peserta-frame";
 import { PesertaRailTeam, PesertaRailTeamWaiting } from "./peserta-rail";
 
-type Mine = Extract<FunctionReturnType<typeof api.league.mine>, { eligible: true }>;
+type Mine = Extract<Answer<typeof api.league.mine>, { eligible: true }>;
 type Peserta = { mine: Mine; forming: ReturnType<typeof teamRegistrationState> };
 
 const PesertaContext = createContext<Peserta | null>(null);

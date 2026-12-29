@@ -2,7 +2,6 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import axe from "axe-core";
-import { getFunctionName, type FunctionReference } from "convex/server";
 import { printSummary, type PrintCandidate } from "@/lib/card-print";
 import { CardPrintPage } from "./card-print";
 import { ViewerContext, type DashboardViewer } from "./viewer";
@@ -14,12 +13,12 @@ const member = (name: string, number: string | null, extra: Partial<PrintCandida
 });
 let people: PrintCandidate[] = [];
 const queried: { selection: unknown; cursor: string | null }[] = [];
-const query = vi.fn(async (ref: FunctionReference<"query">, args: { selection: unknown; paginationOpts: { cursor: string | null }; ownerIds: string[] }) => {
-  if (getFunctionName(ref) === "cards:printCards") return args.ownerIds.map((ownerId) => {
+const query = vi.fn(async (ref: string, args: { selection: unknown; paginationOpts: { cursor: string | null }; ownerIds: string[] }) => {
+  if (ref === "cards:printCards") return args.ownerIds.map((ownerId) => {
     const row = people.find((person) => person.ownerId === ownerId)!;
     return { ...row, token: `token-${ownerId}`, photo: "https://files.example.com/photo", campus: "IPB University", studyProgram: "Ilmu Komputer", period: "2026/27", photoSource: row.photo };
   });
-  expect(getFunctionName(ref)).toBe("cards:printSelection");
+  expect(ref).toBe("cards:printSelection");
   queried.push({ selection: args.selection, cursor: args.paginationOpts.cursor });
   // Two pages, as the server cuts them.
   const half = Math.ceil(people.length / 2);
@@ -130,7 +129,7 @@ describe("print page", () => {
     expect(pdf.getAttribute("download")).toMatch(/^kartu-anggota-gdgoc-ipb-\d{4}-\d{2}-\d{2}\.pdf$/);
     expect(screen.getByRole("link", { name: "Unduh manifes CSV" }).getAttribute("download")).toMatch(/-manifes\.csv$/);
     // Tokens are read at print time, and cards print in member-number order.
-    expect(query.mock.calls.filter(([ref]) => getFunctionName(ref) === "cards:printCards").map(([, args]) => args.ownerIds)).toEqual([["bima-sakti", "rania-putri"]]);
+    expect(query.mock.calls.filter(([ref]) => ref === "cards:printCards").map(([, args]) => args.ownerIds)).toEqual([["bima-sakti", "rania-putri"]]);
     expect(buildCardPdf.mock.calls[0][0].map((card) => [card.number, (card as unknown as { url: string }).url])).toEqual([
       ["2627-0001", "https://www.gdgocipb.com/k/token-bima-sakti"], ["2627-0002", "https://www.gdgocipb.com/k/token-rania-putri"],
     ]);

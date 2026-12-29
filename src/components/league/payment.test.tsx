@@ -3,7 +3,6 @@ import { act, cleanup, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import axe from "axe-core";
 import jsQR from "jsqr";
-import { getFunctionName, type FunctionReference } from "convex/server";
 import { claimTimeoutMs, qrisLifetimeMs } from "@/lib/league-payment";
 import { qrMatrix } from "@/lib/qr";
 import { techLeagueFees } from "@/lib/tech-league";
@@ -17,8 +16,8 @@ let ahead = 0;
 const clock = vi.fn(async () => Date.now() - ahead);
 const queries: Record<string, unknown> = {};
 vi.mock("@/lib/backend/hooks", () => ({
-  useQuery: (ref: FunctionReference<"query">, args: unknown) => args === "skip" ? undefined : queries[getFunctionName(ref)],
-  useMutation: (ref: FunctionReference<"mutation">) => ({ "leaguePayments:pay": pay, "leaguePayments:clock": clock })[getFunctionName(ref)] ?? vi.fn(async () => null),
+  useQuery: (ref: string, args: unknown) => args === "skip" ? undefined : queries[ref],
+  useMutation: (ref: string) => ({ "leaguePayments:pay": pay, "leaguePayments:clock": clock })[ref] ?? vi.fn(async () => null),
 }));
 
 const now = Date.parse("2026-12-10T10:00:00+07:00");

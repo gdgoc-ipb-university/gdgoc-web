@@ -2,14 +2,13 @@
 
 import { useState, type FormEvent } from "react";
 import { useMutation, useQuery } from "@/lib/backend/hooks";
-import type { FunctionReturnType } from "convex/server";
-import { api } from "@/lib/backend/api";
+import { api, type Answer } from "@/lib/backend/api";
 import { readableError } from "@/lib/draft-session";
 import { closedMessage, normalizeOprecMessage, oprecMessageMax, oprecMessageProblem } from "@/lib/member-oprec";
 import { dateLabel } from "../appreciation/shared";
 import { ConfirmDialog } from "./data-table";
 
-type Panel = FunctionReturnType<typeof api.memberOprec.panel>;
+type Panel = Answer<typeof api.memberOprec.panel>;
 type Save = (args: { open: boolean; message: string }) => Promise<unknown>;
 
 /**
@@ -21,13 +20,13 @@ export function MemberOprec({ owner }: { owner: boolean }) {
 }
 
 function StaffLine() {
-  const status = useQuery(api.memberOprec.status);
+  const status = useQuery(api.memberOprec.status, {});
   if (!status) return null;
   return <p className="dash-oprec-line"><OprecState open={status.open} /> Oprec member {status.open ? "sedang dibuka" : "sedang ditutup"}. Hanya pemilik yang bisa membuka atau menutupnya.</p>;
 }
 
 function OwnerSwitch() {
-  const panel = useQuery(api.memberOprec.panel);
+  const panel = useQuery(api.memberOprec.panel, {});
   const set = useMutation(api.memberOprec.set);
   if (!panel) return <section className="app-panel dash-oprec-panel" aria-busy="true"><p className="app-small" role="status">Memuat oprec member…</p></section>;
   return <OprecSwitch panel={panel} save={set} />;

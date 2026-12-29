@@ -2,15 +2,14 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import axe from "axe-core";
-import { getFunctionName, type FunctionReference } from "convex/server";
 import { DiscordOnboardingCard } from "./discord-link";
 import { DiscordPanel } from "./dashboard/discord-panel";
 
 const mocks = vi.hoisted(() => ({ state: undefined as unknown, unlink: vi.fn(), retry: vi.fn(), linkSocial: vi.fn() }));
 vi.mock("@/lib/backend/hooks", () => ({
-  useQuery: (query: FunctionReference<"query">) => getFunctionName(query) === "discord:mine" ? mocks.state : undefined,
+  useQuery: (query: string) => query === "discord:mine" ? mocks.state : undefined,
   // Read at call time, so a test can change what the next press does.
-  useMutation: (mutation: FunctionReference<"mutation">) => (...args: unknown[]) => (getFunctionName(mutation) === "discord:unlink" ? mocks.unlink : mocks.retry)(...args),
+  useMutation: (mutation: string) => (...args: unknown[]) => (mutation === "discord:unlink" ? mocks.unlink : mocks.retry)(...args),
 }));
 vi.mock("@/lib/auth-client", () => ({ authClient: { linkSocial: (...args: unknown[]) => mocks.linkSocial(...args) } }));
 

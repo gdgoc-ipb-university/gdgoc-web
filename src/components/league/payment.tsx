@@ -4,8 +4,7 @@ import { useEffect, useId, useRef, useState, useSyncExternalStore, type FormEven
 import Link from "next/link";
 import { useMutation, useQuery } from "@/lib/backend/hooks";
 import { record } from "@/lib/visits";
-import type { FunctionReturnType } from "convex/server";
-import { api } from "@/lib/backend/api";
+import { api, type Answer } from "@/lib/backend/api";
 import { Arrow } from "@/components/icons";
 import { PixelIcon, type PixelIconName } from "@/components/pixel-icons";
 import { readableError } from "@/lib/draft-session";
@@ -19,8 +18,8 @@ import { Select } from "../select";
 import { useServerOffset } from "./server-clock";
 import { CopyButton } from "./team";
 
-type Attempt = NonNullable<FunctionReturnType<typeof api.leaguePayments.current>>;
-type Mine = Extract<FunctionReturnType<typeof api.league.mine>, { eligible: true }>;
+type Attempt = NonNullable<Answer<typeof api.leaguePayments.current>>;
+type Mine = Extract<Answer<typeof api.league.mine>, { eligible: true }>;
 type Paid = NonNullable<NonNullable<Mine["team"]>["paid"]>;
 type Lock = { wave: LeagueWave; price: number | null };
 type Choice = { method: "qris" } | { method: "va"; bank: VaBank };

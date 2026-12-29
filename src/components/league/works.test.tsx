@@ -2,7 +2,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { putFile } from "@/lib/upload";
 import axe from "axe-core";
-import { getFunctionName, type FunctionReference } from "convex/server";
 import { techLeague } from "@/lib/tech-league";
 import { PesertaShell, PesertaStatus } from "./peserta";
 import { PesertaWorks } from "./peserta-sections";
@@ -12,17 +11,16 @@ let pathname = "/league/peserta/karya";
 const queries: Record<string, unknown> = {};
 const calls: [string, unknown][] = [];
 const answers: Record<string, (args: never) => unknown> = {};
-const call = (ref: FunctionReference<"mutation" | "action">) => async (args: unknown) => {
-  const name = getFunctionName(ref);
+const call = (ref: string) => async (args: unknown) => {
+  const name = ref;
   calls.push([name, args]);
   return answers[name]?.(args as never) ?? null;
 };
 vi.mock("next/navigation", () => ({ usePathname: () => pathname, useRouter: () => ({ replace: vi.fn(), push: vi.fn() }) }));
 vi.mock("@/lib/backend/hooks", () => ({
   useBackendAuth: () => ({ isLoading: false, isAuthenticated: true }),
-  useQuery: (ref: FunctionReference<"query">, args: unknown) => args === "skip" ? undefined : queries[getFunctionName(ref)],
-  useMutation: (ref: FunctionReference<"mutation">) => call(ref),
-  useAction: (ref: FunctionReference<"action">) => call(ref),
+  useQuery: (ref: string, args: unknown) => args === "skip" ? undefined : queries[ref],
+  useMutation: (ref: string) => call(ref),
 }));
 vi.mock("@/lib/auth-client", () => ({ authClient: { signOut: vi.fn(), useSession: () => ({ data: { user: { email: "rania@example.com", image: null } } }) } }));
 const puts: [string, string][] = [];

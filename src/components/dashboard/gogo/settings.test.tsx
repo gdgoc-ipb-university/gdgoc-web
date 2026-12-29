@@ -3,7 +3,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import axe from "axe-core";
-import { getFunctionName, type FunctionReference } from "convex/server";
 import { channelFilters, inChannelFilter, type ChannelFilter } from "@/lib/gogo";
 import { matchesSearch, pageOf } from "@/lib/list-params";
 import { GogoTeachers } from "./teachers";
@@ -30,8 +29,8 @@ function answer(result: unknown, args: Record<string, unknown>) {
   return pages.get(key);
 }
 vi.mock("@/lib/backend/hooks", () => ({
-  useQuery: (ref: FunctionReference<"query">, args: "skip" | Record<string, unknown>) => (args === "skip" ? undefined : answer(results[getFunctionName(ref)], args)),
-  useMutation: (ref: FunctionReference<"mutation">) => mutations[getFunctionName(ref)],
+  useQuery: (ref: string, args: "skip" | Record<string, unknown>) => (args === "skip" ? undefined : answer(results[ref], args)),
+  useMutation: (ref: string) => mutations[ref],
 }));
 
 const viewer: DashboardViewer = { id: "me" as DashboardViewer["id"], name: "Saya", email: "me@example.com", role: "owner", active: true, onboarded: true, permissions: keysFor("owner"), roles: [], memberType: "core", division: "Technical", tagConfirmed: false, campus: "", studyProgram: "", instagram: "", doorHelper: false, photo: null, photoUploaded: false };

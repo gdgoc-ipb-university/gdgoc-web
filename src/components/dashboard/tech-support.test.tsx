@@ -3,7 +3,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import axe from "axe-core";
-import { getFunctionName, type FunctionReference } from "convex/server";
 import { pageOf } from "@/lib/list-params";
 import { parseRichDoc } from "@/lib/rich-text";
 import { TechSupportPage } from "./tech-support";
@@ -35,12 +34,12 @@ function minePage(list: Request[], args: (typeof asked)[number]) {
 }
 const mutations: Record<string, ReturnType<typeof vi.fn>> = { "techSupport:submit": vi.fn(async () => "r3") };
 vi.mock("@/lib/backend/hooks", () => ({
-  useQuery: (ref: FunctionReference<"query">, args: "skip" | (typeof asked)[number]) => {
+  useQuery: (ref: string, args: "skip" | (typeof asked)[number]) => {
     if (args === "skip") return undefined;
-    const name = getFunctionName(ref), result = queries[name];
+    const name = ref, result = queries[name];
     return name === "techSupport:mine" && Array.isArray(result) ? minePage(result, args) : result;
   },
-  useMutation: (ref: FunctionReference<"mutation">) => mutations[getFunctionName(ref)] ?? vi.fn(async () => null),
+  useMutation: (ref: string) => mutations[ref] ?? vi.fn(async () => null),
 }));
 vi.mock("./rich-text-editor", async () => ({ RichTextEditor: (await import("./rich-text-editor.stub")).RichTextEditorStub }));
 

@@ -1,8 +1,7 @@
 "use client";
 
 import { usePaginatedQuery } from "@/lib/backend/hooks";
-import type { FunctionReturnType } from "convex/server";
-import { api } from "@/lib/backend/api";
+import { api, type Answer } from "@/lib/backend/api";
 import { useDmAudit, type DmAuditEntry } from "@/lib/backend/gogo-dms";
 import { readableError } from "@/lib/draft-session";
 import { auditAreaLabels, auditAreas, livelinessLabels, type AuditArea, type Liveliness } from "@/lib/gogo";
@@ -12,7 +11,7 @@ import { ListEmpty, useListParams } from "../list-tools";
 import { Select } from "../../select";
 import { can, useDashboardViewer } from "../viewer";
 
-type Entry = FunctionReturnType<typeof api.gogo.auditLog>["page"][number];
+type Entry = Answer<typeof api.gogo.auditLog>["page"][number];
 type AuditEntry = Pick<Entry, "via" | "action" | "target" | "detail" | "subject" | "actor" | "discord">;
 
 const fieldLabels: Record<string, string> = { kind: "jenis", text: "isi", topic: "topik", source: "sumber", teacherId: "pengajar", triggers: "kata pemicu", pinned: "sematan" };

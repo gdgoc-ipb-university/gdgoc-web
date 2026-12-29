@@ -3,7 +3,6 @@ import { cleanup, render, screen, waitFor, within } from "@testing-library/react
 import userEvent from "@testing-library/user-event";
 import axe from "axe-core";
 import { apiError } from "@/lib/backend/api-error.stub";
-import { getFunctionName, type FunctionReference } from "convex/server";
 import { ViewAsButton, ViewAsDialog } from "./view-as-picker";
 import { ViewerContext, type DashboardViewer } from "./viewer";
 import { keysFor } from "./viewer.testing";
@@ -19,9 +18,9 @@ const roles = [
 ];
 const mocks = vi.hoisted(() => ({ searched: [] as string[], results: new Map<string, unknown>(), start: vi.fn(), view: null as unknown }));
 vi.mock("@/lib/backend/hooks", () => ({
-  useQuery: (ref: FunctionReference<"query">, args: unknown) => {
+  useQuery: (ref: string, args: unknown) => {
     if (args === "skip") return undefined;
-    const name = getFunctionName(ref);
+    const name = ref;
     // The same result for the same search, as the query cache gives it.
     if (name === "viewAs:targets") {
       const { search } = args as { search: string };

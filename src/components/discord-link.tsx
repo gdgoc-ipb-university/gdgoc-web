@@ -2,8 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { useMutation, useQuery } from "@/lib/backend/hooks";
-import type { FunctionReturnType } from "convex/server";
-import { api } from "@/lib/backend/api";
+import { api, type Answer } from "@/lib/backend/api";
 import { authClient } from "@/lib/auth-client";
 import { readableError } from "@/lib/draft-session";
 import { discordLinkError, discordReturnUrls, linkRetryWait } from "@/lib/discord";
@@ -13,7 +12,7 @@ import { Arrow } from "./icons";
 import { PixelIcon, type PixelIconName } from "./pixel-icons";
 import { readOnlyTip, useViewAs } from "./view-as";
 
-export type DiscordLink = NonNullable<NonNullable<FunctionReturnType<typeof api.discord.mine>>["link"]>;
+export type DiscordLink = NonNullable<NonNullable<Answer<typeof api.discord.mine>>["link"]>;
 /** A notice to show. `live` marks one built from the join status, which Profil shows in place of the "Server" row's line. */
 export type Notice = { tone: "success" | "error"; text: string; live?: boolean };
 /** What the member just did: connected Discord or pressed "Coba lagi", told from the join status as it changes; or fixed words. */
@@ -55,7 +54,7 @@ function useReturnMoment() {
 
 /** The member's Discord link and what they can do with it, shared by Profil (dashboard/discord-panel.tsx) and onboarding (#242). */
 export function useDiscord() {
-  const state = useQuery(api.discord.mine);
+  const state = useQuery(api.discord.mine, {});
   const unlink = useMutation(api.discord.unlink);
   const retry = useMutation(api.discord.retryJoin);
   const [moment, setMoment] = useReturnMoment();

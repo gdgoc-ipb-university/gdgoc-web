@@ -4,8 +4,7 @@ import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { useBackend, useMutation } from "@/lib/backend/hooks";
-import type { FunctionReturnType } from "convex/server";
-import { api } from "@/lib/backend/api";
+import { api, type Answer } from "@/lib/backend/api";
 import { readableError } from "@/lib/draft-session";
 import { batches, byName, excluded, PICKED_PARAM, photoSourceLabels, printSummary, type PrintCandidate } from "@/lib/card-print";
 import { readListState, type MemberFilters } from "@/lib/member-table";
@@ -30,7 +29,7 @@ async function loadSelection(backend: ReturnType<typeof useBackend>, selection: 
   const rows: PrintCandidate[] = [];
   let cursor: string | null = null;
   for (;;) {
-    const page: FunctionReturnType<typeof api.cards.printSelection> = await backend.query(api.cards.printSelection, { selection, paginationOpts: { numItems: 100, cursor } });
+    const page: Answer<typeof api.cards.printSelection> = await backend.query(api.cards.printSelection, { selection, paginationOpts: { numItems: 100, cursor } });
     rows.push(...page.page);
     if (page.isDone) return rows;
     cursor = page.continueCursor;

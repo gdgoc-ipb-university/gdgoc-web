@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, render, screen, waitFor } from "@testing-library/react";
 import { Component, type ReactNode } from "react";
-import { getFunctionName, makeFunctionReference, type FunctionReference } from "convex/server";
+import type { Endpoint } from "@/lib/backend/api";
 import { LoadedQueryScope, useLoadedQuery, useReloadLoaded } from "./loaded-query";
 
 // A fake client: each load answers with how many loads came before, or fails while `failing` is set.
@@ -9,15 +9,15 @@ let loads = 0;
 let failing = false;
 const queried = vi.fn();
 const client = {
-  query: async (ref: FunctionReference<"query">, args: unknown) => {
-    queried(getFunctionName(ref), args);
+  query: async (ref: string, args: unknown) => {
+    queried(ref, args);
     if (failing) throw new Error("Server menolak.");
     return ++loads;
   },
 };
 vi.mock("@/lib/backend/hooks", () => ({ useBackend: () => client }));
 
-const list = makeFunctionReference<"query", { page: number }, number>("example:list");
+const list = "example:list" as Endpoint<{ page: number }, number>;
 
 function Shown({ page, skip = false, everyMs }: { page: number; skip?: boolean; everyMs?: number }) {
   const value = useLoadedQuery(list, skip ? "skip" : { page }, { everyMs });

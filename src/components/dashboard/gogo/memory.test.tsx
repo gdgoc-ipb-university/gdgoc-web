@@ -3,7 +3,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import axe from "axe-core";
-import { getFunctionName, type FunctionReference } from "convex/server";
 import { inFactFilter, matchesFact, type FactFilter } from "@/lib/gogo";
 import { pageSlice } from "@/lib/member-table";
 import { GogoMemory } from "./memory";
@@ -40,8 +39,8 @@ const mutations: Record<string, ReturnType<typeof vi.fn>> = {
   "gogo:addFact": vi.fn(async () => "f4"), "gogo:editFact": vi.fn(async () => null), "gogo:pinFact": vi.fn(async () => null), "gogo:removeFact": vi.fn(async () => null),
 };
 vi.mock("@/lib/backend/hooks", () => ({
-  useQuery: (ref: FunctionReference<"query">, args: Parameters<typeof factsPage>[0]) => getFunctionName(ref) === "gogo:facts" ? factsPage(args) : results[getFunctionName(ref)],
-  useMutation: (ref: FunctionReference<"mutation">) => mutations[getFunctionName(ref)] ?? vi.fn(async () => null),
+  useQuery: (ref: string, args: Parameters<typeof factsPage>[0]) => ref === "gogo:facts" ? factsPage(args) : results[ref],
+  useMutation: (ref: string) => mutations[ref] ?? vi.fn(async () => null),
 }));
 // Next updates \`useSearchParams\` after pushState and replaceState; the fake does the same with an event.
 vi.mock("next/navigation", () => ({

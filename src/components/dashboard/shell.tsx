@@ -32,7 +32,7 @@ export function DashboardShell({ children }: { children: ReactNode }) {
   // Links cohort enrolments imported for this email (e.g. Catalyst participants) to the account; a no-op once claimed.
   const claimEnrolments = useMutation(api.cohorts.claimMine);
   const viewerId = viewer?.id;
-  useEffect(() => { if (viewerId) claimEnrolments().catch(() => { /* retried on the next load */ }); }, [viewerId, claimEnrolments]);
+  useEffect(() => { if (viewerId) claimEnrolments({}).catch(() => { /* retried on the next load */ }); }, [viewerId, claimEnrolments]);
   const router = useRouter();
   const pathname = usePathname();
   const onboarding = pathname.startsWith("/dashboard/apresiasi/tinjau") ? "/onboarding?next=review" : "/onboarding";
@@ -152,7 +152,7 @@ function SignOutButton() {
 }
 
 function DashboardLogin() {
-  const config = useQuery(api.auth.configuration);
+  const config = useQuery(api.auth.configuration, {});
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   useEffect(() => {

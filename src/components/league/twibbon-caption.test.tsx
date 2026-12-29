@@ -2,7 +2,6 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { cleanup, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import axe from "axe-core";
-import { getFunctionName, type FunctionReference } from "convex/server";
 import type { NavViewer } from "@/lib/nav-viewer";
 import { leagueTwibbonCaption } from "@/lib/league-twibbon";
 import { LeagueTwibbonCaption } from "./twibbon-caption";
@@ -15,7 +14,7 @@ vi.mock("@/components/header", () => ({ useNavViewer: () => viewer }));
 vi.mock("@/components/member-provider", () => ({ MemberProvider: ({ children }: { children: React.ReactNode }) => children }));
 vi.mock("@/lib/backend/hooks", () => ({
   useBackendAuth: () => ({ isLoading: false, isAuthenticated: true }),
-  useQuery: (ref: FunctionReference<"query">, args: unknown) => { if (args !== "skip") asked.push(getFunctionName(ref)); return mine; },
+  useQuery: (ref: string, args: unknown) => { if (args !== "skip") asked.push(ref); return mine; },
 }));
 
 const profile = { fullName: "Rania Putri", institutionKind: "school", campus: "SMKN 1 Bogor", studyProgram: "Rekayasa Perangkat Lunak" };

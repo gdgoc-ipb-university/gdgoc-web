@@ -2,7 +2,6 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { cleanup, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import axe from "axe-core";
-import { getFunctionName, type FunctionReference } from "convex/server";
 import { LeagueTeamArea } from "./team";
 
 // The league's team area against a fake backend.
@@ -23,8 +22,8 @@ const mutations: Record<string, ReturnType<typeof vi.fn>> = {
   "league:rotateInvite": vi.fn(async () => "WXYZ6789"), "league:removeMember": vi.fn(async () => null),
 };
 vi.mock("@/lib/backend/hooks", () => ({
-  useQuery: (ref: FunctionReference<"query">, args: unknown) => { asked[getFunctionName(ref)] = args; return args === "skip" ? undefined : queries[getFunctionName(ref)]; },
-  useMutation: (ref: FunctionReference<"mutation">) => mutations[getFunctionName(ref)] ?? vi.fn(async () => null),
+  useQuery: (ref: string, args: unknown) => { asked[ref] = args; return args === "skip" ? undefined : queries[ref]; },
+  useMutation: (ref: string) => mutations[ref] ?? vi.fn(async () => null),
 }));
 
 const accessible = async (container: HTMLElement) => {

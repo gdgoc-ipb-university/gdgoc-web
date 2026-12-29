@@ -2,7 +2,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import axe from "axe-core";
-import { getFunctionName, type FunctionReference } from "convex/server";
 import { OnboardingPage } from "./flow";
 import { authClient } from "@/lib/auth-client";
 import { oprecClosed } from "@/lib/member-oprec";
@@ -15,10 +14,10 @@ let params = new URLSearchParams();
 const saveStep = vi.fn(async (args: { step: number; revision: number; values: object }) => ({ ...args.values, _id: "p", nextStep: 2, revision: args.revision + 1 }));
 vi.mock("@/lib/backend/hooks", () => ({
   useBackendAuth: () => ({ isLoading: false, isAuthenticated: true }),
-  useQuery: (ref: FunctionReference<"query">) => ({
+  useQuery: (ref: string) => ({
     "auth:viewer": { id: "u1", name: "Teman Baru", email: "baru@example.com", memberType: null, isAdmin: false, owner },
     "members:profile": null, "cohorts:myInvitation": null, "memberOprec:status": status,
-  } as Record<string, unknown>)[getFunctionName(ref)],
+  } as Record<string, unknown>)[ref],
   useMutation: () => saveStep,
 }));
 vi.mock("next/navigation", () => ({ useRouter: () => ({ replace: vi.fn() }), useSearchParams: () => params }));

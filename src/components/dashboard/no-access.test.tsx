@@ -23,7 +23,7 @@ const asked: unknown[] = [];
 vi.mock("@/lib/backend/hooks", () => ({
   useQuery: (_fn: unknown, args: unknown) => { if (args !== "skip") asked.push(args); return undefined; },
   usePaginatedQuery: (_fn: unknown, args: unknown) => { if (args !== "skip") asked.push(args); return { results: [], status: "LoadingFirstPage", loadMore: () => {} }; },
-  useMutation: () => vi.fn(), useAction: () => vi.fn(),
+  useMutation: () => vi.fn(),
   useBackend: () => ({ query: vi.fn(async (...args: unknown[]) => { asked.push(args); return null; }) }),
 }));
 vi.mock("next/navigation", () => ({

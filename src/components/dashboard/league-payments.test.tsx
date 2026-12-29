@@ -3,7 +3,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import axe from "axe-core";
-import { getFunctionName, type FunctionReference } from "convex/server";
 import { paymentsCsv } from "@/lib/league-payment-csv";
 import { inPaymentFilter, paymentFilters, type PaymentFilter } from "@/lib/league-staff";
 import { matchesSearch, pageOf } from "@/lib/list-params";
@@ -80,16 +79,16 @@ const extendable = Array.from({ length: 150 }, (_, index) => ({ _id: `e${index}`
 const payByExtendable = vi.fn(async () => extendable);
 const extendPayBy = vi.fn(async () => at("2099-12-16T23:59:59.999+07:00"));
 const extendPayByAll = vi.fn(async ({ teamIds }: { teamIds: string[]; days: number; reason: string }) => ({ extended: teamIds.filter((id) => id !== "e7").length, skipped: teamIds.includes("e7") ? 1 : 0 }));
-const client = { query: async (ref: FunctionReference<"query">) => getFunctionName(ref) === "leaguePayments:exportAttempts" ? exportAttempts()
-  : getFunctionName(ref) === "leaguePayments:payByExtendable" ? payByExtendable() : [] };
+const client = { query: async (ref: string) => ref === "leaguePayments:exportAttempts" ? exportAttempts()
+  : ref === "leaguePayments:payByExtendable" ? payByExtendable() : [] };
 vi.mock("@/lib/backend/hooks", () => ({
   // One client for every render, as the provider gives.
   useBackend: () => client,
-  useQuery: (ref: FunctionReference<"query">, args: Args) => getFunctionName(ref) === "leaguePayments:staffPayments" ? staffPayments(args)
-    : ({ "leagueStaff:summary": summary, "leagueStaff:teams": teams } as Record<string, unknown>)[getFunctionName(ref)],
-  useMutation: (ref: FunctionReference<"mutation">) => ({
+  useQuery: (ref: string, args: Args) => ref === "leaguePayments:staffPayments" ? staffPayments(args)
+    : ({ "leagueStaff:summary": summary, "leagueStaff:teams": teams } as Record<string, unknown>)[ref],
+  useMutation: (ref: string) => ({
     "leaguePayments:markPaid": markPaid, "leaguePayments:exportPayments": exportPayments, "leaguePayments:extendPayBy": extendPayBy, "leaguePayments:extendPayByAll": extendPayByAll,
-  } as Record<string, unknown>)[getFunctionName(ref)] ?? vi.fn(async () => null),
+  } as Record<string, unknown>)[ref] ?? vi.fn(async () => null),
 }));
 // The page's lists load once (#471); here they read the same fake as `useQuery`, and `reloaded` records each reload.
 const { reloaded } = vi.hoisted(() => ({ reloaded: vi.fn() }));

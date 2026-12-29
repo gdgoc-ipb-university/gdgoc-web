@@ -2,13 +2,12 @@
 
 import { useState } from "react";
 import { useQuery } from "@/lib/backend/hooks";
-import type { FunctionReturnType } from "convex/server";
-import { api } from "@/lib/backend/api";
+import { api, type Answer } from "@/lib/backend/api";
 import { startOfDay } from "@/lib/schedule";
 import { LoadingPanel } from "../../appreciation/shared";
 import { Select } from "../../select";
 
-type Activity = FunctionReturnType<typeof api.gogo.activity>;
+type Activity = Answer<typeof api.gogo.activity>;
 type Counts = Omit<Activity["days"][number]["channels"][number], "channelId">;
 type Range = 7 | 14 | 30;
 

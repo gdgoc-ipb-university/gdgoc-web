@@ -3,7 +3,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import axe from "axe-core";
-import { getFunctionName, type FunctionReference } from "convex/server";
 import { submissionFilters, submissionState, type SubmissionFilter } from "@/lib/assignment";
 import { pageSlice } from "@/lib/member-table";
 import { AssignmentDetail } from "./assignment-detail";
@@ -51,9 +50,9 @@ const review = vi.fn(async ({ submissionId }: { submissionId: string }) => {
   return null;
 });
 vi.mock("@/lib/backend/hooks", () => ({
-  useQuery: (ref: FunctionReference<"query">, args: Parameters<typeof submissions>[0] | "skip") => args === "skip" ? undefined
-    : getFunctionName(ref) === "assignments:get" ? detail : getFunctionName(ref) === "assignments:submissions" ? submissions(args) : undefined,
-  useMutation: (ref: FunctionReference<"mutation">) => getFunctionName(ref) === "assignments:review" ? review : vi.fn(async () => null),
+  useQuery: (ref: string, args: Parameters<typeof submissions>[0] | "skip") => args === "skip" ? undefined
+    : ref === "assignments:get" ? detail : ref === "assignments:submissions" ? submissions(args) : undefined,
+  useMutation: (ref: string) => ref === "assignments:review" ? review : vi.fn(async () => null),
   useBackend: () => ({}),
 }));
 // Next updates `useSearchParams` after pushState and replaceState; the fake does the same with an event.

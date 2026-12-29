@@ -1,5 +1,5 @@
 # Holds every GitHub Actions runner on the host and caps them together, so production
-# (the website, Convex, the bot) keeps priority while CI runs. Each runner also has its
+# (the website's standby and its builds) keeps priority while CI runs. Each runner also has its
 # own caps in gh-runner@.service. The slice sits at the top of the cgroup tree, so its
 # low weights count against production's.
 [Unit]

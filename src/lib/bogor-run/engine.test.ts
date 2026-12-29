@@ -452,7 +452,7 @@ describe("Bogor Run engine", () => {
       expect(resumeRun(11, [], 6000)).toBeNull(); // without inputs it crashed long before
     });
 
-    it("replays a finished hour well inside Convex's 1 s mutation budget", () => {
+    it("replays a finished hour well inside a second", () => {
       const live = startRun(424242);
       const log = pilot(live, LIMITS.maxTicks + 10);
       expect([live.phase, live.finished, live.tick]).toEqual(["over", true, LIMITS.maxTicks]);

@@ -29,14 +29,14 @@ The [project board](https://github.com/orgs/gdgoc-ipb-university/projects/1) rea
 "One issue per PR. The PR body says `Closes #N`, so merging moves the card to Done" ([board](https://github.com/orgs/gdgoc-ipb-university/projects/1)).
 
 - **Title.** `type(scope): description (#issue)`, for example `docs(repo): adopt the contribution SOP (#124)`. The squash commit on `main` takes this title.
-- **Size.** Keep a pull request under about 500 changed lines, not counting `pnpm-lock.yaml`, `convex/_generated/` or images. Larger work becomes a stack: each pull request is based on the previous one's branch, says in its body which part of the stack it is, and merges in order. GitHub retargets the next one to `main` when the branch below it is deleted.
-- **gdgoc-api twin.** Until the backend switches to [gdgoc-api](https://github.com/gdgoc-ipb-university/gdgoc-api) ([ADR 0025](decisions/0025-backend-on-elysia-bun-postgres.md)), a pull request that changes `convex/` or a `src/lib` file the backend imports gets the `needs-api-twin` label (`.github/labeler.yml`). Make the same change in gdgoc-api before the next release and link the twin in the body; gdgoc-api's CI fails while a shared file differs.
+- **Size.** Keep a pull request under about 500 changed lines, not counting `pnpm-lock.yaml` or images. Larger work becomes a stack: each pull request is based on the previous one's branch, says in its body which part of the stack it is, and merges in order. GitHub retargets the next one to `main` when the branch below it is deleted.
+- **Changes with gdgoc-api.** The backend and the rules both sides use live in [gdgoc-api](https://github.com/gdgoc-ipb-university/gdgoc-api) ([ADR 0025](decisions/0025-backend-on-elysia-bun-postgres.md)). When a change needs both, merge the gdgoc-api pull request first, move the pin in `package.json` to it here, and link the two. Its new routes must be released before the pages that call them.
 - **Body.** Use the template in `.github/pull_request_template.md`:
   - **Summary:** what changed, `Closes #N`, and the Linear `GDG-xx` issue if there is one.
   - **Problem:** what was wrong or missing, and for whom.
   - **Solution:** how this solves it, and the choices a reader would not guess from the diff.
   - **Test evidence:** the check boxes, plus a screenshot for any UI change (see [Evidence](#evidence)) and what you checked by hand.
-  - **Deployment prerequisites:** environment variables, Convex schema changes, deleted or renamed Convex functions. "None" when there are none.
+  - **Deployment prerequisites:** environment variables, and the gdgoc-api release this needs. "None" when there are none.
   - **Notes:** follow-ups, open questions, and performance comparisons or migration steps when they apply.
 - **Review.** "Human review only when asked for" ([board](https://github.com/orgs/gdgoc-ipb-university/projects/1)). There are no required reviewers; ask on the pull request when you want one.
 - **Merge.** CI ("Lint, typecheck and test") must pass on the pull request's own head commit, and `main` accepts squash merges only.
@@ -55,7 +55,7 @@ Screenshots, recordings and other images for a pull request go on one shared bra
 Production deploys from `release`, not `main` ([ADR 0006](decisions/0006-production-deploys-from-release.md)). A merge to `main` reaches staging at https://www.gdgocipb.space (the league at https://league.gdgocipb.space) within a few minutes, deployed by the same script as production, and waits there for the next release.
 
 1. The maintainer runs **Actions → Release → Run workflow**. It opens a `main` → `release` pull request, `chore(release): YYYY-MM-DD WIB`, listing every commit, pull request and closed issue it ships.
-2. Check those changes on staging, and note in the release pull request any Convex schema change, deleted or renamed function, or new environment variable: the deploy pushes Convex production before the frontend goes live, and a new frontend variable goes in `web.env` on the VM first.
+2. Check those changes on staging, and note in the release pull request any new environment variable, which goes in `web.env` on the VM first. If a change needs a newer gdgoc-api, release that first.
 3. Merge it with a merge commit, never squash. The "Protect release" ruleset allows only merge commits and requires the same CI check as `main`.
 4. Check user-facing changes on https://www.gdgocipb.com once the VM has deployed the release, usually within a few minutes. A failed deploy posts to the incident channel and leaves the previous build serving.
 
@@ -71,6 +71,6 @@ A hotfix is a normal pull request to `main` followed by a release. Org admins ca
 ## Security
 
 - Never commit `.env` files, keys, tokens, OAuth client secrets, deploy keys or logs. `.gitignore` ignores `.env*` (except `.env.example`) and `*.log`; check `git status` before you commit anyway.
-- Secrets live on each Convex deployment (`pnpm exec convex env set`) and, for the frontend's build, in `web.env` on the production VM. The README's environment variable table says which goes where.
+- Secrets live on the production VM: the frontend server's in its own environment file, the backend's on gdgoc-api. The two READMEs' environment variable tables say which goes where.
 - Never commit real member data: exports, CSVs, screenshots with names or emails. Tests and fixtures use made-up people.
 - If a secret is committed or pushed, rotate it first, then remove it. Rewriting history does not undo the exposure.

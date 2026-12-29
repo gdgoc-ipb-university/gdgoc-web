@@ -71,7 +71,7 @@ describe("checkFact on the site", () => {
     expect(namesIn("al datang", ["Al"])).toBe(false);
   });
 
-  // Every member's name is checked against each trigger; one pattern per name took over Convex's 1 s limit (#442).
+  // Every member's name is checked against each trigger; one pattern per name took over a second (#442).
   it("checks a rule with five triggers against thousands of names well within a mutation's time", () => {
     const names = Array.from({ length: 5000 }, (_, i) => `anggota${i}`);
     const triggers = ["jadwal kelas", "absensi", "ruangan lab", "kumpul rutin", "imphnen"];

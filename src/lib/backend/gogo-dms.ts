@@ -4,8 +4,8 @@ import { useInfiniteQuery, useQuery, useQueryClient, type QueryClient } from "@t
 import { eden, unwrap } from "./eden";
 import { useWrite } from "./query";
 
-// Gogo's DMs (#929, ADR 0028), on gdgoc-api only: Convex never had them, so these call Eden directly. The page polls
-// while its tab is visible and at once when it is shown again. A poll sends the version it has, and gets null when
+// Gogo's DMs (#929, ADR 0028). They poll with a version instead of using useQuery, so they call Eden directly. The page
+// polls while its tab is visible and at once when it is shown again. A poll sends the version it has, and gets null when
 // nothing changed.
 
 export const DM_LIST_MS = 30_000;

@@ -35,7 +35,7 @@ gdgoc-web is GDGoC IPB's own platform: the community site with its campus landin
 
 ## Capabilities and Constraints
 
-- One Next.js app serves both hosts (www.gdgocipb.com and league.gdgocipb.com) on a self-hosted Convex backend.
+- One Next.js app serves both hosts (www.gdgocipb.com and league.gdgocipb.com) with gdgoc-api (Elysia and Postgres) as the backend.
 - Tech League dates, prices and what each category hands in live in config (`src/lib/tech-league.ts`, `src/lib/league-submission.ts`) and follow P&D; the interface reads them and never states its own. Season 2026/27: registration 7 December 2026 to 4 January 2027, works 21 December to 6 January, final 17 January, awarding 30 January.
 - Participants only ever see their team's invite code; the internal team code stays with staff and judges.
 - Dashboard Peserta has five sections named as P&D's guidebooks name them: Status Tim, Pendaftaran, Dokumen, Karya, Bantuan.

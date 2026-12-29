@@ -1,6 +1,6 @@
 # 0016. Production leaves Evergarden: the frontend runs on Mitya, Convex on an AWS VM
 
-- Status: Accepted
+- Status: Accepted; superseded by [0025](0025-backend-on-elysia-bun-postgres.md) as to the backend and by [0029](0029-production-on-aws-dev-built-on-evergarden.md) as to the frontend's host
 - Date: 2026-11-26
 - Links: #447, decided by Aldio (Web Tech); partly supersedes [0010](0010-convex-production-self-hosted.md) and [0013](0013-frontend-on-evergarden-vercel-not-used.md) as to the host
 

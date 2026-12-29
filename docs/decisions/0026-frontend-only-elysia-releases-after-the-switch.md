@@ -1,6 +1,6 @@
 # 0026. Frontend-only Elysia releases during the Convex retention window
 
-- Status: Accepted
+- Status: Superseded; the window it covers ended when Convex was deleted on 29 December 2026 (#850), and every release is a frontend-only one now
 - Date: 2026-12-16
 - Links: #887, [ADR 0025](0025-backend-on-elysia-bun-postgres.md), #846
 

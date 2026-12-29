@@ -3,12 +3,6 @@ import { NextRequest } from "next/server";
 import { GET, POST } from "../../app/api/auth/[...all]/route";
 import { CLIENT_IP_HEADER } from "../client-ip";
 
-// The route selects a backend at import time. Elysia must load without a Convex deployment.
-vi.hoisted(() => {
-  vi.stubEnv("NEXT_PUBLIC_BACKEND", "elysia");
-  vi.stubEnv("NEXT_PUBLIC_CONVEX_SITE_URL", undefined);
-});
-
 const site = "https://league.example.test";
 const api = "https://api.example.test";
 const keyHeader = "x-gdgoc-forward-key";
@@ -17,7 +11,7 @@ const spoofed = {
   "x-forwarded-host": "elsewhere.test", host: "elsewhere.test",
 };
 
-describe("the site's Better Auth route on Elysia", () => {
+describe("the site's Better Auth route", () => {
   const send = vi.fn<(url: string, init: RequestInit) => Promise<Response>>();
   beforeEach(() => {
     vi.stubEnv("NEXT_PUBLIC_API_URL", api);

@@ -1,4 +1,3 @@
-import { elysia } from "./backend/config";
 import {
   ALERTED_HEADER, alertKey, alertMessage, createThrottle, hostOf, isFailureStatus, pathOf, postAlert, responseError,
   thrownError, visitorIp, type Failure,
@@ -31,8 +30,7 @@ export async function withAuthAlert(request: Request, call: () => Promise<Respon
   try {
     response = await call();
   } catch (error) {
-    const backend = elysia ? "the API" : "Convex";
-    await report({ method: request.method, path, status: 502, error: `couldn't reach ${backend}: ${thrownError(error)}` });
+    await report({ method: request.method, path, status: 502, error: `couldn't reach the API: ${thrownError(error)}` });
     throw error;
   }
   if (isFailureStatus(response.status) && !response.headers.has(ALERTED_HEADER)) {

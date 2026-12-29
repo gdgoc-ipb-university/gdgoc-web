@@ -21,7 +21,7 @@ describe("auth route alerts", () => {
     expect(post).not.toHaveBeenCalled();
   });
 
-  it("stays quiet on success, on client errors and on failures Convex already posted", async () => {
+  it("stays quiet on success, on client errors and on failures the API already posted", async () => {
     const { deps, post } = setup();
     for (const response of [new Response("{}"), new Response(null, { status: 401 }), new Response(null, { status: 429, headers: { [ALERTED_HEADER]: "1" } })]) {
       expect(await withAuthAlert(request(), async () => response, deps)).toBe(response);
@@ -29,7 +29,7 @@ describe("auth route alerts", () => {
     expect(post).not.toHaveBeenCalled();
   });
 
-  it("posts a 5xx Convex didn't post, without the query string, and passes the response on", async () => {
+  it("posts a 5xx the API didn't post, without the query string, and passes the response on", async () => {
     const { deps, post } = setup();
     const response = new Response("error code: 1033", { status: 530 });
     expect(await withAuthAlert(request(), async () => response, deps)).toBe(response);
@@ -44,12 +44,12 @@ describe("auth route alerts", () => {
     ].join("\n"));
   });
 
-  it("posts when Convex can't be reached, then rethrows", async () => {
+  it("posts when the API can't be reached, then rethrows", async () => {
     const { deps, post } = setup();
     const error = new TypeError("fetch failed", { cause: { code: "ENOTFOUND" } });
     await expect(withAuthAlert(request("/api/auth/sign-in/social"), async () => { throw error; }, deps)).rejects.toBe(error);
     expect(post.mock.calls[0][1]).toContain("`GET /api/auth/sign-in/social` → 502");
-    expect(post.mock.calls[0][1]).toContain("Error: couldn't reach Convex: TypeError: fetch failed (ENOTFOUND)");
+    expect(post.mock.calls[0][1]).toContain("Error: couldn't reach the API: TypeError: fetch failed (ENOTFOUND)");
   });
 
   it("posts once per path and status every 10 minutes, with the count held back", async () => {

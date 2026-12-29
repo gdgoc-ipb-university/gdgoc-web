@@ -16,7 +16,7 @@ import { ProgramRoster, ProgramsPage } from "./program";
 import { NewRolePage, RolePage, RolesPage } from "./roles";
 import { TechLeagueTeams } from "./tech-league";
 import { TechSupportQueue } from "./tech-support-queue";
-import { permissionCatalog, type Permission } from "@/lib/permissions";
+import { permissionCatalog, type Permission } from "gdgoc-api/packages/shared/src/lib/permissions";
 
 // Every staff page for a member who holds no key (#700): the page names the permission it needs, and asks the server nothing.
 const asked: unknown[] = [];

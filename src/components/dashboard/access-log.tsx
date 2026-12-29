@@ -3,12 +3,12 @@
 import Link from "next/link";
 import { usePaginatedQuery } from "@/lib/backend/hooks";
 import { api } from "@/lib/backend/api";
-import { accessAreaLabels, accessAreas, accessSentence, type AccessArea } from "@/lib/access-log";
-import { assignmentPath } from "@/lib/assignment";
-import { programPath } from "@/lib/cohort";
+import { accessAreaLabels, accessAreas, accessSentence, type AccessArea } from "gdgoc-api/packages/shared/src/lib/access-log";
+import { assignmentPath } from "gdgoc-api/packages/shared/src/lib/assignment";
+import { programPath } from "gdgoc-api/packages/shared/src/lib/cohort";
 import { LoadingPanel, dateLabel } from "../appreciation/shared";
 import { can, useDashboardViewer } from "./viewer";
-import type { ListSpec } from "@/lib/list-params";
+import type { ListSpec } from "gdgoc-api/packages/shared/src/lib/list-params";
 import { ListEmpty, StateTabs, useListParams } from "./list-tools";
 import { NoAccess } from "./no-access";
 import { Breadcrumbs } from "./breadcrumbs";

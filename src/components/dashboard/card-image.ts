@@ -1,6 +1,6 @@
 import { bleed, cardImage } from "@/lib/card-sheet";
-import { cr80, divisionAccent, nameFit, photoAt } from "@/lib/member-card";
-import { memberTagLabel, type MemberType } from "@/lib/onboarding";
+import { cr80, divisionAccent, nameFit, photoAt } from "gdgoc-api/packages/shared/src/lib/member-card";
+import { memberTagLabel, type MemberType } from "gdgoc-api/packages/shared/src/lib/onboarding";
 import { withDpi } from "@/lib/png";
 import { qrMatrix } from "@/lib/qr";
 import { pixelIconPaths } from "../pixel-icons";

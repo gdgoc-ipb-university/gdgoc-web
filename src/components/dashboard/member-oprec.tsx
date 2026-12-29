@@ -4,7 +4,7 @@ import { useState, type FormEvent } from "react";
 import { useMutation, useQuery } from "@/lib/backend/hooks";
 import { api, type Answer } from "@/lib/backend/api";
 import { readableError } from "@/lib/draft-session";
-import { closedMessage, normalizeOprecMessage, oprecMessageMax, oprecMessageProblem } from "@/lib/member-oprec";
+import { closedMessage, normalizeOprecMessage, oprecMessageMax, oprecMessageProblem } from "gdgoc-api/packages/shared/src/lib/member-oprec";
 import { dateLabel } from "../appreciation/shared";
 import { ConfirmDialog } from "./data-table";
 

@@ -1,4 +1,4 @@
-import { adminPermissions, permissions, type Permission } from "@/lib/permissions";
+import { adminPermissions, permissions, type Permission } from "gdgoc-api/packages/shared/src/lib/permissions";
 
 /** Who a test views the dashboard as: an owner, a member holding the Admin role, or a member with no role. */
 export type TestViewer = "owner" | "admin" | "member";

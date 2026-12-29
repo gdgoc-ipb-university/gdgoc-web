@@ -2,10 +2,10 @@
 
 import { useRef } from "react";
 import { api } from "@/lib/backend/api";
-import { staffTabs } from "@/lib/league-staff";
-import { signedUrlSeconds } from "@/lib/league-submission";
-import { leagueTracks, trackName, type LeagueTrack } from "@/lib/league-team";
-import type { ListSpec } from "@/lib/list-params";
+import { staffTabs } from "gdgoc-api/packages/shared/src/lib/league-staff";
+import { signedUrlSeconds } from "gdgoc-api/packages/shared/src/lib/league-submission";
+import { leagueTracks, trackName, type LeagueTrack } from "gdgoc-api/packages/shared/src/lib/league-team";
+import type { ListSpec } from "gdgoc-api/packages/shared/src/lib/list-params";
 import { LoadingPanel, dateLabel } from "../appreciation/shared";
 import { WorksSummary } from "../league/works";
 import { Select } from "../select";

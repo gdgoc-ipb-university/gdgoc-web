@@ -3,12 +3,12 @@
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { api, type Answer } from "@/lib/backend/api";
-import { listParamsString, type ListSpec } from "@/lib/list-params";
+import { listParamsString, type ListSpec } from "gdgoc-api/packages/shared/src/lib/list-params";
 import {
   levelFilterLabels, levelFilters, requestFilterLabels, requestFilters, reviewFilterLabels, reviewFilters, reviewKindLabels, reviewKinds,
   reviewRegistrationLabels, reviewRegistrations, waitedLabel, type LevelFilter, type RequestFilter, type ReviewFilter, type ReviewKind, type ReviewRegistration,
-} from "@/lib/league-review";
-import { leagueTracks, registrationLabels, type LeagueTrack } from "@/lib/league-team";
+} from "gdgoc-api/packages/shared/src/lib/league-review";
+import { leagueTracks, registrationLabels, type LeagueTrack } from "gdgoc-api/packages/shared/src/lib/league-team";
 import { dateLabel, LoadingPanel } from "../../appreciation/shared";
 import { PixelIcon } from "../../pixel-icons";
 import { Select } from "../../select";

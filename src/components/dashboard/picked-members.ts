@@ -1,7 +1,7 @@
 "use client";
 
 import { useSyncExternalStore } from "react";
-import { PICKED_KEY } from "@/lib/card-print";
+import { PICKED_KEY } from "gdgoc-api/packages/shared/src/lib/card-print";
 
 // The members staff ticked on the members table, kept for the tab so ticking works across pages and searches.
 const listeners = new Set<() => void>();

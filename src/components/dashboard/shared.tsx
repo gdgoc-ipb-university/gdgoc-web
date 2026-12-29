@@ -1,8 +1,8 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { assignmentStatusLabels, audienceLabel, fileSizeLabel, noDeadlineLabel, scoreLabel, type AudienceGroup } from "@/lib/assignment";
-import { cohortRolesLabel, type CohortRole } from "@/lib/cohort";
+import { assignmentStatusLabels, audienceLabel, fileSizeLabel, noDeadlineLabel, scoreLabel, type AudienceGroup } from "gdgoc-api/packages/shared/src/lib/assignment";
+import { cohortRolesLabel, type CohortRole } from "gdgoc-api/packages/shared/src/lib/cohort";
 import { dateLabel } from "../appreciation/shared";
 import { Arrow } from "../icons";
 import { PixelIcon } from "../pixel-icons";

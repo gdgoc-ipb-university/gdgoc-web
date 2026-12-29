@@ -4,7 +4,7 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-li
 import userEvent from "@testing-library/user-event";
 import axe from "axe-core";
 import { apiError } from "@/lib/backend/api-error.stub";
-import { matchesSearch, pageOf } from "@/lib/list-params";
+import { matchesSearch, pageOf } from "gdgoc-api/packages/shared/src/lib/list-params";
 import { LeagueWorks } from "./league-works";
 
 // What teams handed in, for staff (#180), against a fake backend.

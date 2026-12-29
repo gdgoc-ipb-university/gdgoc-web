@@ -4,7 +4,7 @@ import { useEffect, useRef, useState, type KeyboardEvent, type RefObject } from 
 import { EditorContent, useEditor, useEditorState, type Editor } from "@tiptap/react";
 import StarterKit from "@tiptap/starter-kit";
 import { CharacterCount, Placeholder } from "@tiptap/extensions";
-import { safeHref, type RichDoc } from "@/lib/rich-text";
+import { safeHref, type RichDoc } from "gdgoc-api/packages/shared/src/lib/rich-text";
 import { PixelIcon, type PixelIconName } from "../pixel-icons";
 
 type Tool = { key: string; label: string; icon: PixelIconName; keys?: string; active?: boolean; disabled?: boolean; run: (editor: Editor) => void };

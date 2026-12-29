@@ -1,8 +1,8 @@
 "use client";
 
 import { useSyncExternalStore } from "react";
-import { reviewStateLabels, type ReviewState } from "@/lib/league-review";
-import type { DocumentReview } from "@/lib/league-document";
+import { reviewStateLabels, type ReviewState } from "gdgoc-api/packages/shared/src/lib/league-review";
+import type { DocumentReview } from "gdgoc-api/packages/shared/src/lib/league-document";
 
 // What the team list and a team's page share (#681): the badges, the paths, and the way back to the list as it was left.
 

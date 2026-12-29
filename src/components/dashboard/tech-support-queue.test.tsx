@@ -3,7 +3,7 @@ import { useEffect, useReducer } from "react";
 import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import axe from "axe-core";
-import { pageSlice } from "@/lib/member-table";
+import { pageSlice } from "gdgoc-api/packages/shared/src/lib/member-table";
 import { TechSupportQueue } from "./tech-support-queue";
 import { ViewerContext, type DashboardViewer } from "./viewer";
 import { keysFor } from "./viewer.testing";

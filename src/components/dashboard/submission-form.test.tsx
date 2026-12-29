@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import axe from "axe-core";
-import { parseRichDoc, richText } from "@/lib/rich-text";
+import { parseRichDoc, richText } from "gdgoc-api/packages/shared/src/lib/rich-text";
 import { SubmissionForm, type SubmissionActions, type SubmissionFile, type UploadOptions } from "./submission-form";
 
 vi.mock("./rich-text-editor", async () => ({ RichTextEditor: (await import("./rich-text-editor.stub")).RichTextEditorStub }));

@@ -4,7 +4,7 @@ import { cleanup, render, screen, waitFor, within } from "@testing-library/react
 import userEvent from "@testing-library/user-event";
 import axe from "axe-core";
 import { apiError } from "@/lib/backend/api-error.stub";
-import { permissions, roleLimits, type Permission } from "@/lib/permissions";
+import { permissions, roleLimits, type Permission } from "gdgoc-api/packages/shared/src/lib/permissions";
 import { MemberRoles, NewRolePage, RolePage, RolesPage } from "./roles";
 import { ViewerContext, type DashboardViewer } from "./viewer";
 import { keysFor } from "./viewer.testing";

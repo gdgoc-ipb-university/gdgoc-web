@@ -6,8 +6,8 @@ import { Checkbox, CheckboxGroup, Label } from "react-aria-components/CheckboxGr
 import { Radio, RadioGroup } from "react-aria-components/RadioGroup";
 import { useQuery } from "@/lib/backend/hooks";
 import { api, type Answer } from "@/lib/backend/api";
-import { divisions } from "@/lib/onboarding";
-import { activeFilterCount, communityLabels, DEFAULT_SORT, memberCommunity, NO_ROLE, noFilters, OWNER_ROLE, readsEveryMember, statusLabels, tagLabels, type MemberFilters } from "@/lib/member-table";
+import { divisions } from "gdgoc-api/packages/shared/src/lib/onboarding";
+import { activeFilterCount, communityLabels, DEFAULT_SORT, memberCommunity, NO_ROLE, noFilters, OWNER_ROLE, readsEveryMember, statusLabels, tagLabels, type MemberFilters } from "gdgoc-api/packages/shared/src/lib/member-table";
 import { PixelIcon } from "../pixel-icons";
 import { DashboardDialog, DialogContent, DialogFooter } from "./data-table";
 import { useLoadedQuery } from "./loaded-query";

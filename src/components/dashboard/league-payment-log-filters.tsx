@@ -1,8 +1,8 @@
 "use client";
 
 import { useState } from "react";
-import { logDays, logKindLabels, logKinds, logMethodLabel, logMethods, logTracks, logWaveLabel, logWaves, type LogFilters } from "@/lib/league-payment-log";
-import { trackName } from "@/lib/league-team";
+import { logDays, logKindLabels, logKinds, logMethodLabel, logMethods, logTracks, logWaveLabel, logWaves, type LogFilters } from "gdgoc-api/packages/shared/src/lib/league-payment-log";
+import { trackName } from "gdgoc-api/packages/shared/src/lib/league-team";
 import { DashboardDialog, DialogContent, DialogFooter } from "./data-table";
 import type { ListChip } from "./list-tools";
 import { SingleGroup } from "./member-filters";

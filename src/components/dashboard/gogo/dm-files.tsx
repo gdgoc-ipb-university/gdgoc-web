@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useDmFiles, type DmFile, type DmMessage, type DmSticker } from "@/lib/backend/gogo-dms";
 import { readableError } from "@/lib/draft-session";
-import { megabytes } from "@/lib/league-submission";
+import { megabytes } from "gdgoc-api/packages/shared/src/lib/league-submission";
 import { useExperience } from "../../experience-provider";
 import { PixelIcon } from "../../pixel-icons";
 

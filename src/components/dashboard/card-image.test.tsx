@@ -1,6 +1,6 @@
 import jsQR from "jsqr";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { cr80 } from "@/lib/member-card";
+import { cr80 } from "gdgoc-api/packages/shared/src/lib/member-card";
 import { qrMatrix } from "@/lib/qr";
 import { loadPhoto, qrPlacement, sheet } from "./card-image";
 

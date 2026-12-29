@@ -1,10 +1,10 @@
 "use client";
 
 import { useRef, useState, type FormEvent } from "react";
-import { assignmentLimits, fileProblem, fileSizeLabel, maxSubmissionFiles } from "@/lib/assignment";
+import { assignmentLimits, fileProblem, fileSizeLabel, maxSubmissionFiles } from "gdgoc-api/packages/shared/src/lib/assignment";
 import { readableError } from "@/lib/draft-session";
 import { isOptimizableImage, maxImageInputBytes, optimizeImage } from "@/lib/image-optimize";
-import { docFromPlainText, parseRichDoc, richText, type RichDoc } from "@/lib/rich-text";
+import { docFromPlainText, parseRichDoc, richText, type RichDoc } from "gdgoc-api/packages/shared/src/lib/rich-text";
 import { dateLabel } from "../appreciation/shared";
 import { PixelIcon, type PixelIconName } from "../pixel-icons";
 import { FileDropzone } from "./file-dropzone";

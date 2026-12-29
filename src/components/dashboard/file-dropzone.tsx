@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState, type DragEvent } from "react";
-import { acceptAttribute, maxSubmissionFiles } from "@/lib/assignment";
+import { acceptAttribute, maxSubmissionFiles } from "gdgoc-api/packages/shared/src/lib/assignment";
 import { PixelIcon } from "../pixel-icons";
 
 const carriesFiles = (event: { dataTransfer: DataTransfer | null }) => Boolean(event.dataTransfer && Array.from(event.dataTransfer.types).includes("Files"));

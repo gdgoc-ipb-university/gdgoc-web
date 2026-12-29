@@ -4,9 +4,9 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-li
 import userEvent from "@testing-library/user-event";
 import axe from "axe-core";
 import { paymentsCsv } from "@/lib/league-payment-csv";
-import { inPaymentFilter, paymentFilters, type PaymentFilter } from "@/lib/league-staff";
-import { matchesSearch, pageOf } from "@/lib/list-params";
-import type { PaymentStatus } from "@/lib/league-payment";
+import { inPaymentFilter, paymentFilters, type PaymentFilter } from "gdgoc-api/packages/shared/src/lib/league-staff";
+import { matchesSearch, pageOf } from "gdgoc-api/packages/shared/src/lib/list-params";
+import type { PaymentStatus } from "gdgoc-api/packages/shared/src/lib/league-payment";
 import { TechLeagueTeams } from "./tech-league";
 import { ViewerContext, type DashboardViewer } from "./viewer";
 import { keysFor } from "./viewer.testing";

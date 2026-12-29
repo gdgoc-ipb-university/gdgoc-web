@@ -5,13 +5,13 @@ import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "rea
 import { useQuery } from "@/lib/backend/hooks";
 import { api, type Answer } from "@/lib/backend/api";
 import { readableError } from "@/lib/draft-session";
-import type { ListSpec } from "@/lib/list-params";
+import type { ListSpec } from "gdgoc-api/packages/shared/src/lib/list-params";
 import { LoadingPanel, dateLabel } from "../appreciation/shared";
 import { Pagination, useKeptResult } from "./data-table";
 import { ListEmpty, ListSearch, useListParams, useServerPage } from "./list-tools";
 import { Arrow } from "../icons";
 import { RichTextView } from "../rich-text-view";
-import { flagLimits, flagPointsFor, flagPointsOf, flagPreview, floorPlace, parseFlagPoints, validateFlag, type FlagErrors, type FlagInput, type FlagPoints } from "@/lib/flag-task";
+import { flagLimits, flagPointsFor, flagPointsOf, flagPreview, floorPlace, parseFlagPoints, validateFlag, type FlagErrors, type FlagInput, type FlagPoints } from "gdgoc-api/packages/shared/src/lib/flag-task";
 
 /** Flag tasks (#240): the kind switch, the flag with its points and the staff summary in Kelola tugas, and the member's panel. */
 

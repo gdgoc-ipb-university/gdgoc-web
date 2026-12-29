@@ -4,24 +4,23 @@ import type { MemberType } from "@/lib/onboarding";
 import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { useMutation, useQuery } from "@/lib/backend/hooks";
 import { api } from "@/lib/backend/api";
-import type { Doc, Id } from "../../../convex/_generated/dataModel";
 import { chapterPeriod } from "@/lib/chapter";
 import { achievementLevels, fieldLimits, memberTypes, participationTypes, todayInWib, validateAppreciation, type AppreciationField, type AppreciationValues, type FieldErrors } from "@/lib/appreciation";
 import { DraftSession, readableError } from "@/lib/draft-session";
 import { editorDoc, richText, type RichDoc } from "@/lib/rich-text";
 import { Arrow } from "../icons";
-import { LoadingPanel, RecordDetails, StatusBadge, dateLabel } from "./shared";
+import { LoadingPanel, RecordDetails, StatusBadge, dateLabel, type Appreciation } from "./shared";
 import { PixelIcon } from "@/components/pixel-icons";
 import { Select } from "@/components/select";
 import { RichTextEditor } from "@/components/dashboard/rich-text-editor";
 import { RichTextView } from "@/components/rich-text-view";
 
 type Viewer = { id: string; name: string; email: string; isAdmin: boolean; memberType?: MemberType | null };
-type EditorProps = { id: Id<"appreciations">; viewer: Viewer; onBack: () => void };
+type EditorProps = { id: string; viewer: Viewer; onBack: () => void };
 type DraftActions = {
-  save: (args: { id: Id<"appreciations">; values: AppreciationValues; revision: number }) => Promise<{ revision: number; updatedAt: number }>;
-  submit: (args: { id: Id<"appreciations">; revision: number }) => Promise<Id<"appreciations">>;
-  remove: (args: { id: Id<"appreciations">; revision: number }) => Promise<null>;
+  save: (args: { id: string; values: AppreciationValues; revision: number }) => Promise<{ revision: number; updatedAt: number }>;
+  submit: (args: { id: string; revision: number }) => Promise<string>;
+  remove: (args: { id: string; revision: number }) => Promise<null>;
 };
 function subscribeOnline(fn: () => void) { window.addEventListener("online", fn); window.addEventListener("offline", fn); return () => { window.removeEventListener("online", fn); window.removeEventListener("offline", fn); }; }
 const getOnline = () => navigator.onLine;
@@ -37,7 +36,7 @@ export function AppreciationEditor({ id, viewer, onBack }: EditorProps) {
   return <DraftEditor record={record} viewer={viewer} onBack={onBack} actions={{ save, submit, remove }} />;
 }
 
-export function DraftEditor({ record, viewer, onBack, actions }: { record: Doc<"appreciations">; viewer: Viewer; onBack: () => void; actions: DraftActions }) {
+export function DraftEditor({ record, viewer, onBack, actions }: { record: Appreciation; viewer: Viewer; onBack: () => void; actions: DraftActions }) {
   const { save, submit, remove } = actions;
   const [session] = useState(() => {
     let cache: Storage | undefined;

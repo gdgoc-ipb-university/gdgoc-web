@@ -3,7 +3,6 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { useMutation, useQuery } from "@/lib/backend/hooks";
 import { api } from "@/lib/backend/api";
-import type { Id } from "../../../convex/_generated/dataModel";
 import { readableError } from "@/lib/draft-session";
 import { leagueHref } from "@/lib/league";
 import { defaultViewAsLength, reasonLimits, reasonProblem, viewAsLengths, type ViewAsLength } from "@/lib/view-as";
@@ -16,12 +15,12 @@ import { can, useDashboardViewer } from "./viewer";
 // Starting "Lihat sebagai" (#805, ADR 0024): from the sidebar, an account or a role picked here; from a member's page or
 // a role's page, that one. Either way the last step names whom, says what a view is, and asks for the reason.
 
-export type ViewTarget = { kind: "user"; ownerId: string } | { kind: "role"; roleId: Id<"roles"> | null };
+export type ViewTarget = { kind: "user"; ownerId: string } | { kind: "role"; roleId: string | null };
 type Choice = { target: ViewTarget; name: string; detail: string; refusal: string | null; account: boolean };
 
 const userChoice = (row: { ownerId: string; name: string; email: string; kind: keyof typeof kindLabels; refusal: string | null }): Choice =>
   ({ target: { kind: "user", ownerId: row.ownerId }, name: row.name, detail: `${kindLabels[row.kind]} · ${row.email}`, refusal: row.refusal, account: true });
-const roleChoice = (row: { roleId: Id<"roles"> | null; name: string; keys: number; refusal: string | null }): Choice =>
+const roleChoice = (row: { roleId: string | null; name: string; keys: number; refusal: string | null }): Choice =>
   ({ target: { kind: "role", roleId: row.roleId }, name: row.name, detail: row.roleId ? `Peran · ${row.keys} izin` : "Akunmu tanpa izin staf", refusal: row.refusal, account: false });
 
 /** Whether this viewer may start a view: holds the key, and isn't viewing as someone already. */

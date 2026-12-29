@@ -3,14 +3,13 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import axe from "axe-core";
-import type { Id } from "../../../convex/_generated/dataModel";
 import { parseRichDoc, richText } from "@/lib/rich-text";
 import { SubmissionForm, type SubmissionActions, type SubmissionFile, type UploadOptions } from "./submission-form";
 
 vi.mock("./rich-text-editor", async () => ({ RichTextEditor: (await import("./rich-text-editor.stub")).RichTextEditorStub }));
 
 const now = Date.UTC(2026, 9, 1, 3, 0);
-const fileId = (value: string) => value as Id<"submissionFiles">;
+const fileId = (value: string) => value;
 type Submission = { answer: string; answerDoc: string | null; revision: number; submittedAt: number; late: boolean };
 
 function Harness({ initial = [], submission = null, dueAt = now + 86400000, actions, optimize }: {
@@ -29,7 +28,7 @@ function Harness({ initial = [], submission = null, dueAt = now + 86400000, acti
 }
 function gateway() {
   return {
-    upload: vi.fn<(file: File, options: UploadOptions) => Promise<{ fileId: Id<"submissionFiles"> } | { error: string }>>(async (file) => ({ fileId: fileId(`file-${file.name}`) })),
+    upload: vi.fn<(file: File, options: UploadOptions) => Promise<{ fileId: string } | { error: string }>>(async (file) => ({ fileId: fileId(`file-${file.name}`) })),
     removeFile: vi.fn(async () => null),
     submit: vi.fn(async () => "submission"),
   };

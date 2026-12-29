@@ -3,7 +3,6 @@
 import { useEffect, useRef, useState } from "react";
 import { useMutation } from "@/lib/backend/hooks";
 import { api, type Answer } from "@/lib/backend/api";
-import type { Id } from "../../../convex/_generated/dataModel";
 import { readableError } from "@/lib/draft-session";
 import { leagueHref } from "@/lib/league";
 import { leagueDocuments, reviewLabels, type DocumentReview } from "@/lib/league-document";
@@ -43,7 +42,7 @@ export function KindHint({ kind }: { kind: FileField }) {
 }
 
 /** Opens a five-minute download address for one document the caller may open. */
-export function DocumentDownload({ documentId, label }: { documentId: Id<"leagueDocuments">; label: string }) {
+export function DocumentDownload({ documentId, label }: { documentId: string; label: string }) {
   const download = useMutation(api.leagueDocuments.download);
   const [error, setError] = useState("");
   async function open() {
@@ -122,7 +121,7 @@ function DocumentItem({ kind, member, item, canUpload, locked, ready, closed, to
    * 400 or 403) is renewed once. After a drop that outlasts the retries, "Coba lagi" resumes at the step that failed
    * without choosing the file again; a PUT that already succeeded is never sent twice.
    */
-  async function send(input: HTMLInputElement, chosen: File, type: string, sent?: Id<"leagueDocuments">) {
+  async function send(input: HTMLInputElement, chosen: File, type: string, sent?: string) {
     if (active.current) return;
     active.current = new AbortController();
     const { signal } = active.current;

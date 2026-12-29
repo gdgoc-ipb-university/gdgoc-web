@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useState } from "react";
-import type { Doc } from "../../../convex/_generated/dataModel";
+import type { Answer, api } from "@/lib/backend/api";
 import { authClient } from "@/lib/auth-client";
 import { forgetNavViewer } from "@/lib/nav-viewer";
 import { documentLinks, isDocumentUrl, statusLabels } from "@/lib/appreciation";
@@ -59,13 +59,16 @@ export function AccountBar({ viewer }: { viewer: { name: string; email: string; 
 
 export function LoadingPanel({ label = "Menghubungkan akun dan draftmu…" }: { label?: string }) { return <div className="app-panel app-loading" role="status"><span className="status-dot" /> {label}</div>; }
 
-export function StatusBadge({ status }: { status: Doc<"appreciations">["status"] }) { return <span className="app-status" data-status={status}>{statusLabels[status]}</span>; }
+/** One submission, as its owner reads it. */
+export type Appreciation = NonNullable<Answer<typeof api.appreciations.get>>;
+
+export function StatusBadge({ status }: { status: Appreciation["status"] }) { return <span className="app-status" data-status={status}>{statusLabels[status]}</span>; }
 
 export function dateLabel(timestamp: number) {
   return new Intl.DateTimeFormat("id-ID", { dateStyle: "medium", timeStyle: "short", timeZone: "Asia/Jakarta" }).format(timestamp) + " WIB";
 }
 
-export function RecordDetails({ record }: { record: Doc<"appreciations"> }) {
+export function RecordDetails({ record }: { record: Pick<Appreciation, "values"> }) {
   const v = record.values;
   const pairs = [
     ["Nama untuk publikasi", v.fullName], ["Peran", v.memberType], ["Kampus / program studi", [v.campus, v.studyProgram].filter(Boolean).join(" · ")],

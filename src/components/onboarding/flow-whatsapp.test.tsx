@@ -1,15 +1,14 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, render, screen } from "@testing-library/react";
-import { OnboardingFlow } from "./flow";
+import { OnboardingFlow, type Profile } from "./flow";
 import { communityLinks } from "@/lib/community";
-import type { Doc, Id } from "../../../convex/_generated/dataModel";
 
 vi.mock("@/lib/auth-client", () => ({ authClient: { signOut: vi.fn() } }));
 // Turns the paused WhatsApp group back on, as setting `whatsappGroupOpen` to true in src/lib/community.ts would.
 vi.mock("@/lib/community", async (importOriginal) => ({ ...(await importOriginal<typeof import("@/lib/community")>()), whatsappGroupOpen: true }));
 
 const viewer = { name: "Nama Google", email: "onboarding@example.com" };
-const profile: Doc<"memberProfiles"> = { _id: "member-test" as Id<"memberProfiles">, _creationTime: 1, ownerId: "test-user", fullName: "Nama Baru", campus: "IPB University", studyProgram: "Ilmu Komputer", instagram: "teman.uji", nextStep: 4, revision: 3, updatedAt: 1 };
+const profile: Profile = { fullName: "Nama Baru", campus: "IPB University", studyProgram: "Ilmu Komputer", instagram: "teman.uji", institutionKind: null, completedAt: null, nextStep: 4, revision: 3 };
 
 beforeEach(() => {
   vi.stubGlobal("ResizeObserver", class { observe() {} unobserve() {} disconnect() {} });

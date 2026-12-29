@@ -2,18 +2,20 @@
 
 import { useEffect, useRef, useState } from "react";
 import { Button } from "react-aria-components";
-import { useOpenTutorial, type FlagTutorial } from "@/lib/backend/flag-tutorial";
+import { api } from "@/lib/backend/api";
+import { useMutation } from "@/lib/backend/hooks";
 import { readableError } from "@/lib/draft-session";
 import { RichTextView } from "../rich-text-view";
 import { DashboardDialog, DialogContent, DialogFooter } from "./data-table";
-import { optionsNow, type Challenge } from "./flag-task";
+import { optionsNow, type Challenge, type FlagTutorial } from "./flag-task";
 
 /** A flag task's optional tutorial for members new to such tasks (#970): its price before, the text after. */
 
 const number = new Intl.NumberFormat("id-ID");
 
 export function MemberTutorial({ assignmentId, ...rest }: { assignmentId: string; challenge: Challenge; open: boolean }) {
-  return <TutorialBlock {...rest} onOpen={useOpenTutorial(assignmentId)} />;
+  const openTutorial = useMutation(api.assignments.openTutorial);
+  return <TutorialBlock {...rest} onOpen={() => openTutorial({ assignmentId })} />;
 }
 
 /**

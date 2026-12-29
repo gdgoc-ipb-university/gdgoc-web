@@ -5,7 +5,6 @@ import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { useBackend, useMutation, useQuery } from "@/lib/backend/hooks";
 import { api, type Answer } from "@/lib/backend/api";
-import type { Doc } from "../../../convex/_generated/dataModel";
 import { assignmentAudience, assignmentLimits, assignmentMaxScore, assignmentPath, matchesRubric, scoreLabel, submissionFilterLabels, submissionFilters, type RubricCriterion, type RubricScore, type SubmissionFilter } from "@/lib/assignment";
 import { exportFileName, submissionsCsv, type ExportRow } from "@/lib/assignment-export";
 import { readableError } from "@/lib/draft-session";
@@ -25,14 +24,13 @@ import { ListEmpty, ListSearch, StateTabs, useListParams, useServerPage } from "
 import { MemberPicker, memberSearchMin } from "./member-picker";
 import { FlagBadge, FlagSolves, FlagStats, FlagSummary, MemberFlag, SolveBadge, type Challenge } from "./flag-task";
 import { MemberTutorial } from "./flag-tutorial";
-import type { FlagTutorial } from "@/lib/backend/flag-tutorial";
 import { Breadcrumbs } from "./breadcrumbs";
 
-/** `tutorial` is for staff who manage a flag task (#970); a server from before tutorials sends none. */
-export type Detail = NonNullable<Answer<typeof api.assignments.get>> & { tutorial?: FlagTutorial | null };
+export type Detail = NonNullable<Answer<typeof api.assignments.get>>;
+type Assignment = Detail["assignment"];
 
 export function AssignmentDetail({ id }: { id: string }) {
-  const data: Detail | null | undefined = useQuery(api.assignments.get, { id });
+  const data = useQuery(api.assignments.get, { id });
   const now = useNow();
   const router = useRouter();
   // Old IDs and renamed slugs land on the current link.
@@ -60,9 +58,9 @@ export function AssignmentDetail({ id }: { id: string }) {
 }
 
 /** A flag task (#240) takes flags while it is open and before its due date; without one (#276), until it is closed. */
-function MemberFlagTask({ assignment, challenge, now }: { assignment: Doc<"assignments">; challenge: Challenge; now: number }) {
+function MemberFlagTask({ assignment, challenge, now }: { assignment: Assignment; challenge: Challenge; now: number }) {
   const submitFlag = useMutation(api.assignments.submitFlag);
-  const open = assignment.status === "published" && (assignment.dueAt === undefined || now <= assignment.dueAt);
+  const open = assignment.status === "published" && (assignment.dueAt === null || now <= assignment.dueAt);
   return <>
     <MemberFlag challenge={challenge} open={open} closedText={assignment.status === "closed" ? "Tugas ini sudah ditutup." : "Tenggatnya sudah lewat."} onSubmit={(flag) => submitFlag({ assignmentId: assignment._id, flag })} />
     {challenge.tutorial && <MemberTutorial assignmentId={assignment._id} challenge={challenge} open={open} />}
@@ -107,7 +105,7 @@ function ReviewResult({ submission, maxScore }: { submission: Reviewed; maxScore
 }
 
 /** Staff choose members who may review this assignment, e.g. a Catalyst role's mentors. */
-function AssignmentReviewers({ assignment, reviewers }: { assignment: Doc<"assignments">; reviewers: Detail["reviewers"] }) {
+function AssignmentReviewers({ assignment, reviewers }: { assignment: Assignment; reviewers: Detail["reviewers"] }) {
   const setReviewer = useMutation(api.assignments.setReviewer);
   const [search, setSearch] = useState("");
   const term = search.trim();
@@ -131,7 +129,7 @@ function AssignmentReviewers({ assignment, reviewers }: { assignment: Doc<"assig
   </section>;
 }
 
-function StaffControls({ assignment }: { assignment: Doc<"assignments"> }) {
+function StaffControls({ assignment }: { assignment: Assignment }) {
   const router = useRouter();
   const setStatus = useMutation(api.assignments.setStatus);
   const remove = useMutation(api.assignments.remove);
@@ -142,8 +140,8 @@ function StaffControls({ assignment }: { assignment: Doc<"assignments"> }) {
     setBusy(true); setError("");
     try { await action(); } catch (cause) { setError(readableError(cause)); } finally { setBusy(false); }
   }
-  const change = (status: Doc<"assignments">["status"]) => run(() => setStatus({ id: assignment._id, revision: assignment.revision, status }));
-  const hint = assignment.kind === "flag" && assignment.status !== "draft" ? (assignment.status === "published" ? `Member dari sasaran bisa mengirim flag sampai ${assignment.dueAt === undefined ? "tugas ini ditutup" : "tenggat"}.` : "Member bisa melihat tugas ini, tetapi tidak bisa mengirim flag lagi.")
+  const change = (status: Assignment["status"]) => run(() => setStatus({ id: assignment._id, revision: assignment.revision, status }));
+  const hint = assignment.kind === "flag" && assignment.status !== "draft" ? (assignment.status === "published" ? `Member dari sasaran bisa mengirim flag sampai ${assignment.dueAt === null ? "tugas ini ditutup" : "tenggat"}.` : "Member bisa melihat tugas ini, tetapi tidak bisa mengirim flag lagi.")
     : { draft: "Draft hanya terlihat oleh admin.", published: assignment.cohortId ? "Peserta aktif dari peran sasaran bisa melihat dan mengumpulkan tugas ini." : "Member aktif dari kelompok sasaran bisa melihat dan mengumpulkan tugas ini.", closed: "Member bisa melihat tugas dan kirimannya, tetapi tidak bisa mengirim lagi." }[assignment.status];
   return <section className="dash-controls" aria-label="Kelola tugas">
     <p className="app-small">{hint}</p>
@@ -175,7 +173,7 @@ const emptyReviewTabs: Record<Exclude<SubmissionFilter, "all">, [string, string]
  * searchable by name, with the search, tab and page in the URL. A review that moves a submission out of the open tab is
  * confirmed above the list, and focus returns to the list's heading, since the submission and its form leave the page.
  */
-function SubmissionList({ assignment, now }: { assignment: Doc<"assignments">; now: number }) {
+function SubmissionList({ assignment, now }: { assignment: Assignment; now: number }) {
   const list = useListParams(submissionSpec);
   const { search, filters: { review }, page, pageSize } = list.state;
   const { data, reloading } = useKeptResult(useQuery(api.assignments.submissions, { id: assignment._id, search, review, page, pageSize }));
@@ -190,7 +188,7 @@ function SubmissionList({ assignment, now }: { assignment: Doc<"assignments">; n
   }, [left]);
   const maxScore = assignmentMaxScore(assignment);
   return <section className="dash-submissions-section" aria-labelledby="submissions-title"><div className="app-section-heading"><div><p className="eyebrow">KIRIMAN MEMBER</p><h2 id="submissions-title" ref={heading} tabIndex={-1}>Kiriman</h2></div>{data && <div className="dash-submissions-summary"><span className="app-small">{count.format(data.submitted)} kiriman · {count.format(data.late)} terlambat</span>{data.submitted > 0 && <ExportButton assignment={assignment} />}</div>}</div>
-    {data === undefined ? <LoadingPanel label="Memuat kiriman…" /> : !data.submitted ? <div className="app-empty"><h3>Belum ada kiriman.</h3><p>{assignment.status === "draft" ? "Buka tugas ini agar member bisa mulai mengumpulkan." : assignment.dueAt === undefined || assignment.dueAt > now ? "Kiriman member akan muncul di sini secara otomatis." : "Tenggat sudah lewat dan belum ada member yang mengirim."}</p></div> : <>
+    {data === undefined ? <LoadingPanel label="Memuat kiriman…" /> : !data.submitted ? <div className="app-empty"><h3>Belum ada kiriman.</h3><p>{assignment.status === "draft" ? "Buka tugas ini agar member bisa mulai mengumpulkan." : assignment.dueAt === null || assignment.dueAt > now ? "Kiriman member akan muncul di sini secara otomatis." : "Tenggat sudah lewat dan belum ada member yang mengirim."}</p></div> : <>
       <div className="dash-toolbar dash-review-toolbar" role="search" aria-label="Cari kiriman">
         <ListSearch id="submission-search" label="Cari nama member" value={list.input} onChange={list.setInput} />
       </div>
@@ -217,7 +215,7 @@ function SubmissionList({ assignment, now }: { assignment: Doc<"assignments">; n
 }
 
 /** Downloads every submission with its score as CSV, read page by page so a large assignment stays within query limits. */
-function ExportButton({ assignment }: { assignment: Doc<"assignments"> }) {
+function ExportButton({ assignment }: { assignment: Assignment }) {
   const backend = useBackend();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -236,7 +234,7 @@ function ExportButton({ assignment }: { assignment: Doc<"assignments"> }) {
       const csv = submissionsCsv({ maxScore: assignmentMaxScore(assignment), rubric: assignment.rubric ?? null }, rows, includesEmail);
       const url = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8" }));
       const link = document.createElement("a");
-      link.href = url; link.download = exportFileName(assignment.slug, Date.now());
+      link.href = url; link.download = exportFileName(assignment.slug ?? undefined, Date.now());
       document.body.append(link); link.click(); link.remove();
       setTimeout(() => URL.revokeObjectURL(url), 1000);
     } catch (cause) { setError(readableError(cause)); }
@@ -253,7 +251,7 @@ function ExportButton({ assignment }: { assignment: Doc<"assignments"> }) {
  * a reminder. Emails come for staff only. A cohort task counts its participants from the roster, so someone who has not
  * signed in yet shows as "Belum masuk". The page is kept here rather than in the URL, which the submissions above use.
  */
-function MissingList({ assignment }: { assignment: Doc<"assignments"> }) {
+function MissingList({ assignment }: { assignment: Assignment }) {
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(DEFAULT_PAGE_SIZE);
   const { data, reloading } = useKeptResult(useQuery(api.assignments.missing, { id: assignment._id, page, pageSize }));

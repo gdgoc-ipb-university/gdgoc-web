@@ -2,15 +2,15 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { DraftEditor } from "./editor";
+import type { Appreciation } from "./shared";
 import { emptyAppreciation } from "@/lib/appreciation";
-import type { Doc, Id } from "../../../convex/_generated/dataModel";
 
 vi.mock("@/lib/auth-client", () => ({ authClient: { signOut: vi.fn() } }));
 vi.mock("@/components/dashboard/rich-text-editor", async () => ({ RichTextEditor: (await import("../dashboard/rich-text-editor.stub")).RichTextEditorStub }));
 const viewer = { id: "user-ui-test", name: "Member Test", email: "member@example.com", isAdmin: false };
-const id = "test-document" as Id<"appreciations">;
-function record(): Doc<"appreciations"> {
-  return { _id: id, _creationTime: 1, ownerId: viewer.id, ownerName: viewer.name, ownerEmail: viewer.email, clientId: "test-client-id-long", values: { ...emptyAppreciation }, status: "draft", revision: 0, updatedAt: 1 };
+const id = "test-document";
+function record(): Appreciation {
+  return { id, _id: id, creationTime: 1, ownerId: viewer.id, ownerName: viewer.name, ownerEmail: viewer.email, clientId: "test-client-id-long", values: { ...emptyAppreciation }, status: "draft", revision: 0, updatedAt: 1, submittedAt: null, reviewedAt: null, reviewedBy: null, reviewNote: null, reviewNoteDoc: null, postUrl: null };
 }
 function actions() {
   return {

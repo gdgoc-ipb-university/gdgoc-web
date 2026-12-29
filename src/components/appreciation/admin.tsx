@@ -3,7 +3,6 @@
 import { useRef, useState } from "react";
 import { useMutation, usePaginatedQuery, useQuery } from "@/lib/backend/hooks";
 import { api, type Answer } from "@/lib/backend/api";
-import type { Id } from "../../../convex/_generated/dataModel";
 import { achievementLevels, isQueueFilterActive, queueSearchLimits, statusLabels, type QueueFilter } from "@/lib/appreciation";
 import { readableError } from "@/lib/draft-session";
 import { editorDoc, richText, type RichDoc } from "@/lib/rich-text";
@@ -69,7 +68,7 @@ function FilteredQueue({ status, filter, onReset }: { status: QueueStatus; filte
 }
 
 /** Every past review action on a submission, loaded when the reviewer opens it. */
-function ReviewHistory({ id }: { id: Id<"appreciations"> }) {
+function ReviewHistory({ id }: { id: string }) {
   const [open, setOpen] = useState(false);
   const rows = useQuery(api.appreciations.history, open ? { id } : "skip");
   return <details className="review-history" onToggle={(event) => setOpen(event.currentTarget.open)}><summary>Riwayat tinjauan</summary>
@@ -88,7 +87,7 @@ function ReviewCard({ record }: { record: QueueRow }) {
   // form sends back what is stored, so an older note stays plain.
   const [seed] = useState(() => editorDoc(record.reviewNoteDoc, record.reviewNote ?? ""));
   const [edited, setEdited] = useState<RichDoc | null>(null);
-  const note = edited ? { note: richText(edited), noteDoc: JSON.stringify(edited) } : { note: record.reviewNote ?? "", noteDoc: record.reviewNoteDoc };
+  const note = edited ? { note: richText(edited), noteDoc: JSON.stringify(edited) } : { note: record.reviewNote ?? "", noteDoc: record.reviewNoteDoc ?? undefined };
   const focusNote = useRef<(() => void) | null>(null);
   const [postUrl, setPostUrl] = useState(record.postUrl ?? "");
   const [action, setAction] = useState<"reviewing" | "revision" | "published">("reviewing");

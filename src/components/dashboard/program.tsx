@@ -6,7 +6,6 @@ import { Button } from "react-aria-components/Button";
 import { Menu, MenuItem, MenuTrigger, Popover, Text } from "react-aria-components/Menu";
 import { useBackend, useMutation, useQuery } from "@/lib/backend/hooks";
 import { api, type Answer } from "@/lib/backend/api";
-import type { Id } from "../../../convex/_generated/dataModel";
 import { bevyConsentNote, bevyCsv, bevyFileName } from "@/lib/bevy-export";
 import { cohortLimits, programPath, roleMix, type CohortRole } from "@/lib/cohort";
 import { readableError } from "@/lib/draft-session";
@@ -231,7 +230,7 @@ function CohortTeams({ cohort }: { cohort: Roster["cohort"] }) {
         {members.length > 0 && <ul className="dash-reviewer-list">{members.map((row) => <li key={row._id}><span>{nameOf(row)}<small className="app-small"> · {roleName(cohort.roles, row.role)}</small></span>
           <button type="button" className="text-button text-danger" disabled={busy} onClick={() => void run(() => setTeam({ id: row._id, teamId: null }))} aria-label={`Keluarkan ${nameOf(row)} dari ${team.name}`}>Keluarkan</button></li>)}</ul>}
         {unassigned.length > 0 && <Select id={`team-add-${team._id}`} label="Tambah anggota" value="" disabled={busy} placeholder="Pilih peserta tanpa tim"
-          onChange={(id: string) => void run(() => setTeam({ id: id as Id<"enrolments">, teamId: team._id }))} options={unassigned.map((row) => ({ value: row._id as string, label: `${nameOf(row)} · ${roleName(cohort.roles, row.role)}` }))} />}
+          onChange={(id: string) => void run(() => setTeam({ id: id as string, teamId: team._id }))} options={unassigned.map((row) => ({ value: row._id as string, label: `${nameOf(row)} · ${roleName(cohort.roles, row.role)}` }))} />}
         <div className="app-inline-actions">
           <button type="button" className="text-button" disabled={busy} onClick={() => { setNewName(team.name); setDialogError(""); setRenaming(team); }}>Ubah nama</button>
           <button type="button" className="text-button text-danger" disabled={busy} onClick={() => { setDialogError(""); setDeleting(team); }}>Hapus tim</button>
@@ -373,7 +372,7 @@ const NONE = -1;
  * Reads the accepted list from a CSV file or cells pasted from Google Sheets (with the header row), lets staff say which
  * columns hold the email, name and role and which answers mean which role, shows what would change, then imports.
  */
-function ImportForm({ cohortId, roles, onDone }: { cohortId: Id<"cohorts">; roles: CohortRole[]; onDone: () => void }) {
+function ImportForm({ cohortId, roles, onDone }: { cohortId: string; roles: CohortRole[]; onDone: () => void }) {
   const importRows = useMutation(api.cohorts.importEnrolments);
   // Every participant's email, name and role, read while the dialog is open, to say which rows add and which update.
   const roster = useQuery(api.cohorts.importRoster, { cohortId });

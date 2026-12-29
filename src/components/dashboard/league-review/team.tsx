@@ -4,7 +4,6 @@ import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { useMutation } from "@/lib/backend/hooks";
 import { api, type Answer } from "@/lib/backend/api";
-import type { Id } from "../../../../convex/_generated/dataModel";
 import { readableError } from "@/lib/draft-session";
 import { documentKind, maxReasonLength, reviewLabels, type DocumentReview } from "@/lib/league-document";
 import { presetReasons } from "@/lib/league-review";
@@ -239,7 +238,7 @@ function DocumentRow({ entry, review, active, canDecide, busy, error, asking, ro
       <button type="button" className="button button-quiet" aria-label={`Lihat ${what}`} onClick={onPreview}><PixelIcon name="eye" size={18} />Lihat</button>
       {canDecide && review !== "accepted" && <button type="button" className="button button-blue" disabled={busy} aria-label={`Terima ${what}`} onClick={onAccept}>{busy ? "Menyimpan…" : "Terima"}</button>}
       {canDecide && <button type="button" className="text-button" disabled={busy} aria-label={`Minta ulang ${what}`} onClick={onAsk}>Minta ulang</button>}
-      <DocumentDownload documentId={file._id as Id<"leagueDocuments">} label={what} />
+      <DocumentDownload documentId={file._id as string} label={what} />
     </div>}
     {file && asking && <AskAgain id={id} kind={item.kind} what={what} busy={busy} error={error} onCancel={onCancel} onSend={onSend} />}
     {error && !asking && <p className="field-error" role="alert">{error}</p>}
@@ -275,7 +274,7 @@ function Preview({ entry, review, canDecide, busy, onClose, onAccept, onAsk }: {
   const [error, setError] = useState("");
   useEffect(() => {
     let current = true;
-    open({ documentId: file._id as Id<"leagueDocuments">, preview: true }).then((address) => { if (current) setUrl(address); }, (cause: unknown) => { if (current) setError(readableError(cause)); });
+    open({ documentId: file._id as string, preview: true }).then((address) => { if (current) setUrl(address); }, (cause: unknown) => { if (current) setError(readableError(cause)); });
     return () => { current = false; };
   }, [open, file._id]);
   const what = `${entry.item.label} · ${entry.member.name}`;

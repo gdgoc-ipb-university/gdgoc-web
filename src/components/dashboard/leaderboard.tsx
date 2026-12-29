@@ -5,7 +5,6 @@ import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, typ
 import { flushSync } from "react-dom";
 import { useMutation, useQuery } from "@/lib/backend/hooks";
 import { api, type Answer } from "@/lib/backend/api";
-import type { Id } from "../../../convex/_generated/dataModel";
 import { BOARD_SIZE, weekKey, weekLabel } from "@/lib/bogor-run/leaderboard";
 import { readableError } from "@/lib/draft-session";
 import { LoadingPanel } from "../appreciation/shared";
@@ -18,7 +17,7 @@ import { PixelIcon } from "../pixel-icons";
 export type Board = Answer<typeof api.bogorRun.board>;
 export type ChallengeBoardData = Answer<typeof api.flags.board>;
 export type BoardPeriod = "week" | "all";
-export type SetHidden = (entryId: Id<"gameBests">, hidden: boolean) => Promise<unknown>;
+export type SetHidden = (entryId: string, hidden: boolean) => Promise<unknown>;
 type Role = DashboardViewer["role"];
 type Entry = Board["entries"][number];
 type HiddenEntry = Board["hiddenEntries"][number];

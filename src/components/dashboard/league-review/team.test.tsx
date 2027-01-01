@@ -90,13 +90,47 @@ describe("one team's documents for a reviewer", () => {
     expect(decide).toHaveBeenCalledWith({ documentId: "d3", decision: "again", reason: "@gdgoc.ipb belum ditandai di unggahan twibbon. Tandai lalu unggah ulang." });
   });
 
-  it("accepts all of a member's waiting documents at once", async () => {
+  it("accepts all of a member's waiting documents only after a confirmation that names them", async () => {
     const user = userEvent.setup();
     render(<LeagueReviewTeam code="K7M2Q9XA" />);
+    // Bima has two waiting (d1, d3) and one accepted; Citra's waiting one (d6) is not his.
+    await user.keyboard("j");
     await user.click(within(member("Bima Sakti")).getByRole("button", { name: "Terima semua (2) milik Bima Sakti" }));
-    expect(acceptMember).toHaveBeenCalledWith({ teamId: "team1", ownerId: "u1" });
+    const dialog = screen.getByRole("alertdialog", { name: "Terima semua dokumen Bima Sakti?" });
+    expect(dialog.textContent).toContain("menerima 2 dokumen milik Bima Sakti di tim Garuda Works");
+    expect(dialog.textContent).toContain("Dokumen yang diminta ulang dan yang belum diunggah tidak diubah.");
+    // Nothing is sent yet, a shortcut typed over the dialog does not reach the rows, and Batal closes it.
+    await user.keyboard("a");
+    expect(decide).not.toHaveBeenCalled();
+    await user.click(within(dialog).getByRole("button", { name: "Batal" }));
+    expect(screen.queryByRole("alertdialog")).toBeNull();
+    expect(decide).not.toHaveBeenCalled();
+    expect(acceptMember).not.toHaveBeenCalled();
+    await user.click(within(member("Bima Sakti")).getByRole("button", { name: "Terima semua (2) milik Bima Sakti" }));
+    await user.click(screen.getByRole("button", { name: "Ya, terima 2 dokumen" }));
+    await waitFor(() => expect(decide).toHaveBeenCalledTimes(2));
+    expect(decide.mock.calls.map(([args]) => args)).toEqual([{ documentId: "d1", decision: "accepted" }, { documentId: "d3", decision: "accepted" }]);
+    // The counted documents only, one decide each (acceptMember takes whatever waits at that moment).
+    expect(acceptMember).not.toHaveBeenCalled();
+    await waitFor(() => expect(screen.getByRole("status").textContent).toBe("2 dokumen milik Bima Sakti diterima."));
     expect(within(member("Bima Sakti")).queryByRole("button", { name: /Terima semua/ })).toBeNull();
-    expect(screen.getByRole("status").textContent).toBe("2 dokumen milik Bima Sakti diterima.");
+    expect(within(member("Citra Lestari")).getByRole("button", { name: "Terima semua (1) milik Citra Lestari" })).toBeTruthy();
+    expect(within(member("Citra Lestari")).getAllByRole("listitem").map((item) => item.querySelector(".app-status")?.textContent)).toEqual(["Diminta ulang", "Belum diunggah", "Menunggu pemeriksaan"]);
+    expect(screen.queryByRole("alertdialog")).toBeNull();
+  });
+
+  it("tells a member's tally when one of their documents was replaced meanwhile, under that member's name", async () => {
+    const user = userEvent.setup();
+    const replaced = Object.assign(new Error("refused"), { data: { code: "NOT_FOUND", message: "Dokumen ini sudah diganti atau dihapus. Muat ulang antrean." } });
+    decide.mockImplementation(async (args) => { if ((args as { documentId: string }).documentId === "d3") throw replaced; return null; });
+    render(<LeagueReviewTeam code="K7M2Q9XA" />);
+    await user.click(within(member("Bima Sakti")).getByRole("button", { name: "Terima semua (2) milik Bima Sakti" }));
+    await user.click(screen.getByRole("button", { name: "Ya, terima 2 dokumen" }));
+    await waitFor(() => expect(within(member("Bima Sakti")).getByRole("alert").textContent).toBe("1 dokumen diterima, 1 gagal: Dokumen ini sudah diganti atau dihapus. Muat ulang antrean. Yang gagal masih menunggu pemeriksaan; muat ulang halaman lalu periksa lagi."));
+    expect(screen.getByRole("status").textContent).toBe("1 dokumen milik Bima Sakti diterima, 1 gagal.");
+    expect(within(member("Bima Sakti")).getByRole("button", { name: "Terima semua (1) milik Bima Sakti" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /Terima semua yang menunggu \(3\)/ })).toBeNull();
+    decide.mockReset(); decide.mockImplementation(async () => null);
   });
 
   it("accepts every waiting document of the team after a confirmation that counts them, and leaves the asked-again and missing ones", async () => {

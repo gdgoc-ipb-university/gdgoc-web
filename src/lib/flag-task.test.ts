@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { flagMatches, flagPointsFor, flagPreview, floorPlace, nextTryAt, parseFlagPoints, triesAvailable, validateFlag } from "./flag-task";
+import { flagMatches, flagPointsFor, flagPreview, floorPlace, nextTryAt, parseFlagPoints, triesAvailable, tutorialCost, normalizeFlag, validateFlag } from "./flag-task";
 
 const value = { maxPoints: 100, minPoints: 20, decrement: 10 };
 
@@ -31,6 +31,29 @@ describe("flag task points", () => {
     expect(validateFlag({ ...ok, maxPoints: "10001" }).maxPoints).toBeDefined();
     expect(validateFlag({ ...ok, flag: "GDGOC{a\nb}" }).flag).toBe("Flag harus satu baris.");
     expect(validateFlag({ ...ok, flag: "x".repeat(201) }).flag).toBe("Maksimal 200 karakter.");
+  });
+
+  it("takes 20% of the maximum off after the floor for a solve with the tutorial, never below 0 (#970)", () => {
+    const task = { maxPoints: 100, minPoints: 50, decrement: 1 };
+    expect([1, 11, 26, 51, 500].map((place) => [flagPointsFor(task, place), flagPointsFor(task, place, true)])).toEqual([[100, 80], [90, 70], [75, 55], [50, 30], [50, 30]]);
+    expect([0, 1, 2, 3, 7, 8, 99, 10_000].map((maxPoints) => tutorialCost({ maxPoints, minPoints: 0, decrement: 0 }))).toEqual([0, 0, 0, 1, 1, 2, 20, 2000]);
+    expect(flagPointsFor({ maxPoints: 100, minPoints: 5, decrement: 50 }, 3, true)).toBe(0);
+    expect(flagPreview(task, true)).toBe("Solver ke-1: 100, ke-2: 99, ke-5: 96, minimum 50 mulai solver ke-51. Dengan tutorial, solver ke-1: 80, ke-2: 79, ke-5: 76, minimum 30 mulai solver ke-51.");
+    const fixed = { maxPoints: 100, minPoints: 100, decrement: 0 };
+    expect([1, 2, 500].map((place) => [flagPointsFor(fixed, place), flagPointsFor(fixed, place, true)])).toEqual([[100, 80], [100, 80], [100, 80]]);
+    expect(flagPreview(fixed, true)).toBe("Setiap solver mendapat 100 poin, atau 80 poin dengan tutorial.");
+  });
+
+  it("keeps a tutorial's document with its text, empties a blank one, and refuses one that is too long or not allowed (#970)", () => {
+    const base = { flag: "GDGOC{x}", maxPoints: "100", minPoints: "0", decrement: "0" };
+    const doc = (text: string) => JSON.stringify({ type: "doc", content: [{ type: "paragraph", ...(text ? { content: [{ type: "text", text }] } : {}) }] });
+    expect(normalizeFlag(base)).toEqual(base);
+    expect(normalizeFlag({ ...base, tutorial: "lama", tutorialDoc: doc("Buka situsnya.") })).toEqual({ ...base, tutorial: "Buka situsnya.", tutorialDoc: doc("Buka situsnya.") });
+    expect(normalizeFlag({ ...base, tutorial: "", tutorialDoc: doc("") })).toEqual({ ...base, tutorial: "" });
+    expect(validateFlag({ ...base, tutorialDoc: doc("x".repeat(6000)) })).toEqual({});
+    expect(validateFlag({ ...base, tutorialDoc: doc("x".repeat(6001)) })).toEqual({ tutorial: "Maksimal 6.000 karakter." });
+    expect(validateFlag({ ...base, tutorial: "x".repeat(6001) })).toEqual({ tutorial: "Maksimal 6.000 karakter." });
+    expect(validateFlag({ ...base, tutorialDoc: '{"type":"script"}' }).tutorial).toContain("Format tutorial tidak dikenali");
   });
 
   it("trims the ends, then matches exactly and case-sensitively", () => {

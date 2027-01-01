@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useRef, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { useQuery } from "@/lib/backend/hooks";
 import type { FunctionReturnType } from "convex/server";
 import { api } from "@/lib/backend/api";
@@ -12,7 +12,9 @@ import { LoadingPanel, dateLabel } from "../appreciation/shared";
 import { Pagination, useKeptResult } from "./data-table";
 import { ListEmpty, ListSearch, useListParams, useServerPage } from "./list-tools";
 import { Arrow } from "../icons";
-import { flagLimits, flagPointsOf, flagPreview, parseFlagPoints, validateFlag, type FlagErrors, type FlagInput } from "@/lib/flag-task";
+import type { FlagTutorial } from "@/lib/backend/flag-tutorial";
+import { RichTextView } from "../rich-text-view";
+import { flagLimits, flagPointsFor, flagPointsOf, flagPreview, floorPlace, parseFlagPoints, validateFlag, type FlagErrors, type FlagInput, type FlagPoints } from "@/lib/flag-task";
 
 /** Flag tasks (#240): the kind switch, the flag with its points and the staff summary in Kelola tugas, and the member's panel. */
 
@@ -42,10 +44,23 @@ const pointFields = [
   { key: "decrement", label: "Turun per solve", hint: "Isi 0 agar poinnya tetap." },
 ] as const;
 
-/** The flag and its points, with a live preview of what each solver gets. */
-export function FlagFields({ value, errors, editing, onChange }: { value: FlagInput; errors: FlagErrors; editing: boolean; onChange: (field: keyof FlagInput, value: string) => void }) {
+/** What the next solver gets without and with the tutorial (#970), as numbers and as a sentence. */
+export function optionsNow(value: FlagPoints, solves: number) {
+  const floor = floorPlace(value);
+  const [without, withTutorial] = [flagPointsFor(value, solves + 1), flagPointsFor(value, solves + 1, true)];
+  const text = `${floor === null ? "" : "Sekarang: "}${number.format(without)} poin, atau ${number.format(withTutorial)} poin dengan tutorial.`;
+  return { without, withTutorial, text, fixed: floor === null, dropping: floor !== null && solves + 1 < floor };
+}
+
+/** The flag and its points, with a live preview of what each solver gets; `solves` are those so far. The tutorial's editor is a child. */
+export function FlagFields({ value, errors, editing, solves = 0, children, onChange }: { value: FlagInput; errors: FlagErrors; editing: boolean; solves?: number; children?: ReactNode; onChange: (field: keyof FlagInput, value: string) => void }) {
+  const priced = Boolean(value.tutorial?.trim());
+  const preview = (points: FlagPoints) => {
+    const now = optionsNow(points, solves);
+    return `${flagPreview(points, priced)}${priced && !now.fixed ? ` ${now.text}${now.dropping ? " Nilainya terus turun sampai member memecahkannya." : ""}` : ""}`;
+  };
   // The preview needs only the numbers.
-  const ready = !Object.keys(validateFlag({ ...value, flag: "x" })).length;
+  const ready = !Object.keys(validateFlag({ ...value, flag: "x", tutorial: undefined, tutorialDoc: undefined })).length;
   const described = (field: keyof FlagInput, hint: string) => [hint, errors[field] && `${field}-error`].filter(Boolean).join(" ");
   return <fieldset className="dash-rubric-editor dash-flag-editor" aria-describedby="flag-preview">
     <legend>Flag dan poin <span className="field-required" aria-hidden="true">*</span></legend>
@@ -56,18 +71,20 @@ export function FlagFields({ value, errors, editing, onChange }: { value: FlagIn
     <div className="dash-flag-points">{pointFields.map(({ key, label, hint }) => <div className="app-field" key={key}><label htmlFor={key}>{label}</label>
       <input id={key} type="number" inputMode="numeric" required min={0} max={flagLimits.points} step={1} value={value[key]} onChange={(event) => onChange(key, event.target.value)} aria-invalid={Boolean(errors[key])} aria-describedby={described(key, `${key}-hint`)} />
       <p className="field-hint" id={`${key}-hint`}>{hint}</p>{errors[key] && <p className="field-error" id={`${key}-error`}>{errors[key]}</p>}</div>)}</div>
-    <p className="dash-flag-preview" id="flag-preview" aria-live="polite">{ready ? flagPreview(parseFlagPoints(value)) : "Isi ketiga angka poin untuk melihat pratinjaunya."}</p>
+    <p className="dash-flag-preview" id="flag-preview" aria-live="polite">{ready ? preview(parseFlagPoints(value)) : "Isi ketiga angka poin untuk melihat pratinjaunya."}</p>
     {editing && <p className="field-hint">Flag dan poin baru berlaku untuk solve berikutnya. Poin yang sudah didapat tidak berubah.</p>}
+    {children}
   </fieldset>;
 }
 
 /** What staff see of a flag task's setup on its page; the solves are listed below it. */
-export function FlagSummary({ task, flag }: { task: { maxPoints?: number; minPoints?: number; decrement?: number }; flag: string | null }) {
+export function FlagSummary({ task, flag, tutorial }: { task: { maxPoints?: number; minPoints?: number; decrement?: number }; flag: string | null; tutorial?: FlagTutorial | null }) {
   return <section className="dash-flag-summary" aria-labelledby="flag-summary-title">
     <div className="app-section-heading"><div><p className="eyebrow">KHUSUS ADMIN</p><h2 id="flag-summary-title">Flag dan poin</h2></div></div>
     <dl className="dash-flag-facts">
       <div><dt>Flag</dt><dd><code className="dash-flag-code">{flag}</code></dd></div>
-      <div><dt>Poin</dt><dd>{flagPreview(flagPointsOf(task))}</dd></div>
+      <div><dt>Poin</dt><dd>{flagPreview(flagPointsOf(task), Boolean(tutorial))}</dd></div>
+      {tutorial && <div><dt>Tutorial</dt><dd><details className="dash-tutorial-staff"><summary>Lihat tutorial</summary><RichTextView json={tutorial.doc} text={tutorial.text} /></details></dd></div>}
     </dl>
     <p className="app-small">Member tidak pernah menerima flag ini. Mereka mengirim tebakan, dan situs yang mencocokkannya.</p>
   </section>;
@@ -79,7 +96,12 @@ export function SolveBadge({ points }: { points: number | null }) {
     : <span className="app-status dash-status" data-status="scored">Terpecahkan · {number.format(points)} poin</span>;
 }
 
-export type Challenge = NonNullable<NonNullable<FunctionReturnType<typeof api.assignments.get>>["challenge"]>;
+type Summary = NonNullable<NonNullable<FunctionReturnType<typeof api.assignments.get>>["challenge"]>;
+/** The tutorial fields (#970) come from gdgoc-api; a server from before them sends none, as for a task without a tutorial. */
+export type Challenge = Omit<Summary, "mine"> & {
+  mine: (NonNullable<Summary["mine"]> & { withTutorial?: boolean }) | null;
+  tutorial?: { cost: number; opened: boolean; text: string | null; doc: string | null } | null;
+};
 export type SubmitFlag = (flag: string) => Promise<FunctionReturnType<typeof api.assignments.submitFlag>>;
 type Feedback = { tone: "error" | "status"; text: string } | null;
 
@@ -127,12 +149,12 @@ export function MemberFlag({ challenge, open, closedText, onSubmit }: { challeng
   }
   const { mine, firstBlood } = challenge;
   return <>
-    <FlagStats challenge={challenge} />
+    <FlagStats challenge={challenge} member />
     {mine ? <section className="app-panel dash-result dash-flag-solved" aria-labelledby="solved-title">
       <p className="eyebrow">TERPECAHKAN</p>
       <h2 id="solved-title" tabIndex={-1} ref={solvedHeading}>{solvedHere ? "Flag-mu tepat!" : "Kamu sudah memecahkan tugas ini."}</h2>
       <p className="dash-score">{number.format(mine.points)}<small>poin</small></p>
-      <p className="app-small">Solver ke-{mine.order}{firstBlood?.you ? " · first blood" : ""} · {dateLabel(mine.solvedAt)}. Poinnya terkunci dan tidak berubah, meski poin tugas ini turun atau diubah.</p>
+      <p className="app-small">Solver ke-{mine.order}{firstBlood?.you ? " · first blood" : ""}{mine.withTutorial ? " · dengan tutorial" : ""} · {dateLabel(mine.solvedAt)}. Poinnya terkunci dan tidak berubah, meski poin tugas ini {challenge.tutorial && floorPlace(challenge) === null ? "" : "turun atau "}diubah.</p>
       <Link className="text-button" href="/dashboard/papan-skor#challenge">Lihat papan Challenge <Arrow /></Link>
     </section>
       : !open ? <section className="app-form-section dash-closed" aria-labelledby="closed-title"><h2 id="closed-title">Flag tidak diterima lagi.</h2><p>{closedText}</p></section>
@@ -151,14 +173,34 @@ export function MemberFlag({ challenge, open, closedText, onSubmit }: { challeng
   </>;
 }
 
+/** What goes with "Poin sekarang" and "First blood" on a task with a tutorial (#970). */
+function tutorialNotes(challenge: Challenge, member: boolean) {
+  const { mine, solves, firstBlood, tutorial } = challenge;
+  const { withTutorial, fixed, dropping } = optionsNow(challenge, solves);
+  const solving = member && !mine, paid = solving && tutorial!.opened;
+  const price = paid ? `sudah dikurangi ${number.format(tutorial!.cost)} karena tutorial` : `atau ${number.format(withTutorial)} dengan tutorial`;
+  return {
+    points: `Untuk ${fixed ? "setiap solver" : `solver ke-${number.format(solves + 1)}`}, ${price}.${solving && dropping ? " Terus turun sampai kamu memecahkannya." : ""}`,
+    blood: firstBlood ? firstBlood.you ? "Itu kamu!" : "Solver pertama tanpa tutorial."
+      : paid ? "Belum ada. Kamu sudah membuka tutorial, jadi tidak bisa mendapatkannya."
+      : solving ? "Belum ada. Jadilah yang pertama tanpa tutorial." : "Belum ada yang memecahkannya tanpa tutorial.",
+  };
+}
+
 /** Points now, solves and first blood, for members and staff alike. */
-export function FlagStats({ challenge }: { challenge: Challenge }) {
+export function FlagStats({ challenge, member = false }: { challenge: Challenge; member?: boolean }) {
   const { firstBlood } = challenge;
+  const notes = challenge.tutorial ? tutorialNotes(challenge, member) : null;
   return <dl className="dash-stats dash-flag-stats">
-    <div><dt>Poin sekarang</dt><dd>{number.format(challenge.pointsNow)}</dd><dd className="dash-flag-note">Untuk solver ke-{challenge.solves + 1}{challenge.pointsNow === challenge.minPoints && challenge.solves ? ", sudah minimum" : ""}.</dd></div>
+    <div><dt>Poin sekarang</dt><dd>{number.format(challenge.pointsNow)}</dd><dd className="dash-flag-note">{notes ? notes.points : <>Untuk solver ke-{challenge.solves + 1}{challenge.pointsNow === challenge.minPoints && challenge.solves ? ", sudah minimum" : ""}.</>}</dd></div>
     <div><dt>Solve</dt><dd>{number.format(challenge.solves)}</dd><dd className="dash-flag-note">Member yang sudah memecahkannya. Angka ini menyusul beberapa detik setelah ada solve baru.</dd></div>
-    <div><dt>First blood</dt><dd className="dash-flag-blood">{firstBlood?.name ?? "—"}</dd><dd className="dash-flag-note">{firstBlood?.you ? "Itu kamu!" : firstBlood ? "Solver pertama." : "Belum ada. Jadilah yang pertama."}</dd></div>
+    <div><dt>First blood</dt><dd className="dash-flag-blood">{firstBlood?.name ?? "—"}</dd><dd className="dash-flag-note">{notes ? notes.blood : firstBlood?.you ? "Itu kamu!" : firstBlood ? "Solver pertama." : "Belum ada. Jadilah yang pertama."}</dd></div>
   </dl>;
+}
+
+/** First blood skips tutorial solvers (#970); a server from before them sends neither field, and its first solver has it. */
+function solveNotes(row: { order: number; firstBlood?: boolean; withTutorial?: boolean }) {
+  return `${row.firstBlood ?? row.order === 1 ? "First blood · " : ""}${row.withTutorial ? "Dengan tutorial · " : ""}`;
 }
 
 const noFilters: ListSpec<Record<never, string>> = {};
@@ -189,7 +231,7 @@ export function FlagSolves({ id }: { id: Id<"assignments"> }) {
               <tbody>{data.rows.map((row) => <tr key={row.order}>
                 <td className="dash-board-rank"><span className="dash-rank" data-top={row.order === 1 ? 1 : undefined}>{row.order}</span></td>
                 <th scope="row"><span className="dash-board-player"><span className="dash-board-name">{row.name}</span>{row.inactive && <span className="app-status dash-status" data-status="missing">Nonaktif</span>}</span>
-                  <span className="dash-board-why">{row.order === 1 ? "First blood · " : ""}{row.wrong ? `${number.format(row.wrong)} flag salah sebelumnya` : "Tanpa flag salah"}</span>
+                  <span className="dash-board-why">{solveNotes(row)}{row.wrong ? `${number.format(row.wrong)} flag salah sebelumnya` : "Tanpa flag salah"}</span>
                   <span className="dash-board-when-inline">{dateLabel(row.solvedAt)}</span></th>
                 <td className="dash-board-score">{number.format(row.points)}</td>
                 <td className="dash-board-when">{dateLabel(row.solvedAt)}</td>

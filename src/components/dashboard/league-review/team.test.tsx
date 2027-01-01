@@ -99,6 +99,68 @@ describe("one team's documents for a reviewer", () => {
     expect(screen.getByRole("status").textContent).toBe("2 dokumen milik Bima Sakti diterima.");
   });
 
+  it("accepts every waiting document of the team after a confirmation that counts them, and leaves the asked-again and missing ones", async () => {
+    const user = userEvent.setup();
+    render(<LeagueReviewTeam code="K7M2Q9XA" />);
+    // Three documents wait: two of Bima's and one of Citra's. Citra's asked-again one (d4) and her missing one stay out.
+    // A row is active (J), so an A typed while the dialog is open would accept it, if the shortcuts were not held back.
+    await user.keyboard("j");
+    await user.click(screen.getByRole("button", { name: "Terima semua yang menunggu (3)" }));
+    const dialog = screen.getByRole("alertdialog", { name: "Terima semua dokumen yang menunggu?" });
+    expect(dialog.textContent).toContain("menerima 3 dokumen dari 2 anggota tim Garuda Works");
+    expect(dialog.textContent).toContain("Dokumen yang diminta ulang dan yang belum diunggah tidak diubah.");
+    // Cancelling sends nothing, and the shortcuts do not reach the rows behind the dialog.
+    await user.keyboard("a");
+    await user.click(within(dialog).getByRole("button", { name: "Batal" }));
+    expect(decide).not.toHaveBeenCalled();
+    expect(screen.queryByRole("alertdialog")).toBeNull();
+    await user.click(screen.getByRole("button", { name: "Terima semua yang menunggu (3)" }));
+    await user.click(screen.getByRole("button", { name: "Ya, terima 3 dokumen" }));
+    await waitFor(() => expect(decide).toHaveBeenCalledTimes(3));
+    expect(decide.mock.calls.map(([args]) => args)).toEqual([
+      { documentId: "d1", decision: "accepted" }, { documentId: "d3", decision: "accepted" }, { documentId: "d6", decision: "accepted" },
+    ]);
+    expect(acceptMember).not.toHaveBeenCalled();
+    await waitFor(() => expect(screen.getByRole("status").textContent).toBe("3 dokumen diterima."));
+    expect(screen.queryByRole("button", { name: /Terima semua yang menunggu/ })).toBeNull();
+    expect(screen.queryByRole("alertdialog")).toBeNull();
+    expect(within(member("Bima Sakti")).getAllByRole("listitem").map((item) => item.querySelector(".app-status")?.textContent)).toEqual(["Diterima", "Diterima", "Diterima"]);
+    expect(within(member("Citra Lestari")).getAllByRole("listitem").map((item) => item.querySelector(".app-status")?.textContent)).toEqual(["Diminta ulang", "Belum diunggah", "Diterima"]);
+    expect(reloaded).toHaveBeenCalled();
+  });
+
+  it("says how many went through when a document was replaced meanwhile, and leaves that one waiting", async () => {
+    const user = userEvent.setup();
+    const replaced = Object.assign(new Error("refused"), { data: { code: "NOT_FOUND", message: "Dokumen ini sudah diganti atau dihapus. Muat ulang antrean." } });
+    decide.mockImplementation(async (args) => { if ((args as { documentId: string }).documentId === "d3") throw replaced; return null; });
+    render(<LeagueReviewTeam code="K7M2Q9XA" />);
+    await user.click(screen.getByRole("button", { name: "Terima semua yang menunggu (3)" }));
+    await user.click(screen.getByRole("button", { name: "Ya, terima 3 dokumen" }));
+    await waitFor(() => expect(screen.getByRole("alert").textContent).toBe("2 dokumen diterima, 1 gagal: Dokumen ini sudah diganti atau dihapus. Muat ulang antrean. Yang gagal masih menunggu pemeriksaan; muat ulang halaman lalu periksa lagi."));
+    // The failure did not stop the rest: all three were tried, and the one that failed still waits and can be accepted again.
+    expect(decide).toHaveBeenCalledTimes(3);
+    expect(within(member("Bima Sakti")).getAllByRole("listitem").map((item) => item.querySelector(".app-status")?.textContent)).toEqual(["Diterima", "Diterima", "Menunggu pemeriksaan"]);
+    expect(screen.getByRole("button", { name: "Terima semua yang menunggu (1)" })).toBeTruthy();
+    expect(screen.getByRole("status").textContent).toBe("2 dokumen diterima, 1 gagal.");
+    decide.mockReset(); decide.mockImplementation(async () => null);
+  });
+
+  it("offers no team-wide accept for a reviewer's own team, a team that withdrew, or one with nothing waiting", () => {
+    team = teamData({ own: true });
+    render(<LeagueReviewTeam code="K7M2Q9XA" />);
+    expect(screen.queryByRole("button", { name: /Terima semua yang menunggu/ })).toBeNull();
+    cleanup();
+    team = teamData({ withdrawnAt: at });
+    render(<LeagueReviewTeam code="K7M2Q9XA" />);
+    expect(screen.queryByRole("button", { name: /Terima semua yang menunggu/ })).toBeNull();
+    cleanup();
+    const reviewed = teamData();
+    for (const person of (reviewed as { members: { documents: { file: { review: string } | null }[] }[] }).members) for (const item of person.documents) if (item.file) item.file.review = "accepted";
+    team = reviewed;
+    render(<LeagueReviewTeam code="K7M2Q9XA" />);
+    expect(screen.queryByRole("button", { name: /Terima semua yang menunggu/ })).toBeNull();
+  });
+
   it("moves with J and K, accepts with A, asks again with R, and previews with P", async () => {
     const user = userEvent.setup();
     render(<LeagueReviewTeam code="K7M2Q9XA" />);

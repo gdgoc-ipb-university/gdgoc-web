@@ -526,6 +526,22 @@ a.dash-file:hover { text-decoration: underline; text-underline-offset: 3px; }
 .dash-flag-row .button { flex-shrink: 0; }
 .dash-flag-solved .dash-score small { margin-left: 8px; }
 .dash-flag-solved .text-button { margin-top: 12px; }
+/* The tutorial (#970) sits under the flag form and stays quieter than it until it is opened. */
+.dash-tutorial { max-width: 860px; margin-block: 22px; padding: 20px 24px; border: 1px dashed #b9c4b3; }
+.dash-tutorial h2 { font-size: 17px; margin: 0 0 8px; }
+.dash-tutorial > p { max-width: 68ch; margin: 0 0 10px; font-size: 13px; line-height: 1.6; color: var(--muted); }
+.dash-tutorial > p.field-error { color: #b3261e; margin: 10px 0 0; }
+.dash-tutorial .button { margin-top: 4px; }
+.dash-tutorial-text { margin-top: 14px; }
+.dash-tutorial-options { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin: 0 0 16px; }
+.dash-tutorial-options > div { padding: 12px 14px; background: #f6f7f1; border: 1px solid var(--line); }
+.dash-tutorial-options dt { font-size: 12px; color: var(--muted); }
+.dash-tutorial-options dd { margin: 4px 0 0; font: 600 20px/1.2 var(--font-pixel), monospace; }
+.dash-tutorial-terms { margin: 0; padding-left: 1.2em; list-style: square; font-size: 14px; line-height: 1.6; }
+.dash-tutorial-field { min-width: 0; margin: 20px 0 0; }
+.dash-flag-facts .dash-tutorial-staff { margin: 0; padding: 0; border: 0; }
+.dash-tutorial-staff > summary { cursor: pointer; text-decoration: underline; text-underline-offset: 3px; }
+.dash-tutorial-staff > .rich-text { margin-top: 12px; }
 .dash-flag-solves { margin-top: 28px; max-width: 860px; }
 /* Papan skor's two boards (#240): a segmented switch above the Bogor Run period tabs. */
 .dash-game-tabs { display: inline-flex; gap: 0; margin-bottom: 22px; border: 1px solid var(--line); background: #fffefa; }

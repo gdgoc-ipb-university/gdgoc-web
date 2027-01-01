@@ -207,6 +207,7 @@ Each of `dashboard/` and `onboarding/` keeps its own `layout.tsx`, `error.tsx` a
 ### `src/lib/`: logic
 
 - `campus/`: the Three.js campus model and runtime.
+- `card-3d/`: the member card on its lanyard: how it swings, its geometry, and the scene.
 - `bogor-run/`: the game engine, shared with the server replay.
 - Domain modules (`assignment.ts`, `appreciation.ts`, `access-log.ts`, `onboarding.ts`, `cohort.ts`, `enrolment-import.ts`, `bevy-export.ts`, `league-team.ts` and `league-import.ts` (Tech League teams and the registration import), `member-card.ts`, `card-print.ts` and `card-sheet.ts` (bulk card printing), `gathering.ts`, `tech-support-request.ts`, `member-table.ts`, `rich-text.ts`), the public pages' content and structured data (`programs.ts`, the `/program` list, `tech-league.ts`, `catalyst.ts`, `member-intake.ts`, `about.ts`, `faq.ts`, `breadcrumb.ts`, with program dates in `schedule.ts`), `bot-api.ts` (the bot API's key check, rate limit and program events), and shared helpers (`chapter.ts` for the chapter year, `site.ts`, `community.ts`, `auth-client.ts`, `auth-server.ts`, `qr.ts`, which draws QR codes on the page, `png.ts`, which marks a PNG as 300 dpi, and `pdf.ts`, a small PDF writer for the card print file).
 - Tests sit beside the module as `*.test.ts` and run in the edge runtime.

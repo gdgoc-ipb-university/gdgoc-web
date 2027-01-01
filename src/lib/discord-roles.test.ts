@@ -55,6 +55,21 @@ describe("the roles a member should hold", () => {
   });
 });
 
+describe("Flag Hunter (#967)", () => {
+  const solver = { onboarded: true, active: true, tagConfirmed: false, flagHunter: true };
+
+  it("goes to active accounts that solved the Discord flag task, beside their other roles", () => {
+    expect(wantedRoleKeys(solver)).toEqual(["member", "verified", "flag-hunter"]);
+    expect(wantedRoleKeys({ ...solver, flagHunter: false })).toEqual(["member", "verified"]);
+    expect(wantedRoleKeys({ ...solver, active: false })).toEqual([]);
+  });
+
+  it("is a key DISCORD_ROLE_IDS takes, with a label for staff", () => {
+    expect(read(`flag-hunter=${memberRole}`)).toEqual({ map: { "flag-hunter": memberRole }, problem: null });
+    expect(discordRolesLabel(["flag-hunter", "member"])).toBe("Member · Flag Hunter");
+  });
+});
+
 describe("role changes", () => {
   const map = { member: memberRole, core: coreRole, technical: technicalRole };
   const handGiven = "1570999999999999999";

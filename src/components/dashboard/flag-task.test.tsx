@@ -283,7 +283,7 @@ describe("a flag task's tutorial (#970)", () => {
     return { onOpen, container, update: (value: Challenge) => rerender(view(value)) };
   };
   const stat = (name: string) => screen.getByText(name).parentElement!.textContent;
-  const block = () => screen.queryByRole("region", { name: "Baru pertama ikut CTF?" });
+  const block = () => screen.queryByRole("region", { name: "Butuh panduan langkah demi langkah?" });
 
   it("says what it costs now and until when, and opens only after the member confirms", async () => {
     const { onOpen, container, update } = page(at(10));

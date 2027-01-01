@@ -8,7 +8,7 @@ import { RichTextView } from "../rich-text-view";
 import { DashboardDialog, DialogContent, DialogFooter } from "./data-table";
 import { optionsNow, type Challenge } from "./flag-task";
 
-/** A flag task's optional tutorial for members new to CTF (#970): its price before, the text after. */
+/** A flag task's optional tutorial for members new to such tasks (#970): its price before, the text after. */
 
 const number = new Intl.NumberFormat("id-ID");
 
@@ -50,10 +50,10 @@ export function TutorialBlock({ challenge, open, onOpen }: { challenge: Challeng
   if (!solved && !open) return null;
   const now = optionsNow(challenge, challenge.solves);
   return <section className="dash-tutorial" aria-labelledby="tutorial-title">
-    <h2 id="tutorial-title">Baru pertama ikut CTF?</h2>
+    <h2 id="tutorial-title">Butuh panduan langkah demi langkah?</h2>
     {solved ? <p>Tugas ini punya tutorial. Kamu sudah memecahkannya, jadi kamu bisa membacanya gratis dan poinmu tidak berubah.</p>
       : <>
-        <p>Ada tutorial langkah demi langkah untuk tugas ini. Jika kamu membukanya, poinmu dikurangi {number.format(cost)} dan kamu tidak bisa mendapat first blood di tugas ini.</p>
+        <p>Tugas ini punya tutorial untuk menemukan flag, yaitu kode rahasia yang kamu kirim di atas. Jika kamu membukanya, poinmu dikurangi {number.format(cost)} dan kamu tidak bisa mendapat first blood di tugas ini.</p>
         <p>{now.text}{now.dropping && " Nilainya terus turun sampai kamu memecahkannya."}</p>
       </>}
     <button type="button" className="button button-quiet" data-write disabled={busy} onClick={() => { if (solved) void read(); else { setError(""); setAsking(true); } }}>{solved ? busy ? "Membuka…" : "Baca tutorial" : "Buka tutorial"}</button>

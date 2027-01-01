@@ -312,9 +312,9 @@ export function AssignmentForm({ initial, onSave, onCancel, creating, assignment
 function TutorialField({ value, error, disabled, onChange, focusRef }: { value: FlagInput; error?: string; disabled: boolean; onChange: (tutorial: string, tutorialDoc: string) => void; focusRef: RefObject<(() => void) | null> }) {
   const [seed] = useState(() => editorDoc(value.tutorialDoc, value.tutorial ?? ""));
   return <div className="app-field dash-tutorial-field"><span className="dash-label" id="tutorial-label">Tutorial <span className="app-small">(opsional)</span></span>
-    <p className="field-hint dash-hint-above" id="tutorial-hint">Langkah pengerjaan untuk member yang belum pernah ikut CTF. Member yang membukanya sebelum memecahkan tugas kehilangan 20% dari poin maksimal dan kesempatan first blood. Sebelum dibuka, mereka hanya tahu tutorialnya ada dan berapa biayanya. Kosongkan jika tidak perlu.</p>
+    <p className="field-hint dash-hint-above" id="tutorial-hint">Langkah pengerjaan untuk member yang belum pernah mengerjakan tugas seperti ini. Member yang membukanya sebelum memecahkan tugas kehilangan 20% dari poin maksimal dan kesempatan first blood. Sebelum dibuka, mereka hanya tahu tutorialnya ada dan berapa biayanya. Kosongkan jika tidak perlu.</p>
     <RichTextEditor id="tutorial" labelledBy="tutorial-label" describedBy={error ? "tutorial-hint tutorial-error" : "tutorial-hint"} initialDoc={seed} onChange={(doc) => onChange(richText(doc), JSON.stringify(doc))}
-      disabled={disabled} invalid={Boolean(error)} maxLength={flagLimits.tutorial} placeholder="Mulai dari apa itu flag, lalu satu langkah per baris." focusRef={focusRef} toolbarLabel="Format tutorial" />
+      disabled={disabled} invalid={Boolean(error)} maxLength={flagLimits.tutorial} placeholder="Jelaskan dulu bahwa flag adalah kode rahasia, lalu tulis satu langkah per baris." focusRef={focusRef} toolbarLabel="Format tutorial" />
     {error && <p className="field-error" id="tutorial-error">{error}</p>}</div>;
 }
 

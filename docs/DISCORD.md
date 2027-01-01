@@ -96,6 +96,7 @@ The site gives linked accounts Discord roles from what it knows about them and k
 | Verified | `verified` | Every active member who finished onboarding, the same accounts as Member (#630) |
 | Tech League | `league` | Anyone in a Tech League team this season (`leagueSeason`) that hasn't withdrawn, member or not |
 | TL · Software Development, TL · UI/UX, TL · Business Plan | `league-software`, `league-uiux`, `league-business` | The same, by the team's category |
+| Flag Hunter | `flag-hunter` | Every active account that solved the flag task `join-our-discord-server` (#967). Only gdgoc-api gives it: Convex doesn't read the solve, so never add this key to a Convex deployment |
 
 A tag a member chose themselves before #156, never confirmed, gives Member only. A participant who isn't a member gets the league roles only. A deactivated account holds no managed role. The rules are `wantedRoleKeys` in `src/lib/discord-roles.ts`; `discordRoles.roleFactsOf` reads the facts they take, which the bot API's status look-up reads too ([BOT_API.md](BOT_API.md)). The league roles open the private category channels set up in Discord by hand on 7 December 2026 (announcements and diskusi per category); the site creates no channel for them.
 
@@ -106,6 +107,7 @@ A tag a member chose themselves before #156, never confirmed, gives Member only.
 - staff set or confirm the community tag (`dashboard.setMemberType`);
 - staff deactivate the account, which takes every managed role away, or reactivate it, which gives them back (`dashboard.setActive`);
 - Tech League (#630): creating or joining a team (`league.create`, `league.join`); leaving, a captain's removal, a confirmed member withdrawal and account deletion, which all go through `league.removeRow`, including a team deleted with its last member; and, for every member of the team, a category change (`league.changeTrack`) and a confirmed team withdrawal (`leagueWithdrawals.decide`). A captain hand-over changes no role and asks for none;
+- a correct flag for the task `join-our-discord-server` (#967), under any slug the task has had. Other flag tasks change no role;
 - the link goes, by unlink or account deletion, which takes every managed role away (below).
 
 **How.** `discordRoles.sync`, a Convex action, reads the member's roles with [Get Guild Member](https://discord.com/developers/docs/resources/guild#get-guild-member), then gives or takes away only the managed roles that differ, removals first, one [Add](https://discord.com/developers/docs/resources/guild#add-guild-member-role) or [Remove Guild Member Role](https://discord.com/developers/docs/resources/guild#remove-guild-member-role) call each. It never sends the whole role list, so a role staff give by hand during a sync survives. The server's audit log shows each change with the reason "Sinkronisasi peran dari website GDGoC IPB". A run reads the member as they are when it starts, so two runs for one member never overlap: a change while one runs asks for one more run after it.
@@ -125,6 +127,10 @@ pnpm exec convex run discordRoles:preview '{"key":"league","roleId":"15706108277
 ```
 
 Expect `league` to list linked judges, mentors or staff given Tech League by hand, and `verified` linked accounts given Verified by hand that aren't active members who finished onboarding, such as a participant who isn't a member. Someone who never linked Discord keeps every role. Give them another role first, or accept that they lose it, then add the key.
+
+**A new key needs its code first.** A key the running code doesn't know turns the whole map off, so every role stops syncing. Release the code to the API and its worker before adding the key to `DISCORD_ROLE_IDS`, and take the key out before rolling back to code without it.
+
+On gdgoc-api the preview is `bun tools/discord-preview.ts <key> <roleId>`, and a new `DISCORD_ROLE_IDS` applies when the API and the worker restart.
 
 **Changing the map.** A new `DISCORD_ROLE_IDS` applies at once, and each member's roles follow at their next sync, at the latest the next reconcile. A role taken out of the map stays on the members who hold it, since the site no longer touches it: remove it in Discord by hand if it should go. A malformed value turns the whole sync off rather than managing some roles by a guess, and staff pages say why.
 

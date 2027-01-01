@@ -9,6 +9,7 @@ import { EditAssignmentPage, NewAssignmentPage } from "./assignments";
 import { AssignmentDetail } from "./assignment-detail";
 import { ViewerContext, type DashboardViewer } from "./viewer";
 import { MemberFlag, type Challenge, type SubmitFlag } from "./flag-task";
+import { TutorialBlock } from "./flag-tutorial";
 import { keysFor } from "./viewer.testing";
 
 // Flag tasks (#240), and turning the deadline off for either kind (#276), in Kelola tugas against a fake Convex.
@@ -270,5 +271,112 @@ describe("a flag task for members", () => {
     expect(stat("Poin sekarang")).toBe("Poin sekarang20Untuk solver ke-13, sudah minimum.");
     expect(screen.getByRole("region", { name: "Flag tidak diterima lagi." }).textContent).toContain("Tenggatnya sudah lewat.");
     expect(screen.queryByRole("button", { name: "Kirim flag" })).toBeNull();
+  });
+});
+
+describe("a flag task's tutorial (#970)", () => {
+  const offer = { cost: 20, opened: false, text: null, doc: null };
+  const at = (solves: number, extra: Partial<Challenge> = {}): Challenge => ({ maxPoints: 100, minPoints: 50, decrement: 1, pointsNow: Math.max(50, 100 - solves), solves, firstBlood: null, mine: null, nextTryAt: null, tutorial: offer, ...extra });
+  const page = (challenge: Challenge, onOpen = vi.fn(async () => ({ text: "Langkah pertama.", doc: null })), open = true) => {
+    const view = (value: Challenge) => <><MemberFlag challenge={value} open={open} closedText="Tugas ini sudah ditutup." onSubmit={vi.fn()} /><TutorialBlock challenge={value} open={open} onOpen={onOpen} /></>;
+    const { rerender, container } = render(view(challenge));
+    return { onOpen, container, update: (value: Challenge) => rerender(view(value)) };
+  };
+  const stat = (name: string) => screen.getByText(name).parentElement!.textContent;
+  const block = () => screen.queryByRole("region", { name: "Baru pertama ikut CTF?" });
+
+  it("says what it costs now and until when, and opens only after the member confirms", async () => {
+    const { onOpen, container, update } = page(at(10));
+    expect(stat("Poin sekarang")).toBe("Poin sekarang90Untuk solver ke-11, atau 70 dengan tutorial. Terus turun sampai kamu memecahkannya.");
+    expect(block()!.textContent).toContain("Sekarang: 90 poin, atau 70 poin dengan tutorial. Nilainya terus turun sampai kamu memecahkannya.");
+    await accessible(container);
+    await userEvent.click(screen.getByRole("button", { name: "Buka tutorial" }));
+    const dialog = screen.getByRole("alertdialog", { name: "Buka tutorial?" });
+    for (const text of ["mengurangi 20 poin", "Tanpa tutorial, sekarang90 poin", "Dengan tutorial, sekarang70 poin", "terus turun", "tidak bisa lagi mendapat first blood", "tidak bisa dibatalkan"]) expect(dialog.textContent).toContain(text);
+    await accessible(dialog);
+    await userEvent.click(within(dialog).getByRole("button", { name: "Batal" }));
+    expect(onOpen).not.toHaveBeenCalled();
+    await userEvent.click(screen.getByRole("button", { name: "Buka tutorial" }));
+    await userEvent.click(screen.getByRole("button", { name: "Ya, buka tutorial" }));
+    expect(onOpen).toHaveBeenCalledTimes(1);
+    expect(screen.queryByRole("alertdialog")).toBeNull();
+    update(at(10, { pointsNow: 70, tutorial: { ...offer, opened: true, text: "Langkah pertama." } }));
+    expect(screen.getByRole("region", { name: "Tutorial" }).textContent).toContain("Langkah pertama.");
+    expect(document.activeElement).toBe(screen.getByRole("heading", { name: "Tutorial" }));
+    expect(stat("Poin sekarang")).toBe("Poin sekarang70Untuk solver ke-11, sudah dikurangi 20 karena tutorial. Terus turun sampai kamu memecahkannya.");
+    expect(stat("First blood")).toContain("tidak bisa mendapatkannya");
+  });
+
+  it("keeps the dialog open with the reason when opening fails", async () => {
+    page(at(0), vi.fn(async () => { throw Object.assign(new Error("Tugas ini sudah ditutup."), { data: { code: "CLOSED", message: "Tugas ini sudah ditutup." } }); }));
+    await userEvent.click(screen.getByRole("button", { name: "Buka tutorial" }));
+    await userEvent.click(screen.getByRole("button", { name: "Ya, buka tutorial" }));
+    expect(within(screen.getByRole("alertdialog")).getByRole("alert").textContent).toBe("Tugas ini sudah ditutup.");
+  });
+
+  it.each([["fixed points", { maxPoints: 100, minPoints: 100, decrement: 0, pointsNow: 100 }, "100 poin, atau 80 poin dengan tutorial."], ["the floor", { solves: 60, pointsNow: 50 }, "Sekarang: 50 poin, atau 30 poin dengan tutorial."]])("doesn't say the value drops at %s", async (_, extra, text) => {
+    page(at(3, extra));
+    expect(block()!.textContent).toContain(text);
+    await userEvent.click(screen.getByRole("button", { name: "Buka tutorial" }));
+    expect(document.body.textContent).not.toMatch(/turun/);
+  });
+
+  it("is free for a solver, without the dialog, also once the task is closed", async () => {
+    const { onOpen } = page(at(1, { mine: { points: 100, order: 1, solvedAt: 1 } }), undefined, false);
+    expect(block()!.textContent).toContain("gratis");
+    await userEvent.click(screen.getByRole("button", { name: "Baca tutorial" }));
+    expect(onOpen).toHaveBeenCalledTimes(1);
+    expect(screen.getByRole("region", { name: "Tutorial" }).textContent).toContain("Langkah pertama.");
+  });
+
+  it("is absent on a closed unsolved task, a task without one, and a server from before tutorials", () => {
+    for (const [challenge, open] of [[at(1), false], [at(1, { tutorial: null }), true], [at(1, { tutorial: undefined }), true]] as const) {
+      page(challenge, undefined, open);
+      expect(block()).toBeNull();
+      if (open) expect(stat("Poin sekarang")).toBe("Poin sekarang99Untuk solver ke-2.");
+      cleanup();
+    }
+  });
+
+  it("marks first blood and tutorial solves in the staff list", () => {
+    results.set(JSON.stringify({ id: "a1", search: "", page: 1, pageSize: 25 }), { rows: [{ ...solved[0], withTutorial: true, firstBlood: false }, { ...solved[1], withTutorial: false, firstBlood: true }], total: 2, page: 1, pageSize: 25, pageCount: 1, solved: 2, wrong: 2, wrongMembers: 1 });
+    detail = { ...staffDetail, tutorial: { text: "Langkah pertama.", doc: null } };
+    show(<AssignmentDetail id="join-discord" />);
+    expect(screen.getAllByRole("row").slice(1).map((row) => row.querySelector(".dash-board-why")?.textContent)).toEqual(["Dengan tutorial · 2 flag salah sebelumnya", "First blood · Tanpa flag salah"]);
+    const summary = screen.getByRole("region", { name: "Flag dan poin" }).textContent;
+    expect(summary).toContain("Dengan tutorial, solver ke-1: 80");
+    expect(summary).toContain("Langkah pertama.");
+  });
+
+  const tutorial = () => screen.queryByRole("textbox", { name: /^Tutorial/ });
+  const sentFlag = () => (update.mock.calls[0] as unknown as [{ values: { flag: object } }])[0].values.flag;
+  const save = () => userEvent.click(screen.getByRole("button", { name: "Simpan perubahan" }));
+
+  it("is written in Kelola tugas, where the preview then shows both values", async () => {
+    detail = { ...staffDetail, tutorial: null, challenge: at(1, { maxPoints: 100, minPoints: 20, decrement: 10 }) };
+    show(<EditAssignmentPage id="join-discord" />);
+    expect(screen.queryByText(/Dengan tutorial, solver/)).toBeNull();
+    await userEvent.type(tutorial()!, "Buka situsnya.");
+    expect(screen.getByText(/Dengan tutorial, solver ke-1: 80, .*Sekarang: 90 poin, atau 70 poin dengan tutorial\. Nilainya terus turun/)).toBeTruthy();
+    await userEvent.clear(field("Poin minimal")); await userEvent.type(field("Poin minimal"), "100");
+    await userEvent.clear(field("Turun per solve")); await userEvent.type(field("Turun per solve"), "0");
+    expect(screen.getByText("Setiap solver mendapat 100 poin, atau 80 poin dengan tutorial.")).toBeTruthy();
+    await save();
+    expect(sentFlag()).toMatchObject({ tutorial: "Buka situsnya.", tutorialDoc: expect.stringContaining("Buka situsnya.") });
+  });
+
+  it("opens with the stored tutorial, and has no field against a server from before tutorials", async () => {
+    detail = { ...staffDetail, tutorial: { text: "Langkah pertama.", doc: null } };
+    show(<EditAssignmentPage id="join-discord" />);
+    expect((tutorial() as HTMLTextAreaElement).value).toBe("Langkah pertama.");
+    await userEvent.clear(tutorial()!);
+    await save();
+    expect(sentFlag()).toMatchObject({ tutorial: "" });
+    cleanup(); update.mockClear();
+    detail = staffDetail;
+    show(<EditAssignmentPage id="join-discord" />);
+    expect(tutorial()).toBeNull();
+    await save();
+    expect(sentFlag()).not.toHaveProperty("tutorial");
   });
 });

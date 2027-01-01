@@ -2,14 +2,14 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useRef, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent, type RefObject } from "react";
 import { useMutation, useQuery } from "@/lib/backend/hooks";
 import { api } from "@/lib/backend/api";
 import type { Doc, Id } from "../../../convex/_generated/dataModel";
 import { assignmentAudience, assignmentLimits, assignmentListFilterLabels, assignmentListFilters, assignmentMaxScore, assignmentPath, audienceGroups, audienceLabels, defaultAudience, defaultMaxScore, maxSlugLength, memberTaskTabLabels, memberTaskTabs, normalizeAssignment, rubricTotal, slugify, toJakartaInput, validateAssignment, type AssignmentListFilter, type AssignmentErrors, type AssignmentValues, type AudienceGroup, type RubricInput } from "@/lib/assignment";
 import { readableError } from "@/lib/draft-session";
 import { editorDoc, richText, type RichDoc } from "@/lib/rich-text";
-import { defaultFlagInput, normalizeFlag, validateFlag, type FlagErrors, type FlagInput } from "@/lib/flag-task";
+import { defaultFlagInput, flagLimits, normalizeFlag, validateFlag, type FlagErrors, type FlagInput } from "@/lib/flag-task";
 import type { CohortRole } from "@/lib/cohort";
 import { LoadingPanel } from "../appreciation/shared";
 import { Arrow, PixelSpark } from "../icons";
@@ -18,6 +18,7 @@ import { can, useDashboardViewer } from "./viewer";
 import { Pagination, useKeptResult } from "./data-table";
 import { ListEmpty, ListSearch, StateTabs, useListParams, useServerPage } from "./list-tools";
 import { NoAccess } from "./no-access";
+import type { Detail } from "./assignment-detail";
 import { FlagBadge, FlagFields, KindSwitch, SolveBadge, flagFields } from "./flag-task";
 import { PixelIcon } from "../pixel-icons";
 import { Select } from "../select";
@@ -156,7 +157,7 @@ function assignmentInput(values: AssignmentValues) {
   return { ...values, cohortId: values.cohortId as Id<"cohorts"> | null | undefined };
 }
 
-export function AssignmentForm({ initial, onSave, onCancel, creating, assignmentId }: { initial: AssignmentValues; onSave: SaveAssignment; onCancel: () => void; creating: boolean; assignmentId?: Id<"assignments"> }) {
+export function AssignmentForm({ initial, onSave, onCancel, creating, assignmentId, solves, tutorial = true }: { initial: AssignmentValues; onSave: SaveAssignment; onCancel: () => void; creating: boolean; assignmentId?: Id<"assignments">; solves?: number; tutorial?: boolean }) {
   const [values, setValues] = useState(initial);
   // The slug follows the title until someone edits it by hand.
   const [slugEdited, setSlugEdited] = useState(!creating);
@@ -167,6 +168,7 @@ export function AssignmentForm({ initial, onSave, onCancel, creating, assignment
   const [isFlag, setIsFlag] = useState(Boolean(initial.flag));
   const [flag, setFlag] = useState<FlagInput>(initial.flag ?? defaultFlagInput);
   const [flagErrors, setFlagErrors] = useState<FlagErrors>({});
+  const focusTutorial = useRef<(() => void) | null>(null);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const titleField = useRef<HTMLInputElement>(null);
@@ -223,6 +225,10 @@ export function AssignmentForm({ initial, onSave, onCancel, creating, assignment
     setFlag((current) => ({ ...current, [field]: value }));
     setFlagErrors((current) => ({ ...current, [field]: undefined }));
   }
+  function updateTutorial(tutorial: string, tutorialDoc: string) {
+    setFlag((current) => ({ ...current, tutorial, tutorialDoc }));
+    setFlagErrors((current) => ({ ...current, tutorial: undefined }));
+  }
   async function save(publish: boolean) {
     const found = validateAssignment(values);
     const foundFlag = isFlag ? validateFlag(flag) : {};
@@ -232,6 +238,7 @@ export function AssignmentForm({ initial, onSave, onCancel, creating, assignment
     if (first) { ({ title: titleField, dueAt: dueField, maxScore: maxScoreField, audience: audienceField, cohortRoles: rolesField })[first].current?.focus(); return; }
     const firstFlag = flagFields.find((field) => foundFlag[field]);
     if (firstFlag) { document.getElementById(firstFlag)?.focus(); return; }
+    if (foundFlag.tutorial) { focusTutorial.current?.(); return; }
     setBusy(true);
     try { await onSave({ ...normalizeAssignment(values), flag: isFlag ? normalizeFlag(flag) : undefined }, publish); }
     catch (cause) { setError(readableError(cause)); setBusy(false); }
@@ -279,7 +286,9 @@ export function AssignmentForm({ initial, onSave, onCancel, creating, assignment
         <p className="field-hint" id="due-hint" aria-live="polite">{dueHint}</p>{errors.dueAt && <p className="field-error" id="dueAt-error">{errors.dueAt}</p>}</div>
       {!isFlag && <div className="app-field dash-score-field"><label htmlFor="maxScore">Nilai maksimal</label><input id="maxScore" ref={maxScoreField} type="number" inputMode="numeric" min={1} max={assignmentLimits.maxScore} step={1} value={rubric.length ? (rubricSum === null ? "" : String(rubricSum)) : values.maxScore} readOnly={rubric.length > 0} onChange={(event) => update("maxScore", event.target.value)} aria-invalid={Boolean(errors.maxScore)} aria-describedby={described("maxScore", "max-score-hint")} /><p className="field-hint" id="max-score-hint">{rubric.length ? "Mengikuti jumlah poin rubrik di bawah." : `Nilai kiriman diberikan dari 0 sampai angka ini. Biarkan ${defaultMaxScore} jika tidak yakin.`}</p>{errors.maxScore && <p className="field-error" id="maxScore-error">{errors.maxScore}</p>}</div>}
       </div>
-      {isFlag ? <FlagFields value={flag} errors={flagErrors} editing={!creating} onChange={updateFlag} /> : <fieldset className="dash-rubric-editor" aria-describedby={described("rubric", "rubric-hint")}>
+      {isFlag ? <FlagFields value={flag} errors={flagErrors} editing={!creating} solves={solves} onChange={updateFlag}>
+        {tutorial && <TutorialField value={flag} error={flagErrors.tutorial} disabled={busy} onChange={updateTutorial} focusRef={focusTutorial} />}
+      </FlagFields> : <fieldset className="dash-rubric-editor" aria-describedby={described("rubric", "rubric-hint")}>
         <legend>Rubrik <span className="app-small">(opsional)</span></legend>
         <p className="field-hint" id="rubric-hint">Pecah penilaian menjadi kriteria dengan poin maksimal masing-masing. Peninjau mengisi poin per kriteria dan totalnya menjadi nilai. Member melihat kriterianya di halaman tugas.</p>
         {rubric.length > 0 && <ol className="dash-rubric-rows">{rubric.map((criterion, index) => <li key={index} className="dash-rubric-row">
@@ -297,6 +306,16 @@ export function AssignmentForm({ initial, onSave, onCancel, creating, assignment
         : <button className="button button-blue" type="submit" value="save">{busy ? "Menyimpan…" : "Simpan perubahan"}</button>}
     </div>
   </fieldset></form>;
+}
+
+/** A flag task's optional tutorial (#970), in the instructions' editor. */
+function TutorialField({ value, error, disabled, onChange, focusRef }: { value: FlagInput; error?: string; disabled: boolean; onChange: (tutorial: string, tutorialDoc: string) => void; focusRef: RefObject<(() => void) | null> }) {
+  const [seed] = useState(() => editorDoc(value.tutorialDoc, value.tutorial ?? ""));
+  return <div className="app-field dash-tutorial-field"><span className="dash-label" id="tutorial-label">Tutorial <span className="app-small">(opsional)</span></span>
+    <p className="field-hint dash-hint-above" id="tutorial-hint">Langkah pengerjaan untuk member yang belum pernah ikut CTF. Member yang membukanya sebelum memecahkan tugas kehilangan 20% dari poin maksimal dan kesempatan first blood. Sebelum dibuka, mereka hanya tahu tutorialnya ada dan berapa biayanya. Kosongkan jika tidak perlu.</p>
+    <RichTextEditor id="tutorial" labelledBy="tutorial-label" describedBy={error ? "tutorial-hint tutorial-error" : "tutorial-hint"} initialDoc={seed} onChange={(doc) => onChange(richText(doc), JSON.stringify(doc))}
+      disabled={disabled} invalid={Boolean(error)} maxLength={flagLimits.tutorial} placeholder="Mulai dari apa itu flag, lalu satu langkah per baris." focusRef={focusRef} toolbarLabel="Format tutorial" />
+    {error && <p className="field-error" id="tutorial-error">{error}</p>}</div>;
 }
 
 export function NewAssignmentPage() {
@@ -319,16 +338,16 @@ export function NewAssignmentPage() {
 export function EditAssignmentPage({ id }: { id: string }) {
   const viewer = useDashboardViewer();
   const router = useRouter();
-  const data = useQuery(api.assignments.get, can(viewer, "assignments.manage") ? { id } : "skip");
+  const data: Detail | null | undefined = useQuery(api.assignments.get, can(viewer, "assignments.manage") ? { id } : "skip");
   const slug = data?.assignment.slug;
   useEffect(() => { if (slug && slug !== id) router.replace(`/dashboard/tugas/${slug}/ubah`); }, [slug, id, router]);
   if (!can(viewer, "assignments.manage")) return <NoAccess permission="assignments.manage" />;
   if (data === undefined) return <LoadingPanel label="Memuat tugas…" />;
   if (!data) return <MissingAssignment />;
-  return <EditAssignment assignment={data.assignment} cohortRoles={data.cohort?.roles ?? []} flag={data.flag} />;
+  return <EditAssignment assignment={data.assignment} cohortRoles={data.cohort?.roles ?? []} flag={data.flag} tutorial={data.tutorial} solves={data.challenge?.solves} />;
 }
 
-function EditAssignment({ assignment, cohortRoles, flag }: { assignment: Doc<"assignments">; cohortRoles: CohortRole[]; flag: string | null }) {
+function EditAssignment({ assignment, cohortRoles, flag, tutorial, solves }: { assignment: Doc<"assignments">; cohortRoles: CohortRole[]; flag: string | null; tutorial: Detail["tutorial"]; solves?: number }) {
   const router = useRouter();
   const update = useMutation(api.assignments.update);
   const [initial] = useState<AssignmentValues>(() => ({
@@ -339,13 +358,14 @@ function EditAssignment({ assignment, cohortRoles, flag }: { assignment: Doc<"as
     audience: assignmentAudience(assignment),
     // Stored without roles means every role, which the form shows ticked.
     cohortId: assignment.cohortId ?? null, cohortRoles: assignment.cohortRoles?.length ? assignment.cohortRoles : cohortRoles.map((role) => role.key),
-    flag: assignment.kind === "flag" ? { flag: flag ?? "", maxPoints: String(assignment.maxPoints ?? 0), minPoints: String(assignment.minPoints ?? 0), decrement: String(assignment.decrement ?? 0) } : undefined,
+    flag: assignment.kind === "flag" ? { flag: flag ?? "", maxPoints: String(assignment.maxPoints ?? 0), minPoints: String(assignment.minPoints ?? 0), decrement: String(assignment.decrement ?? 0), ...(tutorial ? { tutorial: tutorial.text, tutorialDoc: tutorial.doc ?? undefined } : {}) } : undefined,
   }));
   const back = assignmentPath(assignment);
   return <>
     <Breadcrumbs trail={[{ label: "Kelola tugas", href: "/dashboard/tugas" }, { label: assignment.title, href: back }, { label: "Ubah tugas" }]} />
     <div className="dash-intro"><h1>Ubah tugas.</h1><p>Perubahan langsung terlihat oleh member. Mengubah tenggat juga memperbarui tanda terlambat pada kiriman. Member yang dikeluarkan dari sasaran tidak lagi melihat tugas ini, tetapi kirimannya tetap tersimpan.</p></div>
-    <AssignmentForm creating={false} assignmentId={assignment._id} initial={initial} onCancel={() => router.push(back)} onSave={async (values) => {
+    {/* A server from before tutorials (#970) sends none and would refuse one, so its form leaves the field out. */}
+    <AssignmentForm creating={false} solves={solves} tutorial={tutorial !== undefined} assignmentId={assignment._id} initial={initial} onCancel={() => router.push(back)} onSave={async (values) => {
       const slug = await update({ id: assignment._id, revision: assignment.revision, values: assignmentInput(values) });
       router.push(`/dashboard/tugas/${slug ?? values.slug}`);
     }} />

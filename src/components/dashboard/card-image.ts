@@ -11,6 +11,10 @@ export type CardImage = {
   memberType: MemberType | null; division: string | null; url: string;
 };
 
+/** A card as the 3D card shows it: no `url` on a blocked card, so its back can only draw the notice. */
+export type CardFaceImage = Omit<CardImage, "url"> & { url: string | null };
+export type DrawCardFaces = (card: CardFaceImage) => Promise<{ front: HTMLCanvasElement; back: HTMLCanvasElement }>;
+
 /**
  * One sheet for the printer (#142): front and back at CR80 trim size, 638 × 1011 px at 300 dpi each, side by side
  * 10 mm apart on a 5 mm margin, with crop marks outside the trim and a line of text below the marks.
@@ -25,6 +29,9 @@ export const sheetSize = { width: sheet.margin * 2 + cr80.width * 2 + sheet.gap,
 export function qrPlacement(modules: number, size = 300) {
   return { size, edges: Array.from({ length: modules + 1 }, (_, index) => Math.round(index * size / modules)) };
 }
+
+/** What the back of a blocked card says on its plate in place of the QR. */
+export const blockedNotice = ["Kartu diblokir", "QR kartu ini", "tidak berlaku."];
 
 const ink = "#172d43", muted = "#596775", paper = "#faf9f2", line = "#d9dfd7";
 /** VCR OSD Mono at Figma's automatic line height, its ascent plus descent. */
@@ -81,7 +88,7 @@ async function loadAssets() {
  * Card" page at 1:1. The faces' text, art and strip match the web; the punch slot stays empty, as on the printed card.
  * `front` and `back` draw one side with its trim at the context's origin.
  */
-function painter(g: CanvasRenderingContext2D, card: CardImage, { art, fonts }: { art: Art; fonts: Fonts }, photo: HTMLImageElement | null) {
+function painter(g: CanvasRenderingContext2D, card: CardFaceImage, { art, fonts }: { art: Art; fonts: Fonts }, photo: HTMLImageElement | null) {
   const { pixel, vcr, space, body, mono } = fonts;
   g.imageSmoothingEnabled = false;
   const draw = (name: keyof typeof passArt, x: number, y: number, width: number) => g.drawImage(art[name], x, y, width, width * passArt[name].height / passArt[name].width);
@@ -167,11 +174,16 @@ function painter(g: CanvasRenderingContext2D, card: CardImage, { art, fonts }: {
     // whole pixel.
     g.fillStyle = ink; g.fillRect(158, layout.plate, 322, 322);
     g.fillStyle = "#fff"; g.fillRect(161, layout.plate + 3, 316, 316);
-    const matrix = qrMatrix(card.url), { edges } = qrPlacement(matrix.length), qx = 169, qy = layout.plate + 11;
-    g.fillStyle = "#000";
-    matrix.forEach((cells, my) => cells.forEach((dark, mx) => {
-      if (dark) g.fillRect(qx + edges[mx], qy + edges[my], edges[mx + 1] - edges[mx], edges[my + 1] - edges[my]);
-    }));
+    if (card.url === null) {
+      g.fillStyle = "#fdf0ee"; g.fillRect(161, layout.plate + 3, 316, 316);
+      blockedNotice.forEach((lineText, index) => text(lineText, mid, layout.plate + 102 + index * 44, 44, `${index ? 400 : 600} ${index ? 22 : 30}px ${body}`, ink));
+    } else {
+      const matrix = qrMatrix(card.url), { edges } = qrPlacement(matrix.length), qx = 169, qy = layout.plate + 11;
+      g.fillStyle = "#000";
+      matrix.forEach((cells, my) => cells.forEach((dark, mx) => {
+        if (dark) g.fillRect(qx + edges[mx], qy + edges[my], edges[mx + 1] - edges[mx], edges[my + 1] - edges[my]);
+      }));
+    }
     text(card.number.toUpperCase(), mid, layout.number, 42 * vcrLine, `400 42px ${vcr}`, ink, 42 * .06, 42 * .08);
     let y = layout.facts;
     // Campus, a 2 px rule, then validity, each with its icon, in a 520 px block.
@@ -263,5 +275,29 @@ export async function cardSideRenderer() {
     const photo = await loadPhoto(photoAt(card.photo, 400));
     const { front, back } = painter(g, card, assets, photo);
     return { front: side(front), back: side(back), photo: Boolean(photo) };
+  };
+}
+
+/**
+ * Draws the two faces of the 3D card (#980) with the same painter, each on its own canvas at `scale` times the trim.
+ * Fonts, art and the last photo are kept, so a replaced QR is drawn without waiting for the network.
+ */
+export async function cardFaceRenderer(scale: number): Promise<DrawCardFaces> {
+  const assets = await loadAssets();
+  let photo: { src: string | null; image: Promise<HTMLImageElement | null> } | null = null;
+  return async (card) => {
+    const src = photoAt(card.photo, 400);
+    if (photo?.src !== src) photo = { src, image: loadPhoto(src) };
+    const image = await photo.image;
+    const [front, back] = (["front", "back"] as const).map((side) => {
+      const canvas = document.createElement("canvas");
+      canvas.width = cr80.width * scale; canvas.height = cr80.height * scale;
+      const g = canvas.getContext("2d");
+      if (!g) throw new Error("canvas");
+      g.scale(scale, scale);
+      painter(g, card, assets, image)[side]();
+      return canvas;
+    });
+    return { front, back };
   };
 }

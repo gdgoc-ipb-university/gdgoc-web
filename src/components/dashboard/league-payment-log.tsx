@@ -1,8 +1,7 @@
 "use client";
 
 import { Fragment, useRef, useState, type RefObject } from "react";
-import type { FunctionReturnType } from "convex/server";
-import { api } from "@/lib/backend/api";
+import { api, type Answer } from "@/lib/backend/api";
 import type { Id } from "../../../convex/_generated/dataModel";
 import {
   logActorLabels, logDays, logEventText, logKindLabels, logKinds, logMethods, logProblemFilters, logProblemLabels, logSourceLabels, logStatusLabels, logStatuses,
@@ -20,8 +19,8 @@ import { STAFF_RELOAD_MS, useLoadedQuery } from "./loaded-query";
 import { FilterButton } from "./member-filters";
 
 type Filters = Omit<LogFilters, "search"> & { tab: StaffTab; view: LogView };
-type TeamRow = FunctionReturnType<typeof api.leaguePaymentLog.teams>["rows"][number];
-type EventRow = FunctionReturnType<typeof api.leaguePaymentLog.events>["rows"][number];
+type TeamRow = Answer<typeof api.leaguePaymentLog.teams>["rows"][number];
+type EventRow = Answer<typeof api.leaguePaymentLog.events>["rows"][number];
 
 // The page's `?tab=` is in the spec so the list's own links keep this tab open.
 const spec: ListSpec<Filters> = {

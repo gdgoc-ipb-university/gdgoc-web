@@ -3,7 +3,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import axe from "axe-core";
-import { getFunctionName, type FunctionReference } from "convex/server";
 import { apiError } from "@/lib/backend/api-error.stub";
 import { matchesSearch, pageOf } from "@/lib/list-params";
 import { LeagueWorks } from "./league-works";
@@ -41,8 +40,8 @@ function staffSubmissions(args: (typeof asked)[number]) {
 }
 const download = vi.fn<(args: { uploadId: string }) => Promise<string>>(async () => { throw apiError({ code: "NOT_FOUND", message: "Berkas tidak ditemukan." }); });
 vi.mock("@/lib/backend/hooks", () => ({
-  useQuery: (ref: FunctionReference<"query">, args: (typeof asked)[number]) => getFunctionName(ref) === "leagueSubmissions:staffSubmissions" ? staffSubmissions(args) : undefined,
-  useAction: () => download,
+  useQuery: (ref: string, args: (typeof asked)[number]) => ref === "leagueSubmissions:staffSubmissions" ? staffSubmissions(args) : undefined,
+  useMutation: () => download,
 }));
 // The page's lists load once (#471); here they read the same fake as `useQuery`, and `reloaded` records each reload.
 const { reloaded } = vi.hoisted(() => ({ reloaded: vi.fn() }));

@@ -2,7 +2,6 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { cleanup, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import axe from "axe-core";
-import { getFunctionName, type FunctionReference } from "convex/server";
 import { parseRichDoc } from "@/lib/rich-text";
 import { EditAssignmentPage, NewAssignmentPage } from "./assignments";
 import { AssignmentDetail } from "./assignment-detail";
@@ -37,8 +36,8 @@ const setReviewer = vi.fn(async () => null);
 const reviewerOptions = [{ ownerId: "u1", name: "Rania Putri", campus: "IPB University" }];
 vi.mock("@/lib/backend/uploads", () => ({ useAttachment: () => vi.fn() }));
 vi.mock("@/lib/backend/hooks", () => ({
-  useQuery: (ref: FunctionReference<"query">, args: unknown) => args === "skip" ? undefined : ({ "assignments:get": detail, "assignments:slugPreview": "landing-page", "cohorts:list": [], "assignments:submissions": submissionPage(), "assignments:reviewerOptions": reviewerOptions } as Record<string, unknown>)[getFunctionName(ref)],
-  useMutation: (ref: FunctionReference<"mutation">) => ({ "assignments:create": create, "assignments:update": update, "assignments:review": review, "assignments:requestRevision": requestRevision, "assignments:setReviewer": setReviewer } as Record<string, unknown>)[getFunctionName(ref)] ?? vi.fn(async () => null),
+  useQuery: (ref: string, args: unknown) => args === "skip" ? undefined : ({ "assignments:get": detail, "assignments:slugPreview": "landing-page", "cohorts:list": [], "assignments:submissions": submissionPage(), "assignments:reviewerOptions": reviewerOptions } as Record<string, unknown>)[ref],
+  useMutation: (ref: string) => ({ "assignments:create": create, "assignments:update": update, "assignments:review": review, "assignments:requestRevision": requestRevision, "assignments:setReviewer": setReviewer } as Record<string, unknown>)[ref] ?? vi.fn(async () => null),
   useBackend: () => ({}),
 }));
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn(), replace: vi.fn() }), usePathname: () => "/dashboard/tugas/landing-page", useSearchParams: () => new URLSearchParams() }));

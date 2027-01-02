@@ -1,7 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { cleanup, render, screen, within } from "@testing-library/react";
 import axe from "axe-core";
-import { getFunctionName, type FunctionReference } from "convex/server";
 import { DashboardOverview } from "./overview";
 import { ViewerContext, type DashboardViewer } from "./viewer";
 import { keysFor } from "./viewer.testing";
@@ -18,7 +17,7 @@ const hacker = {
 let mine: unknown[] = [];
 let assignments: unknown[] = [];
 vi.mock("@/lib/backend/hooks", () => ({
-  useQuery: (ref: FunctionReference<"query">) => ({ "cohorts:mine": mine, "assignments:list": assignments } as Record<string, unknown>)[getFunctionName(ref)],
+  useQuery: (ref: string) => ({ "cohorts:mine": mine, "assignments:list": assignments } as Record<string, unknown>)[ref],
   usePaginatedQuery: () => ({ status: "Exhausted", results: [], loadMore: () => {} }),
 }));
 

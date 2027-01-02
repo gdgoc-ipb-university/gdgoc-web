@@ -1,8 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import type { FunctionReturnType } from "convex/server";
-import type { api } from "@/lib/backend/api";
+import type { Answer, api } from "@/lib/backend/api";
 import { useNow } from "@/components/dashboard/shared";
 import { pesertaHref } from "@/lib/league-peserta";
 import { countdownLabel, wibLabel } from "@/lib/league-time";
@@ -16,7 +15,7 @@ import { GuidebookLinks } from "./links";
 import { PassPerforation } from "./peserta-pass-art";
 import { PixelArt } from "./pixel-art";
 
-type Mine = Extract<FunctionReturnType<typeof api.league.mine>, { eligible: true }>;
+type Mine = Extract<Answer<typeof api.league.mine>, { eligible: true }>;
 
 /** Where the next action is done: its own section, or its step on Status Tim. */
 function nextHref(step: Next["step"]) {

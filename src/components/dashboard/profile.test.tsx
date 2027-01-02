@@ -2,7 +2,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import axe from "axe-core";
-import { getFunctionName, type FunctionReference } from "convex/server";
 import { ProfilePage } from "./profile";
 import { ViewerContext, type DashboardViewer } from "./viewer";
 import type { Doc, Id } from "../../../convex/_generated/dataModel";
@@ -14,8 +13,8 @@ const profile: Doc<"memberProfiles"> = {
 };
 const mocks = vi.hoisted(() => ({ profile: null as unknown, updateProfile: vi.fn() }));
 vi.mock("@/lib/backend/hooks", () => ({
-  useQuery: (query: FunctionReference<"query">) => getFunctionName(query) === "members:profile" ? mocks.profile : [],
-  useMutation: (mutation: FunctionReference<"mutation">) => getFunctionName(mutation) === "members:updateProfile" ? mocks.updateProfile : vi.fn(async () => null),
+  useQuery: (query: string) => query === "members:profile" ? mocks.profile : [],
+  useMutation: (mutation: string) => mutation === "members:updateProfile" ? mocks.updateProfile : vi.fn(async () => null),
 }));
 beforeEach(() => {
   mocks.profile = profile;

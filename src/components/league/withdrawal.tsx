@@ -1,9 +1,8 @@
 "use client";
 
 import { useEffect, useRef, useState, type FormEvent } from "react";
-import { useAction, useMutation, useQuery } from "@/lib/backend/hooks";
-import type { FunctionReturnType } from "convex/server";
-import { api } from "@/lib/backend/api";
+import { useMutation, useQuery } from "@/lib/backend/hooks";
+import { api, type Answer } from "@/lib/backend/api";
 import type { Id } from "../../../convex/_generated/dataModel";
 import { Arrow } from "@/components/icons";
 import { readableError } from "@/lib/draft-session";
@@ -12,7 +11,7 @@ import { wibLabel } from "@/lib/league-time";
 import { captainRemoval, leagueWithdrawals, maxRefusalLength, noRefund, withdrawalLabels, withdrawalStatement, withdrawnLabel, type OwnWithdrawalKind, type WithdrawalKind } from "@/lib/league-withdrawal";
 import { putFile } from "@/lib/upload";
 
-export type Current = NonNullable<FunctionReturnType<typeof api.leagueWithdrawals.current>>;
+export type Current = NonNullable<Answer<typeof api.leagueWithdrawals.current>>;
 type Request = NonNullable<Current["member"]>;
 /** The member a captain is asking to remove (#672). */
 export type Removing = { id: Id<"leagueTeamMembers">; name: string };
@@ -103,7 +102,7 @@ function Waiting({ kind, request, member, captainReason }: { kind: WithdrawalKin
 
 /** Opens the statement through a signed link that lasts five minutes. */
 export function StatementDownload({ withdrawalId, label = "surat pernyataan" }: { withdrawalId: Id<"leagueWithdrawals">; label?: string }) {
-  const download = useAction(api.leagueWithdrawals.download);
+  const download = useMutation(api.leagueWithdrawals.download);
   const [error, setError] = useState("");
   async function open() {
     setError("");
@@ -119,8 +118,8 @@ export function StatementDownload({ withdrawalId, label = "surat pernyataan" }: 
  * before the request exists.
  */
 function WithdrawalForm({ kind, teamName, ready, onClose, member }: { kind: WithdrawalKind; teamName: string; ready: boolean; onClose: () => void; member?: Removing }) {
-  const request = useAction(api.leagueWithdrawals.request);
-  const confirm = useAction(api.leagueWithdrawals.confirm);
+  const request = useMutation(api.leagueWithdrawals.request);
+  const confirm = useMutation(api.leagueWithdrawals.confirm);
   const [file, setFile] = useState<File | null>(null);
   const [reason, setReason] = useState("");
   const reasonInput = useRef<HTMLTextAreaElement>(null);

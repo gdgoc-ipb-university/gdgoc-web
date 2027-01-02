@@ -3,8 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Button, Dialog, Heading, Modal, ModalOverlay } from "react-aria-components/Modal";
 import { useMutation, useQuery } from "@/lib/backend/hooks";
-import type { FunctionReturnType } from "convex/server";
-import { api } from "@/lib/backend/api";
+import { api, type Answer } from "@/lib/backend/api";
 import { communityLinks } from "@/lib/community";
 import { readableError } from "@/lib/draft-session";
 import { clockLabel, gatheringTimeLabel } from "@/lib/gathering";
@@ -18,7 +17,7 @@ import { CardStage } from "./card-stage";
 import { ConfirmDialog, Pagination, useKeptResult } from "./data-table";
 import { useListParams, useServerPage } from "./list-tools";
 
-type Card = NonNullable<FunctionReturnType<typeof api.cards.mine>>;
+type Card = NonNullable<Answer<typeof api.cards.mine>>;
 
 const cardUrl = (token: string) => `${siteUrl}${cardPath(token)}`;
 
@@ -125,7 +124,7 @@ function CheckInHistory() {
 
 export function MemberCardPage() {
   const ensure = useMutation(api.cards.ensure);
-  const card = useQuery(api.cards.mine);
+  const card = useQuery(api.cards.mine, {});
   const [error, setError] = useState("");
   useEffect(() => { ensure({}).catch((reason) => setError(readableError(reason))); }, [ensure]);
   const intro = <div className="dash-intro"><p className="eyebrow">AKUN</p><h1>Kartu anggota.</h1><p>Kartu untuk hadir di kegiatan GDGoC IPB, seperti rapat dan kumpul member. Event publik tetap memakai RSVP di Bevy.</p></div>;

@@ -3,8 +3,7 @@
 import Link from "next/link";
 import { useMemo, useRef, useState } from "react";
 import { useBackend, useMutation } from "@/lib/backend/hooks";
-import type { FunctionReturnType } from "convex/server";
-import { api } from "@/lib/backend/api";
+import { api, type Answer } from "@/lib/backend/api";
 import { readableError } from "@/lib/draft-session";
 import { importLimits, parseDelimited } from "@/lib/enrolment-import";
 import { NO_COLUMN, guessRegistrationColumns, planRegistrations, registrationBatch, type RegistrationColumns } from "@/lib/league-import";
@@ -28,8 +27,8 @@ import { can, useDashboardViewer } from "./viewer";
 
 export const techLeaguePath = "/dashboard/tech-league";
 
-type Row = FunctionReturnType<typeof api.leagueStaff.teams>["rows"][number];
-type Summary = FunctionReturnType<typeof api.leagueStaff.summary>;
+type Row = Answer<typeof api.leagueStaff.teams>["rows"][number];
+type Summary = Answer<typeof api.leagueStaff.summary>;
 type Filters = { tab: StaffTab; registration: RegistrationFilter; track: "all" | LeagueTrack; standing: StandingFilter };
 type List = ReturnType<typeof useListParams<Filters>>;
 const spec: ListSpec<Filters> = { tab: staffTabs, registration: registrationFilters, track: ["all", ...leagueTracks.map((track) => track.key)], standing: standingFilters };

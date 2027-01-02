@@ -3,7 +3,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import axe from "axe-core";
-import { getFunctionName, type FunctionReference } from "convex/server";
 import { withdrawalFilters } from "@/lib/league-staff";
 import { matchesSearch, pageOf } from "@/lib/list-params";
 import { LeagueWithdrawals } from "./league-withdrawals";
@@ -36,11 +35,10 @@ function staffList(args: Args) {
   return pages.get(key);
 }
 const calls: [string, unknown][] = [];
-const call = (ref: FunctionReference<"mutation" | "action">) => async (args: unknown) => { calls.push([getFunctionName(ref), args]); return getFunctionName(ref) === "leagueWithdrawals:download" ? "https://bucket.example/get" : null; };
+const call = (ref: string) => async (args: unknown) => { calls.push([ref, args]); return ref === "leagueWithdrawals:download" ? "https://bucket.example/get" : null; };
 vi.mock("@/lib/backend/hooks", () => ({
-  useQuery: (ref: FunctionReference<"query">, args: Args) => getFunctionName(ref) === "leagueWithdrawals:staffList" ? staffList(args) : undefined,
-  useMutation: (ref: FunctionReference<"mutation">) => call(ref),
-  useAction: (ref: FunctionReference<"action">) => call(ref),
+  useQuery: (ref: string, args: Args) => ref === "leagueWithdrawals:staffList" ? staffList(args) : undefined,
+  useMutation: (ref: string) => call(ref),
 }));
 // The page's lists load once (#471); here they read the same fake as `useQuery`, and `reloaded` records each reload.
 const { reloaded } = vi.hoisted(() => ({ reloaded: vi.fn() }));

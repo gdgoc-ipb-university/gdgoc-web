@@ -3,7 +3,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import axe from "axe-core";
-import { getFunctionName, type FunctionReference } from "convex/server";
 import { costLabel, GogoActivity, sumCounts } from "./activity";
 import type { Permission } from "@/lib/permissions";
 import { ViewerContext, type DashboardViewer } from "../viewer";
@@ -12,8 +11,8 @@ import { auditActor, auditSentence, GogoAudit } from "./audit";
 let results: Record<string, unknown> = {};
 const queried: unknown[] = [];
 vi.mock("@/lib/backend/hooks", () => ({
-  useQuery: (ref: FunctionReference<"query">, args: unknown) => { queried.push(args); return results[getFunctionName(ref)]; },
-  usePaginatedQuery: (ref: FunctionReference<"query">, args: unknown) => { queried.push(args); return { results: results[getFunctionName(ref)] ?? [], status: "Exhausted", loadMore: () => {} }; },
+  useQuery: (ref: string, args: unknown) => { queried.push(args); return results[ref]; },
+  usePaginatedQuery: (ref: string, args: unknown) => { queried.push(args); return { results: results[ref] ?? [], status: "Exhausted", loadMore: () => {} }; },
 }));
 // Next updates `useSearchParams` after pushState and replaceState; the fake does the same with an event.
 vi.mock("next/navigation", () => ({

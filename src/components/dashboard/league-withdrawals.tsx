@@ -2,8 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { useMutation } from "@/lib/backend/hooks";
-import type { FunctionReturnType } from "convex/server";
-import { api } from "@/lib/backend/api";
+import { api, type Answer } from "@/lib/backend/api";
 import { readableError } from "@/lib/draft-session";
 import { staffTabs, withdrawalFilterLabels, withdrawalFilters, type StaffTab, type WithdrawalFilter } from "@/lib/league-staff";
 import { megabytes, signedUrlSeconds } from "@/lib/league-submission";
@@ -15,7 +14,7 @@ import { Pagination, useKeptResult } from "./data-table";
 import { ListEmpty, ListSearch, StateTabs, useListParams, useServerPage } from "./list-tools";
 import { STAFF_RELOAD_MS, useLoadedQuery, useReloadLoaded } from "./loaded-query";
 
-type Row = FunctionReturnType<typeof api.leagueWithdrawals.staffList>["rows"][number];
+type Row = Answer<typeof api.leagueWithdrawals.staffList>["rows"][number];
 const tone = { waiting: "submitted", confirmed: "done", refused: "missing" } as const;
 // The page's `?tab=` is in the spec so the list's own links keep the Pengunduran diri tab open.
 const spec: ListSpec<{ tab: StaffTab; state: WithdrawalFilter }> = { tab: staffTabs, state: withdrawalFilters };

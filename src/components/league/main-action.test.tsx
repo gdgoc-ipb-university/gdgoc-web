@@ -1,7 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, render, screen } from "@testing-library/react";
 import axe from "axe-core";
-import { getFunctionName, type FunctionReference } from "convex/server";
 import type { NavViewer } from "@/lib/nav-viewer";
 import { LeagueActions } from "./main-action";
 
@@ -13,7 +12,7 @@ vi.mock("@/components/header", () => ({ useNavViewer: () => viewer }));
 vi.mock("@/components/member-provider", () => ({ MemberProvider: ({ children }: { children: React.ReactNode }) => children }));
 vi.mock("@/lib/backend/hooks", () => ({
   useBackendAuth: () => ({ isLoading: false, isAuthenticated: true }),
-  useQuery: (ref: FunctionReference<"query">, args: unknown) => { if (args !== "skip") asked.push(getFunctionName(ref)); return mine; },
+  useQuery: (ref: string, args: unknown) => { if (args !== "skip") asked.push(ref); return mine; },
 }));
 
 const at = (iso: string) => Date.parse(iso);

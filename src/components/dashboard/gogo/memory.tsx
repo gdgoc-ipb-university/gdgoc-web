@@ -2,8 +2,7 @@
 
 import { useRef, useState, type FormEvent } from "react";
 import { useMutation, useQuery } from "@/lib/backend/hooks";
-import type { FunctionReturnType } from "convex/server";
-import { api } from "@/lib/backend/api";
+import { api, type Answer } from "@/lib/backend/api";
 import { readableError } from "@/lib/draft-session";
 import { FACT_LIMIT, FACT_TEXT_LIMIT, factFilterLabels, factFilters, kindLabels, sourceLabels, TOPIC_LIMIT, TRIGGER_LENGTH, TRIGGER_LIMIT, type FactFilter, type FactKind } from "@/lib/gogo";
 import { dateLabel, LoadingPanel } from "../../appreciation/shared";
@@ -12,7 +11,7 @@ import { Select } from "../../select";
 import { ConfirmDialog, DashboardDialog, DialogContent, DialogFooter, IconButton, Pagination, useKeptResult } from "../data-table";
 import { ListEmpty, ListSearch, StateTabs, useListParams, useServerPage } from "../list-tools";
 
-type Fact = FunctionReturnType<typeof api.gogo.facts>["rows"][number];
+type Fact = Answer<typeof api.gogo.facts>["rows"][number];
 const listSpec = { show: factFilters };
 const emptyTabs: Record<Exclude<FactFilter, "all">, [string, string]> = {
   facts: ["Belum ada fakta.", "Fakta yang dipelajari Gogo di Discord atau ditambahkan pengurus muncul di sini."],

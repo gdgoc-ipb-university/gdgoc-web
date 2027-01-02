@@ -2,8 +2,7 @@
 
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useBackend, useMutation } from "@/lib/backend/hooks";
-import type { FunctionReturnType } from "convex/server";
-import { api } from "@/lib/backend/api";
+import { api, type Answer } from "@/lib/backend/api";
 import { readableError } from "@/lib/draft-session";
 import { amountDue, payByExtension, statusLabels, type PaymentStatus } from "@/lib/league-payment";
 import { confirmedText, paymentMethodText, paymentsCsv, paymentsFileName } from "@/lib/league-payment-csv";
@@ -19,7 +18,7 @@ import { ListEmpty, ListSearch, StateTabs, useListParams, useServerPage } from "
 import { STAFF_RELOAD_MS, useLoadedQuery } from "./loaded-query";
 
 /** The team "Tandai lunas" marks, or "Perpanjang batas bayar" extends, from the Tim tab. */
-type Team = Pick<FunctionReturnType<typeof api.leagueStaff.teams>["rows"][number], "_id" | "name" | "lock">;
+type Team = Pick<Answer<typeof api.leagueStaff.teams>["rows"][number], "_id" | "name" | "lock">;
 const statusTone: Record<PaymentStatus, string> = { claimed: "missing", pending: "missing", paid: "done", expired: "closed", failed: "late" };
 // The page's `?tab=` is in the spec so the list's own links keep the Pembayaran tab open.
 const spec: ListSpec<{ tab: StaffTab; status: PaymentFilter }> = { tab: staffTabs, status: paymentFilters };
@@ -210,7 +209,7 @@ export function ExtendPayBy({ team, onDone }: { team: Team; onDone: () => void }
   </>;
 }
 
-type Extendable = FunctionReturnType<typeof api.leaguePayments.payByExtendable>;
+type Extendable = Answer<typeof api.leaguePayments.payByExtendable>;
 
 /**
  * "Perpanjang semua batas bayar" (#835): reads the teams that qualify when opened, names their count on the button that

@@ -3,7 +3,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import axe from "axe-core";
-import { getFunctionName, type FunctionReference } from "convex/server";
 import { TechLeagueTeams } from "./tech-league";
 import { ViewerContext, type DashboardViewer } from "./viewer";
 import { keysFor } from "./viewer.testing";
@@ -80,7 +79,7 @@ function build(name: string, args: Args) {
 }
 vi.mock("@/lib/backend/hooks", () => ({
   useBackend: () => ({ query: async () => [] }),
-  useQuery: (ref: FunctionReference<"query">, args: Args | "skip") => args === "skip" ? undefined : answer(getFunctionName(ref), args),
+  useQuery: (ref: string, args: Args | "skip") => args === "skip" ? undefined : answer(ref, args),
   useMutation: () => vi.fn(async () => null),
 }));
 vi.mock("./loaded-query", async (importOriginal) => {

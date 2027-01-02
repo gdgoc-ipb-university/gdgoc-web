@@ -1,5 +1,4 @@
-import type { FunctionReturnType } from "convex/server";
-import type { api } from "@/lib/backend/api";
+import type { Answer, api } from "@/lib/backend/api";
 import type { InstitutionKind } from "./onboarding";
 
 /**
@@ -60,7 +59,7 @@ export function leagueTwibbonCaption(about: TwibbonAbout = {}) {
   ].join("\n");
 }
 
-type Mine = FunctionReturnType<typeof api.league.mine>;
+type Mine = Answer<typeof api.league.mine>;
 
 /**
  * What the caption may say, from `league.mine`: the participant profile's campus or school, and the team's category

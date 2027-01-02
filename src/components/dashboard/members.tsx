@@ -6,8 +6,7 @@ import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { Button } from "react-aria-components/Button";
 import { Header, Menu, MenuItem, MenuSection, MenuTrigger, Popover, Separator, Text } from "react-aria-components/Menu";
 import { useBackend, useMutation, useQuery } from "@/lib/backend/hooks";
-import type { FunctionReturnType } from "convex/server";
-import { api } from "@/lib/backend/api";
+import { api, type Answer } from "@/lib/backend/api";
 import { roleLabels } from "@/lib/assignment";
 import { divisions, memberTagLabel, memberTypeLabels, type MemberType } from "@/lib/onboarding";
 import { instagramChangedLabel } from "@/lib/profile-edit";
@@ -27,7 +26,7 @@ import { PICKED_PARAM } from "@/lib/card-print";
 import { can, useDashboardViewer, type DashboardViewer } from "./viewer";
 import { LoadedQueryScope, useLoadedQuery, useReloadLoaded } from "./loaded-query";
 
-type Row = FunctionReturnType<typeof api.dashboard.members>["rows"][number];
+type Row = Answer<typeof api.dashboard.members>["rows"][number];
 
 export const memberPath = (ownerId: string) => `/dashboard/anggota/${encodeURIComponent(ownerId)}`;
 
@@ -72,7 +71,7 @@ function Members({ viewer }: { viewer: DashboardViewer }) {
     return () => clearTimeout(timer);
   }, [searchUrl]);
 
-  const stats = useQuery(api.dashboard.stats);
+  const stats = useQuery(api.dashboard.stats, {});
   // Filtered and name-sorted views read every member, so they load once (and again on return to the tab or after a
   // change from here) instead of re-reading every member on each profile write (#471).
   const listArgs = { search: state.search, filters: state.filters, sort: state.sort, page: state.page, pageSize: state.pageSize };
@@ -171,7 +170,7 @@ function MemberTableRow({ row, viewer, pick }: { row: Row; viewer: DashboardView
  * removals Discord keeps refusing, or why the sync is off. Nothing while all is well or the sync isn't set up.
  */
 function DiscordRoleHealth() {
-  const health = useQuery(api.discordRoles.health);
+  const health = useQuery(api.discordRoles.health, {});
   if (!health) return null;
   if (!health.configured) return health.problem ? <p className="app-notice">Sinkronisasi peran Discord mati. {health.problem}</p> : null;
   if (!health.failing && !health.removals) return null;
@@ -257,7 +256,7 @@ function OwnerTools({ log, csv }: { log: boolean; csv: boolean }) {
       const rows: MemberExportRow[] = [];
       let cursor: string | null = null;
       for (;;) {
-        const page: FunctionReturnType<typeof api.dashboard.exportMembers> = await backend.query(api.dashboard.exportMembers, { paginationOpts: { numItems: 100, cursor } });
+        const page: Answer<typeof api.dashboard.exportMembers> = await backend.query(api.dashboard.exportMembers, { paginationOpts: { numItems: 100, cursor } });
         rows.push(...page.page);
         if (page.isDone) break;
         cursor = page.continueCursor;

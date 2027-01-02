@@ -1,7 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import axe from "axe-core";
-import { getFunctionName, type FunctionReference } from "convex/server";
 import { LeagueTeamArea } from "./team";
 
 // Withdrawing from a registered team (#589), in the league's team area against a fake backend and a fake upload.
@@ -25,11 +24,10 @@ const removal = (extra: object = {}) => ({ ...waiting({ _id: "r1", by: "Rania Pu
 const queries: Record<string, unknown> = {};
 const calls: [string, unknown][] = [];
 const results: Record<string, unknown> = { "leagueWithdrawals:request": { withdrawalId: "w1", url: "https://bucket.example/put" }, "leagueWithdrawals:confirm": {}, "leagueWithdrawals:download": "https://bucket.example/get" };
-const call = (ref: FunctionReference<"mutation" | "action">) => async (args: unknown) => { calls.push([getFunctionName(ref), args]); return results[getFunctionName(ref)] ?? null; };
+const call = (ref: string) => async (args: unknown) => { calls.push([ref, args]); return results[ref] ?? null; };
 vi.mock("@/lib/backend/hooks", () => ({
-  useQuery: (ref: FunctionReference<"query">, args: unknown) => args === "skip" ? undefined : queries[getFunctionName(ref)],
-  useMutation: (ref: FunctionReference<"mutation">) => call(ref),
-  useAction: (ref: FunctionReference<"action">) => call(ref),
+  useQuery: (ref: string, args: unknown) => args === "skip" ? undefined : queries[ref],
+  useMutation: (ref: string) => call(ref),
 }));
 const put = vi.fn<(url: string, file: Blob, type: string, onProgress: (fraction: number) => void) => Promise<void>>(async () => {});
 vi.mock("@/lib/upload", () => ({ putFile: (url: string, file: Blob, type: string, onProgress: (fraction: number) => void) => put(url, file, type, onProgress) }));

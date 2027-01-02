@@ -2,8 +2,7 @@
 
 import { useRef, useState } from "react";
 import { useMutation, useQuery } from "@/lib/backend/hooks";
-import type { FunctionReturnType } from "convex/server";
-import { api } from "@/lib/backend/api";
+import { api, type Answer } from "@/lib/backend/api";
 import { readableError } from "@/lib/draft-session";
 import { channelFilterLabels, channelFilters, isPaused, livelinessLabels, livelinessLevels, type ChannelFilter, type Liveliness } from "@/lib/gogo";
 import { dateLabel, LoadingPanel } from "../../appreciation/shared";
@@ -12,7 +11,7 @@ import { ConfirmDialog, Pagination, useKeptResult } from "../data-table";
 import { ListEmpty, ListSearch, StateTabs, useListParams, useServerPage } from "../list-tools";
 import { useNow } from "../shared";
 
-type Channel = FunctionReturnType<typeof api.gogo.channels>["rows"][number];
+type Channel = Answer<typeof api.gogo.channels>["rows"][number];
 type Pause = "off" | "hour" | "day" | "week" | "on" | "keep";
 const hour = 3_600_000;
 const pauseLengths: Partial<Record<Pause, number>> = { hour, day: 24 * hour, week: 7 * 24 * hour };

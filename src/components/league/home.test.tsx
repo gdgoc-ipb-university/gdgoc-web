@@ -2,7 +2,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import axe from "axe-core";
-import { getFunctionName, type FunctionReference } from "convex/server";
 import { techLeague } from "@/lib/tech-league";
 import { LeagueTeamHome } from "./home";
 
@@ -11,8 +10,8 @@ import { LeagueTeamHome } from "./home";
 const register = vi.fn(async () => null);
 const queries: Record<string, unknown> = {};
 vi.mock("@/lib/backend/hooks", () => ({
-  useQuery: (ref: FunctionReference<"query">, args: unknown) => args === "skip" ? undefined : queries[getFunctionName(ref)],
-  useMutation: (ref: FunctionReference<"mutation">) => getFunctionName(ref) === "league:register" ? register : vi.fn(async () => null),
+  useQuery: (ref: string, args: unknown) => args === "skip" ? undefined : queries[ref],
+  useMutation: (ref: string) => ref === "league:register" ? register : vi.fn(async () => null),
 }));
 
 const profile = { fullName: "Rania Putri", institutionKind: "campus", campus: "IPB University", studyProgram: "Ilmu Komputer" } as const;

@@ -2,15 +2,14 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import axe from "axe-core";
-import { getFunctionName, type FunctionReference, type FunctionReturnType } from "convex/server";
-import type { api } from "@/lib/backend/api";
+import type { Answer, api } from "@/lib/backend/api";
 import { instagramChangedLabel } from "@/lib/profile-edit";
 import { dateLabel } from "../appreciation/shared";
 import { MemberDetail } from "./member-detail";
 import { ViewerContext, type DashboardViewer } from "./viewer";
 import { keysFor, roleFor, type TestViewer } from "./viewer.testing";
 
-type Member = NonNullable<FunctionReturnType<typeof api.dashboard.member>>;
+type Member = NonNullable<Answer<typeof api.dashboard.member>>;
 const instagramChangedAt = Date.UTC(2026, 10, 12, 3);
 const member: Member = {
   ownerId: "u1", fullName: "Rania Putri", campus: "IPB University", studyProgram: "Ilmu Komputer", instagram: "rania", instagramChangedAt, institutionKind: "campus", revision: 4,
@@ -20,8 +19,8 @@ const member: Member = {
 };
 const mocks = vi.hoisted(() => ({ member: null as unknown, correct: vi.fn(), resync: vi.fn() }));
 vi.mock("@/lib/backend/hooks", () => ({
-  useQuery: (query: FunctionReference<"query">) => getFunctionName(query) === "dashboard:member" ? mocks.member : undefined,
-  useMutation: (mutation: FunctionReference<"mutation">) => ({ "dashboard:correctProfile": mocks.correct, "discordRoles:resync": mocks.resync })[getFunctionName(mutation)] ?? vi.fn(async () => null),
+  useQuery: (query: string) => query === "dashboard:member" ? mocks.member : undefined,
+  useMutation: (mutation: string) => ({ "dashboard:correctProfile": mocks.correct, "discordRoles:resync": mocks.resync })[mutation] ?? vi.fn(async () => null),
   usePaginatedQuery: () => ({ status: "Exhausted", results: [], loadMore: vi.fn() }),
 }));
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn() }), usePathname: () => "/dashboard/anggota/u1", useSearchParams: () => new URLSearchParams() }));

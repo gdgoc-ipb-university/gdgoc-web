@@ -4,8 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useMemo, useRef, useState, type FormEvent } from "react";
 import { useMutation, useQuery } from "@/lib/backend/hooks";
-import type { FunctionReturnType } from "convex/server";
-import { api } from "@/lib/backend/api";
+import { api, type Answer } from "@/lib/backend/api";
 import { readableError } from "@/lib/draft-session";
 import { pageOf } from "@/lib/list-params";
 import { divisions } from "@/lib/onboarding";
@@ -20,8 +19,8 @@ import { NoAccess } from "./no-access";
 import { ViewAsButton } from "./view-as-picker";
 import { can, useDashboardViewer } from "./viewer";
 
-type Role = FunctionReturnType<typeof api.roles.list>[number];
-type Detail = NonNullable<FunctionReturnType<typeof api.roles.get>>;
+type Role = Answer<typeof api.roles.list>[number];
+type Detail = NonNullable<Answer<typeof api.roles.get>>;
 type RoleValues = { name: string; description: string; permissions: Permission[]; tagDivision: string | null };
 
 const isPrivate = (key: Permission) => Boolean(permissionEntry(key).personalData);

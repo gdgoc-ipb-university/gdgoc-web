@@ -2,8 +2,7 @@
 
 import { useRef, useState, type FormEvent } from "react";
 import { useMutation, useQuery } from "@/lib/backend/hooks";
-import type { FunctionReturnType } from "convex/server";
-import { api } from "@/lib/backend/api";
+import { api, type Answer } from "@/lib/backend/api";
 import { whatsappLabel, whatsappLink } from "@/lib/contact";
 import { readableError } from "@/lib/draft-session";
 import { memberTagLabel } from "@/lib/onboarding";
@@ -22,7 +21,7 @@ import { can, useDashboardViewer } from "./viewer";
 import { NoAccess } from "./no-access";
 import { RichTextView } from "../rich-text-view";
 
-type Request = FunctionReturnType<typeof api.techSupport.queue>["rows"][number];
+type Request = Answer<typeof api.techSupport.queue>["rows"][number];
 const listSpec = { status: techSupportQueueFilters };
 const emptyTabs: Record<Exclude<TechSupportQueueFilter, "all">, [string, string]> = {
   open: ["Semua permintaan sudah selesai.", "Permintaan baru muncul di sini begitu member mengirimnya."],

@@ -3,8 +3,7 @@
 import Link from "next/link";
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { useQuery } from "@/lib/backend/hooks";
-import type { FunctionReturnType } from "convex/server";
-import { api } from "@/lib/backend/api";
+import { api, type Answer } from "@/lib/backend/api";
 import type { Id } from "../../../convex/_generated/dataModel";
 import { readableError } from "@/lib/draft-session";
 import type { ListSpec } from "@/lib/list-params";
@@ -96,13 +95,13 @@ export function SolveBadge({ points }: { points: number | null }) {
     : <span className="app-status dash-status" data-status="scored">Terpecahkan · {number.format(points)} poin</span>;
 }
 
-type Summary = NonNullable<NonNullable<FunctionReturnType<typeof api.assignments.get>>["challenge"]>;
+type Summary = NonNullable<NonNullable<Answer<typeof api.assignments.get>>["challenge"]>;
 /** The tutorial fields (#970) come from gdgoc-api; a server from before them sends none, as for a task without a tutorial. */
 export type Challenge = Omit<Summary, "mine"> & {
   mine: (NonNullable<Summary["mine"]> & { withTutorial?: boolean }) | null;
   tutorial?: { cost: number; opened: boolean; text: string | null; doc: string | null } | null;
 };
-export type SubmitFlag = (flag: string) => Promise<FunctionReturnType<typeof api.assignments.submitFlag>>;
+export type SubmitFlag = (flag: string) => Promise<Answer<typeof api.assignments.submitFlag>>;
 type Feedback = { tone: "error" | "status"; text: string } | null;
 
 /** Re-renders when `until` passes, so a rate-limited form opens on time rather than on the next minute tick. */

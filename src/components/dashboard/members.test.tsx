@@ -3,7 +3,6 @@ import { act, cleanup, render, screen, waitFor, within } from "@testing-library/
 import userEvent from "@testing-library/user-event";
 import axe from "axe-core";
 import { useEffect, useReducer } from "react";
-import { getFunctionName, type FunctionReference } from "convex/server";
 import { compareMembers, matchesFilters, noFilters, pageSlice, type MemberFilters, type MemberSort } from "@/lib/member-table";
 import { instagramChangedLabel } from "@/lib/profile-edit";
 import { filterChips } from "./member-filters";
@@ -37,15 +36,15 @@ const mutations: Record<string, ReturnType<typeof vi.fn>> = { "dashboard:setActi
 const results = new Map<string, unknown>();
 // Filtered and name-sorted views load once through the client rather than subscribing (#471); `loads` counts those reads.
 const loads = vi.fn();
-const client = { query: async (ref: FunctionReference<"query">, args: Args) => { loads(getFunctionName(ref), args); return list(getFunctionName(ref), args); } };
+const client = { query: async (ref: string, args: Args) => { loads(ref, args); return list(ref, args); } };
 vi.mock("@/lib/backend/hooks", () => ({
-  useQuery: (ref: FunctionReference<"query">, args: Args | "skip") => {
+  useQuery: (ref: string, args: Args | "skip") => {
     if (args === "skip") return undefined;
-    const key = `${getFunctionName(ref)}${JSON.stringify(args)}`;
-    if (!results.has(key)) results.set(key, list(getFunctionName(ref), args));
+    const key = `${ref}${JSON.stringify(args)}`;
+    if (!results.has(key)) results.set(key, list(ref, args));
     return results.get(key);
   },
-  useMutation: (ref: FunctionReference<"mutation">) => mutations[getFunctionName(ref)] ?? vi.fn(async () => null),
+  useMutation: (ref: string) => mutations[ref] ?? vi.fn(async () => null),
   useBackend: () => client,
 }));
 type Args = { search: string; filters: Partial<MemberFilters>; sort?: MemberSort; page: number; pageSize: number };

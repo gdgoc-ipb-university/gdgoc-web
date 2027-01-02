@@ -4,7 +4,6 @@ import { cleanup, render, screen, waitFor, within } from "@testing-library/react
 import userEvent from "@testing-library/user-event";
 import axe from "axe-core";
 import { apiError } from "@/lib/backend/api-error.stub";
-import { getFunctionName, type FunctionReference } from "convex/server";
 import { permissions, roleLimits, type Permission } from "@/lib/permissions";
 import { MemberRoles, NewRolePage, RolePage, RolesPage } from "./roles";
 import { ViewerContext, type DashboardViewer } from "./viewer";
@@ -39,8 +38,8 @@ const mutations: Record<string, ReturnType<typeof vi.fn>> = {
 };
 const push = vi.fn();
 vi.mock("@/lib/backend/hooks", () => ({
-  useQuery: (ref: FunctionReference<"query">, args: unknown) => args === "skip" ? undefined : data[getFunctionName(ref)],
-  useMutation: (ref: FunctionReference<"mutation">) => mutations[getFunctionName(ref)] ?? vi.fn(async () => null),
+  useQuery: (ref: string, args: unknown) => args === "skip" ? undefined : data[ref],
+  useMutation: (ref: string) => mutations[ref] ?? vi.fn(async () => null),
 }));
 // Next updates `useSearchParams` after pushState and replaceState; the fake does the same with an event.
 vi.mock("next/navigation", () => ({

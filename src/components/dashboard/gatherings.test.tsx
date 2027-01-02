@@ -3,7 +3,6 @@ import { useEffect, useReducer } from "react";
 import { cleanup, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import axe from "axe-core";
-import { getFunctionName, type FunctionReference } from "convex/server";
 import { pageSlice } from "@/lib/member-table";
 import { GatheringDetail, GatheringsPage } from "./gatherings";
 import { ViewerContext, type DashboardViewer } from "./viewer";
@@ -60,8 +59,8 @@ const mutations: Record<string, ReturnType<typeof vi.fn>> = {
   "gatherings:setHelper": vi.fn(async () => null),
 };
 vi.mock("@/lib/backend/hooks", () => ({
-  useQuery: (ref: FunctionReference<"query">, args: Record<string, unknown> | "skip") => args === "skip" ? undefined : serve(getFunctionName(ref), args),
-  useMutation: (ref: FunctionReference<"mutation">) => mutations[getFunctionName(ref)] ?? vi.fn(async () => null),
+  useQuery: (ref: string, args: Record<string, unknown> | "skip") => args === "skip" ? undefined : serve(ref, args),
+  useMutation: (ref: string) => mutations[ref] ?? vi.fn(async () => null),
   useBackend: () => ({ query: vi.fn(async () => []) }),
 }));
 // Next updates `useSearchParams` after pushState and replaceState; the fake does the same with an event.

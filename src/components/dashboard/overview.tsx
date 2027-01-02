@@ -30,7 +30,7 @@ export function DashboardOverview() {
  * role. Nothing for anyone not enrolled. The next session joins this once sessions exist (#109).
  */
 function ProgramOverview() {
-  const programs = useQuery(api.cohorts.mine);
+  const programs = useQuery(api.cohorts.mine, {});
   const now = useNow();
   if (!programs?.length) return null;
   return programs.map((program) => {
@@ -58,7 +58,7 @@ function ProgramOverview() {
 }
 
 function MemberOverview() {
-  const assignments = useQuery(api.assignments.list);
+  const assignments = useQuery(api.assignments.list, {});
   const now = useNow();
   if (!assignments) return <LoadingPanel label="Memuat tugasmu…" />;
   const open = assignments.filter((item) => item.status === "published");
@@ -85,7 +85,7 @@ function MemberOverview() {
 }
 
 function StaffOverview() {
-  const stats = useQuery(api.dashboard.stats);
+  const stats = useQuery(api.dashboard.stats, {});
   const recent = usePaginatedQuery(api.assignments.adminList, {}, { initialNumItems: 4 });
   const now = useNow();
   return <>

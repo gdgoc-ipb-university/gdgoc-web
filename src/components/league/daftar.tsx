@@ -45,7 +45,7 @@ export function LeagueRegistration() {
   const { isLoading, isAuthenticated } = useBackendAuth();
   const viewer = useQuery(api.auth.viewer, isAuthenticated ? {} : "skip");
   const mine = useQuery(api.league.mine, isAuthenticated ? {} : "skip");
-  const early = useQuery(api.league.opensEarly);
+  const early = useQuery(api.league.opensEarly, {});
   const now = useMinute(null);
   const registration = teamRegistrationState(useNow(), mine?.eligible === true && mine.openEarly);
   const opens = now === null || early === undefined ? null : teamRegistrationState(now, early) !== "upcoming";
@@ -118,7 +118,7 @@ function RegistrationOpens({ signedIn }: { signedIn: boolean }) {
 }
 
 function SignIn({ invite }: { invite: string | null }) {
-  const config = useQuery(api.auth.configuration);
+  const config = useQuery(api.auth.configuration, {});
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   useEffect(() => {

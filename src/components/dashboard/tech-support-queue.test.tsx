@@ -3,7 +3,6 @@ import { useEffect, useReducer } from "react";
 import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import axe from "axe-core";
-import { getFunctionName, type FunctionReference } from "convex/server";
 import { pageSlice } from "@/lib/member-table";
 import { TechSupportQueue } from "./tech-support-queue";
 import { ViewerContext, type DashboardViewer } from "./viewer";
@@ -48,8 +47,8 @@ function queue(args: Record<string, unknown>) {
 }
 const mutations: Record<string, ReturnType<typeof vi.fn>> = { "techSupport:handle": vi.fn(async () => null) };
 vi.mock("@/lib/backend/hooks", () => ({
-  useQuery: (ref: FunctionReference<"query">, args: Record<string, unknown> | "skip") => args === "skip" ? undefined : getFunctionName(ref) === "techSupport:queue" ? queue(args) : undefined,
-  useMutation: (ref: FunctionReference<"mutation">) => mutations[getFunctionName(ref)] ?? vi.fn(async () => null),
+  useQuery: (ref: string, args: Record<string, unknown> | "skip") => args === "skip" ? undefined : ref === "techSupport:queue" ? queue(args) : undefined,
+  useMutation: (ref: string) => mutations[ref] ?? vi.fn(async () => null),
 }));
 // Next updates `useSearchParams` after pushState and replaceState; the fake does the same with an event.
 vi.mock("next/navigation", () => ({

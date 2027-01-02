@@ -1,14 +1,13 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { getFunctionName, type FunctionReference } from "convex/server";
 import { LeagueMaintenance } from "./maintenance";
 import { LeagueWaveBreak, LeagueWaveEnds } from "./wave-break";
 
 // The break between waves (#825) on the browser's clock: the popup from 00.00 to 10.00 WIB on 10 December, and the
 // banner on the early wave's last day.
 const queries: Record<string, unknown> = {};
-vi.mock("@/lib/backend/hooks", () => ({ useQuery: (ref: FunctionReference<"query">) => queries[getFunctionName(ref)] }));
+vi.mock("@/lib/backend/hooks", () => ({ useQuery: (ref: string) => queries[ref] }));
 
 const at = (wib: string) => Date.parse(`${wib}+07:00`);
 

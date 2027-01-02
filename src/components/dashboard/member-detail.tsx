@@ -4,8 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { useMutation, useQuery } from "@/lib/backend/hooks";
-import type { FunctionReturnType } from "convex/server";
-import { api } from "@/lib/backend/api";
+import { api, type Answer } from "@/lib/backend/api";
 import { assignmentPath } from "@/lib/assignment";
 import { readableError } from "@/lib/draft-session";
 import { profileDraft } from "@/lib/profile-edit";
@@ -95,7 +94,7 @@ export function MemberDetail({ ownerId }: { ownerId: string }) {
   </>;
 }
 
-type Member = NonNullable<FunctionReturnType<typeof api.dashboard.member>>;
+type Member = NonNullable<Answer<typeof api.dashboard.member>>;
 
 /**
  * The Discord roles the site manages on this member (#243): which they held after the last sync and when it ran, the

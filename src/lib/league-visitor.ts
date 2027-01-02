@@ -1,12 +1,11 @@
-import type { FunctionReturnType } from "convex/server";
-import type { api } from "@/lib/backend/api";
+import type { Answer, api } from "@/lib/backend/api";
 import { paymentReady, registrationState } from "./league-registration";
 import { guestVisitor, type LeagueVisitor } from "./league-status";
 
 // Apart from league-status.ts because it is typed by Convex's generated api: league-status.ts is shared with the
 // gdgoc-api backend, which has neither (ADR 0025).
 
-type Mine = FunctionReturnType<typeof api.league.mine>;
+type Mine = Answer<typeof api.league.mine>;
 
 /**
  * The one adapter from `league.mine` to the button, read at `now` on the browser's clock like Dashboard Peserta: the

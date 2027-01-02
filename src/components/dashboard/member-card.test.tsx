@@ -4,7 +4,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import axe from "axe-core";
-import { getFunctionName, type FunctionReference } from "convex/server";
 import { pageOf } from "@/lib/list-params";
 import type { CardSceneOptions } from "@/lib/card-3d/scene";
 import { cardFaceRenderer, type CardFaceImage } from "./card-image";
@@ -40,8 +39,8 @@ function checkInPage(args: (typeof asked)[number]) {
   return checkIns && checkInPages.get(key);
 }
 vi.mock("@/lib/backend/hooks", () => ({
-  useQuery: (ref: FunctionReference<"query">, args: (typeof asked)[number]) => ({ "cards:mine": () => mine, "gatherings:mine": () => checkInPage(args) } as Record<string, () => unknown>)[getFunctionName(ref)]?.(),
-  useMutation: (ref: FunctionReference<"mutation">) => ({ "cards:ensure": ensure, "cards:reissue": reissue })[getFunctionName(ref)] ?? vi.fn(),
+  useQuery: (ref: string, args: (typeof asked)[number]) => ({ "cards:mine": () => mine, "gatherings:mine": () => checkInPage(args) } as Record<string, () => unknown>)[ref]?.(),
+  useMutation: (ref: string) => ({ "cards:ensure": ensure, "cards:reissue": reissue })[ref] ?? vi.fn(),
 }));
 
 // Next updates `useSearchParams` after pushState and replaceState; the fake does the same with an event.

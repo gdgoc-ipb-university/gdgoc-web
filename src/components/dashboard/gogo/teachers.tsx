@@ -2,8 +2,7 @@
 
 import { useRef, useState, type FormEvent } from "react";
 import { useMutation, useQuery } from "@/lib/backend/hooks";
-import type { FunctionReturnType } from "convex/server";
-import { api } from "@/lib/backend/api";
+import { api, type Answer } from "@/lib/backend/api";
 import { readableError } from "@/lib/draft-session";
 import { isSnowflake } from "@/lib/gogo";
 import { dateLabel, LoadingPanel } from "../../appreciation/shared";
@@ -11,7 +10,7 @@ import { ConfirmDialog, IconButton, Pagination, useKeptResult } from "../data-ta
 import { ListEmpty, ListSearch, useListParams, useServerPage } from "../list-tools";
 import { SearchableSelect, type SearchOption } from "../../searchable-select";
 
-type Teacher = FunctionReturnType<typeof api.gogo.teachers>["rows"][number];
+type Teacher = Answer<typeof api.gogo.teachers>["rows"][number];
 const spec = {};
 
 function allowedByLine(teacher: Teacher) {

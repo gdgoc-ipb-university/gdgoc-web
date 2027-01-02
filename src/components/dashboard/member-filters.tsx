@@ -5,15 +5,14 @@ import { Button } from "react-aria-components/Button";
 import { Checkbox, CheckboxGroup, Label } from "react-aria-components/CheckboxGroup";
 import { Radio, RadioGroup } from "react-aria-components/RadioGroup";
 import { useQuery } from "@/lib/backend/hooks";
-import type { FunctionReturnType } from "convex/server";
-import { api } from "@/lib/backend/api";
+import { api, type Answer } from "@/lib/backend/api";
 import { divisions } from "@/lib/onboarding";
 import { activeFilterCount, communityLabels, DEFAULT_SORT, memberCommunity, NO_ROLE, noFilters, OWNER_ROLE, readsEveryMember, statusLabels, tagLabels, type MemberFilters } from "@/lib/member-table";
 import { PixelIcon } from "../pixel-icons";
 import { DashboardDialog, DialogContent, DialogFooter } from "./data-table";
 import { useLoadedQuery } from "./loaded-query";
 
-type Stats = FunctionReturnType<typeof api.dashboard.stats>;
+type Stats = Answer<typeof api.dashboard.stats>;
 const count = new Intl.NumberFormat("id-ID");
 
 /** The Filter button: its badge counts the facets in use. */

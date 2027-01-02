@@ -3,9 +3,8 @@
 import { createContext, useContext, useEffect, useId, useLayoutEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { pauseVisits } from "@/lib/visits";
 import { createPortal } from "react-dom";
-import type { FunctionReturnType } from "convex/server";
 import { useBackendAuth, useMutation, useQuery } from "@/lib/backend/hooks";
-import { api } from "@/lib/backend/api";
+import { api, type Answer } from "@/lib/backend/api";
 import { readableError } from "@/lib/draft-session";
 import { leagueHref, leagueUrl, mainHref } from "@/lib/league";
 import { PixelIcon } from "./pixel-icons";
@@ -14,7 +13,7 @@ import { PixelIcon } from "./pixel-icons";
 // every page that reads the account, on both hosts, and the page stays the member's but cannot write: the client
 // refuses every write before sending it (the server refuses anyway), and write controls are dimmed with a tooltip.
 
-export type ViewAs = NonNullable<FunctionReturnType<typeof api.viewAs.current>>;
+export type ViewAs = NonNullable<Answer<typeof api.viewAs.current>>;
 
 const ViewAsContext = createContext<ViewAs | null>(null);
 

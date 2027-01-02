@@ -2,8 +2,7 @@
 
 import { useRef, useState } from "react";
 import { useMutation, usePaginatedQuery, useQuery } from "@/lib/backend/hooks";
-import type { FunctionReturnType } from "convex/server";
-import { api } from "@/lib/backend/api";
+import { api, type Answer } from "@/lib/backend/api";
 import type { Id } from "../../../convex/_generated/dataModel";
 import { achievementLevels, isQueueFilterActive, queueSearchLimits, statusLabels, type QueueFilter } from "@/lib/appreciation";
 import { readableError } from "@/lib/draft-session";
@@ -17,7 +16,7 @@ import { ListEmpty, ListSearch, StateTabs, useListParams } from "../dashboard/li
 import { useKeptResult } from "../dashboard/data-table";
 import type { ListSpec } from "@/lib/list-params";
 
-type QueueRow = FunctionReturnType<typeof api.appreciations.queue>["page"][number];
+type QueueRow = Answer<typeof api.appreciations.queue>["page"][number];
 const queueStatuses = ["submitted", "reviewing", "revision", "published"] as const;
 type QueueStatus = (typeof queueStatuses)[number];
 type Level = "all" | (typeof achievementLevels)[number];

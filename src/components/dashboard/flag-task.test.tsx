@@ -3,7 +3,6 @@ import { useEffect, useReducer } from "react";
 import { act, cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import axe from "axe-core";
-import { getFunctionName, type FunctionReference } from "convex/server";
 import { pageSlice } from "@/lib/member-table";
 import { EditAssignmentPage, NewAssignmentPage } from "./assignments";
 import { AssignmentDetail } from "./assignment-detail";
@@ -37,9 +36,9 @@ function solves(args: Record<string, unknown>) {
 const create = vi.fn(async () => "a2");
 const update = vi.fn(async () => "join-discord");
 vi.mock("@/lib/backend/hooks", () => ({
-  useQuery: (ref: FunctionReference<"query">, args: Record<string, unknown> | "skip") => args === "skip" ? undefined
-    : getFunctionName(ref) === "flags:solves" ? solves(args) : ({ "assignments:get": detail, "assignments:slugPreview": "join-discord" } as Record<string, unknown>)[getFunctionName(ref)],
-  useMutation: (ref: FunctionReference<"mutation">) => ({ "assignments:create": create, "assignments:update": update } as Record<string, unknown>)[getFunctionName(ref)] ?? vi.fn(async () => null),
+  useQuery: (ref: string, args: Record<string, unknown> | "skip") => args === "skip" ? undefined
+    : ref === "flags:solves" ? solves(args) : ({ "assignments:get": detail, "assignments:slugPreview": "join-discord" } as Record<string, unknown>)[ref],
+  useMutation: (ref: string) => ({ "assignments:create": create, "assignments:update": update } as Record<string, unknown>)[ref] ?? vi.fn(async () => null),
   usePaginatedQuery: () => ({ results: [], status: "Exhausted", loadMore: vi.fn() }),
   useBackend: () => ({}),
 }));

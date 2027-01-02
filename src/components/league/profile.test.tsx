@@ -3,7 +3,6 @@ import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import axe from "axe-core";
 import { apiError } from "@/lib/backend/api-error.stub";
-import { getFunctionName, type FunctionReference } from "convex/server";
 import { LeagueRegistration } from "./daftar";
 import { ParticipantProfileForm } from "./profile";
 
@@ -12,8 +11,8 @@ const saveProfile = vi.fn<(values: unknown) => Promise<null>>(async () => null);
 const queries: Record<string, unknown> = {};
 vi.mock("@/lib/backend/hooks", () => ({
   useBackendAuth: () => ({ isLoading: false, isAuthenticated: true }),
-  useQuery: (ref: FunctionReference<"query">, args: unknown) => args === "skip" ? undefined : queries[getFunctionName(ref)],
-  useMutation: (ref: FunctionReference<"mutation">) => getFunctionName(ref) === "league:saveProfile" ? saveProfile : vi.fn(async () => null),
+  useQuery: (ref: string, args: unknown) => args === "skip" ? undefined : queries[ref],
+  useMutation: (ref: string) => ref === "league:saveProfile" ? saveProfile : vi.fn(async () => null),
 }));
 const replace = vi.fn();
 vi.mock("next/navigation", () => ({ useRouter: () => ({ replace }) }));

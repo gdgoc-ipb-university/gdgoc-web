@@ -2,9 +2,8 @@
 
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
-import { useAction, useMutation } from "@/lib/backend/hooks";
-import type { FunctionReturnType } from "convex/server";
-import { api } from "@/lib/backend/api";
+import { useMutation } from "@/lib/backend/hooks";
+import { api, type Answer } from "@/lib/backend/api";
 import type { Id } from "../../../../convex/_generated/dataModel";
 import { readableError } from "@/lib/draft-session";
 import { documentKind, maxReasonLength, reviewLabels, type DocumentReview } from "@/lib/league-document";
@@ -22,7 +21,7 @@ import { documentTone, ReviewStateBadge, reviewTeamPath, useReviewListHref } fro
 import { NoAccess } from "../no-access";
 import { Breadcrumbs } from "../breadcrumbs";
 
-type Team = NonNullable<FunctionReturnType<typeof api.leagueDocuments.reviewTeam>>;
+type Team = NonNullable<Answer<typeof api.leagueDocuments.reviewTeam>>;
 type Member = Team["members"][number];
 type Item = Member["documents"][number];
 /** One document on the page, with whose it is, in the order the page shows them. */
@@ -270,7 +269,7 @@ function AskAgain({ id, kind, what, busy, error, onCancel, onSend }: { id: strin
 
 /** The document itself in a dialog, through a five-minute address that shows it in the browser instead of saving it. */
 function Preview({ entry, review, canDecide, busy, onClose, onAccept, onAsk }: { entry: Entry; review: DocumentReview | "missing"; canDecide: boolean; busy: boolean; onClose: () => void; onAccept: () => void; onAsk: () => void }) {
-  const open = useAction(api.leagueDocuments.download);
+  const open = useMutation(api.leagueDocuments.download);
   const file = entry.item.file!;
   const [url, setUrl] = useState<string | null>(null);
   const [error, setError] = useState("");

@@ -2,8 +2,7 @@
  * Everything Bogor Run needs from the API and Better Auth, loaded only once the game is on screen so the landing page's
  * first bundle carries neither client. Nothing here throws for expected outcomes; network failures do reject.
  */
-import type { FunctionReturnType } from "convex/server";
-import { api } from "@/lib/backend/api";
+import { api, type Answer } from "@/lib/backend/api";
 import { authClient } from "@/lib/auth-client";
 import { apiOrigin } from "@/lib/backend/config";
 import { request } from "@/lib/backend/eden";
@@ -13,8 +12,8 @@ import { packInputs, weekKey, weekStart } from "./leaderboard";
 import type { FinishedRun, Ticket } from "./runtime";
 
 export type Period = "week" | "all";
-export type Board = FunctionReturnType<typeof api.bogorRun.leaderboard>;
-export type Saved = Extract<FunctionReturnType<typeof api.bogorRun.submitRun>, { ok: true }>;
+export type Board = Answer<typeof api.bogorRun.leaderboard>;
+export type Saved = Extract<Answer<typeof api.bogorRun.submitRun>, { ok: true }>;
 export type SubmitResult = Saved | { ok: false; code: string; message: string };
 export type FreshTicket = Ticket & { issuedAt: number; fetchedAt: number };
 export type PendingRun = FinishedRun & { endedAt: number };

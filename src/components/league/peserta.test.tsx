@@ -2,7 +2,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import axe from "axe-core";
-import { getFunctionName, type FunctionReference } from "convex/server";
 import { pesertaHref, pesertaSectionAt } from "@/lib/league-peserta";
 import { techLeague } from "@/lib/tech-league";
 import { PesertaRegistration, PesertaShell, PesertaStatus } from "./peserta";
@@ -15,7 +14,7 @@ const queries: Record<string, unknown> = {};
 vi.mock("next/navigation", () => ({ usePathname: () => pathname, useRouter: () => router }));
 vi.mock("@/lib/backend/hooks", () => ({
   useBackendAuth: () => ({ isLoading: false, isAuthenticated: signedIn }),
-  useQuery: (ref: FunctionReference<"query">, args: unknown) => args === "skip" ? undefined : queries[getFunctionName(ref)],
+  useQuery: (ref: string, args: unknown) => args === "skip" ? undefined : queries[ref],
   useMutation: () => vi.fn(async () => null),
 }));
 vi.mock("@/lib/auth-client", () => ({ authClient: { signOut: vi.fn(), useSession: () => ({ data: { user: { email: "rania@example.com", image: null } } }) } }));

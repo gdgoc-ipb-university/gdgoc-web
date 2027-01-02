@@ -2,8 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
-import type { FunctionReturnType } from "convex/server";
-import { api } from "@/lib/backend/api";
+import { api, type Answer } from "@/lib/backend/api";
 import { listParamsString, type ListSpec } from "@/lib/list-params";
 import {
   levelFilterLabels, levelFilters, requestFilterLabels, requestFilters, reviewFilterLabels, reviewFilters, reviewKindLabels, reviewKinds,
@@ -22,7 +21,7 @@ import { rememberReviewList, ReviewStateBadge, reviewTeamPath } from "./shared";
 import { NoAccess } from "../no-access";
 
 type Filters = { state: ReviewFilter; kind: ReviewKind; registration: ReviewRegistration; track: "all" | LeagueTrack; level: LevelFilter; requests: RequestFilter };
-type Row = FunctionReturnType<typeof api.leagueDocuments.reviewTeams>["rows"][number];
+type Row = Answer<typeof api.leagueDocuments.reviewTeams>["rows"][number];
 const tracks = ["all", ...leagueTracks.map((track) => track.key)] as const;
 const spec: ListSpec<Filters> = { state: reviewFilters, kind: reviewKinds, registration: reviewRegistrations, track: tracks, level: levelFilters, requests: requestFilters };
 type Facet = Exclude<keyof Filters, "state">;

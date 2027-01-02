@@ -3,7 +3,6 @@ import { act, cleanup, render, screen, waitFor, within } from "@testing-library/
 import userEvent from "@testing-library/user-event";
 import axe from "axe-core";
 import { useState } from "react";
-import { getFunctionName, type FunctionReference } from "convex/server";
 import { ViewAsLayer, useViewAs, type ViewAs } from "./view-as";
 import { DiscordPanel } from "./dashboard/discord-panel";
 import { PesertaFrame } from "./league/peserta-frame";
@@ -12,8 +11,8 @@ import { PesertaFrame } from "./league/peserta-frame";
 const mocks = vi.hoisted(() => ({ view: null as unknown, stop: vi.fn(), linkSocial: vi.fn() }));
 vi.mock("@/lib/backend/hooks", () => ({
   useBackendAuth: () => ({ isLoading: false, isAuthenticated: true }),
-  useQuery: (query: FunctionReference<"query">, args: unknown) => args === "skip" ? undefined
-    : ({ "viewAs:current": mocks.view, "discord:mine": { configured: true, serverUrl: null, link: null }, "auth:viewer": { email: "rania@example.com" } })[getFunctionName(query)],
+  useQuery: (query: string, args: unknown) => args === "skip" ? undefined
+    : ({ "viewAs:current": mocks.view, "discord:mine": { configured: true, serverUrl: null, link: null }, "auth:viewer": { email: "rania@example.com" } })[query],
   useMutation: () => (...args: unknown[]) => mocks.stop(...args),
 }));
 // The Better Auth session stays the viewer's own during a view.

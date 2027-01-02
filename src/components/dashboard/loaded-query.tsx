@@ -2,7 +2,7 @@
 
 import { useBackend } from "@/lib/backend/hooks";
 import { useLive } from "@/lib/backend/query";
-import { getFunctionName, makeFunctionReference, type FunctionArgs, type FunctionReference, type FunctionReturnType } from "convex/server";
+import type { Endpoint } from "@/lib/backend/api";
 import { createContext, useCallback, useContext, useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
 
 /** How often a staff list that loads once loads again while its tab is in view, so new rows show within a minute. */
@@ -62,14 +62,12 @@ export function useReloadLoaded() {
  * error boundary, except in a `LoadedQueryScope` when these arguments loaded before: then it keeps the last value and
  * the scope offers to try again, so a failed background reload doesn't take the page away.
  */
-export function useLoadedQuery<Q extends FunctionReference<"query">>(query: Q, args: FunctionArgs<Q> | "skip", { everyMs }: { everyMs?: number } = {}) {
+export function useLoadedQuery<Args, Answer>(name: Endpoint<Args, Answer>, args: NoInfer<Args> | "skip", { everyMs }: { everyMs?: number } = {}) {
   const backend = useBackend();
-  // `api.x.y` is a new object on every render, so the load keys on the function's name.
-  const name = getFunctionName(query);
   const key = args === "skip" ? null : JSON.stringify(args);
   const { round: scope, stale } = useContext(Scope);
   const id = useId();
-  const [loaded, setLoaded] = useState<{ key: string; value: FunctionReturnType<Q>; at: number } | null>(null);
+  const [loaded, setLoaded] = useState<{ key: string; value: Answer; at: number } | null>(null);
   const [failed, setFailed] = useState<{ key: string; error: unknown } | null>(null);
   const [round, setRound] = useState(0);
   const lastLoad = useRef(0);
@@ -79,7 +77,7 @@ export function useLoadedQuery<Q extends FunctionReference<"query">>(query: Q, a
     if (key === null) return;
     let current = true;
     lastLoad.current = Date.now();
-    backend.query(makeFunctionReference<"query">(name), JSON.parse(key)).then(
+    backend.query(name, JSON.parse(key)).then(
       (value) => { if (current) { setLoaded({ key, value, at: Date.now() }); setFailed(null); } },
       (error: unknown) => { if (current) setFailed({ key, error }); },
     );

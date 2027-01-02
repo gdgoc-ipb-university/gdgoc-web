@@ -2,7 +2,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import axe from "axe-core";
-import { getFunctionName, type FunctionReference } from "convex/server";
 import { ProfilePhotoPanel } from "./profile-photo";
 import { ViewerContext, type DashboardViewer } from "./viewer";
 import { keysFor } from "./viewer.testing";
@@ -13,7 +12,7 @@ const remove = vi.fn(async () => null);
 vi.mock("next/font/local", () => ({ default: () => ({ className: "font-vcr", variable: "font-vcr", style: { fontFamily: "'vcr'" } }) }));
 vi.mock("@/lib/backend/uploads", () => ({ usePhoto: () => upload }));
 vi.mock("@/lib/backend/hooks", () => ({
-  useMutation: (ref: FunctionReference<"mutation">) => getFunctionName(ref) === "photos:remove" ? remove : vi.fn(),
+  useMutation: (ref: string) => ref === "photos:remove" ? remove : vi.fn(),
 }));
 
 const base: DashboardViewer = {

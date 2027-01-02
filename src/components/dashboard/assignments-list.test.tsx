@@ -3,7 +3,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import axe from "axe-core";
-import { getFunctionName, type FunctionReference } from "convex/server";
 import { matchesAssignment, type AssignmentListFilter, type MemberTaskTab } from "@/lib/assignment";
 import { pageSlice } from "@/lib/member-table";
 import { AssignmentsPage } from "./assignments";
@@ -54,9 +53,9 @@ function mine(args: (typeof asked)[number]) {
   return results.get(key);
 }
 vi.mock("@/lib/backend/hooks", () => ({
-  useQuery: (ref: FunctionReference<"query">, args: "skip" | Parameters<typeof staffList>[0] & Parameters<typeof mine>[0]) => {
+  useQuery: (ref: string, args: "skip" | Parameters<typeof staffList>[0] & Parameters<typeof mine>[0]) => {
     if (args === "skip") return undefined;
-    const name = getFunctionName(ref);
+    const name = ref;
     return name === "assignments:staffList" ? staffList(args) : name === "assignments:mine" ? mine(args) : undefined;
   },
   useMutation: () => vi.fn(async () => null),

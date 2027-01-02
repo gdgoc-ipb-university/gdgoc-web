@@ -1,7 +1,6 @@
 import { treaty } from "@elysiajs/eden";
 import type { App } from "gdgoc-api/packages/shared/api";
-import { getFunctionName, type FunctionArgs, type FunctionReference, type FunctionReturnType } from "convex/server";
-import type { api } from "./api";
+import type { api, Endpoint } from "./api";
 import { apiOrigin } from "./config";
 
 // A removed or renamed POST must break typecheck, even for a function used only by a lazy export.
@@ -42,17 +41,12 @@ function normalize(value: unknown, name: string) {
   }
 }
 
-type Reference = FunctionReference<"query" | "mutation" | "action">;
-type Endpoint = { post(body: object, options: { fetch?: RequestInit }): Promise<Result<unknown>> };
+type Post = { post(body: unknown, options: { fetch?: RequestInit }): Promise<Result<unknown>> };
 
-/** References carry their input and output types but their module and function names only exist at runtime. */
-export async function request<F extends Reference>(ref: F, args: FunctionArgs<F>, init?: RequestInit): Promise<FunctionReturnType<F>> {
-  const name = getFunctionName(ref);
-  const [group, method] = name.split(":");
-  const routes: Routes = eden();
-  const endpoints: Record<string, { post: unknown }> = routes[group as keyof Web];
-  const endpoint = endpoints[method] as Endpoint;
-  const result = unwrap(await endpoint.post(args, { fetch: init }));
-  normalize(result, name);
-  return result as FunctionReturnType<F>;
+export async function request<Args, Answer>(endpoint: Endpoint<Args, Answer>, args: NoInfer<Args>, init?: RequestInit): Promise<Answer> {
+  const [module, name] = endpoint.split(":");
+  const routes = eden() as unknown as Record<string, Record<string, Post>>;
+  const answer = unwrap(await routes[module][name].post(args, { fetch: init }));
+  normalize(answer, endpoint);
+  return answer as Answer;
 }

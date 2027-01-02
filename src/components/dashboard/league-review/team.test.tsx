@@ -2,7 +2,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import axe from "axe-core";
-import { getFunctionName, type FunctionReference } from "convex/server";
 import { LeagueReviewTeam } from "./team";
 
 // One team's documents for a reviewer (#681), against a fake backend.
@@ -34,8 +33,7 @@ const acceptMember = vi.fn<(args: object) => Promise<number>>(async () => 2);
 const download = vi.fn<(args: object) => Promise<string>>(async () => "https://files.example/d1.jpg?sig");
 vi.mock("@/lib/backend/hooks", () => ({
   useQuery: () => undefined,
-  useMutation: (ref: FunctionReference<"mutation">) => ({ "leagueDocuments:decide": decide, "leagueDocuments:acceptMember": acceptMember } as Record<string, unknown>)[getFunctionName(ref)],
-  useAction: () => download,
+  useMutation: (ref: string) => ({ "leagueDocuments:decide": decide, "leagueDocuments:acceptMember": acceptMember, "leagueDocuments:download": download } as Record<string, unknown>)[ref],
 }));
 const { reloaded } = vi.hoisted(() => ({ reloaded: vi.fn() }));
 vi.mock("../loaded-query", async (importOriginal) => ({

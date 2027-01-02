@@ -2,7 +2,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import axe from "axe-core";
-import { getFunctionName, type FunctionReference } from "convex/server";
 import { pageSlice } from "@/lib/member-table";
 import { AssignmentDetail } from "./assignment-detail";
 import { ViewerContext, type DashboardViewer } from "./viewer";
@@ -28,10 +27,10 @@ const detail = { assignment: task, canManage: true, canReview: true, cohort: nul
 const noSubmissions = { rows: [], total: 0, page: 1, pageSize: 25, pageCount: 1, counts: { all: 0, waiting: 0, reviewed: 0, revision: 0 }, submitted: 0, late: 0 };
 const contacts = vi.fn(async () => people.map(({ name, email }) => ({ name, email })));
 vi.mock("@/lib/backend/hooks", () => ({
-  useQuery: (ref: FunctionReference<"query">, args: { page: number; pageSize: number } | "skip") => args === "skip" ? undefined
-    : ({ "assignments:get": detail, "assignments:submissions": noSubmissions } as Record<string, unknown>)[getFunctionName(ref)] ?? (getFunctionName(ref) === "assignments:missing" ? missing(args) : undefined),
+  useQuery: (ref: string, args: { page: number; pageSize: number } | "skip") => args === "skip" ? undefined
+    : ({ "assignments:get": detail, "assignments:submissions": noSubmissions } as Record<string, unknown>)[ref] ?? (ref === "assignments:missing" ? missing(args) : undefined),
   useMutation: () => vi.fn(async () => null),
-  useBackend: () => ({ query: (ref: FunctionReference<"query">) => getFunctionName(ref) === "assignments:missingContacts" ? contacts() : Promise.reject(new Error("tidak ada")) }),
+  useBackend: () => ({ query: (ref: string) => ref === "assignments:missingContacts" ? contacts() : Promise.reject(new Error("tidak ada")) }),
 }));
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn(), replace: vi.fn() }), usePathname: () => "/dashboard/tugas/landing-page", useSearchParams: () => new URLSearchParams() }));
 vi.mock("./rich-text-editor", async () => ({ RichTextEditor: (await import("./rich-text-editor.stub")).RichTextEditorStub }));

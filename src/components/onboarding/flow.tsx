@@ -49,7 +49,7 @@ export function OnboardingPage() {
   // An accepted program participant (e.g. Catalyst) is greeted with their program and role on the first screen.
   const invitation = useQuery(api.cohorts.myInvitation, isAuthenticated ? {} : "skip");
   // Whether a new member may finish the kenalan now (#464); the server checks again on the last screen.
-  const oprec = useQuery(api.memberOprec.status);
+  const oprec = useQuery(api.memberOprec.status, {});
   const saveStep = useMutation(api.members.saveStep);
   const router = useRouter();
   const params = useSearchParams();

@@ -19,7 +19,7 @@ export function MemberTagNotice() {
   const [error, setError] = useState("");
   async function accept() {
     setBusy(true); setError("");
-    try { await registerAsMember(); }
+    try { await registerAsMember({}); }
     catch (cause) { setError(readableError(cause)); setBusy(false); }
   }
   return <section className="app-panel dash-role-prompt" aria-labelledby="role-prompt-title">
@@ -38,8 +38,8 @@ export function MemberTagNotice() {
  */
 export function ProfilePage({ photo, discord }: { photo?: ReactNode; discord?: ReactNode }) {
   const viewer = useDashboardViewer();
-  const stats = useQuery(api.assignments.list);
-  const profile = useQuery(api.members.profile);
+  const stats = useQuery(api.assignments.list, {});
+  const profile = useQuery(api.members.profile, {});
   const updateProfile = useMutation(api.members.updateProfile);
   const facts = [["Email", viewer.email], ["Akses dashboard", accessLabel(viewer)]];
   return <>

@@ -3,8 +3,7 @@
 import { useState, type ReactNode } from "react";
 import Link from "next/link";
 import { useMutation } from "@/lib/backend/hooks";
-import type { FunctionReturnType } from "convex/server";
-import { api } from "@/lib/backend/api";
+import { api, type Answer } from "@/lib/backend/api";
 import { useNow } from "@/components/dashboard/shared";
 import { Arrow } from "@/components/icons";
 import { readableError } from "@/lib/draft-session";
@@ -29,7 +28,7 @@ import { ParticipantProfileForm } from "./profile";
 import { LeagueTeamArea } from "./team";
 import { LeagueWaveEnds } from "./wave-break";
 
-type Mine = Extract<FunctionReturnType<typeof api.league.mine>, { eligible: true }>;
+type Mine = Extract<Answer<typeof api.league.mine>, { eligible: true }>;
 type Team = NonNullable<Mine["team"]>;
 type Forming = ReturnType<typeof teamRegistrationState>;
 type StepKey = "profil" | "tim" | "pendaftaran" | "dokumen" | "karya";

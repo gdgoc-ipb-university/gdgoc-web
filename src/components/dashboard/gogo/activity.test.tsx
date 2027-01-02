@@ -4,7 +4,7 @@ import { cleanup, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import axe from "axe-core";
 import { costLabel, GogoActivity, sumCounts } from "./activity";
-import type { Permission } from "@/lib/permissions";
+import type { Permission } from "gdgoc-api/packages/shared/src/lib/permissions";
 import { ViewerContext, type DashboardViewer } from "../viewer";
 import { auditActor, auditSentence, GogoAudit } from "./audit";
 

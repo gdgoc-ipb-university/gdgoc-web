@@ -4,7 +4,7 @@ import { useRef, useState, type FormEvent } from "react";
 import { useMutation, useQuery } from "@/lib/backend/hooks";
 import { api, type Answer } from "@/lib/backend/api";
 import { readableError } from "@/lib/draft-session";
-import { FACT_LIMIT, FACT_TEXT_LIMIT, factFilterLabels, factFilters, kindLabels, sourceLabels, TOPIC_LIMIT, TRIGGER_LENGTH, TRIGGER_LIMIT, type FactFilter, type FactKind } from "@/lib/gogo";
+import { FACT_LIMIT, FACT_TEXT_LIMIT, factFilterLabels, factFilters, kindLabels, sourceLabels, TOPIC_LIMIT, TRIGGER_LENGTH, TRIGGER_LIMIT, type FactFilter, type FactKind } from "gdgoc-api/packages/shared/src/lib/gogo";
 import { dateLabel, LoadingPanel } from "../../appreciation/shared";
 import { PixelIcon } from "../../pixel-icons";
 import { Select } from "../../select";

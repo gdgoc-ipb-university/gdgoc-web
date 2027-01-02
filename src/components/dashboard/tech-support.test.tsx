@@ -3,8 +3,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import axe from "axe-core";
-import { pageOf } from "@/lib/list-params";
-import { parseRichDoc } from "@/lib/rich-text";
+import { pageOf } from "gdgoc-api/packages/shared/src/lib/list-params";
+import { parseRichDoc } from "gdgoc-api/packages/shared/src/lib/rich-text";
 import { TechSupportPage } from "./tech-support";
 
 // The Tech Support pages against a fake backend.

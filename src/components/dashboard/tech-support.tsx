@@ -4,14 +4,14 @@ import Link from "next/link";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { useMutation, useQuery } from "@/lib/backend/hooks";
 import { api } from "@/lib/backend/api";
-import { toJakartaInput } from "@/lib/assignment";
-import { whatsappLabel } from "@/lib/contact";
+import { toJakartaInput } from "gdgoc-api/packages/shared/src/lib/assignment";
+import { whatsappLabel } from "gdgoc-api/packages/shared/src/lib/contact";
 import { readableError } from "@/lib/draft-session";
-import { docFromPlainText, richText, type RichDoc } from "@/lib/rich-text";
+import { docFromPlainText, richText, type RichDoc } from "gdgoc-api/packages/shared/src/lib/rich-text";
 import {
   maxOpenRequests, normalizeRequest, participationLabels, techSupportHelpKinds, techSupportLimits, techSupportResponseDays, techSupportStatusLabels,
   validateRequest, type Participation, type TechSupportErrors, type TechSupportStatus, type TechSupportValues,
-} from "@/lib/tech-support-request";
+} from "gdgoc-api/packages/shared/src/lib/tech-support-request";
 import { dateLabel, LoadingPanel } from "../appreciation/shared";
 import { PixelIcon } from "../pixel-icons";
 import { useNow } from "./shared";

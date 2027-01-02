@@ -5,7 +5,7 @@ import { usePathname } from "next/navigation";
 import type { ReactNode } from "react";
 import { useQuery } from "@/lib/backend/hooks";
 import { api } from "@/lib/backend/api";
-import type { Permission } from "@/lib/permissions";
+import type { Permission } from "gdgoc-api/packages/shared/src/lib/permissions";
 import { relativeLabel, useNow } from "../shared";
 import { can, useDashboardViewer } from "../viewer";
 import { NoAccess } from "../no-access";

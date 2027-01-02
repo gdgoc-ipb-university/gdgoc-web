@@ -3,8 +3,8 @@ import { act, cleanup, render, screen, waitFor, within } from "@testing-library/
 import userEvent from "@testing-library/user-event";
 import axe from "axe-core";
 import { useEffect, useReducer } from "react";
-import { compareMembers, matchesFilters, noFilters, pageSlice, type MemberFilters, type MemberSort } from "@/lib/member-table";
-import { instagramChangedLabel } from "@/lib/profile-edit";
+import { compareMembers, matchesFilters, noFilters, pageSlice, type MemberFilters, type MemberSort } from "gdgoc-api/packages/shared/src/lib/member-table";
+import { instagramChangedLabel } from "gdgoc-api/packages/shared/src/lib/profile-edit";
 import { filterChips } from "./member-filters";
 import { MembersPage } from "./members";
 import { ViewerContext, type DashboardViewer } from "./viewer";

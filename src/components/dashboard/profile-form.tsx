@@ -4,8 +4,8 @@ import { useEffect, useRef, useState, type FormEvent } from "react";
 import { I18nProvider } from "react-aria-components/I18nProvider";
 import { campusOptions, loadCampusOptions, loadSchoolOptions, schoolProgramOptions, studyProgramOptions, type EducationOption } from "@/lib/education-options";
 import { readableError } from "@/lib/draft-session";
-import { educationLabels, institutionKindLabels, institutionKinds, onboardingLimits, type InstitutionKind, type OnboardingErrors } from "@/lib/onboarding";
-import { normalizeProfile, profileFields, validateProfile, type ProfileDraft, type ProfileField, type ProfileValues } from "@/lib/profile-edit";
+import { educationLabels, institutionKindLabels, institutionKinds, onboardingLimits, type InstitutionKind, type OnboardingErrors } from "gdgoc-api/packages/shared/src/lib/onboarding";
+import { normalizeProfile, profileFields, validateProfile, type ProfileDraft, type ProfileField, type ProfileValues } from "gdgoc-api/packages/shared/src/lib/profile-edit";
 import { EducationCombobox } from "../onboarding/education-combobox";
 import { PixelIcon } from "../pixel-icons";
 

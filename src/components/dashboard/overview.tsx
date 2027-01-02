@@ -3,8 +3,8 @@
 import Link from "next/link";
 import { usePaginatedQuery, useQuery } from "@/lib/backend/hooks";
 import { api } from "@/lib/backend/api";
-import { assignmentPath } from "@/lib/assignment";
-import { catalyst } from "@/lib/catalyst";
+import { assignmentPath } from "gdgoc-api/packages/shared/src/lib/assignment";
+import { catalyst } from "gdgoc-api/packages/shared/src/lib/catalyst";
 import { LoadingPanel } from "../appreciation/shared";
 import { Arrow, PixelSpark } from "../icons";
 import { PixelIcon } from "../pixel-icons";

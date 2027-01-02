@@ -3,13 +3,13 @@
 import { useRef, useState, type FormEvent } from "react";
 import { useMutation, useQuery } from "@/lib/backend/hooks";
 import { api, type Answer } from "@/lib/backend/api";
-import { whatsappLabel, whatsappLink } from "@/lib/contact";
+import { whatsappLabel, whatsappLink } from "gdgoc-api/packages/shared/src/lib/contact";
 import { readableError } from "@/lib/draft-session";
-import { memberTagLabel } from "@/lib/onboarding";
+import { memberTagLabel } from "gdgoc-api/packages/shared/src/lib/onboarding";
 import {
   isOverdue, needsMentor, participationLabels, techSupportLimits, techSupportQueueFilterLabels, techSupportQueueFilters, techSupportResponseDays,
   techSupportStatusLabels, techSupportTransitions, workingDaysLabel, workingTime, type TechSupportQueueFilter, type TechSupportStatus,
-} from "@/lib/tech-support-request";
+} from "gdgoc-api/packages/shared/src/lib/tech-support-request";
 import { Select } from "../select";
 import { PixelIcon } from "../pixel-icons";
 import { dateLabel, LoadingPanel } from "../appreciation/shared";

@@ -5,10 +5,10 @@ import { api, type Answer } from "@/lib/backend/api";
 import {
   logActorLabels, logDays, logEventText, logKindLabels, logKinds, logMethods, logProblemFilters, logProblemLabels, logSourceLabels, logStatusLabels, logStatuses,
   logTimeLabel, logTracks, logViewLabels, logViews, logWaveLabel, logWaves, type LogFilters, type LogStatus, type LogView,
-} from "@/lib/league-payment-log";
-import { staffTabs, type StaffTab } from "@/lib/league-staff";
-import { priceLabel } from "@/lib/league-team";
-import type { ListSpec } from "@/lib/list-params";
+} from "gdgoc-api/packages/shared/src/lib/league-payment-log";
+import { staffTabs, type StaffTab } from "gdgoc-api/packages/shared/src/lib/league-staff";
+import { priceLabel } from "gdgoc-api/packages/shared/src/lib/league-team";
+import type { ListSpec } from "gdgoc-api/packages/shared/src/lib/list-params";
 import { LoadingPanel } from "../appreciation/shared";
 import { PixelIcon } from "../pixel-icons";
 import { CopyIconButton, Pagination, useKeptResult } from "./data-table";

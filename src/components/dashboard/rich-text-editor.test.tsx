@@ -2,7 +2,7 @@ import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import axe from "axe-core";
-import { docFromPlainText, type RichDoc } from "@/lib/rich-text";
+import { docFromPlainText, type RichDoc } from "gdgoc-api/packages/shared/src/lib/rich-text";
 import { RichTextEditor } from "./rich-text-editor";
 
 beforeAll(() => {

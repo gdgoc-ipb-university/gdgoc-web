@@ -1,4 +1,4 @@
-import { docFromPlainText, richText } from "@/lib/rich-text";
+import { docFromPlainText, richText } from "gdgoc-api/packages/shared/src/lib/rich-text";
 import type { RichTextEditor } from "./rich-text-editor";
 
 /**

@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { permissionCatalog, type Permission } from "@/lib/permissions";
+import { permissionCatalog, type Permission } from "gdgoc-api/packages/shared/src/lib/permissions";
 
 /** What a staff page shows to someone without its permission (#700), instead of asking the server and showing its refusal. */
 export function NoAccess({ permission }: { permission: Permission }) {

@@ -4,7 +4,7 @@ import { useRef, useState, type FormEvent } from "react";
 import { useMutation, useQuery } from "@/lib/backend/hooks";
 import { api, type Answer } from "@/lib/backend/api";
 import { readableError } from "@/lib/draft-session";
-import { isSnowflake } from "@/lib/gogo";
+import { isSnowflake } from "gdgoc-api/packages/shared/src/lib/gogo";
 import { dateLabel, LoadingPanel } from "../../appreciation/shared";
 import { ConfirmDialog, IconButton, Pagination, useKeptResult } from "../data-table";
 import { ListEmpty, ListSearch, useListParams, useServerPage } from "../list-tools";

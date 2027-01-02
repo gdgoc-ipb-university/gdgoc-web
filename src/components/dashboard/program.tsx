@@ -7,10 +7,10 @@ import { Menu, MenuItem, MenuTrigger, Popover, Text } from "react-aria-component
 import { useBackend, useMutation, useQuery } from "@/lib/backend/hooks";
 import { api, type Answer } from "@/lib/backend/api";
 import { bevyConsentNote, bevyCsv, bevyFileName } from "@/lib/bevy-export";
-import { cohortLimits, programPath, roleMix, type CohortRole } from "@/lib/cohort";
+import { cohortLimits, programPath, roleMix, type CohortRole } from "gdgoc-api/packages/shared/src/lib/cohort";
 import { readableError } from "@/lib/draft-session";
-import { pageOf } from "@/lib/list-params";
-import { SKIP, guessColumns, guessRoles, importBatch, importLimits, parseDelimited, planImport, type ColumnMap } from "@/lib/enrolment-import";
+import { pageOf } from "gdgoc-api/packages/shared/src/lib/list-params";
+import { SKIP, guessColumns, guessRoles, importBatch, importLimits, parseDelimited, planImport, type ColumnMap } from "gdgoc-api/packages/shared/src/lib/enrolment-import";
 import { LoadingPanel, dateLabel } from "../appreciation/shared";
 import { PixelIcon, type PixelIconName } from "../pixel-icons";
 import { Select } from "../select";

@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { useQuery } from "@/lib/backend/hooks";
 import { api, type Answer } from "@/lib/backend/api";
-import { startOfDay } from "@/lib/schedule";
+import { startOfDay } from "gdgoc-api/packages/shared/src/lib/schedule";
 import { LoadingPanel } from "../../appreciation/shared";
 import { Select } from "../../select";
 

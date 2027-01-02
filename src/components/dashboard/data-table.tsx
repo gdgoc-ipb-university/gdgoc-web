@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useState, type ReactNode } from "react";
 import { Button, Dialog, Heading, Modal, ModalOverlay } from "react-aria-components/Modal";
-import { pageSizes, pageWindow } from "@/lib/member-table";
+import { pageSizes, pageWindow } from "gdgoc-api/packages/shared/src/lib/member-table";
 import { Select } from "../select";
 import { PixelIcon, type PixelIconName } from "../pixel-icons";
 

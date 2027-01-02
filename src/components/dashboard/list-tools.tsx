@@ -2,7 +2,7 @@
 
 import { usePathname, useSearchParams } from "next/navigation";
 import { useEffect, useRef, useState, type ReactNode, type RefObject } from "react";
-import { listParamKeys, listParamsString, readListParams, type ListParams, type ListSpec } from "@/lib/list-params";
+import { listParamKeys, listParamsString, readListParams, type ListParams, type ListSpec } from "gdgoc-api/packages/shared/src/lib/list-params";
 import { PixelIcon } from "../pixel-icons";
 
 // The pieces every staff list shares: its state in the URL, the search box, the state tabs with counts, and the empty

@@ -7,12 +7,12 @@ import { Button } from "react-aria-components/Button";
 import { Header, Menu, MenuItem, MenuSection, MenuTrigger, Popover, Separator, Text } from "react-aria-components/Menu";
 import { useBackend, useMutation, useQuery } from "@/lib/backend/hooks";
 import { api, type Answer } from "@/lib/backend/api";
-import { roleLabels } from "@/lib/assignment";
-import { divisions, memberTagLabel, memberTypeLabels, type MemberType } from "@/lib/onboarding";
-import { instagramChangedLabel } from "@/lib/profile-edit";
+import { roleLabels } from "gdgoc-api/packages/shared/src/lib/assignment";
+import { divisions, memberTagLabel, memberTypeLabels, type MemberType } from "gdgoc-api/packages/shared/src/lib/onboarding";
+import { instagramChangedLabel } from "gdgoc-api/packages/shared/src/lib/profile-edit";
 import { readableError } from "@/lib/draft-session";
 import { membersCsv, membersFileName, type MemberExportRow } from "@/lib/member-export";
-import { activeFilterCount, DEFAULT_PAGE_SIZE as defaultPageSize, DEFAULT_SORT as defaultSort, listQueryString, noFilters, readListState, readsEveryMember, type MemberFilters, type MemberListState, type MemberSort } from "@/lib/member-table";
+import { activeFilterCount, DEFAULT_PAGE_SIZE as defaultPageSize, DEFAULT_SORT as defaultSort, listQueryString, noFilters, readListState, readsEveryMember, type MemberFilters, type MemberListState, type MemberSort } from "gdgoc-api/packages/shared/src/lib/member-table";
 import { PixelIcon, type PixelIconName } from "../pixel-icons";
 import { Select } from "../select";
 import { LoadingPanel, dateLabel } from "../appreciation/shared";
@@ -22,7 +22,7 @@ import { ConfirmDialog, DashboardDialog, DialogContent, DialogFooter, IconLink, 
 import { ActiveFilters, FilterButton, MemberFilterDialog } from "./member-filters";
 import { usePickedMembers } from "./picked-members";
 import { MemberOprec } from "./member-oprec";
-import { PICKED_PARAM } from "@/lib/card-print";
+import { PICKED_PARAM } from "gdgoc-api/packages/shared/src/lib/card-print";
 import { can, useDashboardViewer, type DashboardViewer } from "./viewer";
 import { LoadedQueryScope, useLoadedQuery, useReloadLoaded } from "./loaded-query";
 

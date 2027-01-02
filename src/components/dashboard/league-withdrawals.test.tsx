@@ -3,8 +3,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import axe from "axe-core";
-import { withdrawalFilters } from "@/lib/league-staff";
-import { matchesSearch, pageOf } from "@/lib/list-params";
+import { withdrawalFilters } from "gdgoc-api/packages/shared/src/lib/league-staff";
+import { matchesSearch, pageOf } from "gdgoc-api/packages/shared/src/lib/list-params";
 import { LeagueWithdrawals } from "./league-withdrawals";
 
 // The staff's withdrawal requests (#589) against a fake backend.

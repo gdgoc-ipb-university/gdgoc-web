@@ -5,7 +5,7 @@ import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, typ
 import { flushSync } from "react-dom";
 import { useMutation, useQuery } from "@/lib/backend/hooks";
 import { api, type Answer } from "@/lib/backend/api";
-import { BOARD_SIZE, weekKey, weekLabel } from "@/lib/bogor-run/leaderboard";
+import { BOARD_SIZE, weekKey, weekLabel } from "gdgoc-api/packages/shared/src/lib/bogor-run/leaderboard";
 import { readableError } from "@/lib/draft-session";
 import { LoadingPanel } from "../appreciation/shared";
 import { Arrow, PixelDino, PixelSpark } from "../icons";

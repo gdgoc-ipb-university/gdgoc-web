@@ -1,8 +1,8 @@
 "use client";
 
 import { useState } from "react";
-import { whatsappGroupOpen } from "@/lib/community";
-import { discordJoinLabels, discordLinkedDate } from "@/lib/discord";
+import { whatsappGroupOpen } from "gdgoc-api/packages/shared/src/lib/community";
+import { discordJoinLabels, discordLinkedDate } from "gdgoc-api/packages/shared/src/lib/discord";
 import { Feedback, joinLine, serverLink, useDiscord } from "../discord-link";
 import { PixelIcon } from "../pixel-icons";
 import { ConfirmDialog } from "./data-table";

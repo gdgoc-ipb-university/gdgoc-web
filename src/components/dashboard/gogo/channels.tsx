@@ -4,7 +4,7 @@ import { useRef, useState } from "react";
 import { useMutation, useQuery } from "@/lib/backend/hooks";
 import { api, type Answer } from "@/lib/backend/api";
 import { readableError } from "@/lib/draft-session";
-import { channelFilterLabels, channelFilters, isPaused, livelinessLabels, livelinessLevels, type ChannelFilter, type Liveliness } from "@/lib/gogo";
+import { channelFilterLabels, channelFilters, isPaused, livelinessLabels, livelinessLevels, type ChannelFilter, type Liveliness } from "gdgoc-api/packages/shared/src/lib/gogo";
 import { dateLabel, LoadingPanel } from "../../appreciation/shared";
 import { Select } from "../../select";
 import { ConfirmDialog, Pagination, useKeptResult } from "../data-table";

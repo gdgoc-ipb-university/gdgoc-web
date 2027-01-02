@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { DashboardShell, manageItems } from "./shell";
-import { permissions } from "@/lib/permissions";
+import { permissions } from "gdgoc-api/packages/shared/src/lib/permissions";
 import type { DashboardViewer } from "./viewer";
 import { keysFor } from "./viewer.testing";
 

@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import axe from "axe-core";
-import { pageOf } from "@/lib/list-params";
+import { pageOf } from "gdgoc-api/packages/shared/src/lib/list-params";
 import type { CardSceneOptions } from "@/lib/card-3d/scene";
 import { cardFaceRenderer, type CardFaceImage } from "./card-image";
 import { MemberCardPage } from "./member-card";

@@ -115,7 +115,7 @@ function strapTexture(font: string) {
   for (let y = 0; y < rows; y += 2) dot(4, y, 56, 1, "#1f3a55");
   for (const x of [0, 62]) dot(x, 0, 2, rows, "#0e2033");
   // Checkerboard: 7 px squares in the four colours over ink, closed by a double seam.
-  const square = 7, checks = 4;
+  const square = 7, checks = 3;
   for (let row = 0; row < checks; row++) for (let column = 0; column < 8; column++) {
     dot(4 + column * square, row * square, square, square, (row + column) % 2 ? ink : google[(column + row) / 2 % 4 | 0]);
   }
@@ -123,8 +123,9 @@ function strapTexture(font: string) {
   dot(4, seam, 56, 1, ink); dot(4, seam + 1, 56, 2, "#faf9f2"); dot(4, seam + 3, 56, 1, ink);
   // Stitching along both edges, a colour after another.
   for (let y = seam + 7, i = 0; y + 5 < rows; y += 9, i++) for (const x of [7, 54]) dot(x, y, 3, 5, google[i % 4]);
-  g.font = `400 ${23 * px}px ${font}`; g.fillStyle = "#faf9f2"; g.textAlign = "left"; g.textBaseline = "middle"; g.letterSpacing = `${2 * px}px`;
-  g.save(); g.translate(width / 2 - 2.5 * px, canvas.height - (seam + 9) * px); g.rotate(-Math.PI / 2); g.fillText("GDGOC IPB", 0, 0); g.restore();
+  // Small enough that the whole name shows at rest: the stage leaves about 113 art pixels of strap in view.
+  g.font = `400 ${13 * px}px ${font}`; g.fillStyle = "#faf9f2"; g.textAlign = "left"; g.textBaseline = "middle"; g.letterSpacing = `${1.3 * px}px`;
+  g.save(); g.translate(width / 2 - 1.4 * px, canvas.height - (seam + 7) * px); g.rotate(-Math.PI / 2); g.fillText("GDGOC IPB", 0, 0); g.restore();
   const texture = new THREE.CanvasTexture(canvas);
   texture.colorSpace = THREE.SRGBColorSpace; texture.wrapT = THREE.RepeatWrapping; texture.anisotropy = 8;
   return texture;

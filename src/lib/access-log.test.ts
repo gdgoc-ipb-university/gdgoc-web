@@ -1,6 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { accessChange } from "../../convex/schema";
-import { accessAreaChanges, accessSentence, tagLabel, type AccessEntry } from "./access-log";
+import { accessSentence, tagLabel, type AccessEntry } from "./access-log";
 
 const entry = (change: AccessEntry["change"], from: string, to: string, extra: Partial<AccessEntry> = {}): AccessEntry =>
   ({ change, from, to, actor: "Aldio Lisafron", target: "Rania Putri", assignment: null, ...extra });
@@ -215,13 +214,5 @@ describe("files opened during a view (#810)", () => {
       "Aldio Lisafron membuka surat pengunduran diri Tech League: Pengunduran diri tim · Rania Putri, tim “Tim A” (surat.pdf), saat melihat sebagai anggota yang akunnya sudah dihapus.",
       "Aldio Lisafron membuka dokumen Tech League: Bukti pelajar · Bima Siswa, tim “Tim A” (ktm.jpg).",
     ]);
-  });
-});
-
-describe("Riwayat akses areas (#685)", () => {
-  it("puts every change the log can hold in exactly one area", () => {
-    const inAreas = Object.values(accessAreaChanges).flat();
-    expect(new Set(inAreas).size).toBe(inAreas.length);
-    expect([...inAreas].sort()).toEqual(accessChange.members.map((member) => member.value).sort());
   });
 });

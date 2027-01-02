@@ -1,7 +1,7 @@
 import { withHostOnlyExpiries } from "@/lib/auth-cookies";
 import { withAuthAlert } from "@/lib/auth-alert";
-import { forwardAuth } from "@/lib/auth-server";
+import { forwardApiAuth } from "@/lib/backend/auth-forward";
 
 export const GET = async (request: Request) =>
-  withHostOnlyExpiries(await withAuthAlert(request, () => forwardAuth(request)));
+  withHostOnlyExpiries(await withAuthAlert(request, () => forwardApiAuth(request)));
 export const POST = GET;

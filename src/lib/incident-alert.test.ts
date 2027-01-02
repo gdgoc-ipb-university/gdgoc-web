@@ -14,7 +14,7 @@ describe("incident alert helpers", () => {
   it("drops the query string and keeps the host", () => {
     expect(pathOf("https://www.example.org/api/auth/callback/google?code=abc&state=def")).toBe("/api/auth/callback/google");
     expect(pathOf("/api/auth/get-session?x=1")).toBe("/api/auth/get-session");
-    expect(hostOf("https://convex-site.example.org")).toBe("convex-site.example.org");
+    expect(hostOf("https://api.example.org")).toBe("api.example.org");
     expect(hostOf(undefined)).toBe("unknown host");
   });
 
@@ -35,13 +35,13 @@ describe("incident alert helpers", () => {
 
   it("builds a message with the host, path, status, full IP, time, error, held-back count and IPs (#621)", () => {
     const message = alertMessage({
-      source: "Convex", host: "convex-site.example.org", at: Date.UTC(2026, 10, 14, 5, 19, 41), suppressed: 12,
-      failure: { method: "GET", path: "/api/auth/convex/jwks", status: 429, error: "Too many requests from 198.51.100.7" },
+      source: "the API", host: "api.example.org", at: Date.UTC(2026, 10, 14, 5, 19, 41), suppressed: 12,
+      failure: { method: "GET", path: "/api/auth/sign-in/social", status: 429, error: "Too many requests from 198.51.100.7" },
       ip: "198.51.100.7", heldIps: ["203.0.113.45", "2001:db8::7334"],
     });
     expect(message).toBe([
-      "**Sign-in alert** from Convex · convex-site.example.org",
-      "`GET /api/auth/convex/jwks` → 429",
+      "**Sign-in alert** from the API · api.example.org",
+      "`GET /api/auth/sign-in/social` → 429",
       "IP: 198.51.100.7",
       "Time: 14 Nov 2026, 12:19:41 WIB",
       "Error: Too many requests from 198.51.x.x",
@@ -56,7 +56,7 @@ describe("incident alert helpers", () => {
 
   it("lists at most ten held-back IPs and says when the kept list is full", () => {
     const many = Array.from({ length: MAX_HELD_IPS }, (_, i) => `10.0.${Math.floor(i / 250)}.${i % 250}`);
-    const message = alertMessage({ source: "Convex", host: "h", at: 0, suppressed: 80, failure: { method: "GET", path: "/", status: 429, error: "" }, heldIps: many });
+    const message = alertMessage({ source: "the API", host: "h", at: 0, suppressed: 80, failure: { method: "GET", path: "/", status: 429, error: "" }, heldIps: many });
     expect(message).toContain(`IPs since the last alert: ${MAX_HELD_IPS} or more (10.0.0.0, 10.0.0.1,`);
     expect(message).toContain("10.0.0.9, …)");
     expect(message).not.toContain("10.0.0.10,");
@@ -66,13 +66,13 @@ describe("incident alert helpers", () => {
     expect(safeIp(" 203.0.113.45 ")).toBe("203.0.113.45");
     expect(safeIp("2001:db8::1")).toBe("2001:db8::1");
     for (const bad of ["**@everyone**", "1.2.3.4 <@1>", "`x`", "abcdef", "", null, undefined]) expect(safeIp(bad)).toBeNull();
-    const message = alertMessage({ source: "Convex", host: "h", at: 0, suppressed: 0, failure: { method: "GET", path: "/", status: 429, error: "" }, ip: "[x](https://evil.example)", heldIps: ["@here"] });
+    const message = alertMessage({ source: "the API", host: "h", at: 0, suppressed: 0, failure: { method: "GET", path: "/", status: 429, error: "" }, ip: "[x](https://evil.example)", heldIps: ["@here"] });
     expect(message).toContain("IP: unknown");
     expect(message).not.toContain("evil");
     expect(message).not.toContain("@here");
   });
 
-  it("reads the IP the limiter keys on in Convex, and the visitor's IP on the site", () => {
+  it("reads the IP the limiter keys on in the API, and the visitor's IP on the site", () => {
     expect(limiterIp(new Headers({ [CLIENT_IP_HEADER]: "203.0.113.45", "x-forwarded-for": "198.51.100.1, 172.70.1.1" }))).toBe("203.0.113.45");
     expect(limiterIp(new Headers({ "x-forwarded-for": "198.51.100.1, 172.70.1.1" }))).toBe("198.51.100.1");
     expect(limiterIp(new Headers())).toBeNull();

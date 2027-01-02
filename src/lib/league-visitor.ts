@@ -2,8 +2,7 @@ import type { Answer, api } from "@/lib/backend/api";
 import { paymentReady, registrationState } from "gdgoc-api/packages/shared/src/lib/league-registration";
 import { guestVisitor, type LeagueVisitor } from "gdgoc-api/packages/shared/src/lib/league-status";
 
-// Apart from league-status.ts because it is typed by Convex's generated api: league-status.ts is shared with the
-// gdgoc-api backend, which has neither (ADR 0025).
+// Apart from league-status.ts, which gdgoc-api shares, because this is typed by what `league.mine` answers.
 
 type Mine = Answer<typeof api.league.mine>;
 

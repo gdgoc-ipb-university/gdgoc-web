@@ -231,3 +231,13 @@ The participant's pages on the league host (#512), at `/peserta`: Status Tim, Pe
 
 **Motion.** Only with the motion switch on and no system request for reduced motion. On wide screens the pass swings in once from its lanyard when the frame first appears and settles in 0.9 s, three steps between each turn (−7°, 4°, −2°, 1°, still); moving between sections leaves it still, since the frame stays mounted. On phones it does not swing: the drawer only slides in, in 200 ms. Gogo hops once beside the next step, and keeps hopping while the page waits on the account. Nothing else moves; with motion off the pass simply hangs.
 
+
+## Member card on a lanyard — January 2027
+
+The card page opens on one scene (#980): the card of #142 hanging from a lanyard over a flat Google-blue stage `#4285f4` with a 24 px grid. It is real geometry in Three.js (`src/lib/card-3d/`), and the stage's colour and grid are CSS under a transparent canvas.
+
+- **Strap.** An ink `#172d43` woven band with thickness that bends as it swings: stitching in the four Google colours along both edges, "GDGOC IPB" in VCR OSD Mono reading upwards, a white seam, and a checkerboard end in the four colours.
+- **Clip.** Steel blocks with an ink contour: a crimp on the strap, a collar, and a stepped ring whose bar goes through the card's real punch slot, in front of the card and behind it. The collar and ring turn with the card.
+- **Card.** Both faces come from the saved image's painter at twice the trim size, unlit and without tone mapping, so a face that looks at you has the printed colours; it dims only as it turns away. The body has rounded CR80 corners, an ink rim and a light edge. The front rests turned a little so the edge shows; the back rests exactly straight on.
+- **Motion.** It drops in once, sways and settles in a few seconds. The pointer tilts it, a drag or flick swings it, and a tap turns it. Vertical panning on touch scrolls the page. Frames are drawn only while something moves, on screen and in a visible tab. With motion off it hangs still and turns over without a transition.
+- **Layout.** CSS places the card (`.card-stage-spot`) and the scene follows it. From an 860 px content width the heading and actions stand on the stage at the left; below that the heading is on the paper above it and the actions stick to the bottom of the screen. White on this blue is 3.6:1, so only the heading is white; other text sits on paper or ink.

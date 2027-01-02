@@ -25,7 +25,7 @@ function home(files: Record<string, string> = {}): string {
   return path;
 }
 
-/** A clean environment: none of the runner's GDGOC_WEB_*, XDG_* or CONVEX_* variables reach the script. */
+/** A clean environment: none of the runner's GDGOC_WEB_* or XDG_* variables reach the script. */
 function clean(homePath: string, extra: Record<string, string> = {}): NodeJS.ProcessEnv {
   return { PATH: process.env.PATH, HOME: homePath, NODE_ENV: "test", ...extra };
 }
@@ -51,8 +51,6 @@ const hostEnv = [
   "GDGOC_WEB_LEAGUE_HOST=league.gdgocipb.space",
   "GDGOC_WEB_ROOT=~/gdgoc-web-staging",
   "GDGOC_WEB_PORT=3104",
-  "GDGOC_WEB_CONVEX_PUSH=cloud-dev",
-  "GDGOC_WEB_CONVEX_ENV=$HOME/credentials/convex/gdgoc-web-staging.env",
   "GDGOC_WEB_UNITS=deploy/evergarden/staging",
   "",
 ].join("\n");
@@ -67,7 +65,7 @@ describe("deploy.sh", () => {
   });
 
   it("deploys production from release with no config file, as on Mitya", () => {
-    const h = home({ "credentials/convex/gdgoc-web-prod.env": "CONVEX_SELF_HOSTED_URL=https://convex.gdgocipb.com\nCONVEX_SELF_HOSTED_ADMIN_KEY=secret-admin\n" });
+    const h = home({ "credentials/gdgoc-web/web.env": "INCIDENT_WEBHOOK_URL=https://example.org/not-a-real-secret\n" });
     const c = config(h);
     expect(c.config).toContain("(none: production defaults)");
     expect(c.branch).toBe("release");
@@ -75,9 +73,10 @@ describe("deploy.sh", () => {
     expect(c.root).toBe(join(h, "gdgoc-web-prod"));
     expect(c.service).toBe("gdgoc-web.service on 127.0.0.1:3320");
     expect(c.checks).toBe("www.gdgocipb.com/ www.gdgocipb.com/api/auth/get-session league.gdgocipb.com/");
-    expect(c.convex).toBe(`self-hosted https://convex.gdgocipb.com, admin key set, from ${join(h, "credentials/convex/gdgoc-web-prod.env")}`);
+    expect(c.api).toBe("https://api.gdgocipb.com");
+    expect(c["web.env"]).toContain("INCIDENT_WEBHOOK_URL set");
     expect(c.units).toBe("deploy/evergarden");
-    expect(Object.values(c).join("\n")).not.toContain("secret-admin");
+    expect(Object.values(c).join("\n")).not.toContain("not-a-real-secret");
   });
 
   it("serves production from the root and port the script defaults to", () => {
@@ -87,28 +86,16 @@ describe("deploy.sh", () => {
     expect(unit.match(/--port (\d+)$/m)?.[1]).toBe(port(c));
   });
 
-  it("takes every setting from a host's deploy.env, and names the development deployment without its key", () => {
-    const h = home({
-      ".config/gdgoc-web/deploy.env": hostEnv,
-      "credentials/convex/gdgoc-web-staging.env": "CONVEX_DEPLOY_KEY='dev:proficient-bandicoot-256|not-a-real-secret'\n",
-    });
+  it("takes every setting from a host's deploy.env", () => {
+    const h = home({ ".config/gdgoc-web/deploy.env": hostEnv });
     const c = config(h);
     expect(c.branch).toBe("main");
     expect(c.environment).toBe(`Staging, as ${userInfo().username} on Tsukuru`);
     expect(c.root).toBe(join(h, "gdgoc-web-staging"));
     expect(c.service).toBe("gdgoc-web.service on 127.0.0.1:3104");
     expect(c.checks).toBe("www.gdgocipb.space/ www.gdgocipb.space/api/auth/get-session league.gdgocipb.space/");
-    expect(c.convex).toBe(`cloud-dev proficient-bandicoot-256, from ${join(h, "credentials/convex/gdgoc-web-staging.env")}`);
+    expect(c.api).toBe("https://api.gdgocipb.space");
     expect(c.units).toBe("deploy/evergarden/staging");
-    expect(Object.values(c).join("\n")).not.toContain("not-a-real-secret");
-  });
-
-  it("takes only a development deploy key for cloud-dev", () => {
-    const h = home({
-      ".config/gdgoc-web/deploy.env": hostEnv,
-      "credentials/convex/gdgoc-web-staging.env": "CONVEX_DEPLOY_KEY=prod:adamant-lobster-969|not-a-real-secret\n",
-    });
-    expect(config(h).convex).toMatch(/^cloud-dev, no development deploy key, from /);
   });
 
   it("lets the environment override the file, as a trial beside production does", () => {
@@ -120,10 +107,7 @@ describe("deploy.sh", () => {
   });
 
   it("deploys staging from main with staging/deploy.env as committed, as on Tsukuru", () => {
-    const h = home({
-      ".config/gdgoc-web/deploy.env": readFileSync(join(dir, "staging/deploy.env"), "utf8"),
-      "credentials/convex/gdgoc-web-staging.env": "CONVEX_DEPLOY_KEY=dev:proficient-bandicoot-256|not-a-real-secret\n",
-    });
+    const h = home({ ".config/gdgoc-web/deploy.env": readFileSync(join(dir, "staging/deploy.env"), "utf8") });
     const c = config(h);
     expect(c).toMatchObject({
       branch: "main",
@@ -131,7 +115,7 @@ describe("deploy.sh", () => {
       root: join(h, "gdgoc-web-staging"),
       service: "gdgoc-web.service on 127.0.0.1:3104",
       checks: "www.gdgocipb.space/ www.gdgocipb.space/api/auth/get-session league.gdgocipb.space/",
-      convex: `cloud-dev proficient-bandicoot-256, from ${join(h, "credentials/convex/gdgoc-web-staging.env")}`,
+      api: "https://api.gdgocipb.space",
       units: "deploy/evergarden/staging",
     });
 
@@ -145,47 +129,15 @@ describe("deploy.sh", () => {
     expect(units(join(dir, "staging"))).toEqual(units(dir));
   });
 
-  it("builds for Elysia by default, against the API beside the site", () => {
-    expect(config(home()).backend).toBe("elysia, API https://api.gdgocipb.com, never pushes Convex functions");
-    expect(config(home({ ".config/gdgoc-web/deploy.env": hostEnv })).backend)
-      .toBe("elysia, API https://api.gdgocipb.space, never pushes Convex functions");
-    expect(config(home(), { GDGOC_WEB_BACKEND: "convex" }).backend).toBe("convex");
-  });
-
-  it("builds on this host unless another is named, and only Elysia builds elsewhere", () => {
+  it("builds on this host unless another is named", () => {
     expect(config(home()).builds).toBe("local");
     expect(config(home(), { GDGOC_WEB_BUILD_HOST: "arisu@builder" }).builds).toBe("arisu@builder");
-    const result = spawnSync("bash", [script, "config"], {
-      env: clean(home(), { GDGOC_WEB_BUILD_HOST: "arisu@builder", GDGOC_WEB_BACKEND: "convex" }),
-      encoding: "utf8",
-    });
-    expect(result.status).toBe(2);
-    expect(result.stderr).toContain("GDGOC_WEB_BUILD_HOST makes Elysia builds only");
-  });
-
-  it("refuses an unknown backend before doing anything", () => {
-    const result = spawnSync("bash", [script, "status"], {
-      env: clean(home(), { GDGOC_WEB_BACKEND: "postgres" }),
-      encoding: "utf8",
-    });
-    expect(result.status).toBe(2);
-    expect(result.stderr).toContain('GDGOC_WEB_BACKEND is elysia or convex, not "postgres"');
-  });
-
-  it("refuses an unknown way to push the functions before doing anything", () => {
-    const result = spawnSync("bash", [script, "status"], {
-      env: clean(home(), { GDGOC_WEB_CONVEX_PUSH: "cloud" }),
-      encoding: "utf8",
-    });
-    expect(result.status).toBe(2);
-    expect(result.stderr).toContain('GDGOC_WEB_CONVEX_PUSH is self-hosted or cloud-dev, not "cloud"');
   });
 });
 
 /**
- * A production host after the switch to Elysia, with stand-ins for pnpm, systemd and curl. The fake build
- * records its environment and compiles an auth route that forwards to the API, or to Convex's site when
- * `wrong-route` exists, so the real verify-cutover.mjs probes it.
+ * A production host, with stand-ins for pnpm, systemd and curl. The fake build records its environment and
+ * compiles an auth route that forwards to the API, or to the site itself when `wrong-route` exists, so the real verify-cutover.mjs probes it.
  */
 const pnpm = `#!/bin/bash
 set -e
@@ -195,7 +147,7 @@ if [[ $1 == install ]]; then mkdir -p node_modules; exit 0; fi
 env | grep -vE '^(PWD|OLDPWD|SHLVL|_)=' | sort > "$HOME/build-env"
 if [[ -e .env.production.local ]]; then echo linked >> "$HOME/build-env"; fi
 origin=$NEXT_PUBLIC_API_URL
-if [[ -e $HOME/wrong-route ]]; then origin=$NEXT_PUBLIC_CONVEX_SITE_URL; fi
+if [[ -e $HOME/wrong-route ]]; then origin=$NEXT_PUBLIC_SITE_URL; fi
 route='.next/server/app/api/auth/[...all]'
 mkdir -p "$route"
 echo built > .next/BUILD_ID
@@ -220,17 +172,11 @@ tar -C "$dir" -czf - .next
 const publicSettings = [
   "NEXT_PUBLIC_SITE_URL=https://www.gdgocipb.com",
   "NEXT_PUBLIC_LEAGUE_URL=https://league.gdgocipb.com",
-  "NEXT_PUBLIC_CONVEX_URL=https://convex.gdgocipb.com",
-  "NEXT_PUBLIC_CONVEX_SITE_URL=https://convex-site.gdgocipb.com",
 ];
-const pair = "1".repeat(40);
-const lone = `${"f".repeat(40)}-elysia`;
+const lone = "20261210T000000Z-ffffffffffff";
 
 function productionHost() {
-  const h = home({
-    "credentials/gdgoc-web/web.env": [...publicSettings, "PRIVATE_KEY=not-a-real-secret", ""].join("\n"),
-    ".local/state/gdgoc-web/functions": "frozen\n",
-  });
+  const h = home({ "credentials/gdgoc-web/web.env": [...publicSettings, "NEXT_PUBLIC_OTHER=x", "PRIVATE_KEY=not-a-real-secret", ""].join("\n") });
   const bin = join(h, "bin");
   mkdirSync(bin);
   for (const [name, content] of Object.entries(stubs)) writeFileSync(join(bin, name), content, { mode: 0o755 });
@@ -251,11 +197,10 @@ function productionHost() {
   git(join(root, "repo.git"), "remote", "add", "origin", upstream);
 
   const builds = join(root, "builds");
-  /** A finished build for `backend` whose .deploy-commit was written `age` seconds ago. */
-  function build(name: string, backend: string | null, age: number) {
+  /** A finished build whose .deploy-commit was written `age` seconds ago. */
+  function build(name: string, age: number) {
     mkdirSync(join(builds, name, ".next"), { recursive: true });
     writeFileSync(join(builds, name, ".deploy-commit"), `${"0".repeat(40)}\n`);
-    if (backend) writeFileSync(join(builds, name, ".backend"), `${backend}\n`);
     writeFileSync(join(builds, name, ".deploy-ok"), "");
     const time = Date.now() / 1000 - age;
     utimesSync(join(builds, name, ".deploy-commit"), time, time);
@@ -272,11 +217,11 @@ function productionHost() {
   return { h, env, root, tip, build, live, run, read, kept, current };
 }
 
-describe("deploy.sh after the switch to Elysia", () => {
+describe("a deploy", () => {
   it.each(["default", "override", "partial"])("passes only configured website IDs to the build (%s)", (mode) => {
     const override = mode === "override";
     const host = productionHost();
-    host.build(lone, "elysia", 100);
+    host.build(lone, 100);
     host.live(lone);
     const file = join(host.h, override ? "custom.env" : "credentials/gdgoc-web/analytics.env");
     const ids = ["NEXT_PUBLIC_ANALYTICS_WWW_ID=fixture-www", "NEXT_PUBLIC_ANALYTICS_LEAGUE_ID=fixture-league"];
@@ -288,11 +233,10 @@ describe("deploy.sh after the switch to Elysia", () => {
     expect(result.stdout + result.stderr).not.toContain("fixture-");
   });
 
-  it("builds as prepare-cutover.sh does, probes the auth route and never pushes Convex functions", () => {
+  it("builds with only the public settings it needs and probes the auth route", () => {
     const host = productionHost();
-    host.build(`${pair}-convex`, "convex", 600);
-    host.build(`${pair}-elysia`, "elysia", 590);
-    host.live(`${pair}-elysia`);
+    host.build(lone, 60);
+    host.live(lone);
 
     const result = host.run(["deploy"]);
     expect(result.stderr).not.toContain("failed");
@@ -303,23 +247,19 @@ describe("deploy.sh after the switch to Elysia", () => {
     expect(buildEnv.filter((line) => !line.startsWith("PATH="))).toEqual([
       `HOME=${host.h}`,
       "NEXT_PUBLIC_API_URL=https://api.gdgocipb.com",
-      "NEXT_PUBLIC_BACKEND=elysia",
       ...publicSettings,
       "NEXT_TELEMETRY_DISABLED=1",
       "NODE_OPTIONS=--max-old-space-size=2560",
     ].sort());
     const built = join(host.root, "builds", name);
     expect(existsSync(join(built, ".env.production.local"))).toBe(false);
-    expect(readFileSync(join(built, ".backend"), "utf8")).toBe("elysia\n");
     expect(readFileSync(join(built, ".deploy-commit"), "utf8")).toBe(`${host.tip}\n`);
     expect(existsSync(join(built, ".deploy-ok"))).toBe(true);
-    expect(host.read("calls")).not.toContain("convex");
-    expect(host.read(".local/state/gdgoc-web/functions")).toBe("frozen\n");
   });
 
   it("takes the build from the build host, with this host's own packages", () => {
     const host = productionHost();
-    host.build(lone, "elysia", 60);
+    host.build(lone, 60);
     host.live(lone);
 
     const result = host.run(["deploy"], { GDGOC_WEB_BUILD_HOST: "arisu@builder" });
@@ -334,7 +274,7 @@ describe("deploy.sh after the switch to Elysia", () => {
 
   it("keeps the live build when the build host fails or the connection drops", () => {
     const host = productionHost();
-    host.build(lone, "elysia", 60);
+    host.build(lone, 60);
     host.live(lone);
     writeFileSync(join(host.h, "ssh-down"), "");
 
@@ -347,7 +287,7 @@ describe("deploy.sh after the switch to Elysia", () => {
 
   it("ships a commit once it is live here, writing nothing but its .next to stdout", () => {
     const host = productionHost();
-    host.build(lone, "elysia", 60);
+    host.build(lone, 60);
     host.live(lone);
     const ship = () => execFileSync("bash", ["-c", `bash "$0" ship | tar -tzf -`, script], {
       env: { ...host.env, SSH_ORIGINAL_COMMAND: host.tip }, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"],
@@ -365,7 +305,7 @@ describe("deploy.sh after the switch to Elysia", () => {
 
   it.each(["", "release", "deploy; id", "f".repeat(40)])("refuses to ship %j", (commit) => {
     const host = productionHost();
-    host.build(lone, "elysia", 60);
+    host.build(lone, 60);
     host.live(lone);
     const result = host.run(["ship"], { SSH_ORIGINAL_COMMAND: commit });
     expect(result.status).not.toBe(0);
@@ -375,7 +315,7 @@ describe("deploy.sh after the switch to Elysia", () => {
 
   it("keeps the live build when the compiled auth route does not reach the API", () => {
     const host = productionHost();
-    host.build(lone, "elysia", 60);
+    host.build(lone, 60);
     host.live(lone);
     writeFileSync(join(host.h, "wrong-route"), "");
 
@@ -386,65 +326,43 @@ describe("deploy.sh after the switch to Elysia", () => {
     expect(host.kept()).toEqual([lone]);
   });
 
-  it("refuses a Convex deploy while the functions are frozen, before building", () => {
+  it("refuses before building when a public origin is missing", () => {
     const host = productionHost();
-    host.build("20261210T000000Z-aaaaaaaaaaaa", null, 60);
-    host.live("20261210T000000Z-aaaaaaaaaaaa");
-
-    const result = host.run(["deploy"], { GDGOC_WEB_BACKEND: "convex" });
-    expect(result.status).toBe(1);
-    expect(result.stderr).toContain("failed at the functions check");
-    expect(existsSync(join(host.h, "calls"))).toBe(false);
-    expect(host.kept()).toEqual(["20261210T000000Z-aaaaaaaaaaaa"]);
-    expect(host.read(".local/state/gdgoc-web/failed")).toBe(`${host.tip}\n`);
-  });
-
-  it("refuses to change the live build's backend", () => {
-    const host = productionHost();
-    host.build("20261210T000000Z-aaaaaaaaaaaa", null, 60);
-    host.live("20261210T000000Z-aaaaaaaaaaaa");
+    writeFileSync(join(host.h, "credentials/gdgoc-web/web.env"), `${publicSettings[0]}\n`);
+    host.build(lone, 60);
+    host.live(lone);
 
     const result = host.run(["deploy"]);
     expect(result.status).toBe(1);
-    expect(result.stderr).toContain("failed at the backend check: the live build is for convex, GDGOC_WEB_BACKEND is elysia");
+    expect(result.stderr).toContain("no NEXT_PUBLIC_LEAGUE_URL");
     expect(existsSync(join(host.h, "calls"))).toBe(false);
+    expect(host.kept()).toEqual([lone]);
   });
 
-  it("prunes by age, never the cutover pair or the build that was live", () => {
+  it("prunes by age, never the build that was live", () => {
     const host = productionHost();
-    host.build(`${pair}-convex`, "convex", 600);
-    host.build(`${pair}-elysia`, "elysia", 590);
-    host.build(lone, "elysia", 900);
-    for (const n of [1, 2, 3]) host.build(`20261201T00000${n}Z-bbbbbbbbbbbb`, "elysia", 100 - n);
+    host.build(lone, 900);
+    for (const n of [1, 2, 3]) host.build(`20261201T00000${n}Z-bbbbbbbbbbbb`, 100 - n);
     host.live(lone);
 
     expect(host.run(["deploy"]).status).toBe(0);
     const name = host.current().replace(/^builds\//, "");
-    expect(host.kept()).toEqual([
-      `${pair}-convex`,
-      `${pair}-elysia`,
-      "20261201T000002Z-bbbbbbbbbbbb",
-      "20261201T000003Z-bbbbbbbbbbbb",
-      name,
-      lone,
-    ].sort());
+    expect(host.kept()).toEqual(["20261201T000002Z-bbbbbbbbbbbb", "20261201T000003Z-bbbbbbbbbbbb", name, lone].sort());
   });
 
-  it("rolls back to the Elysia build live before, never to the Convex half of the pair", () => {
+  it("rolls back to the build live before, then forward again", () => {
     const host = productionHost();
-    host.build(`${pair}-convex`, "convex", 600);
-    host.build(`${pair}-elysia`, "elysia", 590);
-    host.build(lone, "elysia", 60);
+    host.build(lone, 60);
     host.live(lone);
     expect(host.run(["deploy"]).status).toBe(0);
+    const deployed = host.current();
 
-    const back = host.run(["rollback"]);
-    expect(back.status).toBe(0);
-    expect(host.current()).toBe(`builds/${lone}`);
     expect(host.run(["rollback"]).status).toBe(0);
-    expect(host.current()).toBe(`builds/${pair}-elysia`);
+    expect(host.current()).toBe(`builds/${lone}`);
     const last = host.run(["rollback"]);
     expect(last.status).toBe(1);
-    expect(last.stderr).toContain(`no finished elysia build before ${pair}-elysia`);
+    expect(last.stderr).toContain(`no finished build before ${lone}`);
+    expect(host.run(["forward"]).status).toBe(0);
+    expect(host.current()).toBe(deployed);
   });
 });

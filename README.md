@@ -85,7 +85,7 @@ The API build needs no Convex deployment. Allow credentialed browser requests an
 | `DISCORD_CLIENT_SECRET` | Convex deployment | Its OAuth2 client secret | With the other Discord values |
 | `DISCORD_BOT_TOKEN` | Convex deployment | The application's bot, which adds linked members to the server and keeps their roles | With the other Discord values |
 | `DISCORD_GUILD_ID` | Convex deployment | The chapter server's ID | With the other Discord values |
-| `DISCORD_ROLE_IDS` | Convex deployment | The server roles the site gives linked accounts, as `key=ID` pairs (`member=…,core=…,bod=…`, the divisions, `verified`, and `league` with the three category keys for Tech League teams); the site touches no other role (`docs/DISCORD.md#roles`). Production only on the chapter server | Optional; until set, the site manages no roles |
+| `DISCORD_ROLE_IDS` | Convex deployment | The server roles the site gives linked accounts, as `key=ID` pairs (`member=…,core=…,bod=…`, the divisions, `verified`, `league` with the three category keys for Tech League teams, and `flag-hunter`); the site touches no other role (`docs/DISCORD.md#roles`). Production only on the chapter server | Optional; until set, the site manages no roles |
 | `BOT_READ_KEY` | Convex deployment, and the bot's host | Bearer key of the chapter bot's read-only API (`docs/BOT_API.md`) | Optional; until set, every `/bot/v1/` route answers 503 |
 | `BOT_SYNC_KEY` | Convex deployment, and the bot's host as `SITE_SYNC_KEY` | Bearer key of Gogo's sync API, which can write (`docs/GOGO.md`): at least 32 characters, never the same value as `BOT_READ_KEY` | Optional; until a usable key is set, every `/bot/v1/gogo/` route answers 503 and the Gogo page shows nothing from the bot |
 | `VOYAGE_API_KEY` | Convex deployment | Voyage AI key that embeds Gogo's facts and the bot's memory searches with `voyage-4` (`docs/GOGO.md`); set the account's training opt-out | Optional; until set, nothing is embedded and `/bot/v1/memory/search` matches by words only |
@@ -207,6 +207,7 @@ Each of `dashboard/` and `onboarding/` keeps its own `layout.tsx`, `error.tsx` a
 ### `src/lib/`: logic
 
 - `campus/`: the Three.js campus model and runtime.
+- `card-3d/`: the member card on its lanyard: how it swings, its geometry, and the scene.
 - `bogor-run/`: the game engine, shared with the server replay.
 - Domain modules (`assignment.ts`, `appreciation.ts`, `access-log.ts`, `onboarding.ts`, `cohort.ts`, `enrolment-import.ts`, `bevy-export.ts`, `league-team.ts` and `league-import.ts` (Tech League teams and the registration import), `member-card.ts`, `card-print.ts` and `card-sheet.ts` (bulk card printing), `gathering.ts`, `tech-support-request.ts`, `member-table.ts`, `rich-text.ts`), the public pages' content and structured data (`programs.ts`, the `/program` list, `tech-league.ts`, `catalyst.ts`, `member-intake.ts`, `about.ts`, `faq.ts`, `breadcrumb.ts`, with program dates in `schedule.ts`), `bot-api.ts` (the bot API's key check, rate limit and program events), and shared helpers (`chapter.ts` for the chapter year, `site.ts`, `community.ts`, `auth-client.ts`, `auth-server.ts`, `qr.ts`, which draws QR codes on the page, `png.ts`, which marks a PNG as 300 dpi, and `pdf.ts`, a small PDF writer for the card print file).
 - Tests sit beside the module as `*.test.ts` and run in the edge runtime.

@@ -25,12 +25,15 @@ import { DEFAULT_PAGE_SIZE, pageSizes } from "@/lib/member-table";
 import { ListEmpty, ListSearch, StateTabs, useListParams, useServerPage } from "./list-tools";
 import { MemberPicker, memberSearchMin } from "./member-picker";
 import { FlagBadge, FlagSolves, FlagStats, FlagSummary, MemberFlag, SolveBadge, type Challenge } from "./flag-task";
+import { MemberTutorial } from "./flag-tutorial";
+import type { FlagTutorial } from "@/lib/backend/flag-tutorial";
 import { Breadcrumbs } from "./breadcrumbs";
 
-type Detail = NonNullable<FunctionReturnType<typeof api.assignments.get>>;
+/** `tutorial` is for staff who manage a flag task (#970); a server from before tutorials sends none. */
+export type Detail = NonNullable<FunctionReturnType<typeof api.assignments.get>> & { tutorial?: FlagTutorial | null };
 
 export function AssignmentDetail({ id }: { id: string }) {
-  const data = useQuery(api.assignments.get, { id });
+  const data: Detail | null | undefined = useQuery(api.assignments.get, { id });
   const now = useNow();
   const router = useRouter();
   // Old IDs and renamed slugs land on the current link.
@@ -49,7 +52,7 @@ export function AssignmentDetail({ id }: { id: string }) {
       {assignment.rubric && assignment.rubric.length > 0 && <div className="dash-rubric" aria-labelledby="rubric-title"><p className="eyebrow" id="rubric-title">RUBRIK PENILAIAN · {assignmentMaxScore(assignment)} POIN</p>
         <ol className="dash-rubric-list">{assignment.rubric.map((criterion, index) => <li key={index}><span>{criterion.name}</span><b>{criterion.max} poin</b></li>)}</ol></div>}
     </article>
-    {data.canManage && assignment.kind === "flag" ? <><StaffControls assignment={assignment} />{data.challenge && <FlagStats challenge={data.challenge} />}<FlagSummary task={assignment} flag={data.flag} /><FlagSolves id={assignment._id} /></>
+    {data.canManage && assignment.kind === "flag" ? <><StaffControls assignment={assignment} />{data.challenge && <FlagStats challenge={data.challenge} />}<FlagSummary task={assignment} flag={data.flag} tutorial={data.tutorial} /><FlagSolves id={assignment._id} /></>
       : data.canManage ? <><StaffControls assignment={assignment} /><AssignmentReviewers assignment={assignment} reviewers={data.reviewers} /><SubmissionList assignment={assignment} now={now} />{assignment.status !== "draft" && <MissingList assignment={assignment} />}</>
       : data.canReview ? <><p className="app-notice">{data.cohort ? `Kamu menilai tugas ini sebagai mentor ${data.cohort.name} atau penilai yang ditunjuk.` : "Kamu ditunjuk sebagai penilai tugas ini."} Kamu bisa menilai kiriman dan meminta revisi, tetapi tidak bisa mengubah atau menutup tugas. Email member tidak ditampilkan.</p><SubmissionList assignment={assignment} now={now} />{assignment.status !== "draft" && <MissingList assignment={assignment} />}</>
       : data.challenge ? <MemberFlagTask assignment={assignment} challenge={data.challenge} now={now} />
@@ -61,7 +64,10 @@ export function AssignmentDetail({ id }: { id: string }) {
 function MemberFlagTask({ assignment, challenge, now }: { assignment: Doc<"assignments">; challenge: Challenge; now: number }) {
   const submitFlag = useMutation(api.assignments.submitFlag);
   const open = assignment.status === "published" && (assignment.dueAt === undefined || now <= assignment.dueAt);
-  return <MemberFlag challenge={challenge} open={open} closedText={assignment.status === "closed" ? "Tugas ini sudah ditutup." : "Tenggatnya sudah lewat."} onSubmit={(flag) => submitFlag({ assignmentId: assignment._id, flag })} />;
+  return <>
+    <MemberFlag challenge={challenge} open={open} closedText={assignment.status === "closed" ? "Tugas ini sudah ditutup." : "Tenggatnya sudah lewat."} onSubmit={(flag) => submitFlag({ assignmentId: assignment._id, flag })} />
+    {challenge.tutorial && <MemberTutorial assignmentId={assignment._id} challenge={challenge} open={open} />}
+  </>;
 }
 
 function MemberSubmission({ data, now }: { data: Detail; now: number }) {

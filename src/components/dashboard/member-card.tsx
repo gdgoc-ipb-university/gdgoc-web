@@ -11,10 +11,10 @@ import { clockLabel, gatheringTimeLabel } from "@/lib/gathering";
 import { cardPath } from "@/lib/member-card";
 import { siteUrl } from "@/lib/site";
 import { PixelIcon } from "../pixel-icons";
-import { LoadingPanel } from "../appreciation/shared";
-import { BackIllustration, MemberCard, PassArt, passFont } from "../member-card-face";
+import { BackIllustration, PassArt, passFont } from "../member-card-face";
 import { QrCode } from "../qr-code";
-import { cardImagePng } from "./card-image";
+import { blockedNotice, cardImagePng } from "./card-image";
+import { CardStage } from "./card-stage";
 import { ConfirmDialog, Pagination, useKeptResult } from "./data-table";
 import { useListParams, useServerPage } from "./list-tools";
 
@@ -53,6 +53,15 @@ function DoorQr({ card, open, onClose }: { card: Card; open: boolean; onClose: (
   </ModalOverlay>;
 }
 
+/** The page's main action, on the stage. */
+function DoorButton({ card }: { card: Card }) {
+  const [open, setOpen] = useState(false);
+  return <>
+    <Button className="button button-blue" onPress={() => setOpen(true)}>Tampilkan QR<PixelIcon name="eye" size={18} /></Button>
+    <DoorQr card={card} open={open} onClose={() => setOpen(false)} />
+  </>;
+}
+
 async function saveCardImage(card: Card) {
   const blob = await cardImagePng({ ...card, url: cardUrl(card.token) });
   const link = Object.assign(document.createElement("a"), { href: URL.createObjectURL(blob), download: `kartu-anggota-${card.number}.png` });
@@ -62,7 +71,6 @@ async function saveCardImage(card: Card) {
 
 function CardActions({ card }: { card: Card }) {
   const reissue = useMutation(api.cards.reissue);
-  const [door, setDoor] = useState(false);
   const [confirm, setConfirm] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -70,9 +78,8 @@ function CardActions({ card }: { card: Card }) {
   const [replaced, setReplaced] = useState(false);
   return <section className="app-panel member-card-actions" aria-labelledby="card-actions">
     <h2 id="card-actions">Di pintu masuk</h2>
-    <p>Tunjukkan QR ke pengurus saat datang. Naikkan kecerahan layar jika ruangannya redup.</p>
+    <p>Ketuk “Tampilkan QR”, lalu tunjukkan ke pengurus saat datang. Naikkan kecerahan layar jika ruangannya redup.</p>
     <div className="member-card-buttons">
-      <Button className="button button-blue" onPress={() => setDoor(true)}>Tampilkan QR<PixelIcon name="eye" size={18} /></Button>
       <Button className="button button-quiet" onPress={() => { setSaveError(""); saveCardImage(card).catch(() => setSaveError("Gambar kartu belum bisa dibuat di browser ini. Coba browser lain, atau tunjukkan QR dari halaman ini.")); }}>
         <PixelIcon name="download" size={18} />Simpan kartu
       </Button>
@@ -83,7 +90,6 @@ function CardActions({ card }: { card: Card }) {
     <p className="app-small">Kalau QR-mu difoto atau dibagikan ke orang lain, ganti QR. QR lama langsung tidak berlaku. Nomor anggotamu tetap sama.</p>
     <Button className="button button-quiet" onPress={() => { setError(""); setConfirm(true); }}><PixelIcon name="redo" size={18} />Ganti QR</Button>
     {replaced && <p className="app-small" role="status">QR baru sudah aktif. Simpan ulang kartu jika kamu memakai gambar.</p>}
-    <DoorQr card={card} open={door} onClose={() => setDoor(false)} />
     <ConfirmDialog open={confirm} title="Ganti QR kartu?" confirmLabel="Ganti QR" danger busy={busy} error={error}
       message="QR lama, termasuk gambar kartu yang sudah disimpan dan tangkapan layarnya, langsung tidak berlaku. Nomor anggotamu tetap sama."
       onClose={() => setConfirm(false)}
@@ -123,15 +129,16 @@ export function MemberCardPage() {
   const [error, setError] = useState("");
   useEffect(() => { ensure({}).catch((reason) => setError(readableError(reason))); }, [ensure]);
   const intro = <div className="dash-intro"><p className="eyebrow">AKUN</p><h1>Kartu anggota.</h1><p>Kartu untuk hadir di kegiatan GDGoC IPB, seperti rapat dan kumpul member. Event publik tetap memakai RSVP di Bevy.</p></div>;
-  if (!card) return <>{intro}{error ? <p className="field-error" role="alert">{error}</p> : <LoadingPanel label="Menyiapkan kartu anggotamu…" />}</>;
-  const revoked = card.status === "revoked";
+  if (!card && error) return <>{intro}<p className="field-error" role="alert">{error}</p></>;
+  const revoked = card?.status === "revoked";
   return <>
-    {intro}
-    <div className="member-card-layout">
-      <MemberCard card={card} back={revoked
-        ? <p className="member-card-notice" role="status"><strong>Kartu diblokir</strong>Pengurus memblokir kartu ini, jadi QR-nya tidak berlaku. Hubungi admin GDGoC IPB lewat <a href={communityLinks.instagram} target="_blank" rel="noreferrer">Instagram @gdgoc.ipb</a>.</p>
-        : <QrCode className="member-card-qr" value={cardUrl(card.token)} label={`QR kartu anggota ${card.name}. Pengurus memindainya untuk mencatat kehadiran.`} />} />
-      <div className="member-card-side">{!revoked && <CardActions card={card} />}<CheckInHistory /></div>
-    </div>
+    <CardStage card={card ?? null} url={card && !revoked ? cardUrl(card.token) : null} intro={intro} back={card && (revoked
+      ? <p className="member-card-notice"><strong>{blockedNotice[0]}</strong>{blockedNotice.slice(1).join(" ")}</p>
+      : <QrCode className="member-card-qr" value={cardUrl(card.token)} label={`QR kartu anggota ${card.name}. Pengurus memindainya untuk mencatat kehadiran.`} />)}>
+      {card && (revoked
+        ? <p className="card-stage-notice" role="status"><strong>Kartu diblokir</strong>Pengurus memblokir kartu ini, jadi QR-nya tidak berlaku. Hubungi admin GDGoC IPB lewat <a href={communityLinks.instagram} target="_blank" rel="noreferrer">Instagram @gdgoc.ipb</a>.</p>
+        : <DoorButton card={card} />)}
+    </CardStage>
+    {card && <div className="member-card-side">{!revoked && <CardActions card={card} />}<CheckInHistory /></div>}
   </>;
 }

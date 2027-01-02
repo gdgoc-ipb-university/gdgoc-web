@@ -14,7 +14,7 @@ import { leagueWithdrawals, withdrawalLabels } from "@/lib/league-withdrawal";
 import { dateLabel, LoadingPanel } from "../../appreciation/shared";
 import { DocumentDownload } from "../../league/documents";
 import { PixelIcon } from "../../pixel-icons";
-import { DashboardDialog, DialogContent, DialogFooter } from "../data-table";
+import { ConfirmDialog, DashboardDialog, DialogContent, DialogFooter } from "../data-table";
 import { LoadedQueryScope, STAFF_RELOAD_MS, useLoadedQuery, useReloadLoaded } from "../loaded-query";
 import { memberPath } from "../members";
 import { can, useDashboardViewer } from "../viewer";
@@ -31,8 +31,9 @@ type Entry = { id: string; member: Member; item: Item };
 /**
  * One team's registration documents for a reviewer (#681): each member with their three documents, the team's
  * withdrawal letters and payment, and the next team waiting. A document opens in a preview, and is accepted or asked
- * again with a reason; "Terima semua" accepts what a member has waiting. J and K move between documents, P previews, A
- * accepts and R asks again; after a decision the next waiting document takes the focus.
+ * again with a reason; "Terima semua" accepts what a member has waiting, and "Terima semua yang menunggu" what the whole
+ * team has, each after a confirmation that counts them. J and K move between documents, P previews, A accepts and R
+ * asks again; after a decision the next waiting document takes the focus.
  */
 export function LeagueReviewTeam({ code }: { code: string }) {
   return <LoadedQueryScope><ReviewTeam code={code} /></LoadedQueryScope>;
@@ -51,7 +52,6 @@ function ReviewTeam({ code }: { code: string }) {
 
 function TeamReview({ team }: { team: Team }) {
   const decide = useMutation(api.leagueDocuments.decide);
-  const acceptAll = useMutation(api.leagueDocuments.acceptMember);
   const reload = useReloadLoaded();
   // Decisions made here show at once, before the next load brings them back from the server.
   const [decided, setDecided] = useState<Record<string, DocumentReview>>({});
@@ -61,6 +61,9 @@ function TeamReview({ team }: { team: Team }) {
   const [busy, setBusy] = useState<string | null>(null);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [said, setSaid] = useState("");
+  // The documents the open confirmation counted, and whose they are (null for the whole team); only these are sent, so one
+  // that arrives meanwhile is never accepted unseen.
+  const [batch, setBatch] = useState<{ entries: Entry[]; member: Member | null } | null>(null);
   const rows = useRef(new Map<string, HTMLLIElement>());
   const nextLink = useRef<HTMLAnchorElement>(null);
 
@@ -96,25 +99,40 @@ function TeamReview({ team }: { team: Team }) {
     } catch (cause) { setErrors((now) => ({ ...now, [entry.id]: readableError(cause) })); } finally { setBusy(null); }
   }
 
-  async function acceptMember(member: Member) {
-    const key = `member:${member._id}`;
-    setBusy(key); setErrors({ ...errors, [key]: "" });
-    try {
-      const count = await acceptAll({ teamId: team._id, ownerId: member.ownerId });
-      const also = { ...decided };
-      for (const item of member.documents) if (item.file && (decided[item.file._id] ?? item.file.review) === "waiting") also[item.file._id] = "accepted";
-      setDecided(also);
-      setSaid(`${count} dokumen milik ${member.name} diterima.`);
-      reload();
-      moveOn(`${member._id}:${member.documents.at(-1)!.kind}`, also);
-    } catch (cause) { setErrors((now) => ({ ...now, [key]: readableError(cause) })); } finally { setBusy(null); }
+  /** The documents still waiting: the whole team's, or one member's. */
+  const waitingEntries = (member?: Member) => entries.filter((entry) => entry.item.file && reviewOf(entry) === "waiting" && (!member || entry.member._id === member._id));
+  /** Where a batch's busy state and its error show: under the team's header, or under the member's name. */
+  const batchKey = (member: Member | null) => member ? `member:${member._id}` : "team";
+
+  /**
+   * "Terima semua" for the team or one member: accepts the documents the confirmation counted, one `decide` each and one
+   * after the other (not `acceptMember`, which takes whatever waits at that moment). `decide` refuses a file the captain
+   * replaced meanwhile, so that one stays waiting for a look; a failure does not stop the rest, and the tally says how
+   * many went through.
+   */
+  async function acceptBatch({ entries: counted, member }: NonNullable<typeof batch>) {
+    const key = batchKey(member);
+    setBusy(key); setErrors((now) => ({ ...now, [key]: "" }));
+    const done: Record<string, DocumentReview> = {};
+    let failed = 0, reason = "";
+    for (const entry of counted) {
+      try { await decide({ documentId: entry.item.file!._id, decision: "accepted" }); done[entry.item.file!._id] = "accepted"; }
+      catch (cause) { failed += 1; reason ||= readableError(cause); }
+    }
+    const accepted = counted.length - failed;
+    const also = { ...decided, ...done };
+    setDecided(also); setBatch(null); setBusy(null);
+    setSaid(`${accepted} dokumen${member ? ` milik ${member.name}` : ""} diterima${failed ? `, ${failed} gagal` : ""}.`);
+    if (failed) setErrors((now) => ({ ...now, [key]: `${accepted} dokumen diterima, ${failed} gagal: ${reason} Yang gagal masih menunggu pemeriksaan; muat ulang halaman lalu periksa lagi.` }));
+    if (accepted) reload();
+    moveOn(counted.at(-1)!.id, also);
   }
 
   // The shortcuts, while nothing is being typed and no dialog is open.
   const keys = useRef<(event: KeyboardEvent) => void>(() => {});
   keys.current = (event) => {
     const target = event.target as HTMLElement;
-    if (event.altKey || event.ctrlKey || event.metaKey || previewing || target.closest("input, textarea, select, [contenteditable], [role='dialog']")) return;
+    if (event.altKey || event.ctrlKey || event.metaKey || previewing || batch || target.closest("input, textarea, select, [contenteditable], [role='dialog']")) return;
     const index = entries.findIndex((entry) => entry.id === active);
     const entry = index >= 0 ? entries[index] : null;
     const key = event.key.toLowerCase();
@@ -142,7 +160,10 @@ function TeamReview({ team }: { team: Team }) {
       <div className="dash-review-standing">
         {team.accepted ? <ReviewStateBadge state="accepted" label="Diterima" /> : <ReviewStateBadge state={team.state} />}
         <span>{progress.accepted} dari {progress.needed} dokumen diterima{progress.waiting ? ` · ${progress.waiting} menunggu` : ""}{progress.again ? ` · ${progress.again} diminta ulang` : ""}{progress.missing ? ` · ${progress.missing} belum diunggah` : ""}</span>
+        {canDecide && waitingEntries().length > 0 && <button type="button" className="button button-blue dash-review-all" disabled={busy !== null} onClick={() => setBatch({ entries: waitingEntries(), member: null })}>
+          Terima semua yang menunggu ({waitingEntries().length})</button>}
       </div>
+      {errors.team && <p className="field-error" role="alert">{errors.team}</p>}
       {team.next && <Link className="button button-quiet dash-review-next" href={reviewTeamPath(team.next)}>Tim berikutnya <PixelIcon name="arrow-right" size={18} /></Link>}
     </header>
     {team.own && <p className="app-notice">Ini timmu. Dokumen tim sendiri diperiksa pemeriksa lain, jadi di sini kamu hanya melihatnya.</p>}
@@ -160,7 +181,7 @@ function TeamReview({ team }: { team: Team }) {
           <h2 id={`member-${member._id}`}>{member.name}{member.you && <span className="app-small"> (kamu)</span>}</h2>
           {member.captain && <span className="app-status">Kapten</span>}
           {member.memberPage && <Link className="text-button" href={memberPath(member.ownerId)}>Halaman anggota</Link>}
-          {canDecide && waiting > 0 && <button type="button" className="button button-quiet dash-review-all" disabled={busy !== null} aria-label={`Terima semua (${waiting}) milik ${member.name}`} onClick={() => void acceptMember(member)}>
+          {canDecide && waiting > 0 && <button type="button" className="button button-quiet dash-review-all" disabled={busy !== null} aria-label={`Terima semua (${waiting}) milik ${member.name}`} onClick={() => setBatch({ entries: waitingEntries(member), member })}>
             {busy === memberKey ? "Menyimpan…" : `Terima semua (${waiting})`}</button>}
         </div>
         {errors[memberKey] && <p className="field-error" role="alert">{errors[memberKey]}</p>}
@@ -188,6 +209,9 @@ function TeamReview({ team }: { team: Team }) {
       {team.next ? <Link ref={nextLink} className="button button-blue" href={reviewTeamPath(team.next)}>Tim berikutnya <PixelIcon name="arrow-right" size={18} /></Link>
         : <p className="app-small" tabIndex={-1}>Tidak ada tim lain yang menunggu pemeriksaan.</p>}
     </div>
+    {batch && <ConfirmDialog open title={batch.member ? `Terima semua dokumen ${batch.member.name}?` : "Terima semua dokumen yang menunggu?"} confirmLabel={`Ya, terima ${batch.entries.length} dokumen`} busy={busy === batchKey(batch.member)} error=""
+      onClose={() => setBatch(null)} onConfirm={() => void acceptBatch(batch)}
+      message={<>Kamu akan menerima {batch.entries.length} dokumen {batch.member ? `milik ${batch.member.name} di tim ${team.name}` : `dari ${new Set(batch.entries.map((entry) => entry.member._id)).size} anggota tim ${team.name}`} yang masih menunggu pemeriksaan. Dokumen yang diminta ulang dan yang belum diunggah tidak diubah. Setiap keputusan tercatat di riwayat akses atas namamu, dan tim melihat dokumennya terkunci sebagai diterima.</>} />}
     {previewing?.item.file && <Preview entry={previewing} review={reviewOf(previewing)} canDecide={canDecide} busy={busy === previewing.id}
       onClose={() => { const id = previewing.id; setPreviewing(null); focus(id); }} onAccept={() => void send(previewing, "accepted")}
       onAsk={() => { setAsking(previewing.id); setPreviewing(null); }} />}

@@ -18,6 +18,7 @@ describe("/privasi: Discord roles and Gogo's look-ups", () => {
       /Member dan Verified selama akunmu aktif dan perkenalanmu selesai/, /peran Tech League dan peran kategori lombamu/,
       /dicabut saat kamu keluar atau dikeluarkan dari tim, pengunduran dirimu atau timmu dikonfirmasi panitia, atau akunmu dihapus/,
       /Peserta yang bukan member tidak mendapat Member atau Verified/, /Putuskan di halaman Profil atau Status Tim/,
+      /memecahkan tugas flag “Join our Discord server!”, kamu mendapat peran Flag Hunter/,
     ]) expect(discord).toMatch(pattern);
     expect(section("Tech League")).toMatch(/tidak memberimu kartu anggota atau peran member di Discord/);
   });

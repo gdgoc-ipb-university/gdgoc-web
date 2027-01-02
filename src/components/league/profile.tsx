@@ -8,9 +8,9 @@ import { api } from "@/lib/backend/api";
 import { Arrow } from "@/components/icons";
 import { campusOptions, loadCampusOptions, loadSchoolOptions, schoolProgramOptions, studyProgramOptions, type EducationOption } from "@/lib/education-options";
 import { readableError } from "@/lib/draft-session";
-import { mainHref } from "@/lib/league";
-import { normalizeParticipant, validateParticipant, type ParticipantErrors, type ParticipantValues } from "@/lib/league-participant";
-import { educationLabels, institutionKindLabels, institutionKinds, onboardingLimits, type InstitutionKind } from "@/lib/onboarding";
+import { mainHref } from "gdgoc-api/packages/shared/src/lib/league";
+import { normalizeParticipant, validateParticipant, type ParticipantErrors, type ParticipantValues } from "gdgoc-api/packages/shared/src/lib/league-participant";
+import { educationLabels, institutionKindLabels, institutionKinds, onboardingLimits, type InstitutionKind } from "gdgoc-api/packages/shared/src/lib/onboarding";
 import { EducationCombobox } from "../onboarding/education-combobox";
 
 type Field = keyof ParticipantValues;

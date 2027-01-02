@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { inChapterPeriod } from "./chapter";
-import { cardNumber, cardPath, cardPrefix, cardTokenPattern, divisionAccent, divisionAccents, nameFit, photoAt } from "./member-card";
-import { divisions } from "./onboarding";
+import { inChapterPeriod } from "gdgoc-api/packages/shared/src/lib/chapter";
+import { cardNumber, cardPath, cardPrefix, cardTokenPattern, divisionAccent, divisionAccents, nameFit, photoAt } from "gdgoc-api/packages/shared/src/lib/member-card";
+import { divisions } from "gdgoc-api/packages/shared/src/lib/onboarding";
 
 /** WCAG contrast of a hex colour against white. */
 function contrastWithWhite(hex: string) {

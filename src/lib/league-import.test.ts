@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { parseDelimited } from "./enrolment-import";
-import { NO_COLUMN, guessRegistrationColumns, planRegistrations, readsAsPaid, type TeamByCaptain } from "./league-import";
+import { parseDelimited } from "gdgoc-api/packages/shared/src/lib/enrolment-import";
+import { NO_COLUMN, guessRegistrationColumns, planRegistrations, readsAsPaid, type TeamByCaptain } from "gdgoc-api/packages/shared/src/lib/league-import";
 
 const teams: TeamByCaptain[] = [
   { code: "ABC234", name: "Tim Hujan", captainEmail: "rania@example.com", registration: null },

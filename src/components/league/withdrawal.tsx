@@ -5,9 +5,9 @@ import { useMutation, useQuery } from "@/lib/backend/hooks";
 import { api, type Answer } from "@/lib/backend/api";
 import { Arrow } from "@/components/icons";
 import { readableError } from "@/lib/draft-session";
-import { acceptOf, declaredType, fileProblem, fileRule, megabytes } from "@/lib/league-submission";
-import { wibLabel } from "@/lib/league-time";
-import { captainRemoval, leagueWithdrawals, maxRefusalLength, noRefund, withdrawalLabels, withdrawalStatement, withdrawnLabel, type OwnWithdrawalKind, type WithdrawalKind } from "@/lib/league-withdrawal";
+import { acceptOf, declaredType, fileProblem, fileRule, megabytes } from "gdgoc-api/packages/shared/src/lib/league-submission";
+import { wibLabel } from "gdgoc-api/packages/shared/src/lib/league-time";
+import { captainRemoval, leagueWithdrawals, maxRefusalLength, noRefund, withdrawalLabels, withdrawalStatement, withdrawnLabel, type OwnWithdrawalKind, type WithdrawalKind } from "gdgoc-api/packages/shared/src/lib/league-withdrawal";
 import { putFile } from "@/lib/upload";
 
 export type Current = NonNullable<Answer<typeof api.leagueWithdrawals.current>>;

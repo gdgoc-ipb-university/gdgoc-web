@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { discordError, isDiscord, isWhatsapp, normalizeDiscord, normalizeWhatsapp, whatsappError, whatsappLabel, whatsappLink } from "./contact";
+import { discordError, isDiscord, isWhatsapp, normalizeDiscord, normalizeWhatsapp, whatsappError, whatsappLabel, whatsappLink } from "gdgoc-api/packages/shared/src/lib/contact";
 
 const whatsapp = (value: string) => { const clean = normalizeWhatsapp(value); return isWhatsapp(clean) ? clean : null; };
 const discord = (value: string) => { const clean = normalizeDiscord(value); return isDiscord(clean) ? clean : null; };

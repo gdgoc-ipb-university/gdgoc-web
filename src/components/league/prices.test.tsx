@@ -2,7 +2,7 @@ import axe from "axe-core";
 import { renderToString } from "react-dom/server";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { cleanup, render, screen } from "@testing-library/react";
-import { techLeagueFees, type LeagueWaveFee } from "@/lib/tech-league";
+import { techLeagueFees, type LeagueWaveFee } from "gdgoc-api/packages/shared/src/lib/tech-league";
 import { LeagueSchedule } from "./content";
 import { LeaguePrices } from "./prices";
 

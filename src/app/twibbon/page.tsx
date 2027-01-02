@@ -9,7 +9,7 @@ import { TwibbonMaker } from "@/components/twibbon/twibbon-maker";
 import { breadcrumbJsonLd } from "@/lib/breadcrumb";
 import { memberOprecStatus } from "@/lib/member-oprec-status";
 import { chapterMetadata } from "@/lib/metadata";
-import { twibbon } from "@/lib/twibbon";
+import { twibbon } from "gdgoc-api/packages/shared/src/lib/twibbon";
 import "../dashboard/apresiasi.css";
 import "./twibbon.css";
 

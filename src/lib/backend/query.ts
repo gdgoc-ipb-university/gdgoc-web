@@ -1,7 +1,7 @@
 import { createContext, useContext, useEffect, useEffectEvent, useRef } from "react";
 import { QueryClientContext, useInfiniteQuery, useMutation as useCommand, useQuery as useRead, useQueryClient, type QueryClient } from "@tanstack/react-query";
 import type { createLiveClient } from "gdgoc-api/packages/shared/live";
-import { fileOpens } from "../view-as";
+import { fileOpens } from "gdgoc-api/packages/shared/src/lib/view-as";
 import type { Answer, api, Endpoint } from "./api";
 import { request } from "./eden";
 import { liveTopics } from "./live-topics";

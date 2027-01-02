@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect } from "react";
-import { leagueHref } from "@/lib/league";
+import { leagueHref } from "gdgoc-api/packages/shared/src/lib/league";
 import { movedAnchors } from "@/lib/league-pages";
 
 /**

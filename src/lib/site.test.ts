@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { indexablePaths } from "./site";
+import { indexablePaths } from "gdgoc-api/packages/shared/src/lib/site";
 
 describe("indexable pages", () => {
   it("lists each public page once, as a root-relative path", () => {

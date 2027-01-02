@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { activeFilterCount, compareMembers, defaultListState, listQueryString, matchesFilters, noFilters, pageSlice, pageWindow, readListState, readsEveryMember } from "./member-table";
+import { activeFilterCount, compareMembers, defaultListState, listQueryString, matchesFilters, noFilters, pageSlice, pageWindow, readListState, readsEveryMember } from "gdgoc-api/packages/shared/src/lib/member-table";
 
 describe("members table", () => {
   it("cuts pages and pulls an out-of-range page back into the list", () => {

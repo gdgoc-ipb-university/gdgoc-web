@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { putFile } from "@/lib/upload";
 import axe from "axe-core";
-import { techLeague } from "@/lib/tech-league";
+import { techLeague } from "gdgoc-api/packages/shared/src/lib/tech-league";
 import { PesertaShell, PesertaStatus } from "./peserta";
 import { PesertaWorks } from "./peserta-sections";
 

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { TICK_RATE, LIMITS } from "./engine";
-import { formatRunTime, isoRunTime, isWeekKey, packInputs, shortName, spokenRunTime, unpackInputs, weekKey, weekLabel, weekStart } from "./leaderboard";
+import { TICK_RATE, LIMITS } from "gdgoc-api/packages/shared/src/lib/bogor-run/engine";
+import { formatRunTime, isoRunTime, isWeekKey, packInputs, shortName, spokenRunTime, unpackInputs, weekKey, weekLabel, weekStart } from "gdgoc-api/packages/shared/src/lib/bogor-run/leaderboard";
 
 const wib = (y: number, m: number, d: number, h = 0, min = 0) => Date.UTC(y, m - 1, d, h - 7, min);
 

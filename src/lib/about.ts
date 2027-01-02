@@ -1,4 +1,4 @@
-import { organizationId, siteUrl, websiteId } from "./site";
+import { organizationId, siteUrl, websiteId } from "gdgoc-api/packages/shared/src/lib/site";
 
 /** The chapter's vision and missions for 2026/27 from the grand design, shown at /tentang (#93). */
 export const about = {

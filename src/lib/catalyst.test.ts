@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { catalyst, catalystCourseJsonLd, catalystDescription, catalystEventJsonLd, oprecState } from "./catalyst";
+import { catalyst, catalystCourseJsonLd, catalystDescription, catalystEventJsonLd, oprecState } from "gdgoc-api/packages/shared/src/lib/catalyst";
 
 /** An ISO date, or a day and month as `dayLabel` and `rangeLabel` write them ("2 November", "2–22 November"). */
 const anyDate = /\d{4}-\d{2}-\d{2}|\d{1,2}(–\d{1,2})? (Januari|Februari|Maret|April|Mei|Juni|Juli|Agustus|September|Oktober|November|Desember)/;

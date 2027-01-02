@@ -4,13 +4,13 @@ import { useEffect, useRef, useState } from "react";
 import { useMutation } from "@/lib/backend/hooks";
 import { api, type Answer } from "@/lib/backend/api";
 import { readableError } from "@/lib/draft-session";
-import { leagueHref } from "@/lib/league";
-import { leagueDocuments, reviewLabels, type DocumentReview } from "@/lib/league-document";
+import { leagueHref } from "gdgoc-api/packages/shared/src/lib/league";
+import { leagueDocuments, reviewLabels, type DocumentReview } from "gdgoc-api/packages/shared/src/lib/league-document";
 import { fitImage } from "@/lib/league-image";
 import { transientUploadError, uploadStep } from "@/lib/league-upload";
-import { acceptOf, declaredType, fileProblem, megabytes, type FileField } from "@/lib/league-submission";
-import { wibLabel } from "@/lib/league-time";
-import { techLeagueTwibbon } from "@/lib/tech-league";
+import { acceptOf, declaredType, fileProblem, megabytes, type FileField } from "gdgoc-api/packages/shared/src/lib/league-submission";
+import { wibLabel } from "gdgoc-api/packages/shared/src/lib/league-time";
+import { techLeagueTwibbon } from "gdgoc-api/packages/shared/src/lib/tech-league";
 import { putFile } from "@/lib/upload";
 import { Confirm } from "./team";
 

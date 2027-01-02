@@ -5,7 +5,7 @@ import {
   applyInput, autopilot, BIRD, collides, createRun, DINO, ENGINE_VERSION, FIELD, HITBOX, INPUT, LATE, LIMITS, OBSTACLES, poseOf, pressureAt, readBest,
   replayRun, resumeRun, scoreOf, speedAt, SPEED, startRun, step, TICK_RATE, type BirdLane, type InputCode, type Obstacle, type ObstacleKind,
   type Run,
-} from "./engine";
+} from "gdgoc-api/packages/shared/src/lib/bogor-run/engine";
 import { MAX_AHEAD } from "./view";
 
 const FAST_TICK = 200_000; // ≈ 28 min in, speed ≈ 390.5, late-game pressure ≈ 0.69
@@ -470,7 +470,7 @@ describe("Bogor Run engine", () => {
     }, 30_000);
 
     it("uses only engine-independent math", () => {
-      const source = readFileSync(new URL("./engine.ts", import.meta.url), "utf8").replace(/\/\*[\s\S]*?\*\/|\/\/.*$/gm, "");
+      const source = readFileSync("node_modules/gdgoc-api/packages/shared/src/lib/bogor-run/engine.ts", "utf8").replace(/\/\*[\s\S]*?\*\/|\/\/.*$/gm, "");
       const used = new Set([...source.matchAll(/Math\.(\w+)/g)].map((match) => match[1]));
       for (const name of used) expect(["floor", "ceil", "round", "min", "max", "abs", "imul"]).toContain(name);
       expect(source).not.toMatch(/\*\*|Date\b|performance\.|crypto\.|Math\.random/);

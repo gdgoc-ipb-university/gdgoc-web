@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { leagueTracks } from "./league-team";
+import { leagueTracks } from "gdgoc-api/packages/shared/src/lib/league-team";
 import {
   acceptOf, declaredType, duplicateFiles, duplicateProblem, fileFormats, fileProblem, fileRule, formatsLabel, imageProblem, leagueWorks, linkProblem, matchesFormat, megabytes, missingWorks, normalizeLink, storedFileName, submissionWindow, workField, type FileField, type LinkField,
-} from "./league-submission";
+} from "gdgoc-api/packages/shared/src/lib/league-submission";
 
 const fieldOf = <Kind extends "file" | "link">(track: keyof typeof leagueWorks, key: string) => workField(track, key) as Extract<FileField | LinkField, { kind: Kind }>;
 

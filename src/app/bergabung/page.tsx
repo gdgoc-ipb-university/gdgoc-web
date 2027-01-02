@@ -8,13 +8,13 @@ import { JsonLd } from "@/components/json-ld";
 import { OprecClosedNotice } from "@/components/oprec-closed-notice";
 import { PixelIcon } from "@/components/pixel-icons";
 import { breadcrumbJsonLd } from "@/lib/breadcrumb";
-import { catalyst, currentOprecState } from "@/lib/catalyst";
-import { communityLinks, whatsappGroupOpen } from "@/lib/community";
-import { faqJsonLd, type FaqItem } from "@/lib/faq";
+import { catalyst, currentOprecState } from "gdgoc-api/packages/shared/src/lib/catalyst";
+import { communityLinks, whatsappGroupOpen } from "gdgoc-api/packages/shared/src/lib/community";
+import { faqJsonLd, type FaqItem } from "gdgoc-api/packages/shared/src/lib/faq";
 import { memberOprecStatus } from "@/lib/member-oprec-status";
-import { dayLabel, rangeLabel } from "@/lib/schedule";
+import { dayLabel, rangeLabel } from "gdgoc-api/packages/shared/src/lib/schedule";
 import { chapterMetadata } from "@/lib/metadata";
-import { currentRegistrationState, techLeague } from "@/lib/tech-league";
+import { currentRegistrationState, techLeague } from "gdgoc-api/packages/shared/src/lib/tech-league";
 
 const path = "/bergabung";
 

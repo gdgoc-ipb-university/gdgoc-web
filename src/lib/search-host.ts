@@ -1,7 +1,7 @@
 import { headers } from "next/headers";
-import { leagueUrl } from "./league";
+import { leagueUrl } from "gdgoc-api/packages/shared/src/lib/league";
 import { chapterOrigin, leagueOrigin } from "./metadata";
-import { siteUrl } from "./site";
+import { siteUrl } from "gdgoc-api/packages/shared/src/lib/site";
 
 /** Only advertise the matching production host. Never build crawler URLs from arbitrary Host headers. */
 export async function searchHost() {

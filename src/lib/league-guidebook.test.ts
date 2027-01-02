@@ -1,8 +1,8 @@
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { anyGuidebook, guidebookDownload, guidebookFor, type Guidebooks } from "./league-guidebook";
-import { techLeague } from "./tech-league";
+import { anyGuidebook, guidebookDownload, guidebookFor, type Guidebooks } from "gdgoc-api/packages/shared/src/lib/league-guidebook";
+import { techLeague } from "gdgoc-api/packages/shared/src/lib/tech-league";
 
 const none: Guidebooks = { general: null, software: null, uiux: null, business: null };
 

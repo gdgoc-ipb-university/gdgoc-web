@@ -1,7 +1,7 @@
 import axe from "axe-core";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { cleanup, render, screen, within } from "@testing-library/react";
-import { categoryHref, leagueCategories } from "@/lib/league-categories";
+import { categoryHref, leagueCategories } from "gdgoc-api/packages/shared/src/lib/league-categories";
 import { LeagueLanding, signDate } from "./landing";
 
 vi.mock("@/components/header", () => ({ useNavViewer: () => null }));

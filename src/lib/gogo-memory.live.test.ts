@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { embed, embedText, meaningFloor } from "./gogo-memory";
+import { embed, embedText, meaningFloor } from "gdgoc-api/packages/shared/src/lib/gogo-memory";
 
 /**
  * A small retrieval check of voyage-4 on Indonesian community facts (gdgoc-bot#159): each question is phrased unlike

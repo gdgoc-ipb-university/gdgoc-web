@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { discordRoleMap, discordRolesLabel, managedRoleKeys, roleChanges, wantedRoleKeys } from "./discord-roles";
+import { discordRoleMap, discordRolesLabel, managedRoleKeys, roleChanges, wantedRoleKeys } from "gdgoc-api/packages/shared/src/lib/discord-roles";
 
 const memberRole = "1570125291073048617", coreRole = "1570054875054870619", technicalRole = "1570000000000000003";
 const read = (value: string | undefined) => discordRoleMap({ DISCORD_ROLE_IDS: value });

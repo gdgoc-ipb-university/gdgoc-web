@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { parseActivityPush, parseChannelPush, parseFactPush, parseImport, parseTeacherPush } from "./gogo-sync";
+import { parseActivityPush, parseChannelPush, parseFactPush, parseImport, parseTeacherPush } from "gdgoc-api/packages/shared/src/lib/gogo-sync";
 
 const teacherId = "123456789012345678";
 const admin = "223456789012345678";

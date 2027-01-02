@@ -1,10 +1,10 @@
 import { afterEach, describe, expect, it } from "vitest";
-import { siteLinks } from "./bot-api";
-import { leagueCategoryGuide, leagueGuide } from "./bot-league";
-import { leagueCategories } from "./league-categories";
-import { leagueFaq } from "./league-faq";
-import { leagueWorks } from "./league-submission";
-import { techLeague, techLeagueFees } from "./tech-league";
+import { siteLinks } from "gdgoc-api/packages/shared/src/lib/bot-api";
+import { leagueCategoryGuide, leagueGuide } from "gdgoc-api/packages/shared/src/lib/bot-league";
+import { leagueCategories } from "gdgoc-api/packages/shared/src/lib/league-categories";
+import { leagueFaq } from "gdgoc-api/packages/shared/src/lib/league-faq";
+import { leagueWorks } from "gdgoc-api/packages/shared/src/lib/league-submission";
+import { techLeague, techLeagueFees } from "gdgoc-api/packages/shared/src/lib/tech-league";
 
 const league = "https://league.staging.example";
 const links = siteLinks({ SITE_URL: "https://staging.example", LEAGUE_URL: league });

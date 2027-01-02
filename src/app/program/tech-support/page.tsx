@@ -6,9 +6,9 @@ import { Arrow } from "@/components/icons";
 import { JsonLd } from "@/components/json-ld";
 import { PixelIcon } from "@/components/pixel-icons";
 import { breadcrumbJsonLd } from "@/lib/breadcrumb";
-import { faqJsonLd } from "@/lib/faq";
+import { faqJsonLd } from "gdgoc-api/packages/shared/src/lib/faq";
 import { chapterMetadata } from "@/lib/metadata";
-import { requestLink, techSupport, techSupportFaq, techSupportJsonLd } from "@/lib/tech-support";
+import { requestLink, techSupport, techSupportFaq, techSupportJsonLd } from "gdgoc-api/packages/shared/src/lib/tech-support";
 
 export const metadata: Metadata = chapterMetadata(techSupport.path, "Tech Support", "Ajukan pendampingan mentor untuk lomba di luar GDGoC IPB. Lihat alur permintaan, jenis bantuan, dan mentor yang mendampingi anggota.", "tech-support");
 

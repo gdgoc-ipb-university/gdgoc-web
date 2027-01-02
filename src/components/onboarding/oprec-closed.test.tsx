@@ -4,7 +4,7 @@ import userEvent from "@testing-library/user-event";
 import axe from "axe-core";
 import { OnboardingPage } from "./flow";
 import { authClient } from "@/lib/auth-client";
-import { oprecClosed } from "@/lib/member-oprec";
+import { oprecClosed } from "gdgoc-api/packages/shared/src/lib/member-oprec";
 
 // Onboarding while the member oprec is closed (#464), against a fake backend and router.
 type Status = { open: boolean; message: string | null; leagueOpenEarly: boolean };

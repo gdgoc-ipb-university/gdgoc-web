@@ -5,7 +5,7 @@ import { ExperienceProvider } from "@/components/experience-provider";
 import { BackendNotice } from "@/components/backend-notice";
 import { Visits } from "@/components/visits";
 import { motionBootScript } from "@/lib/motion";
-import { siteName, siteUrl } from "@/lib/site";
+import { siteName, siteUrl } from "gdgoc-api/packages/shared/src/lib/site";
 import "lenis/dist/lenis.css";
 import "./globals.css";
 

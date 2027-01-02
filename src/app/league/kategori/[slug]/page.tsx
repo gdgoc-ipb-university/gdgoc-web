@@ -6,10 +6,10 @@ import { LeagueFooter } from "@/components/league/footer";
 import { LeagueHeader } from "@/components/league/header";
 import { LeaguePageFrame } from "@/components/league/page-frame";
 import { breadcrumbJsonLd } from "@/lib/breadcrumb";
-import { leagueCategories } from "@/lib/league-categories";
+import { leagueCategories } from "gdgoc-api/packages/shared/src/lib/league-categories";
 import { leaguePageMetadata, leaguePageUrl } from "@/lib/league-pages";
 import { shareImage } from "@/lib/metadata";
-import { techLeague, techLeagueJsonLd } from "@/lib/tech-league";
+import { techLeague, techLeagueJsonLd } from "gdgoc-api/packages/shared/src/lib/tech-league";
 
 type Props = { params: Promise<{ slug: string }> };
 

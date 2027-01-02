@@ -10,7 +10,7 @@ async function load(leagueUrl?: string) {
   vi.resetModules();
   vi.stubEnv("NEXT_PUBLIC_SITE_URL", MAIN);
   vi.stubEnv("NEXT_PUBLIC_LEAGUE_URL", leagueUrl ?? "");
-  const [league, techLeague, sitemap, breadcrumb] = await Promise.all([import("./league"), import("./tech-league"), import("../app/sitemap"), import("./breadcrumb")]);
+  const [league, techLeague, sitemap, breadcrumb] = await Promise.all([import("gdgoc-api/packages/shared/src/lib/league"), import("gdgoc-api/packages/shared/src/lib/tech-league"), import("../app/sitemap"), import("./breadcrumb")]);
   return { ...league, ...techLeague, sitemap: sitemap.default, ...breadcrumb };
 }
 

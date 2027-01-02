@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { amountDue, chargeFor, chargeOf, claimTimeoutMs, isLive, isVaBank, netOf, newPaymentReference, paymentReferenceFrom, paymentReferencePattern, testAmount } from "./league-payment";
-import { techLeagueFees } from "./tech-league";
+import { amountDue, chargeFor, chargeOf, claimTimeoutMs, isLive, isVaBank, netOf, newPaymentReference, paymentReferenceFrom, paymentReferencePattern, testAmount } from "gdgoc-api/packages/shared/src/lib/league-payment";
+import { techLeagueFees } from "gdgoc-api/packages/shared/src/lib/tech-league";
 
 describe("league payments", () => {
   it("charges the locked price, else the wave's price once set, else nothing", () => {

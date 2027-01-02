@@ -1,4 +1,4 @@
-import { chapterPeriod } from "./chapter";
+import { chapterPeriod } from "gdgoc-api/packages/shared/src/lib/chapter";
 
 type ProfileLink = { label: string; href: string };
 

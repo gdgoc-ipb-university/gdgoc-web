@@ -11,7 +11,7 @@ vi.mock("@/lib/backend/hooks", () => ({
   useMutation: (mutation: string) => (...args: unknown[]) => (mutation === "discord:unlink" ? mocks.unlink : mocks.retry)(...args),
 }));
 vi.mock("@/lib/auth-client", () => ({ authClient: { linkSocial: (...args: unknown[]) => mocks.linkSocial(...args) } }));
-vi.mock("@/lib/league", async (original) => ({ ...await original<typeof import("@/lib/league")>(), leagueUrl: window.location.origin }));
+vi.mock("gdgoc-api/packages/shared/src/lib/league", async (original) => ({ ...await original<typeof import("gdgoc-api/packages/shared/src/lib/league")>(), leagueUrl: window.location.origin }));
 
 const serverUrl = "https://discord.com/channels/900000000000000001";
 const linkedAt = Date.UTC(2026, 11, 7, 3);

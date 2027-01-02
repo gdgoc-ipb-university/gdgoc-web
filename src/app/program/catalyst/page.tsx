@@ -5,10 +5,10 @@ import { JsonLd } from "@/components/json-ld";
 import { Arrow } from "@/components/icons";
 import { PixelIcon } from "@/components/pixel-icons";
 import { breadcrumbJsonLd } from "@/lib/breadcrumb";
-import { catalyst, catalystCourseJsonLd, catalystEventJsonLd, currentOprecState } from "@/lib/catalyst";
-import { communityLinks } from "@/lib/community";
-import { faqJsonLd, type FaqItem } from "@/lib/faq";
-import { dayLabel, rangeLabel } from "@/lib/schedule";
+import { catalyst, catalystCourseJsonLd, catalystEventJsonLd, currentOprecState } from "gdgoc-api/packages/shared/src/lib/catalyst";
+import { communityLinks } from "gdgoc-api/packages/shared/src/lib/community";
+import { faqJsonLd, type FaqItem } from "gdgoc-api/packages/shared/src/lib/faq";
+import { dayLabel, rangeLabel } from "gdgoc-api/packages/shared/src/lib/schedule";
 import { chapterMetadata, chapterOrigin, shareImage } from "@/lib/metadata";
 
 export const metadata: Metadata = chapterMetadata(catalyst.path, "GDGoC Catalyst", "Kenali bootcamp pengembangan perangkat lunak untuk siswa SMK dan mahasiswa. Pilih peran Hacker, Hipster, atau Hustler dalam proyek tim.", "catalyst");

@@ -1,6 +1,6 @@
-import { toJakartaInput } from "./assignment";
-import { toCsv } from "./assignment-export";
-import { memberTypeLabels, type MemberType } from "./onboarding";
+import { toJakartaInput } from "gdgoc-api/packages/shared/src/lib/assignment";
+import { toCsv } from "gdgoc-api/packages/shared/src/lib/assignment-export";
+import { memberTypeLabels, type MemberType } from "gdgoc-api/packages/shared/src/lib/onboarding";
 
 /** One member as the owners-only export query returns it. */
 export type MemberExportRow = {

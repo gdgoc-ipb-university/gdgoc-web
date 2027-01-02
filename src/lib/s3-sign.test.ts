@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { attachment, bucketConfig, presign, sha256Hex } from "./s3-sign";
+import { attachment, bucketConfig, presign, sha256Hex } from "gdgoc-api/packages/shared/src/lib/s3-sign";
 
 // AWS's own example, "Authenticating Requests: Using Query Parameters (AWS Signature Version 4)" in the S3 API
 // reference: its published key pair, date and signature.

@@ -1,5 +1,5 @@
 import type { Answer, api } from "@/lib/backend/api";
-import type { InstitutionKind } from "./onboarding";
+import type { InstitutionKind } from "gdgoc-api/packages/shared/src/lib/onboarding";
 
 /**
  * What Tech League's twibbon caption says about the participant who posts it (#654): their campus or school, from their

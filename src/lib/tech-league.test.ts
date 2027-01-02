@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { indexablePaths, siteUrl } from "./site";
-import { payByFor, payByOf, paymentOpen, registrationState, teamRegistrationState, techLeague, techLeagueFees, techLeagueJsonLd, waveAt, waveBreakAt, waveBreakMessage, waveLastDayAt, waveOf, waveOpensAt } from "./tech-league";
+import { indexablePaths, siteUrl } from "gdgoc-api/packages/shared/src/lib/site";
+import { payByFor, payByOf, paymentOpen, registrationState, teamRegistrationState, techLeague, techLeagueFees, techLeagueJsonLd, waveAt, waveBreakAt, waveBreakMessage, waveLastDayAt, waveOf, waveOpensAt } from "gdgoc-api/packages/shared/src/lib/tech-league";
 
 const at = (iso: string) => Date.parse(iso);
 const end = (step: { start: string; end?: string }) => step.end ?? step.start;

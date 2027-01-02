@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { formatInviteCode, inviteCodeFrom, inviteCodePattern, inviteMessage, invitePath, newInviteCode, registrationState, teamsCsv, teamsFileName, leagueTeamSize, leagueTracks, newTeamCode, teamCodeFrom, teamCodePattern, teamStanding, whatsappShareUrl } from "./league-team";
-import { techLeague } from "./tech-league";
+import { formatInviteCode, inviteCodeFrom, inviteCodePattern, inviteMessage, invitePath, newInviteCode, registrationState, teamsCsv, teamsFileName, leagueTeamSize, leagueTracks, newTeamCode, teamCodeFrom, teamCodePattern, teamStanding, whatsappShareUrl } from "gdgoc-api/packages/shared/src/lib/league-team";
+import { techLeague } from "gdgoc-api/packages/shared/src/lib/tech-league";
 
 describe("league teams", () => {
   it("makes six-character team codes without look-alikes", () => {

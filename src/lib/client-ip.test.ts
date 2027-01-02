@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { CLIENT_IP_HEADER, clientIp, withClientIp } from "./client-ip";
+import { CLIENT_IP_HEADER, clientIp, withClientIp } from "gdgoc-api/packages/shared/src/lib/client-ip";
 
 const SITE = "https://www.gdgocipb.com";
 

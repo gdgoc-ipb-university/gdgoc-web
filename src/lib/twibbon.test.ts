@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { clampPlacement, friendTags, isInAppBrowser, isMobileBrowser, photoRect, twibbon, twibbonCaption } from "./twibbon";
+import { clampPlacement, friendTags, isInAppBrowser, isMobileBrowser, photoRect, twibbon, twibbonCaption } from "gdgoc-api/packages/shared/src/lib/twibbon";
 
 const landscape = { width: 4000, height: 3000 };
 const portrait = { width: 1080, height: 1920 };

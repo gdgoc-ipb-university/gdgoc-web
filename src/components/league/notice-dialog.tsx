@@ -2,7 +2,7 @@
 
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { PixelIcon, type PixelIconName } from "@/components/pixel-icons";
-import { countdownLabel, wibLabel } from "@/lib/league-time";
+import { countdownLabel, wibLabel } from "gdgoc-api/packages/shared/src/lib/league-time";
 
 /**
  * The league's popup (#757, #825): a modal sign that says what waits and when it opens again (`until`, null while

@@ -3,7 +3,7 @@ import { cleanup, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import axe from "axe-core";
 import { pesertaHref, pesertaSectionAt } from "@/lib/league-peserta";
-import { techLeague } from "@/lib/tech-league";
+import { techLeague } from "gdgoc-api/packages/shared/src/lib/tech-league";
 import { PesertaRegistration, PesertaShell, PesertaStatus } from "./peserta";
 
 // Dashboard Peserta's shell (#512) against a fake backend and router, on 7 December 2026.

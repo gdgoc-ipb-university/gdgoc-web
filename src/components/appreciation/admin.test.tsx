@@ -3,8 +3,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import axe from "axe-core";
 import userEvent from "@testing-library/user-event";
-import { emptyAppreciation } from "@/lib/appreciation";
-import { parseRichDoc } from "@/lib/rich-text";
+import { emptyAppreciation } from "gdgoc-api/packages/shared/src/lib/appreciation";
+import { parseRichDoc } from "gdgoc-api/packages/shared/src/lib/rich-text";
 import { AppreciationReview } from "./admin";
 
 // The reviewer's note in the rich-text editor (#288), against a fake backend. The stub types plain lines into paragraphs.

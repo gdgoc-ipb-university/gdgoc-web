@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { dayRange, logEventText, logFiltersFrom, noLogFilters, paidBy, type LogEventFacts } from "./league-payment-log";
+import { dayRange, logEventText, logFiltersFrom, noLogFilters, paidBy, type LogEventFacts } from "gdgoc-api/packages/shared/src/lib/league-payment-log";
 
 // The payment log for staff (#838): its filters as the URL gives them, and each event in a line.
 

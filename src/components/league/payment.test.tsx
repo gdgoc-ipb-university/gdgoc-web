@@ -3,9 +3,9 @@ import { act, cleanup, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import axe from "axe-core";
 import jsQR from "jsqr";
-import { claimTimeoutMs, qrisLifetimeMs } from "@/lib/league-payment";
+import { claimTimeoutMs, qrisLifetimeMs } from "gdgoc-api/packages/shared/src/lib/league-payment";
 import { qrMatrix } from "@/lib/qr";
-import { techLeagueFees } from "@/lib/tech-league";
+import { techLeagueFees } from "gdgoc-api/packages/shared/src/lib/tech-league";
 import { LeagueTeamHome } from "./home";
 import { narrow } from "./server-clock";
 

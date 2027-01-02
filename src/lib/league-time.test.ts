@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { closeOverride, countdownLabel, deviceLabel, endOfDay, wibLabel, windowLabels } from "./league-time";
+import { closeOverride, countdownLabel, deviceLabel, endOfDay, wibLabel, windowLabels } from "gdgoc-api/packages/shared/src/lib/league-time";
 
 describe("league deadlines", () => {
   const due = endOfDay("2026-12-09");

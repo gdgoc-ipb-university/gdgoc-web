@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { checkInsCsv, checkInsFileName, clockLabel, gatheringTimeLabel, normalizeGathering, runsToday, validateGathering } from "./gathering";
+import { checkInsCsv, checkInsFileName, clockLabel, gatheringTimeLabel, normalizeGathering, runsToday, validateGathering } from "gdgoc-api/packages/shared/src/lib/gathering";
 
 const at = (value: string) => Date.parse(`${value}+07:00`);
 

@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import axe from "axe-core";
-import { documentProgress, type DocumentReview } from "@/lib/league-document";
+import { documentProgress, type DocumentReview } from "gdgoc-api/packages/shared/src/lib/league-document";
 import { PesertaShell, PesertaStatus } from "./peserta";
 import { PesertaDocuments } from "./peserta-sections";
 

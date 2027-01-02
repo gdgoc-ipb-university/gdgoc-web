@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { csvCell, exportFileName, submissionsCsv, toCsv, type ExportRow } from "./assignment-export";
+import { csvCell, exportFileName, submissionsCsv, toCsv, type ExportRow } from "gdgoc-api/packages/shared/src/lib/assignment-export";
 
 const submittedAt = Date.UTC(2026, 9, 1, 9, 30); // 16:30 WIB
 const row = (overrides: Partial<ExportRow> = {}): ExportRow => ({

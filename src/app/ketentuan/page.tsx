@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Header } from "@/components/header";
-import { communityLinks } from "@/lib/community";
+import { communityLinks } from "gdgoc-api/packages/shared/src/lib/community";
 import { JsonLd } from "@/components/json-ld";
 import { breadcrumbJsonLd } from "@/lib/breadcrumb";
 import { chapterMetadata } from "@/lib/metadata";

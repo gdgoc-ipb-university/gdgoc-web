@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { PixelIcon } from "@/components/pixel-icons";
-import type { FaqItem, FaqPart } from "@/lib/faq";
-import { leagueUrl } from "@/lib/league";
+import type { FaqItem, FaqPart } from "gdgoc-api/packages/shared/src/lib/faq";
+import { leagueUrl } from "gdgoc-api/packages/shared/src/lib/league";
 
 const colors = ["blue", "red", "yellow", "green"] as const;
 

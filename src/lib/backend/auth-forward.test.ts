@@ -1,7 +1,7 @@
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { NextRequest } from "next/server";
 import { GET, POST } from "../../app/api/auth/[...all]/route";
-import { CLIENT_IP_HEADER } from "../client-ip";
+import { CLIENT_IP_HEADER } from "gdgoc-api/packages/shared/src/lib/client-ip";
 
 const site = "https://league.example.test";
 const api = "https://api.example.test";

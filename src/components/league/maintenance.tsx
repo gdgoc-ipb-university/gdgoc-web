@@ -2,8 +2,8 @@
 
 import { useQuery } from "@/lib/backend/hooks";
 import { api } from "@/lib/backend/api";
-import { maintenanceWording, pausedAt, upcomingAt, upcomingMessage } from "@/lib/league-maintenance";
-import { countdownLabel } from "@/lib/league-time";
+import { maintenanceWording, pausedAt, upcomingAt, upcomingMessage } from "gdgoc-api/packages/shared/src/lib/league-maintenance";
+import { countdownLabel } from "gdgoc-api/packages/shared/src/lib/league-time";
 import { useMinute } from "./clock";
 import { LeagueNoticeDialog } from "./notice-dialog";
 import { LeagueWaveBreak } from "./wave-break";

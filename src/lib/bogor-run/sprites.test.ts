@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { DINO } from "./engine";
+import { DINO } from "gdgoc-api/packages/shared/src/lib/bogor-run/engine";
 import { SKIN_SHEETS } from "./skin";
 import { DINO_SHEET, ELANG_SHEET, type Frame } from "./sprites";
 

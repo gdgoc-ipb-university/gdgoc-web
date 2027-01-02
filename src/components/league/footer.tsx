@@ -1,6 +1,6 @@
 import { Arrow } from "@/components/icons";
-import { communityLinks } from "@/lib/community";
-import { mainHref } from "@/lib/league";
+import { communityLinks } from "gdgoc-api/packages/shared/src/lib/community";
+import { mainHref } from "gdgoc-api/packages/shared/src/lib/league";
 
 /** The league's footer: the way back to the main site, the chapter's member dashboard under its own name, privacy and terms, and the chapter's Instagram and Discord. */
 export function LeagueFooter() {

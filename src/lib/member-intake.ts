@@ -1,5 +1,5 @@
-import { rangeLabel, windowState } from "./schedule";
-import { twibbon } from "./twibbon";
+import { rangeLabel, windowState } from "gdgoc-api/packages/shared/src/lib/schedule";
+import { twibbon } from "gdgoc-api/packages/shared/src/lib/twibbon";
 
 /**
  * Open recruitment for members 2026/27 (#211), as the intake posts and the guidebook at /gb-member give it: open to

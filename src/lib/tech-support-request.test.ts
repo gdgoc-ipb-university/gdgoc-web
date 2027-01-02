@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { isOverdue, normalizeRequest, techSupportKpis, validateRequest, workingDaysLabel, workingTime, type TechSupportValues } from "./tech-support-request";
+import { isOverdue, normalizeRequest, techSupportKpis, validateRequest, workingDaysLabel, workingTime, type TechSupportValues } from "gdgoc-api/packages/shared/src/lib/tech-support-request";
 
 const hour = 3600000, day = 24 * hour;
 /** A WIB wall-clock time. 30 Oct 2026 is a Friday. */

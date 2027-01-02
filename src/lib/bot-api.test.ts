@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { bearerKey, botRateLimit, eventContent, keyMatches, parseSince, programEvents, programViews, requestsAvailable, siteLinks } from "./bot-api";
-import { catalyst } from "./catalyst";
-import { programs } from "./programs";
-import { techLeague } from "./tech-league";
+import { bearerKey, botRateLimit, eventContent, keyMatches, parseSince, programEvents, programViews, requestsAvailable, siteLinks } from "gdgoc-api/packages/shared/src/lib/bot-api";
+import { catalyst } from "gdgoc-api/packages/shared/src/lib/catalyst";
+import { programs } from "gdgoc-api/packages/shared/src/lib/programs";
+import { techLeague } from "gdgoc-api/packages/shared/src/lib/tech-league";
 
 describe("the key", () => {
   it.each([

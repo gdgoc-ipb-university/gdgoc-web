@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { checkSignature, createPayment, failureText, ngonleninConfig, ngonleninDefaultUrl, paymentState, readPayment, signWebhook, webhookEvent, type NgonleninConfig } from "./ngonlenin";
+import { checkSignature, createPayment, failureText, ngonleninConfig, ngonleninDefaultUrl, paymentState, readPayment, signWebhook, webhookEvent, type NgonleninConfig } from "gdgoc-api/packages/shared/src/lib/ngonlenin";
 
 const config: NgonleninConfig = { apiKey: "ngk_test", apiUrl: "https://mock.test/api/v1", api: "v1", merchantId: null };
 const merchantId = "0193f000-0000-7000-8000-00000000abcd";

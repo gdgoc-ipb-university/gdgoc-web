@@ -1,8 +1,8 @@
 "use client";
 
 import { useState } from "react";
-import { discordJoinLabels, discordLinkedDate } from "@/lib/discord";
-import { mainHref } from "@/lib/league";
+import { discordJoinLabels, discordLinkedDate } from "gdgoc-api/packages/shared/src/lib/discord";
+import { mainHref } from "gdgoc-api/packages/shared/src/lib/league";
 import { Feedback, joinLine, serverLink, useDiscord } from "@/components/discord-link";
 import { PixelIcon } from "@/components/pixel-icons";
 

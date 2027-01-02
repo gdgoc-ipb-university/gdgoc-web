@@ -2,11 +2,11 @@
 // by its backs page mirrored for long-edge duplex, the crop marks and footer, and the CSV manifest. Measures are in mm
 // from the page's top-left corner; `card-pdf.ts` turns them into PDF points.
 
-import { toCsv } from "./assignment-export";
-import { toJakartaInput } from "./assignment";
-import { CARDS_PER_SHEET, photoSourceLabels, type PhotoSource } from "./card-print";
-import { cr80 } from "./member-card";
-import { memberTagLabel, type MemberType } from "./onboarding";
+import { toCsv } from "gdgoc-api/packages/shared/src/lib/assignment-export";
+import { toJakartaInput } from "gdgoc-api/packages/shared/src/lib/assignment";
+import { CARDS_PER_SHEET, photoSourceLabels, type PhotoSource } from "gdgoc-api/packages/shared/src/lib/card-print";
+import { cr80 } from "gdgoc-api/packages/shared/src/lib/member-card";
+import { memberTagLabel, type MemberType } from "gdgoc-api/packages/shared/src/lib/onboarding";
 
 export const a4 = { width: 210, height: 297 };
 const pxToMm = (px: number) => px / cr80.dpi * 25.4;

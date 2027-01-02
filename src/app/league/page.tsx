@@ -7,11 +7,11 @@ import { LeaguePageFrame } from "@/components/league/page-frame";
 import { LeaguePortal } from "@/components/league/portal";
 import { LeagueWaveBreak, LeagueWaveEnds } from "@/components/league/wave-break";
 import { breadcrumbJsonLd } from "@/lib/breadcrumb";
-import { leagueHref } from "@/lib/league";
-import { renderTime } from "@/lib/league-time";
+import { leagueHref } from "gdgoc-api/packages/shared/src/lib/league";
+import { renderTime } from "gdgoc-api/packages/shared/src/lib/league-time";
 import { leagueHomeMetadata } from "@/lib/metadata";
 import { leagueEvent } from "@/lib/league-pages";
-import { techLeague } from "@/lib/tech-league";
+import { techLeague } from "gdgoc-api/packages/shared/src/lib/tech-league";
 
 /**
  * Tech League's home, served at the league host's root by src/proxy.ts (#179). Where the league has no host yet it is

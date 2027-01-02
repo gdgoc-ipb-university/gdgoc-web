@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { changedFilters, listParamKeys, listParamsString, matchesSearch, pageOf, readListParams } from "./list-params";
+import { changedFilters, listParamKeys, listParamsString, matchesSearch, pageOf, readListParams } from "gdgoc-api/packages/shared/src/lib/list-params";
 
 const spec = { state: ["waiting", "again", "all"], track: ["all", "software", "uiux"] } as const;
 

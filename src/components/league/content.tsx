@@ -1,10 +1,10 @@
 import { Arrow } from "@/components/icons";
-import { communityLinks } from "@/lib/community";
+import { communityLinks } from "gdgoc-api/packages/shared/src/lib/community";
 import { leagueArt } from "@/lib/league-art";
-import { leagueFaqTopics, techLeagueFaq } from "@/lib/league-faq";
-import { currentFeeStage } from "@/lib/league-prices";
-import { rangeLabel } from "@/lib/schedule";
-import { techLeague, techLeagueFees } from "@/lib/tech-league";
+import { leagueFaqTopics, techLeagueFaq } from "gdgoc-api/packages/shared/src/lib/league-faq";
+import { currentFeeStage } from "gdgoc-api/packages/shared/src/lib/league-prices";
+import { rangeLabel } from "gdgoc-api/packages/shared/src/lib/schedule";
+import { techLeague, techLeagueFees } from "gdgoc-api/packages/shared/src/lib/tech-league";
 import { LeagueAsk } from "./ask";
 import { LeagueGuidebooks, LeagueLinks } from "./links";
 import { PixelArt } from "./pixel-art";

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { discordLinkLimit, LINK_RETRIES, linkRetryWait, linkTriesAvailable, nextLinkTryIn } from "./discord";
+import { discordLinkLimit, LINK_RETRIES, linkRetryWait, linkTriesAvailable, nextLinkTryIn } from "gdgoc-api/packages/shared/src/lib/discord";
 
 describe("starting a Discord link, per account (#329)", () => {
   it("gives a fresh account the full bucket and refills one try every 12 seconds, up to five", () => {

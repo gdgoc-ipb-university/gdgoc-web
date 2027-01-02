@@ -1,6 +1,6 @@
 "use client";
 
-import type { MemberType } from "@/lib/onboarding";
+import type { MemberType } from "gdgoc-api/packages/shared/src/lib/onboarding";
 import { useRef, useState } from "react";
 import { useMutation, usePaginatedQuery } from "@/lib/backend/hooks";
 import { api } from "@/lib/backend/api";

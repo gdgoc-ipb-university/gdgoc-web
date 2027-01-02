@@ -1,5 +1,5 @@
-import { toJakartaInput } from "./assignment";
-import { toCsv } from "./assignment-export";
+import { toJakartaInput } from "gdgoc-api/packages/shared/src/lib/assignment";
+import { toCsv } from "gdgoc-api/packages/shared/src/lib/assignment-export";
 
 // The chapter's members live on gdg.community.dev, which runs on Bevy. Its "Import members" takes a CSV in its own
 // template (email, first_name, last_name); this builds that file from a cohort's active participants.

@@ -1,6 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
-import { leagueUrl } from "@/lib/league";
-import { siteUrl } from "@/lib/site";
+import { leagueUrl } from "gdgoc-api/packages/shared/src/lib/league";
+import { siteUrl } from "gdgoc-api/packages/shared/src/lib/site";
 
 /** Member pages that live on the main host only. Google sign-in returns there, so the league links to them instead. */
 const MAIN_ONLY = ["/dashboard", "/onboarding", "/k"];

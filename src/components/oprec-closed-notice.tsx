@@ -1,6 +1,6 @@
 import { Arrow } from "./icons";
-import { communityLinks } from "@/lib/community";
-import { closedMessage, oprecClosed } from "@/lib/member-oprec";
+import { communityLinks } from "gdgoc-api/packages/shared/src/lib/community";
+import { closedMessage, oprecClosed } from "gdgoc-api/packages/shared/src/lib/member-oprec";
 
 /**
  * The member oprec is closed (#464): the owners' message, or the default line, and where the next batch is announced.

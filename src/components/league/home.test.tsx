@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import axe from "axe-core";
-import { techLeague } from "@/lib/tech-league";
+import { techLeague } from "gdgoc-api/packages/shared/src/lib/tech-league";
 import { LeagueTeamHome } from "./home";
 
 // The team's steps in Dashboard Peserta (#459, #512) against a fake backend, on a fixed clock: Status Tim and Pendaftaran

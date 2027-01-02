@@ -4,7 +4,7 @@ import { lazy, Suspense, type ReactNode } from "react";
 import Link from "next/link";
 import { useNavViewer } from "@/components/header";
 import { Arrow } from "@/components/icons";
-import { guestAction, type LeagueAction } from "@/lib/league-status";
+import { guestAction, type LeagueAction } from "gdgoc-api/packages/shared/src/lib/league-status";
 import { useMinute } from "./clock";
 
 // The API and auth clients and `league.mine`, fetched only once the session check finds someone signed in.

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { accessSentence, tagLabel, type AccessEntry } from "./access-log";
+import { accessSentence, tagLabel, type AccessEntry } from "gdgoc-api/packages/shared/src/lib/access-log";
 
 const entry = (change: AccessEntry["change"], from: string, to: string, extra: Partial<AccessEntry> = {}): AccessEntry =>
   ({ change, from, to, actor: "Aldio Lisafron", target: "Rania Putri", assignment: null, ...extra });

@@ -1,7 +1,7 @@
 import { cleanup, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { PublicOprec } from "@/lib/member-oprec-status";
-import { oprecClosed } from "@/lib/member-oprec";
+import { oprecClosed } from "gdgoc-api/packages/shared/src/lib/member-oprec";
 import JoinPage from "./bergabung/page";
 import TwibbonPage from "./twibbon/page";
 

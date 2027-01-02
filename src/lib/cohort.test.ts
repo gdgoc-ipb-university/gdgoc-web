@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { catalystCohort, cohortRolesLabel, inCohortRoles, normalizeTeamName, roleMix, teamNameProblem, normalizeCohort, normalizeEmail, validateCohort } from "./cohort";
+import { catalystCohort, cohortRolesLabel, inCohortRoles, normalizeTeamName, roleMix, teamNameProblem, normalizeCohort, normalizeEmail, validateCohort } from "gdgoc-api/packages/shared/src/lib/cohort";
 
 describe("cohorts", () => {
   it("compares emails trimmed and lowercased", () => {

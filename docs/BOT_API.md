@@ -2,22 +2,15 @@
 
 A read-only HTTP API for the chapter's Discord bot (#259, epic E12). The bot lives in its own repository and reads what it announces, reminds about and answers from here, and searches Gogo's community memory; it never writes to the site. This page describes the API, not the bot.
 
-The routes are Convex HTTP actions in `convex/botApi.ts`, registered in `convex/http.ts`; the parts that need no database are in `src/lib/bot-api.ts`.
+[gdgoc-api](https://github.com/gdgoc-ipb-university/gdgoc-api) serves it; paths below under `src/modules/` and `packages/shared/` are in that repository. The routes are in `src/modules/bot/read.ts`, and the memory search in `src/modules/gogo/search.ts`; the parts that need no database are in `packages/shared/src/lib/bot-api.ts`.
 
 ## Access
 
-- **Base URL.** The deployment's site URL plus `/bot/v1/`: `https://convex-site.gdgocipb.com/bot/v1/` for production, the self-hosted backend ([ADR 0010](decisions/0010-convex-production-self-hosted.md)). The development deployment, which backs staging, serves the same routes at its own `.convex.site` URL.
+- **Base URL.** `https://api.gdgocipb.com/bot/v1/` for production and `https://api.gdgocipb.space/bot/v1/` for staging.
 - **Method.** `GET`, apart from the memory search, which is a `POST` so its words go in the body, never in a URL. Responses are JSON (`application/json; charset=utf-8`).
 - **Key.** Send `Authorization: Bearer <BOT_READ_KEY>`. The server hashes both keys and compares the digests in constant time.
-- **Setup.** Generate a key without spaces, for example with `openssl rand -hex 32`. Set it on each deployment the bot reads, typed at the prompt rather than on the command line, and put the same value in the bot host's environment:
-
-  ```sh
-  pnpm exec convex env --deployment dev set BOT_READ_KEY # prompts for the value
-  ```
-
-  For production, run `pnpm exec convex env set BOT_READ_KEY` with the self-hosted variables loaded, as the README's [Convex production](../README.md#convex-production) section shows. Never use `--prod`, which names the retired Convex Cloud deployment.
-
-- **Rotation.** Set a new value in Convex and on the bot's host. Convex applies it at once, without a redeploy; the old key stops working immediately.
+- **Setup.** Generate a key without spaces, for example with `openssl rand -hex 32`. Set it on each API the bot reads, in `~/credentials/gdgoc-api/runtime.env` on its host rather than on a command line, restart `gdgoc-api.service`, and put the same value in the bot host's environment.
+- **Rotation.** Set a new value on the API's host and on the bot's, and restart both. The old key stops working when the API restarts.
 
 ## Responses outside 200
 
@@ -37,7 +30,7 @@ They are checked in this order, so nothing about a path is revealed without the 
 ## Limits and caching
 
 - **Rate limit.** One token bucket for the key, the memory search included: a burst of 60 requests, refilling one a second. A wrong key takes nothing from it.
-- **Caching.** Lists are sent with `Cache-Control: private, max-age=60`, Tech League's guide and categories with `private, max-age=300`; `/changes`, the look-ups by Discord ID, the memory search and errors with `no-store`. Programs, events and the Tech League guide change only with a release of the site, so the bot can cache them for longer; five minutes on the guide keeps a release within minutes of Gogo.
+- **Caching.** Lists are sent with `Cache-Control: private, max-age=60`, Tech League's guide and categories with `private, max-age=300`; `/changes`, the look-ups by Discord ID, the memory search and errors with `no-store`. Programs, events and the Tech League guide change only with a release of the API, so the bot can cache them for longer; five minutes on the guide keeps a release within minutes of Gogo.
 
 ## Endpoints
 
@@ -45,7 +38,7 @@ Every response carries `serverTime`, the server's clock in epoch milliseconds. T
 
 ### `GET /bot/v1/programs`
 
-The programs `/program` lists, in its order: the three flagships, then the regular ones. The list is `src/lib/programs.ts`, which the page renders too.
+The programs `/program` lists, in its order: the three flagships, then the regular ones. The list is `packages/shared/src/lib/programs.ts`, which the page renders too.
 
 | Field | Type | Meaning |
 | --- | --- | --- |
@@ -122,7 +115,7 @@ Every cohort, newest first, whatever its status.
 
 | Field | Type | Meaning |
 | --- | --- | --- |
-| `id` | string | The cohort's Convex id |
+| `id` | string | The cohort's id |
 | `slug` | string | As in `/dashboard/program/<slug>` |
 | `name` | string | Such as `GDGoC Catalyst 2026/27` |
 | `status` | string | `setup`, `active` or `ended` |
@@ -156,7 +149,7 @@ Who changed it is never sent. Changes are not in `/changes`; the response is cac
 
 ### `GET /bot/v1/league`
 
-Tech League as its pages show it (#674, gdgoc-bot#207), for Gogo to answer participants from rather than from text copied into its knowledge. It is built in `src/lib/bot-league.ts` from the files the league pages render, with no database: `techLeague` and `techLeagueFees` (`src/lib/tech-league.ts`), `leagueCategories` (`src/lib/league-categories.ts`), the guidebooks (`src/lib/league-guidebook.ts`), `leagueWithdrawals` (`src/lib/league-withdrawal.ts`) and `leagueFaq` (`src/lib/league-faq.ts`). A release that changes any of them changes this. The timeline is [`/events`](#get-botv1events). Links are absolute, on the league host where `LEAGUE_URL` names one, otherwise under `/league` on the site; a guidebook PDF in `public/` is served at the same path on both hosts.
+Tech League as its pages show it (#674, gdgoc-bot#207), for Gogo to answer participants from rather than from text copied into its knowledge. It is built in `packages/shared/src/lib/bot-league.ts` from the files the league pages render, with no database: `techLeague` and `techLeagueFees` (`packages/shared/src/lib/tech-league.ts`), `leagueCategories` (`packages/shared/src/lib/league-categories.ts`), the guidebooks (`packages/shared/src/lib/league-guidebook.ts`), `leagueWithdrawals` (`packages/shared/src/lib/league-withdrawal.ts`) and `leagueFaq` (`packages/shared/src/lib/league-faq.ts`). A release that changes any of them changes this. The timeline is [`/events`](#get-botv1events). Links are absolute, on the league host where `LEAGUE_URL` names one, otherwise under `/league` on the site; a guidebook PDF in `public/` is served at the same path on both hosts.
 
 | Field | Type | Meaning |
 | --- | --- | --- |
@@ -224,7 +217,7 @@ Left out are drafts, closed tasks, tasks only for Core Team or BoD, tasks from b
 
 | Field | Type | Meaning |
 | --- | --- | --- |
-| `id` | string | The task's Convex id |
+| `id` | string | The task's id |
 | `title` | string | Its title; the description is not sent |
 | `kind` | string | `regular` (graded by a reviewer) or `flag` (answered with a flag the site checks) |
 | `cohort` | object or null | `{ id, name, roles }` for a cohort task, where `roles` are the role keys it is for and empty means every role; null for a community task |
@@ -289,12 +282,12 @@ The body is JSON, at most 4 KiB:
 | `query` | string | What to look for, 1 to 300 characters after spaces are collapsed, in any language |
 | `limit` | number, optional | How many matches, 1 to 10; 5 when left out |
 
-The site embeds the query with Voyage AI's `voyage-4` and takes the 16 nearest facts scoring at least 0.33 (cosine), and the 16 best matches by words from Convex's full-text search, then merges the two by rank, so a fact both find comes first. When Voyage can't be reached or `VOYAGE_API_KEY` isn't set, it answers with the matches by words and `meaning: false`. A fact deleted or changed since its vector was made is never returned by its old text.
+The site embeds the query with Voyage AI's `voyage-4` and takes the 16 nearest facts scoring at least 0.33 (cosine), and the 16 best matches by words from Postgres's full-text search, then merges the two by rank, so a fact both find comes first. When Voyage can't be reached or `VOYAGE_API_KEY` isn't set, it answers with the matches by words and `meaning: false`. A fact deleted or changed since its vector was made is never returned by its old text.
 
 | Field | Type | Meaning |
 | --- | --- | --- |
 | `matches` | array | Best first, at most `limit` |
-| `matches[].id` | string | The fact's Convex id, as the sync API's `id` |
+| `matches[].id` | string | The fact's id, as the sync API's `id` |
 | `matches[].kind` | string | `fact` or `rule` |
 | `matches[].topic` | string | Its topic, `umum` by default |
 | `matches[].text` | string | The fact or the rule |
@@ -334,7 +327,7 @@ Two routes answer about one Discord account, by the Discord user ID Gogo sees: `
 
 ### `GET /bot/v1/discord/<discordId>/status`
 
-Whether the site knows this Discord account, and what decides its roles ([DISCORD.md](DISCORD.md#roles)): the same facts the role sync reads (`discordRoles.roleFactsOf`), so the answer and the roles agree.
+Whether the site knows this Discord account, and what decides its roles ([DISCORD.md](DISCORD.md#roles)): the same facts the role sync reads (`roleFactsOf` in `src/modules/discord/role-facts.ts`), so the answer and the roles agree.
 
 | Field | Type | Meaning |
 | --- | --- | --- |

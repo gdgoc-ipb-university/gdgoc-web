@@ -2,7 +2,7 @@
 
 The staff page for Gogo, the chapter's Discord bot, and the sync API the bot uses to keep its community memory, trusted teachers and channel settings in step with the site (#401, [ADR 0014](decisions/0014-gogo-settings-on-the-site.md)). The bot lives in its own repository and keeps working from its local copy when the site can't be reached. The read-only announcement API is a separate thing, described in [Bot API](BOT_API.md).
 
-The routes are Convex HTTP actions in `convex/gogoSync.ts`, registered in `convex/http.ts`. The staff functions are in `convex/gogo.ts`, and the checks both use, with no database, in `src/lib/gogo.ts`.
+The server side is [gdgoc-api](https://github.com/gdgoc-ipb-university/gdgoc-api); paths below under `src/modules/`, `packages/shared/` and `tools/` are in that repository. The sync routes are in `src/modules/gogo/sync.ts` and `push.ts`, the staff functions in `facts.ts`, `teachers.ts` and `channels.ts` beside them, and the checks both use, with no database, in `packages/shared/src/lib/gogo.ts`.
 
 ## What is kept, and what never is
 
@@ -28,14 +28,14 @@ The routes are Convex HTTP actions in `convex/gogoSync.ts`, registered in `conve
 | Pengajar | `/dashboard/gogo/pengajar` | The trusted teachers, with who allowed each. Owners and moderators search the members who linked Discord and joined the server, by name or Discord username (#673) in one searchable select (#683), each match showing its Discord username, or enter a Discord id, and remove teachers; admins see the list unless also made moderators. A page at a time (#787), with a search kept in the URL (`?q=`, #685) that matches the name Gogo saw, the Discord ID, or a member's name on the site for a linked Discord account; the page and its size are in the URL too (`?page=`, `?size=`). |
 | Channel | `/dashboard/gogo/channel` | The server's public text channels as Gogo last reported them: whether Gogo reads each, may chime in there, how lively it is, and a pause. Until staff save one, the bot's environment decides and the page says so. **Kembali ke env** hands the choice back to the environment. A page of channels at a time (#787), with a search by channel or category and tabs with counts (Semua, Dibaca, Tidak dibaca, Dijeda), kept in the URL with the page (`?q=`, `?show=`, `?page=`, `?size=`, #685); a channel changed while a tab or search is on stays in its place until that changes, so the rows don't shift under the pointer: the page sends those channels with its query. |
 | Aktivitas | `/dashboard/gogo/aktivitas` | The last 7, 14 or 30 WIB days: per channel and day, answers, chime-ins, reactions, requests, messages a limit left unanswered, facts learned and cost; and each day's limit use. |
-| DM | `/dashboard/gogo/dm` | For holders of `gogo.dms` (owners and Moderator Discord, not Admin): the [DMs people have with Gogo](#dms), the latest first, and a conversation with a reply box (`?chat=`). Only on the Elysia backend. |
+| DM | `/dashboard/gogo/dm` | For holders of `gogo.dms` (owners and Moderator Discord, not Admin): the [DMs people have with Gogo](#dms), the latest first, and a conversation with a reply box (`?chat=`). |
 | Riwayat | `/dashboard/gogo/riwayat` | The audit trail, newest first. **Perubahan di** shows one area (Semua bagian, Ingatan, Pengajar or Channel), kept in the URL (`?area=`, #685); an import is in both Ingatan and Pengajar. A fact's text is shown as "isi sekarang", its text now, while it exists. |
 
 The page header says when Gogo last synced successfully. Changes made on the page reach Gogo on its next pull, within about a minute while it runs.
 
 ### Checks on every fact
 
-A fact typed on the page, pushed by the bot or imported goes through `checkFact` in `src/lib/gogo.ts`, a port of the bot's `checkFact`, `cleanKeywords` and `cleanTopic` (gdgoc-bot `src/chat/facts.ts`). Both repositories run the cases in `src/lib/gogo-fact-vectors.json`, so the two can't drift apart unnoticed.
+A fact typed on the page, pushed by the bot or imported goes through `checkFact` in `packages/shared/src/lib/gogo.ts`, a port of the bot's `checkFact`, `cleanKeywords` and `cleanTopic` (gdgoc-bot `src/chat/facts.ts`). The tests here and in gdgoc-bot run the cases in `src/lib/gogo-fact-vectors.json`, so the two can't drift apart unnoticed.
 
 - **Kind.** A `fact` or a `rule`. A rule tells Gogo what to say or do, for example when a trigger word comes up; a fact is about the community.
 - **Text.** One line, 1 to 200 characters, and nothing the bot masks in messages: email addresses, phone numbers, numbers of eight digits or more, Tech League codes, flags, mentions, custom emoji, timestamps, `@everyone`, `@here`, or an already masked token such as `[email disamarkan]`.
@@ -49,7 +49,7 @@ A fact typed on the page, pushed by the bot or imported goes through `checkFact`
 
 ## DMs
 
-Moderators read the DMs people have with Gogo and answer as Gogo (#929, [ADR 0028](decisions/0028-gogo-dms-in-the-dashboard.md)). The server side is gdgoc-api's `src/modules/gogo/dms.ts` and `dm-staff.ts`; nothing of it is in `convex/`.
+Moderators read the DMs people have with Gogo and answer as Gogo (#929, [ADR 0028](decisions/0028-gogo-dms-in-the-dashboard.md)). The server side is `src/modules/gogo/dms.ts`, `dm-staff.ts` and `dm-start.ts`.
 
 - **Who.** `gogo.dms`. Every function checks it, and none answers while viewing the site as another account. Deleting a conversation also needs `members.delete`.
 - **Told first.** The bot tells each person once, in the DM, and sends only what comes after. When staff write first, the notice for that goes out before their message. It sends nothing until `CHAT_DM_INBOX=true` on its host.
@@ -70,14 +70,8 @@ Moderators read the DMs people have with Gogo and answer as Gogo (#929, [ADR 002
 
 ### Access
 
-- **Base URL.** The deployment's site URL plus `/bot/v1/gogo/`: `https://convex-site.gdgocipb.com/bot/v1/gogo/` for production; the development deployment, which backs staging, serves the same routes at its own `.convex.site` URL.
-- **Key.** `Authorization: Bearer <BOT_SYNC_KEY>`, compared as the read API compares its key. It must be at least 32 characters and differ from `BOT_READ_KEY`; otherwise every route answers 503. Generate it with `openssl rand -hex 32` and set it on each deployment the bot syncs with, typed at the prompt:
-
-  ```sh
-  pnpm exec convex env --deployment dev set BOT_SYNC_KEY # prompts for the value
-  ```
-
-  For production, run `pnpm exec convex env set BOT_SYNC_KEY` with the self-hosted variables loaded, as the README's [Convex production](../README.md#convex-production) section shows. The bot keeps the same value as `SITE_SYNC_KEY`. A leaked read key can't write.
+- **Base URL.** `https://api.gdgocipb.com/bot/v1/gogo/` for production and `https://api.gdgocipb.space/bot/v1/gogo/` for staging.
+- **Key.** `Authorization: Bearer <BOT_SYNC_KEY>`, compared as the read API compares its key. It must be at least 32 characters and differ from `BOT_READ_KEY`; otherwise every route answers 503. Generate it with `openssl rand -hex 32` and set it on each API the bot syncs with, in `~/credentials/gdgoc-api/runtime.env` on its host, then restart `gdgoc-api.service`. The bot keeps the same value as `SITE_SYNC_KEY`. A leaked read key can't write.
 - **Bodies.** `POST` bodies are JSON, at most 256 KiB. Responses are JSON with `Cache-Control: no-store`. Every answer of 200 carries `storeId` and `serverTime` (epoch milliseconds).
 - **Store id.** `storeId` names the site's store. If it isn't the one the bot stored, the bot is talking to another deployment or to a restored backup, which may not have Gogo's memory: it keeps its own facts and teachers, forgets the old store's site ids and versions, imports them all into this store, and pulls from `since=0`.
 - **Last seen.** The page's "Gogo terakhir tersambung" is the last call the site answered with a 2xx, so it goes stale while pushes fail.
@@ -267,7 +261,7 @@ The answer is `{ "facts": [{ "ref", "status": "created", "id", "version" } or { 
 
 ### `POST /bot/v1/gogo/dms`
 
-What happened in DMs, what became of staff replies, and in return the replies waiting (#929). Only gdgoc-api serves it. At most 50 `events` and 50 `results`; both may be empty, which is how the bot asks for replies.
+What happened in DMs, what became of staff replies, and in return the replies waiting (#929). At most 50 `events` and 50 `results`; both may be empty, which is how the bot asks for replies.
 
 ```json
 {
@@ -306,16 +300,16 @@ The answer is `{ "replies": [{ "id", "userId", "text" }], "takeovers": [{ "userI
 
 ## Search by meaning
 
-Gogo finds facts and rules phrased unlike the question, in Indonesian or English, with `search_memory` (gdgoc-bot#159, #489, [ADR 0019](decisions/0019-gogo-memory-searched-by-meaning-with-voyage.md)). The code is `convex/gogoMemory.ts`, with the parts that need no database in `src/lib/gogo-memory.ts`. The endpoint is part of the read API: see [Bot API](BOT_API.md#post-botv1memorysearch).
+Gogo finds facts and rules phrased unlike the question, in Indonesian or English, with `search_memory` (gdgoc-bot#159, #489, [ADR 0019](decisions/0019-gogo-memory-searched-by-meaning-with-voyage.md)). The code is `src/modules/gogo/memory.ts` (the vectors) and `search.ts` (the endpoint), with the parts that need no database in `packages/shared/src/lib/gogo-memory.ts`. The endpoint is part of the read API: see [Bot API](BOT_API.md#post-botv1memorysearch).
 
 - **Embeddings.** Voyage AI's `voyage-4`, 1,024 dimensions, `input_type` `document` for a fact and `query` for a search, through `POST https://api.voyageai.com/v1/embeddings` with the text in the body. A fact is embedded as its topic (unless `umum`), its text and a rule's trigger words. Nothing else of the site goes to Voyage.
-- **Kept in step.** `gogoFactVectors` holds one row per live fact or rule, apart from `gogoFacts` so the sync and this page never read vectors. `insertFact`, `updateFact` and `deleteFact` in `convex/gogoStore.ts` are the only writers of facts: a new text, topic or trigger list, or a delete, removes the old vector in the same transaction and schedules `gogoMemory.embedMissing`, once per transaction, which embeds every live fact without a vector in batches of 96. A pin or a use changes nothing.
+- **Kept in step.** `gogoFactVectors` holds one row per live fact or rule, apart from `gogoFacts` so the sync and this page never read vectors. `insertFact`, `updateFact` and `deleteFact` in `src/modules/gogo/store.ts` are the only writers of facts: a new text, topic or trigger list, or a delete, removes the old vector in the same transaction, and a new or changed one queues the job `gogoMemory.embedMissing`, once per transaction, which embeds every live fact without a vector in batches of 96. A pin or a use changes nothing.
 - **Failures.** Without `VOYAGE_API_KEY` nothing is sent. A failed run tries again after 1, 5 and 30 minutes; the daily run at 04:01 WIB embeds whatever is still missing and drops any vector whose fact is gone. Logs name the failure's kind (`key`, `limit`, `server`, `network`, `invalid`), never a fact's text or a search's words.
-- **Backfill.** Facts saved before the key was set get vectors from the daily run, or at once by running the same action:
+- **Backfill.** Facts saved before the key was set get vectors from the daily run, or at once by running that cron by hand, from a gdgoc-api checkout with the deployment's settings:
 
   ```sh
-  pnpm exec convex run gogoMemory:embedMissing
+  bun tools/crons.ts run gogoMemory.daily
   ```
 
-  For production, run it with the self-hosted variables loaded, as the README's [Convex production](../README.md#convex-production) section shows. It answers `{ "embedded": N }`.
+  It prints how many it embedded.
 - **Checking the model.** `src/lib/gogo-memory.live.test.ts` asks 20 Indonesian and English questions, each phrased unlike its fact, against 12 sample facts, and checks that unrelated questions stay under the score floor. It calls Voyage, so it runs only with a key: `VOYAGE_API_KEY=… pnpm vitest run src/lib/gogo-memory.live.test.ts`. On 4 December 2026 `voyage-4` put the right fact first for 18 of 20 and in the top three for all 20; right facts scored 0.37 or more and unrelated questions 0.28 at most, so the floor is 0.33.

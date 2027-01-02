@@ -9,11 +9,11 @@ async function pageLoad() {
   vi.resetModules();
   return (await import("./member-intake-popup")).MemberIntakePopup;
 }
-/** Long enough for the popup to decide and load its dialog, if it were going to. */
-const settle = () => act(async () => {
-  await new Promise((resolve) => requestAnimationFrame(() => resolve(null)));
-  await new Promise((resolve) => setTimeout(resolve, 300));
-});
+// Flush the frame's React update before waiting for the lazy dialog it may import.
+async function settle() {
+  await act(async () => { await new Promise<void>((resolve) => requestAnimationFrame(() => resolve())); });
+  await act(async () => { await vi.dynamicImportSettled(); });
+}
 const findDialog = () => screen.findByRole("dialog", { name: "Open recruitment member 2026/27" }, { timeout: 3000 });
 const blocked = () => { throw new DOMException("Storage is blocked", "SecurityError"); };
 

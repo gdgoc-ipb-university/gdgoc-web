@@ -16,11 +16,11 @@ async function pageLoad(backend: string | null = "elysia") {
   vi.resetModules();
   return (await import("./backend-notice")).BackendNotice;
 }
-/** Long enough for the notice to decide and load its dialog, if it were going to. */
-const settle = () => act(async () => {
-  await new Promise((resolve) => requestAnimationFrame(() => resolve(null)));
-  await new Promise((resolve) => setTimeout(resolve, 300));
-});
+// Flush the frame's React update before waiting for the lazy dialog it may import.
+async function settle() {
+  await act(async () => { await new Promise<void>((resolve) => requestAnimationFrame(() => resolve())); });
+  await act(async () => { await vi.dynamicImportSettled(); });
+}
 const findNotice = () => screen.findByRole("dialog", { name: title }, { timeout: 3000 });
 const stored = () => localStorage.getItem(backendNotice.seenKey);
 

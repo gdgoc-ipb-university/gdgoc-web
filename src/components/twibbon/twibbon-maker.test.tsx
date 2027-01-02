@@ -133,6 +133,7 @@ async function makeTwibbon() {
   choose(view.container);
   await waitFor(() => expect(lastPhotoDraw()).toBeTruthy());
   await user.click(screen.getByRole("button", { name: /Unduh twibbon/ }));
+  await screen.findByRole("img", { name: "Twibbon kamu" });
   return { user, download, ...view };
 }
 
@@ -196,6 +197,7 @@ describe("saving on a phone (#219)", () => {
 
     revoke.mockClear();
     await user.click(screen.getByRole("button", { name: /Unduh twibbon/ }));
+    await screen.findByRole("img", { name: "Twibbon kamu" });
     choose(container);
     await waitFor(() => expect(screen.queryByRole("img", { name: "Twibbon kamu" })).toBeNull());
     expect(revoke).toHaveBeenCalledWith("blob:twibbon");

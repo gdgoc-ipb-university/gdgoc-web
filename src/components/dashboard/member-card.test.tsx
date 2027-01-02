@@ -1,12 +1,22 @@
 import { readFileSync } from "node:fs";
 import { useEffect, useReducer } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import axe from "axe-core";
 import { getFunctionName, type FunctionReference } from "convex/server";
 import { pageOf } from "@/lib/list-params";
+import type { CardSceneOptions } from "@/lib/card-3d/scene";
+import { cardFaceRenderer, type CardFaceImage } from "./card-image";
 import { MemberCardPage } from "./member-card";
+
+// The 3D card: jsdom has no WebGL, so the page shows the flat pair unless a test turns it on, and then the scene is a fake.
+const scene = { setAnimated: vi.fn(), setSide: vi.fn(), setFaces: vi.fn(), dispose: vi.fn() };
+const mountCard = vi.fn<(host: HTMLElement, options: CardSceneOptions) => typeof scene>(() => scene);
+vi.mock("@/lib/card-3d/scene", () => ({ mountCard: (host: HTMLElement, options: CardSceneOptions) => mountCard(host, options) }));
+vi.mock("./card-image", async (original) => ({ ...await original<typeof import("./card-image")>(), cardFaceRenderer: vi.fn() }));
+let animated = false;
+vi.mock("../experience-provider", () => ({ useExperience: () => ({ animated }) }));
 
 // The card page against a fake Convex that serves one card.
 const card = {
@@ -131,6 +141,7 @@ describe("member card page", () => {
     expect(within(screen.getByRole("figure", { name: "Bagian belakang" })).getByText("Kartu diblokir")).toBeTruthy();
     expect(screen.queryByRole("img", { name: /QR/ })).toBeNull();
     expect(screen.queryByRole("button", { name: "Tampilkan QR" })).toBeNull();
+    expect(screen.getByRole("link", { name: "Instagram @gdgoc.ipb" }).closest("[aria-hidden], .sr-only, .cr80")).toBeNull();
   });
 
   it("waits for the card while it is being issued", () => {
@@ -160,5 +171,98 @@ describe("member card page", () => {
     render(<MemberCardPage />);
     expect(within(history()).getByText(/akan tercatat di sini setelah kartumu dipindai/)).toBeTruthy();
     expect(within(history()).queryByRole("navigation")).toBeNull();
+  });
+});
+
+describe("member card in 3D (#980)", () => {
+  const draw = vi.fn<(card: CardFaceImage) => Promise<{ front: HTMLCanvasElement; back: HTMLCanvasElement }>>();
+  const sides = () => ({ front: document.createElement("canvas"), back: document.createElement("canvas") });
+  const pair = () => screen.getByRole("group", { name: "Kartu anggota Rania Putri" }).parentElement!;
+  /** Renders the page and waits until the scene has its faces; `ready` is its first frame. */
+  async function open(ready = true) {
+    const view = render(<MemberCardPage />);
+    await waitFor(() => expect(draw).toHaveBeenCalled());
+    const options = mountCard.mock.lastCall![1];
+    if (ready) act(() => options.onReady());
+    return { ...view, options };
+  }
+  beforeEach(() => {
+    vi.stubGlobal("WebGL2RenderingContext", class {});
+    mountCard.mockReset().mockReturnValue(scene);
+    draw.mockReset().mockImplementation(async () => sides());
+    vi.mocked(cardFaceRenderer).mockReset().mockResolvedValue(draw);
+    for (const call of Object.values(scene)) call.mockClear();
+  });
+  afterEach(() => { vi.unstubAllGlobals(); animated = false; });
+
+  it("keeps the facts and the labelled QR as text behind the drawing, and flips from the keyboard", async () => {
+    await open();
+    expect(pair().className).toBe("sr-only");
+    expect(within(pair()).getByRole("img", { name: /QR kartu anggota Rania Putri/ })).toBeTruthy();
+    expect(pair().querySelector("a, button, [tabindex]")).toBeNull();
+    screen.getByRole("button", { name: "Lihat belakang" }).focus();
+    await userEvent.keyboard("{Enter}");
+    expect(scene.setSide).toHaveBeenLastCalledWith("back");
+    await userEvent.keyboard(" ");
+    expect(scene.setSide).toHaveBeenLastCalledWith("front");
+    expect(screen.getByRole("button", { name: "Lihat belakang" })).toBeTruthy();
+  });
+
+  it("follows the motion setting while the page is open", async () => {
+    const { options, rerender } = await open();
+    expect(options.animated).toBe(false);
+    animated = true;
+    rerender(<MemberCardPage />);
+    expect(scene.setAnimated).toHaveBeenLastCalledWith(true);
+    animated = false;
+    rerender(<MemberCardPage />);
+    expect(scene.setAnimated).toHaveBeenLastCalledWith(false);
+    expect(mountCard).toHaveBeenCalledTimes(1);
+  });
+
+  it("never gives a blocked card's link to the drawing, and keeps its notice and link in view", async () => {
+    mine = { ...card, status: "revoked", revokedAt: 2 };
+    await open();
+    expect(draw.mock.calls.map(([face]) => face.url)).toEqual([null]);
+    expect(JSON.stringify(draw.mock.calls)).not.toContain(card.token);
+    expect(screen.queryByRole("img", { name: /QR/ })).toBeNull();
+    expect(pair().querySelector("a")).toBeNull();
+    expect(screen.getByRole("link", { name: "Instagram @gdgoc.ipb" }).closest("[aria-hidden], .sr-only")).toBeNull();
+  });
+
+  it("draws a replaced QR, and drops the old one when it finishes late", async () => {
+    let finishOld: (faces: { front: HTMLCanvasElement; back: HTMLCanvasElement }) => void = () => {};
+    const old = sides(), next = sides();
+    draw.mockImplementationOnce(() => new Promise((resolve) => { finishOld = resolve; })).mockResolvedValueOnce(next);
+    const { rerender } = await open(false);
+    mine = { ...card, token: "ZYXWVUTSRQPONMLKJIHG_-" };
+    rerender(<MemberCardPage />);
+    await waitFor(() => expect(scene.setFaces).toHaveBeenCalledWith(next));
+    expect(draw.mock.lastCall![0].url).toMatch(/ZYXWVUTSRQPONMLKJIHG_-$/);
+    await act(async () => finishOld(old));
+    expect(scene.setFaces.mock.calls).toEqual([[next]]);
+    // The same facts in a new object from the server draw nothing.
+    mine = { ...mine };
+    rerender(<MemberCardPage />);
+    expect(draw).toHaveBeenCalledTimes(2);
+  });
+
+  it.each([
+    ["WebGL does not start", () => mountCard.mockImplementation(() => { throw new Error("no context"); })],
+    ["the faces cannot be drawn", () => draw.mockRejectedValue(new Error("art"))],
+  ])("shows the flat pair when %s", async (_, fail) => {
+    fail();
+    render(<MemberCardPage />);
+    await waitFor(() => expect(pair().className).toBe("card-stage-flat"));
+    expect(screen.queryByRole("button", { name: /Lihat (belakang|depan)/ })).toBeNull();
+    expect(screen.getByRole("button", { name: "Tampilkan QR" })).toBeTruthy();
+  });
+
+  it("shows the flat pair while the context is lost", async () => {
+    const { options } = await open();
+    act(() => options.onFailure());
+    expect(pair().className).toBe("card-stage-flat");
+    act(() => options.onReady());
+    expect(pair().className).toBe("sr-only");
   });
 });

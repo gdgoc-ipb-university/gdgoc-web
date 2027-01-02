@@ -70,14 +70,13 @@
 .cr80-pair { display: flex; flex-wrap: wrap; gap: 28px 32px; }
 .cr80-figure { display: grid; flex: 1 1 290px; gap: 10px; max-width: 340px; margin: 0; min-width: 0; }
 .cr80-figure figcaption { font: 500 11px/1.4 var(--font-mono), monospace; letter-spacing: .1em; text-transform: uppercase; color: var(--muted); }
-/* The dashboard page: both sides of the card, then what to do with it at the door and the check-ins beside each other. */
-.member-card-layout { display: grid; gap: 40px; }
+/* The dashboard page, under the stage (`dashboard/card-stage.css`): what to do with the card at the door and the check-ins beside each other. */
 .member-card-actions h2 { margin-block: 0 8px; font-size: 22px; }
 .member-card-actions h3 { margin-block: 26px 4px; font-size: 16px; }
 .member-card-actions p { margin-block: 0 14px; }
 .member-card-buttons { display: flex; flex-wrap: wrap; gap: 14px; margin-bottom: 14px; }
 .member-card-actions .button { gap: 12px; }
-.member-card-side { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr)); gap: 24px; align-items: start; min-width: 0; max-width: 900px; }
+.member-card-side { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr)); gap: 24px; align-items: start; min-width: 0; margin-top: 32px; }
 .member-card-history h2 { margin-block: 0 12px; font-size: 22px; }
 .member-card-history > ul { display: grid; gap: 0; margin: 0; padding: 0; list-style: none; }
 .member-card-history > ul > li { display: grid; gap: 2px; padding-block: 12px; border-top: 1px solid #e8ece4; }

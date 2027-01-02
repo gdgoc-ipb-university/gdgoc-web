@@ -1,25 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, render, screen, waitFor } from "@testing-library/react";
-import { useEffect, useState, type ReactNode } from "react";
-
-type Auth = { isLoading: boolean; isAuthenticated: boolean; fetchAccessToken: () => Promise<string | null> };
+import type { ReactNode } from "react";
 
 /** The "Lihat sebagai" layer has its own tests (view-as.test.tsx); here it passes the page through. */
-vi.mock("./view-as", () => ({ ViewAsLayer: ({ children }: { children: ReactNode }) => children }));
-vi.mock("@/lib/backend/view-as-client", () => ({ ViewAwareClient: class {} }));
-
-/** The provider's auth state as Convex's provider would see it, and the token it would be handed once signed in. */
-vi.mock("convex/react", () => ({
-  ConvexReactClient: class {},
-  ConvexProviderWithAuth: ({ children, useAuth }: { children: ReactNode; useAuth: () => Auth }) => {
-    const { isLoading, isAuthenticated, fetchAccessToken } = useAuth();
-    const [token, setToken] = useState("none yet");
-    useEffect(() => { if (isAuthenticated) void fetchAccessToken().then((value) => setToken(value ?? "no token")); }, [isAuthenticated, fetchAccessToken]);
-    const state = isLoading ? "loading" : isAuthenticated ? "signed in" : "guest";
-    states.push(state);
-    return <div><p data-testid="auth">{state}</p><p data-testid="token">{token}</p>{children}</div>;
-  },
-}));
+vi.mock("./view-as", () => ({ useViewAs: () => null, ViewAsLayer: ({ children }: { children: ReactNode }) => children }));
 
 const states: string[] = [];
 const session = () => Response.json({
@@ -44,16 +28,22 @@ function serve(answers: Record<string, (() => Response)[]>) {
 /** The session store lives for the whole module, so each case loads the provider afresh, after its fetch is in place. */
 async function renderProvider() {
   vi.resetModules();
-  const { MemberProvider } = await import("./member-provider");
-  render(<MemberProvider><p>Dashboard</p></MemberProvider>);
+  const [{ MemberProvider }, { useBackendAuth }] = await Promise.all([import("./member-provider"), import("@/lib/backend/hooks")]);
+  function Auth() {
+    const { isLoading, isAuthenticated } = useBackendAuth();
+    const state = isLoading ? "loading" : isAuthenticated ? "signed in" : "guest";
+    states.push(state);
+    return <p data-testid="auth">{state}</p>;
+  }
+  render(<MemberProvider><Auth /></MemberProvider>);
 }
 
-beforeEach(() => { states.length = 0; });
-afterEach(() => { cleanup(); });
+beforeEach(() => { states.length = 0; vi.stubEnv("NEXT_PUBLIC_API_URL", "https://api.example.test"); });
+afterEach(() => { cleanup(); vi.unstubAllEnvs(); });
 
 describe("MemberProvider when an auth read fails", () => {
   it("keeps connecting and reads the session again instead of showing a signed-in member as a guest", async () => {
-    const count = serve({ "/get-session": [down, session], "/convex/token": [() => Response.json({ token: "jwt-1" })] });
+    const count = serve({ "/get-session": [down, session] });
     await renderProvider();
     await waitFor(() => expect(screen.getByTestId("auth").textContent).toBe("signed in"), { timeout: 4000 });
     expect(states).not.toContain("guest");
@@ -66,19 +56,5 @@ describe("MemberProvider when an auth read fails", () => {
     await waitFor(() => expect(screen.getByTestId("auth").textContent).toBe("guest"));
     await new Promise((resolve) => setTimeout(resolve, 1200));
     expect(count("/get-session")).toBe(1);
-  });
-
-  it("asks for the Convex token again when the first try fails", async () => {
-    const count = serve({ "/get-session": [session], "/convex/token": [down, () => Response.json({ token: "jwt-2" })] });
-    await renderProvider();
-    await waitFor(() => expect(screen.getByTestId("token").textContent).toBe("jwt-2"), { timeout: 4000 });
-    expect(count("/convex/token")).toBe(2);
-  });
-
-  it("hands Convex no token at once when the session is gone", async () => {
-    const count = serve({ "/get-session": [session], "/convex/token": [() => Response.json({ message: "Unauthorized" }, { status: 401 })] });
-    await renderProvider();
-    await waitFor(() => expect(screen.getByTestId("token").textContent).toBe("no token"));
-    expect(count("/convex/token")).toBe(1);
   });
 });

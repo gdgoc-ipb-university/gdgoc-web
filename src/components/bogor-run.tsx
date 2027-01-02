@@ -3,7 +3,6 @@
 import Link from "next/link";
 import { useEffect, useEffectEvent, useId, useRef, useState, type ReactNode } from "react";
 import { useExperience } from "./experience-provider";
-import { elysia } from "@/lib/backend/config";
 import { Arrow } from "./icons";
 import { PixelIcon } from "./pixel-icons";
 import { formatRunTime, isoRunTime, spokenRunTime, weekKey, weekLabel } from "@/lib/bogor-run/leaderboard";
@@ -51,7 +50,7 @@ const DUCK_KEYS = new Set(["arrowdown", "s"]);
 const PAUSE_KEYS = new Set(["escape", "p"]);
 const OFFLINE = "Server skor belum bisa dihubungi. Periksa koneksi, lalu coba lagi.";
 const DROPPED = "Skor belum tersimpan karena koneksi terputus.";
-// SUBMIT_WINDOW and the EXPIRED message in convex/bogorRun.ts: a run's token is refused this long after the run ends,
+// SUBMIT_WINDOW and the EXPIRED message in gdgoc-api's modules/bogor-run/scores.ts: a run's token is refused this long after the run ends,
 // so a retry after it is answered here, even offline.
 const SUBMIT_WINDOW = 12 * 3_600_000;
 const EXPIRED = "Permainan ini sudah terlalu lama untuk disimpan. Main lagi, yuk!";
@@ -62,7 +61,7 @@ const UNRANKED = {
   outdated: "Putaran ini tidak masuk papan skor karena game sudah diperbarui. Muat ulang halaman untuk ikut peringkat.",
 } as const;
 
-// Convex and Better Auth stay out of the landing bundle: this chunk loads only once the game is on screen.
+// The API and auth clients stay out of the landing bundle: this chunk loads only once the game is on screen.
 let online: Online | null = null;
 let onlineLoad: Promise<Online | null> | null = null;
 const loadOnline = () => onlineLoad ??= import("@/lib/bogor-run/online")
@@ -144,7 +143,7 @@ export function BogorRun({ invitation, children }: { invitation?: ReactNode; chi
   const panelOpen = (phase === "paused" || phase === "over") && !closed;
   const shown = boards[period];
   const refreshBoard = useEffectEvent(() => fetchBoard(period, true));
-  const live = elysia && panelOpen && shown?.board?.signedIn;
+  const live = panelOpen && shown?.board?.signedIn;
   useEffect(() => {
     if (live) return online?.watchBoard(() => refreshBoard());
   }, [live]);

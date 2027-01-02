@@ -1,6 +1,4 @@
-export const elysia = process.env.NEXT_PUBLIC_BACKEND === "elysia";
-
-/** One origin for credentialed POSTs, /live and the server-side auth forward. Never default to the other backend. */
+/** One origin for credentialed POSTs, /live and the server-side auth forward. */
 export function apiOrigin() {
   const value = process.env.NEXT_PUBLIC_API_URL;
   if (value && URL.canParse(value)) {

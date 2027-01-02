@@ -7,7 +7,6 @@ import { Menu, MenuItem, MenuTrigger, Popover, Text } from "react-aria-component
 import { useBackend, useMutation, useQuery } from "@/lib/backend/hooks";
 import type { FunctionReturnType } from "convex/server";
 import { api } from "@/lib/backend/api";
-import { elysia } from "@/lib/backend/config";
 import type { Id } from "../../../convex/_generated/dataModel";
 import { bevyConsentNote, bevyCsv, bevyFileName } from "@/lib/bevy-export";
 import { cohortLimits, programPath, roleMix, type CohortRole } from "@/lib/cohort";
@@ -56,9 +55,7 @@ export function ProgramsPage() {
     <div className="dash-intro"><h1>Program.</h1>
       <p>Peserta program dengan pendaftaran sendiri, seperti GDGoC Catalyst. Impor daftar peserta yang diterima dari hasil oprec; peserta terhubung ke akunnya saat masuk dengan email yang sama.</p></div>
     {shown === undefined ? <LoadingPanel label="Memuat program…" />
-      : !shown.total ? <div className="app-empty"><h2>Belum ada program.</h2><p>{elysia
-        ? "Hubungi tim Web Tech untuk menyiapkan program sebelum mengimpor peserta."
-        : <>Program dibuat lewat konfigurasi server, misalnya <code>npx convex run cohorts:seedCatalyst</code>.</>}</p></div>
+      : !shown.total ? <div className="app-empty"><h2>Belum ada program.</h2><p>Hubungi tim Web Tech untuk menyiapkan program sebelum mengimpor peserta.</p></div>
       : <><ul ref={top} className="dash-program-list">{shown.rows.map((cohort) => <li key={cohort._id}><Link className="app-panel dash-program-card" href={programPath(cohort.slug)}>
         <span className="dash-badges"><span className="dash-role">{cohortStatusLabels[cohort.status]}</span></span>
         <h2>{cohort.name}</h2>
@@ -73,9 +70,7 @@ export function ProgramsPage() {
 /** Staff: one cohort's participants a page at a time (#685), with the import, teams, mentors and per-participant fixes. */
 export function ProgramRoster({ slug }: { slug: string }) {
   const viewer = useDashboardViewer();
-  // Only Convex also serves the pre-teamList client, which needs members on a slug-only request.
-  const rosterArgs = elysia ? { slug } : { slug, summaryOnly: true };
-  const data = useQuery(api.cohorts.roster, can(viewer, "programs.view") ? rosterArgs : "skip");
+  const data = useQuery(api.cohorts.roster, can(viewer, "programs.view") ? { slug } : "skip");
   const [importing, setImporting] = useState(false);
   const [exporting, setExporting] = useState(false);
   const back = (page?: string) => <Breadcrumbs trail={[{ label: "Program", href: "/dashboard/program" }, ...(page ? [{ label: page }] : [])]} />;

@@ -5,19 +5,18 @@ import { usePathname } from "next/navigation";
 import type { ReactNode } from "react";
 import { useQuery } from "@/lib/backend/hooks";
 import { api } from "@/lib/backend/api";
-import { elysia } from "@/lib/backend/config";
 import type { Permission } from "@/lib/permissions";
 import { relativeLabel, useNow } from "../shared";
 import { can, useDashboardViewer } from "../viewer";
 import { NoAccess } from "../no-access";
 
-/** The Gogo page's tabs, one route each (#405). DM needs a key of its own, and gdgoc-api (#929). */
+/** The Gogo page's tabs, one route each (#405). DM needs a key of its own (#929). */
 const gogoTabs: { href: string; label: string; permission?: Permission }[] = [
   { href: "/dashboard/gogo", label: "Ingatan" },
   { href: "/dashboard/gogo/pengajar", label: "Pengajar" },
   { href: "/dashboard/gogo/channel", label: "Channel" },
   { href: "/dashboard/gogo/aktivitas", label: "Aktivitas" },
-  ...(elysia ? [{ href: "/dashboard/gogo/dm", label: "DM", permission: "gogo.dms" as const }] : []),
+  { href: "/dashboard/gogo/dm", label: "DM", permission: "gogo.dms" },
   { href: "/dashboard/gogo/riwayat", label: "Riwayat" },
 ];
 

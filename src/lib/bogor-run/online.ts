@@ -1,12 +1,11 @@
 /**
- * Everything Bogor Run needs from Convex and Better Auth, loaded only once the game is on screen so the landing page's
+ * Everything Bogor Run needs from the API and Better Auth, loaded only once the game is on screen so the landing page's
  * first bundle carries neither client. Nothing here throws for expected outcomes; network failures do reject.
  */
-import { ConvexHttpClient } from "convex/browser";
 import type { FunctionReturnType } from "convex/server";
 import { api } from "@/lib/backend/api";
 import { authClient } from "@/lib/auth-client";
-import { apiOrigin, elysia } from "@/lib/backend/config";
+import { apiOrigin } from "@/lib/backend/config";
 import { request } from "@/lib/backend/eden";
 import { createLiveClient } from "gdgoc-api/packages/shared/live";
 import { ENGINE_VERSION } from "./engine";
@@ -33,36 +32,15 @@ const RENEW_RETRY = 60_000;
 const SESSION_TTL = 60_000;
 const WEEK = 7 * 86_400_000;
 
-const connect = () => new ConvexHttpClient(process.env.NEXT_PUBLIC_CONVEX_URL!, { logger: false });
-let client: ConvexHttpClient | null = null;
-/** Saves and the board: signedIn() gives it the player's token, renewing it before each save and board load. */
-const convex = () => client ??= connect();
-let anonymous: ConvexHttpClient | null = null;
-/**
- * Tickets need no sign-in, so they come from a client that never carries the player's token (#226). That token expires
- * after an hour (TOKEN_SECONDS in convex/auth.ts) and Convex refuses any call that sends it expired, so renewals would
- * fail and the next run start unranked. The HTTP client also runs mutations one at a time, so a ticket never waits
- * behind a save either.
- */
-const tickets = () => anonymous ??= connect();
-
 let auth: { at: number; signedIn: Promise<boolean> } | null = null;
 
-/**
- * Signs the Convex client in when a Better Auth session exists. Rejects when the auth server cannot be reached, and
- * when a signed-in session cannot get its Convex token: that is a connection problem, not a guest.
- */
+/** Whether a Better Auth session exists. Rejects when the auth server cannot be reached: a connection problem, not a guest. */
 export function signedIn(fresh = false) {
   if (!fresh && auth && Date.now() - auth.at < SESSION_TTL) return auth.signedIn;
   const signedIn = (async () => {
     const session = await authClient.getSession();
     if (session.error) throw new Error("Session unavailable");
-    if (elysia) return Boolean(session.data?.user);
-    if (!session.data?.user) { convex().clearAuth(); return false; }
-    const token = (await authClient.convex.token({ fetchOptions: { throw: false } })).data?.token;
-    if (!token) throw new Error("Convex token unavailable");
-    convex().setAuth(token);
-    return true;
+    return Boolean(session.data?.user);
   })();
   auth = { at: Date.now(), signedIn };
   signedIn.catch(() => { if (auth?.signedIn === signedIn) auth = null; });
@@ -75,8 +53,7 @@ export const isOutdated = () => outdated;
 
 /** A signed seed for the next run, or null when the server cannot rank runs (then the game plays unranked). */
 export async function issueRun(): Promise<FreshTicket | null> {
-  const args = { engine: ENGINE_VERSION };
-  const ticket = elysia ? await request(api.bogorRun.issueRun, args, { credentials: "omit" }) : await tickets().mutation(api.bogorRun.issueRun, args);
+  const ticket = await request(api.bogorRun.issueRun, { engine: ENGINE_VERSION }, { credentials: "omit" });
   if (ticket && "outdated" in ticket) { outdated = true; return null; }
   return ticket && { ...ticket, fetchedAt: Date.now() };
 }
@@ -139,16 +116,16 @@ export function keepTicketFresh() {
 export async function submitRun(run: FinishedRun): Promise<SubmitResult> {
   if (!run.token) return { ok: false, code: "INVALID", message: "Putaran ini tidak punya tiket papan skor." };
   if (!await signedIn(true)) return { ok: false, code: "UNAUTHENTICATED", message: "Masuk dengan akun Google untuk menyimpan skor." };
-  // Always packed: shorter than the JSON array and never over Convex's 8192-element argument limit.
+  // Always packed: shorter than the JSON array and never over the API's 8192-element argument limit.
   const args = { token: run.token, inputs: packInputs(run.inputs), endTick: run.endTick, score: run.score };
-  return elysia ? request(api.bogorRun.submitRun, args) : convex().mutation(api.bogorRun.submitRun, args);
+  return request(api.bogorRun.submitRun, args);
 }
 
 export async function leaderboard(period: Period): Promise<Board> {
   await signedIn().catch(() => false); // guests and an unreachable auth server still see the public board
   // Pass the week explicitly: a query's default week would not roll over on Monday while the page stays open.
   const args = period === "week" ? { period, week: weekKey(Date.now()) } : { period };
-  return elysia ? request(api.bogorRun.leaderboard, args) : convex().query(api.bogorRun.leaderboard, args);
+  return request(api.bogorRun.leaderboard, args);
 }
 
 export function watchBoard(refetch: () => void) {

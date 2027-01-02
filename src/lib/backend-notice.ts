@@ -1,8 +1,8 @@
 import { pesertaSections } from "./league-peserta";
 
 /**
- * The one-time notice that the site moved to the Elysia backend (#878, E20 #846). Only builds with
- * NEXT_PUBLIC_BACKEND=elysia show it; see components/backend-notice.tsx.
+ * The one-time notice that the site moved to the Elysia backend (#878, E20 #846), shown by
+ * components/backend-notice.tsx.
  */
 export const backendNotice = {
   /** Set in this browser once the notice is closed. Versioned, so a later notice can show again with a new key. */

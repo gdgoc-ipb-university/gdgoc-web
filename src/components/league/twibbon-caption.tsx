@@ -7,7 +7,7 @@ import { TwibbonCaption } from "@/components/twibbon/twibbon-maker";
 import { leagueHref } from "@/lib/league";
 import { leagueTwibbonCaption } from "@/lib/league-twibbon";
 
-// The Convex and auth clients and `league.mine`, fetched only once the session check finds someone signed in.
+// The API and auth clients and `league.mine`, fetched only once the session check finds someone signed in.
 const SignedInCaption = lazy(() => import("./twibbon-caption-live"));
 
 /**

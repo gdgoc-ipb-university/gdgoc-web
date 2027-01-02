@@ -13,7 +13,7 @@ const game = vi.hoisted(() => ({
 }));
 const online = vi.hoisted(() => ({
   prefetchTicket: vi.fn(), takeTicket: vi.fn(), ticketPending: vi.fn(), keepTicketFresh: vi.fn(), signedIn: vi.fn(), submitRun: vi.fn(), leaderboard: vi.fn(),
-  signInToSave: vi.fn(), takePendingRun: vi.fn(), isOutdated: vi.fn(),
+  signInToSave: vi.fn(), takePendingRun: vi.fn(), isOutdated: vi.fn(), watchBoard: vi.fn(),
 }));
 const stopTickets = vi.hoisted(() => vi.fn());
 vi.mock("@/lib/bogor-run/runtime", () => ({ mountRunner: game.mount }));

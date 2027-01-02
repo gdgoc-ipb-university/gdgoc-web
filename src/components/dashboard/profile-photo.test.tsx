@@ -8,15 +8,12 @@ import { ViewerContext, type DashboardViewer } from "./viewer";
 import { keysFor } from "./viewer.testing";
 
 // The photo panel against a fake backend and a browser that decodes images to the size each test asks for.
-const uploadUrl = vi.fn(async () => "https://files.example.com/upload");
-const attach = vi.fn(async (): Promise<{ error?: string }> => ({}));
+const upload = vi.fn(async ({ onProgress }: { file: Blob; onProgress: (fraction: number) => void }): Promise<{ error?: string }> => { onProgress(.5); return {}; });
 const remove = vi.fn(async () => null);
-const sendFile = vi.fn(async (_url: string, _file: Blob, onProgress: (fraction: number) => void) => { onProgress(.5); return "storage1"; });
 vi.mock("next/font/local", () => ({ default: () => ({ className: "font-vcr", variable: "font-vcr", style: { fontFamily: "'vcr'" } }) }));
-vi.mock("@/lib/upload", () => ({ sendFile: (...args: Parameters<typeof sendFile>) => sendFile(...args) }));
+vi.mock("@/lib/backend/uploads", () => ({ usePhoto: () => upload }));
 vi.mock("@/lib/backend/hooks", () => ({
-  useMutation: (ref: FunctionReference<"mutation">) => ({ "photos:uploadUrl": uploadUrl, "photos:remove": remove })[getFunctionName(ref)] ?? vi.fn(),
-  useAction: (ref: FunctionReference<"action">) => getFunctionName(ref) === "photos:set" ? attach : vi.fn(),
+  useMutation: (ref: FunctionReference<"mutation">) => getFunctionName(ref) === "photos:remove" ? remove : vi.fn(),
 }));
 
 const base: DashboardViewer = {
@@ -44,7 +41,7 @@ beforeEach(() => {
 });
 afterEach(() => {
   cleanup(); vi.unstubAllGlobals(); vi.restoreAllMocks(); decoded = { width: 1200, height: 900 };
-  for (const fn of [uploadUrl, attach, remove, sendFile, blob]) fn.mockClear();
+  for (const fn of [upload, remove, blob]) fn.mockClear();
   Reflect.deleteProperty(URL, "createObjectURL"); Reflect.deleteProperty(URL, "revokeObjectURL");
 });
 
@@ -89,15 +86,14 @@ describe("profile photo panel", () => {
     expect(zoom.getAttribute("aria-valuetext")).toBe("200%");
 
     await user.click(screen.getByRole("button", { name: /Simpan foto/ }));
-    await waitFor(() => expect(attach).toHaveBeenCalledWith({ storageId: "storage1" }));
+    await waitFor(() => expect(upload).toHaveBeenCalledWith(expect.objectContaining({ file: expect.objectContaining({ type: "image/jpeg" }) })));
     expect(blob).toHaveBeenCalledWith({ width: 800, height: 800, type: "image/jpeg", quality: .88 });
-    expect(sendFile.mock.calls[0][0]).toBe("https://files.example.com/upload");
     expect((await screen.findByRole("status")).textContent).toContain("Foto profil tersimpan");
     expect(screen.queryByRole("group", { name: "Posisi foto" })).toBeNull();
   });
 
   it("keeps the crop open with the server's reason when it refuses the photo", async () => {
-    attach.mockResolvedValueOnce({ error: "Ukuran foto maksimal 5 MB." });
+    upload.mockResolvedValueOnce({ error: "Ukuran foto maksimal 5 MB." });
     const user = userEvent.setup();
     const { container } = show();
     choose(container, photo());

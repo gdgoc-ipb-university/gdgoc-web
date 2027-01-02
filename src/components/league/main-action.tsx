@@ -7,7 +7,7 @@ import { Arrow } from "@/components/icons";
 import { guestAction, type LeagueAction } from "@/lib/league-status";
 import { useMinute } from "./clock";
 
-// The Convex and auth clients and `league.mine`, fetched only once the session check finds someone signed in.
+// The API and auth clients and `league.mine`, fetched only once the session check finds someone signed in.
 const SignedInActions = lazy(() => import("./main-action-live"));
 
 type Props = { at: number; signInLabel?: string; children?: ReactNode };

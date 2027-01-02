@@ -2,21 +2,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { weekKey, weekStart } from "./leaderboard";
 
-const convex = vi.hoisted(() => ({ mutation: vi.fn(), query: vi.fn(), setAuth: vi.fn(), clearAuth: vi.fn(), expired: new Set<string>() }));
-const auth = vi.hoisted(() => ({ getSession: vi.fn(), token: vi.fn(), social: vi.fn() }));
-vi.mock("convex/browser", () => ({
-  ConvexHttpClient: class {
-    token: string | null = null;
-    setAuth = (token: string) => { this.token = token; convex.setAuth(token); };
-    clearAuth = () => { this.token = null; convex.clearAuth(); };
-    // Like Convex, refuses every call that carries an expired token, even one that needs no sign-in.
-    call = (fn: (...args: unknown[]) => unknown) => (...args: unknown[]) => this.token && convex.expired.has(this.token)
-      ? Promise.reject(new Error("InvalidAuthHeader: Token expired")) : fn(...args);
-    mutation = this.call(convex.mutation);
-    query = this.call(convex.query);
-  },
-}));
-vi.mock("@/lib/auth-client", () => ({ authClient: { getSession: auth.getSession, convex: { token: auth.token }, signIn: { social: auth.social } } }));
+const auth = vi.hoisted(() => ({ getSession: vi.fn(), social: vi.fn() }));
+const request = vi.hoisted(() => vi.fn());
+vi.mock("@/lib/backend/eden", () => ({ request }));
+vi.mock("@/lib/auth-client", () => ({ authClient: { getSession: auth.getSession, signIn: { social: auth.social } } }));
 
 type Online = typeof import("./online");
 let online: Online;
@@ -28,9 +17,9 @@ beforeEach(async () => {
   vi.useFakeTimers({ now: Date.UTC(2026, 8, 30, 3) }); // a Wednesday
   vi.resetModules();
   vi.clearAllMocks();
-  hidden = false; issued = 0; convex.expired.clear();
+  hidden = false; issued = 0;
   vi.spyOn(document, "hidden", "get").mockImplementation(() => hidden);
-  convex.mutation.mockImplementation(async () => { issued += 1; return { token: `t${issued}`, seed: issued, issuedAt: Date.now() }; });
+  request.mockImplementation(async () => { issued += 1; return { token: `t${issued}`, seed: issued, issuedAt: Date.now() }; });
   sessionStorage.clear();
   online = await import("./online");
 });
@@ -102,23 +91,16 @@ describe("tickets", () => {
     expect(online.takeTicket()).toBeNull();
   });
 
-  it("asks for tickets without the player's sign-in, so its 15-minute token never makes a run unranked", async () => {
-    auth.getSession.mockResolvedValue({ data: { user: { id: "u" } }, error: null });
-    auth.token.mockResolvedValue({ data: { token: "jwt" }, error: null });
-    await online.signedIn(true); // a save signs the client in
-    const stop = online.keepTicketFresh();
-    await vi.advanceTimersByTimeAsync(0);
-    convex.expired.add("jwt"); // no save or board load for an hour: a break, a long pause or a long run
-    await vi.advanceTimersByTimeAsync(20 * MINUTE);
-    expect(online.takeTicket()).toEqual({ seed: 3, token: "t3" }); // renewed at 9.5 and 19 minutes
-    stop();
+  it("asks for tickets without the player's cookie, so an expired session never makes a run unranked", async () => {
+    await online.prefetchTicket();
+    expect(request).toHaveBeenCalledWith(expect.anything(), expect.anything(), { credentials: "omit" });
   });
 
   it("reports a ticket on its way, and keeps playing when ranking is off", async () => {
-    convex.mutation.mockResolvedValue(null);
-    const request = online.prefetchTicket();
+    request.mockResolvedValue(null);
+    const ticket = online.prefetchTicket();
     expect(online.ticketPending()).toBe(true);
-    expect(await request).toBeNull();
+    expect(await ticket).toBeNull();
     expect(online.ticketPending()).toBe(false);
     expect(online.takeTicket()).toBeNull();
   });
@@ -126,43 +108,36 @@ describe("tickets", () => {
   it("asks for tickets for its engine version, and stops asking once the server runs another", async () => {
     const { ENGINE_VERSION } = await import("./engine");
     await online.prefetchTicket();
-    expect(convex.mutation).toHaveBeenLastCalledWith(expect.anything(), { engine: ENGINE_VERSION });
+    expect(request).toHaveBeenLastCalledWith(expect.anything(), { engine: ENGINE_VERSION }, { credentials: "omit" });
     expect(online.isOutdated()).toBe(false);
     online.takeTicket(); // starts fetching the next one
-    convex.mutation.mockResolvedValue({ outdated: true });
+    request.mockResolvedValue({ outdated: true });
     await vi.advanceTimersByTimeAsync(online.TICKET_TTL);
     expect(await online.prefetchTicket()).toBeNull();
     expect(online.isOutdated()).toBe(true);
-    const calls = convex.mutation.mock.calls.length;
+    const calls = request.mock.calls.length;
     const stop = online.keepTicketFresh();
     await vi.advanceTimersByTimeAsync(10 * MINUTE);
     stop();
-    expect(convex.mutation).toHaveBeenCalledTimes(calls);
+    expect(request).toHaveBeenCalledTimes(calls);
     expect(online.takeTicket()).toBeNull();
   });
 });
 
 describe("sign-in state", () => {
-  it("signs the Convex client in with a session's token, and treats no session as a guest", async () => {
+  it("treats a session as signed in, and no session as a guest", async () => {
     auth.getSession.mockResolvedValue({ data: { user: { id: "u" } }, error: null });
-    auth.token.mockResolvedValue({ data: { token: "jwt" }, error: null });
     expect(await online.signedIn(true)).toBe(true);
-    expect(convex.setAuth).toHaveBeenCalledWith("jwt");
     auth.getSession.mockResolvedValue({ data: null, error: null });
     expect(await online.signedIn(true)).toBe(false);
-    expect(convex.clearAuth).toHaveBeenCalled();
-    expect(auth.token).toHaveBeenCalledOnce();
   });
 
-  it("reports a failed token request of a signed-in player as a connection problem, not as a guest", async () => {
-    auth.getSession.mockResolvedValue({ data: { user: { id: "u" } }, error: null });
-    auth.token.mockResolvedValue({ data: null, error: { status: 503 } });
+  it("reports a failed session read as a connection problem, not as a guest", async () => {
+    auth.getSession.mockResolvedValue({ data: null, error: { status: 500 } });
     await expect(online.signedIn(true)).rejects.toThrow();
     const run = { seed: 1, token: "t", inputs: [], endTick: 10, score: 1 };
     await expect(online.submitRun(run)).rejects.toThrow(); // the game offers "Coba simpan lagi", not a Google round trip
-    expect(convex.mutation).not.toHaveBeenCalled();
-    auth.getSession.mockResolvedValue({ data: null, error: { status: 500 } });
-    await expect(online.signedIn(true)).rejects.toThrow();
+    expect(request).not.toHaveBeenCalled();
   });
 });
 

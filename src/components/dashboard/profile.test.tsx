@@ -23,7 +23,7 @@ beforeEach(() => {
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
 const base: DashboardViewer = {
-  id: "me" as DashboardViewer["id"], name: "Rania Putri", email: "rania@example.com", role: "member", active: true, onboarded: true, permissions: keysFor("member"), roles: [],
+  id: "me", name: "Rania Putri", email: "rania@example.com", role: "member", active: true, onboarded: true, permissions: keysFor("member"), roles: [],
   memberType: "member", division: null, tagConfirmed: false, campus: "IPB University", studyProgram: "Ilmu Komputer", instagram: "", doorHelper: false,
   photo: null, photoUploaded: false,
 };

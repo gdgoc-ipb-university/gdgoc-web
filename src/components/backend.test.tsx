@@ -81,7 +81,7 @@ it("appends cursor pages once and resets when a list is skipped", async () => {
   await waitFor(() => expect(hook.result.current.status).toBe("CanLoadMore"));
   act(() => { hook.result.current.loadMore(2); hook.result.current.loadMore(2); });
   await waitFor(() => expect(hook.result.current.status).toBe("Exhausted"));
-  expect(hook.result.current.results.map((row) => row._id)).toEqual(["1", "2"]);
+  expect(hook.result.current.results.map((row) => row.id)).toEqual(["1", "2"]);
   expect(requests.at(-1)?.body).toEqual({ paginationOpts: { cursor: "next", numItems: 2 } });
   hook.rerender(true);
   expect(hook.result.current.results).toEqual([]);

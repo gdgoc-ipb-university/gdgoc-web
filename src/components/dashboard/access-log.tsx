@@ -34,10 +34,10 @@ export function AccessLogList({ ownerId, area = "all", pageSize = 25 }: { ownerI
   if (!log.results.length) return ownerId ? <p className="app-small">Belum ada perubahan akses untuk anggota ini.</p>
     : <ListEmpty title={area === "all" ? "Belum ada perubahan akses yang tercatat." : `Belum ada perubahan di ${accessAreaLabels[area]}.`}>{emptyAreas[area]}</ListEmpty>;
   return <>
-    <ul className="dash-member-activity dash-access-log">{log.results.map((entry) => <li key={entry._id}>
+    <ul className="dash-member-activity dash-access-log">{log.results.map((entry) => <li key={entry.id}>
       <div><span>{accessSentence(entry)}</span><span className="app-small">{dateLabel(entry.at)}</span></div>
       <span className="app-inline-badges">
-        {entry.assignment?.title && <Link className="text-button" href={assignmentPath({ _id: entry.assignment._id, slug: entry.assignment.slug })}>Tugas</Link>}
+        {entry.assignment?.title && <Link className="text-button" href={assignmentPath({ id: entry.assignment.id, slug: entry.assignment.slug })}>Tugas</Link>}
         {entry.cohort?.slug && <Link className="text-button" href={programPath(entry.cohort.slug)}>Program</Link>}
         {!ownerId && entry.targetMember && <Link className="text-button" href={`/dashboard/anggota/${encodeURIComponent(entry.targetId)}`}>Anggota</Link>}
         {!ownerId && entry.targetTeamCode && can(viewer, "league.documents.review") && <Link className="text-button" href={reviewTeamPath(entry.targetTeamCode)}>Tim</Link>}

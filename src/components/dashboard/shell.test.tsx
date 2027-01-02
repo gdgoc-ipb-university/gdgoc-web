@@ -6,7 +6,7 @@ import type { DashboardViewer } from "./viewer";
 import { keysFor } from "./viewer.testing";
 
 // An owner with every Kelola permission, the longest sidebar there is.
-const viewer: DashboardViewer = { id: "me" as DashboardViewer["id"], name: "Saya", email: "me@example.com", role: "owner", active: true, onboarded: true, permissions: keysFor("owner"), roles: [], memberType: "core", division: "Technical", tagConfirmed: false, campus: "", studyProgram: "", instagram: "", doorHelper: true, photo: null, photoUploaded: false };
+const viewer: DashboardViewer = { id: "me", name: "Saya", email: "me@example.com", role: "owner", active: true, onboarded: true, permissions: keysFor("owner"), roles: [], memberType: "core", division: "Technical", tagConfirmed: false, campus: "", studyProgram: "", instagram: "", doorHelper: true, photo: null, photoUploaded: false };
 
 vi.mock("@/lib/backend/hooks", () => ({
   useBackendAuth: () => ({ isLoading: false, isAuthenticated: true }),

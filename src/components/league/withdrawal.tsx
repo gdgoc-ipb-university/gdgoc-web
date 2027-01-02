@@ -42,7 +42,7 @@ export function LeagueWithdrawal({ team }: { team: { name: string; captain: bool
     {/* What a teammate sees of the captain's request: that it waits, never the statement. */}
     {!team.captain && current.team?.state === "waiting" && <p className="app-notice" role="status"><strong>Kapten timmu mengajukan pengunduran diri tim.</strong> {withdrawalLabels.waiting}.</p>}
     {/* What the member sees of the captain's request to remove them (#672): that it waits, never the reason or the statement. */}
-    {!team.captain && current.removals.filter((removal) => removal.state === "waiting").map((removal) => <p key={removal._id} className="app-notice" role="status">
+    {!team.captain && current.removals.filter((removal) => removal.state === "waiting").map((removal) => <p key={removal.id} className="app-notice" role="status">
       <strong>Kapten timmu meminta panitia mengeluarkanmu dari tim.</strong> Diajukan {wibLabel(removal.askedAt)}. Sampai panitia mengonfirmasi, kamu tetap anggota tim ini.</p>)}
     {request?.state === "waiting" ? <Waiting kind={kind} request={request} />
       : open ? <WithdrawalForm kind={open} teamName={team.name} ready={current.uploadsReady} onClose={() => setOpen(null)} />
@@ -68,8 +68,8 @@ export function LeagueRemovals({ current, teamName, removing, onClose }: { curre
   return <div className="league-removals">
     {!removing && <p className="field-hint">Timmu sudah terdaftar, jadi mengeluarkan anggota perlu alasan dan surat pernyataan yang dikonfirmasi panitia.</p>}
     {removals.map((removal) => removal.state === "waiting"
-      ? <Waiting key={removal._id} kind="removal" request={removal} member={removal.member} captainReason={removal.captainReason} />
-      : <p key={removal._id} className="app-notice" role="status"><strong>Pengajuan mengeluarkan {removal.member} ditolak panitia.</strong> Alasan: {removal.reason} Kamu bisa mengajukan lagi.</p>)}
+      ? <Waiting key={removal.id} kind="removal" request={removal} member={removal.member} captainReason={removal.captainReason} />
+      : <p key={removal.id} className="app-notice" role="status"><strong>Pengajuan mengeluarkan {removal.member} ditolak panitia.</strong> Alasan: {removal.reason} Kamu bisa mengajukan lagi.</p>)}
     {removing && <WithdrawalForm key={removing.id} kind="removal" member={removing} teamName={teamName} ready={current.uploadsReady} onClose={onClose} />}
   </div>;
 }
@@ -82,14 +82,14 @@ function Waiting({ kind, request, member, captainReason }: { kind: WithdrawalKin
   const [error, setError] = useState("");
   async function run() {
     setBusy(true); setError("");
-    try { await cancel({ withdrawalId: request._id }); } catch (cause) { setError(readableError(cause)); } finally { setBusy(false); setAsking(false); }
+    try { await cancel({ withdrawalId: request.id }); } catch (cause) { setError(readableError(cause)); } finally { setBusy(false); setAsking(false); }
   }
   return <div className="league-withdrawal-waiting">
     <p><span className="app-status" data-status="submitted">{withdrawalLabels.waiting}</span></p>
     <p>{kind === "removal" ? `Pengeluaran ${member} diajukan ${wibLabel(request.askedAt)}. Sampai panitia mengonfirmasi, ${member} tetap anggota tim.`
       : <>{kind === "team" ? "Pengunduran diri tim" : "Pengunduran dirimu dari tim"} diajukan {wibLabel(request.askedAt)}. Sampai panitia mengonfirmasi, {kind === "team" ? "timmu tetap terdaftar" : "kamu tetap anggota tim ini"}.</>}</p>
     {captainReason && <p>Alasanmu: {captainReason}</p>}
-    {request.file && <p className="league-work-stored"><span>{request.file.name} · {megabytes(request.file.size)}</span> <StatementDownload withdrawalId={request._id} label={kind === "removal" ? `surat pengeluaran ${member}` : undefined} /></p>}
+    {request.file && <p className="league-work-stored"><span>{request.file.name} · {megabytes(request.file.size)}</span> <StatementDownload withdrawalId={request.id} label={kind === "removal" ? `surat pengeluaran ${member}` : undefined} /></p>}
     {request.own && (asking ? <span className="league-confirm" role="group">
       <span>Batalkan pengajuan ini? Suratnya dihapus.</span>
       <button type="button" className="text-button league-danger" disabled={busy} onClick={() => void run()}>Ya, batalkan</button>

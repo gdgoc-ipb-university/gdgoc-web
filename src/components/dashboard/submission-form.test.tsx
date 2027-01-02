@@ -20,7 +20,7 @@ function Harness({ initial = [], submission = null, dueAt = now + 86400000, acti
     ...actions,
     async upload(file, options) {
       const result = await actions.upload(file, options);
-      if ("fileId" in result) setFiles((current) => [...current, { _id: result.fileId, name: file.name, size: file.size, attached: false, url: "https://files.example/x" }]);
+      if ("fileId" in result) setFiles((current) => [...current, { id: result.fileId, name: file.name, size: file.size, attached: false, url: "https://files.example/x" }]);
       return result;
     },
   };
@@ -39,7 +39,7 @@ afterEach(() => { cleanup(); vi.restoreAllMocks(); });
 
 describe("assignment submission form", () => {
   it("has accessible form semantics", async () => {
-    const { container } = render(<Harness actions={gateway()} initial={[{ _id: fileId("a"), name: "laporan.pdf", size: 2048, attached: true, url: "https://files.example/a" }]} submission={{ answer: "Selesai", answerDoc: null, revision: 1, submittedAt: now - 1000, late: false }} />);
+    const { container } = render(<Harness actions={gateway()} initial={[{ id: fileId("a"), name: "laporan.pdf", size: 2048, attached: true, url: "https://files.example/a" }]} submission={{ answer: "Selesai", answerDoc: null, revision: 1, submittedAt: now - 1000, late: false }} />);
     const audit = await axe.run(container, {
       runOnly: { type: "tag", values: ["wcag2a", "wcag2aa", "wcag21aa", "wcag22aa"] },
       rules: { "color-contrast": { enabled: false } },
@@ -76,7 +76,7 @@ describe("assignment submission form", () => {
 
   it("accepts files dropped on the dropzone and keeps only the free slots", async () => {
     const actions = gateway();
-    render(<Harness actions={actions} initial={[1, 2, 3, 4].map((n) => ({ _id: fileId(`old-${n}`), name: `lama-${n}.pdf`, size: 10, attached: true, url: null }))} />);
+    render(<Harness actions={actions} initial={[1, 2, 3, 4].map((n) => ({ id: fileId(`old-${n}`), name: `lama-${n}.pdf`, size: 10, attached: true, url: null }))} />);
     const zone = screen.getByTestId("dropzone");
     fireEvent.dragOver(zone, { dataTransfer: { files: [], types: ["Files"] } });
     expect(zone.getAttribute("data-over")).toBe("true");
@@ -132,8 +132,8 @@ describe("assignment submission form", () => {
   it("deletes pending uploads immediately but replaces attached files only on resubmission", async () => {
     const actions = gateway();
     render(<Harness actions={actions} submission={{ answer: "", answerDoc: null, revision: 2, submittedAt: now - 1000, late: false }} initial={[
-      { _id: fileId("old"), name: "lama.pdf", size: 10, attached: true, url: "https://files.example/old" },
-      { _id: fileId("new"), name: "baru.pdf", size: 10, attached: false, url: "https://files.example/new" },
+      { id: fileId("old"), name: "lama.pdf", size: 10, attached: true, url: "https://files.example/old" },
+      { id: fileId("new"), name: "baru.pdf", size: 10, attached: false, url: "https://files.example/new" },
     ]} />);
     await userEvent.click(screen.getByRole("button", { name: "Hapus lama.pdf" }));
     expect(actions.removeFile).not.toHaveBeenCalled();

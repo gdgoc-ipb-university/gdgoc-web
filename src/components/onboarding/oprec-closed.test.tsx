@@ -11,7 +11,7 @@ type Status = { open: boolean; message: string | null; leagueOpenEarly: boolean 
 let status: Status;
 let owner = false;
 let params = new URLSearchParams();
-const saveStep = vi.fn(async (args: { step: number; revision: number; values: object }) => ({ ...args.values, _id: "p", nextStep: 2, revision: args.revision + 1 }));
+const saveStep = vi.fn(async (args: { step: number; revision: number; values: object }) => ({ ...args.values, id: "p", nextStep: 2, revision: args.revision + 1 }));
 vi.mock("@/lib/backend/hooks", () => ({
   useBackendAuth: () => ({ isLoading: false, isAuthenticated: true }),
   useQuery: (ref: string) => ({

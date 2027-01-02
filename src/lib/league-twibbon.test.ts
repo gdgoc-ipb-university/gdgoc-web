@@ -61,7 +61,7 @@ describe("a school's level from its name (#654)", () => {
 
 describe("what the caption takes from league.mine (#654)", () => {
   const profile = { fullName: "Rania Putri", institutionKind: "school", campus: "SMKN 1 Bogor", studyProgram: "Rekayasa Perangkat Lunak" } as const;
-  const team = { _id: "t", name: "Tim Hujan", code: "K7M2QX", track: "software", trackName: "Software Development", captain: true, inviteCode: "ABCD2345", withdrawnAt: null };
+  const team = { id: "t", name: "Tim Hujan", code: "K7M2QX", track: "software", trackName: "Software Development", captain: true, inviteCode: "ABCD2345", withdrawnAt: null };
   const mine = (fields: object) => ({ eligible: true, profile, team: null, ...fields }) as never;
 
   it("takes the profile's school and the team's category, and never a code", () => {

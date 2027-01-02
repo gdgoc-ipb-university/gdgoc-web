@@ -201,16 +201,16 @@ function TeamPanel({ team }: { team: Team }) {
     </dl>
 
     <h3>Anggota</h3>
-    <ol className="league-members">{team.members.map((member) => <li key={member._id}>
+    <ol className="league-members">{team.members.map((member) => <li key={member.id}>
       <span className="league-member-name">{member.name}{member.you && <small> (kamu)</small>}</span>
       {member.captain && <span className="app-status" data-status="submitted">Kapten</span>}
       {!member.profile && <span className="app-status" data-status="revision">Profil peserta belum lengkap</span>}
-      {asks && asked(member._id) && <span className="app-status" data-status="submitted">Diajukan keluar</span>}
+      {asks && asked(member.id) && <span className="app-status" data-status="submitted">Diajukan keluar</span>}
       {team.captain && !member.you && <span className="league-member-actions">
-        <Confirm label="Jadikan kapten" question={`${member.name} jadi kapten?`} confirm="Ya, serahkan" busy={action.busy} onConfirm={() => void action.run(() => handOver({ memberId: member._id }))} />
+        <Confirm label="Jadikan kapten" question={`${member.name} jadi kapten?`} confirm="Ya, serahkan" busy={action.busy} onConfirm={() => void action.run(() => handOver({ memberId: member.id }))} />
         {!locked ? <Confirm label="Keluarkan" question={`Keluarkan ${member.name}? Dokumen pendaftarannya ikut terhapus dan kode undangan diganti.`} confirm="Ya, keluarkan" danger busy={action.busy}
-          onConfirm={() => void action.run(async () => { setRemoved(null); await remove({ memberId: member._id }); setRemoved(member.name); })} />
-          : asks && withdrawals && !asked(member._id) && removing?.id !== member._id && <button type="button" id={`league-remove-${member._id}`} className="text-button" onClick={() => setRemoving({ id: member._id, name: member.name })}>Keluarkan</button>}
+          onConfirm={() => void action.run(async () => { setRemoved(null); await remove({ memberId: member.id }); setRemoved(member.name); })} />
+          : asks && withdrawals && !asked(member.id) && removing?.id !== member.id && <button type="button" id={`league-remove-${member.id}`} className="text-button" onClick={() => setRemoving({ id: member.id, name: member.name })}>Keluarkan</button>}
       </span>}
     </li>)}</ol>
     {asks && <LeagueRemovals current={withdrawals} teamName={team.name} removing={removing} onClose={closeRemoval} />}

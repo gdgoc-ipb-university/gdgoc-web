@@ -10,17 +10,17 @@ import { ViewerContext, type DashboardViewer } from "./viewer";
 import { keysFor } from "./viewer.testing";
 
 // A task's submissions a page at a time (#685), against a fake server that pages, filters and counts as `assignments.submissions`.
-type Sent = { _id: string; name: string; submittedAt: number; reviewedAt: number | null; revisionRequestedAt: number | null; late: boolean };
+type Sent = { id: string; name: string; submittedAt: number; reviewedAt: number | null; revisionRequestedAt: number | null; late: boolean };
 const day = 86400000;
 const start = Date.parse("2026-11-11T10:00:00+07:00");
 const named: Sent[] = [
-  { _id: "s1", name: "Rania Putri", submittedAt: start + 3 * day, reviewedAt: null, revisionRequestedAt: null, late: true },
-  { _id: "s2", name: "Bima Saputra", submittedAt: start + 2 * day, reviewedAt: start + 4 * day, revisionRequestedAt: null, late: false },
-  { _id: "s3", name: "Sari Lestari", submittedAt: start + day, reviewedAt: start + 4 * day, revisionRequestedAt: start + 4 * day, late: false },
+  { id: "s1", name: "Rania Putri", submittedAt: start + 3 * day, reviewedAt: null, revisionRequestedAt: null, late: true },
+  { id: "s2", name: "Bima Saputra", submittedAt: start + 2 * day, reviewedAt: start + 4 * day, revisionRequestedAt: null, late: false },
+  { id: "s3", name: "Sari Lestari", submittedAt: start + day, reviewedAt: start + 4 * day, revisionRequestedAt: start + 4 * day, late: false },
 ];
 let sent: Sent[] = named;
 const row = (item: Sent) => ({
-  ...item, email: `${item._id}@example.com`, campus: "IPB University", revision: 1, answer: `Jawaban ${item.name}`, answerDoc: null, files: [],
+  ...item, email: `${item.id}@example.com`, campus: "IPB University", revision: 1, answer: `Jawaban ${item.name}`, answerDoc: null, files: [],
   score: item.reviewedAt ? 80 : null, breakdown: null, feedback: item.reviewedAt ? "Rapi." : null, feedbackDoc: null, reviewerName: item.reviewedAt ? "Aldi" : null,
   stale: false,
 });
@@ -38,13 +38,13 @@ function submissions(args: { search: string; review: SubmissionFilter; page: num
   return results.get(key);
 }
 const task = {
-  _id: "a1", _creationTime: 1, title: "Landing page", slug: "landing-page", description: "Langkah 1", dueAt: start + 2 * day,
+  id: "a1", creationTime: 1, title: "Landing page", slug: "landing-page", description: "Langkah 1", dueAt: start + 2 * day,
   status: "published", revision: 3, createdBy: "me", createdAt: 1, updatedAt: 1, audience: ["member"], maxScore: 100,
 };
 const detail = { assignment: task, canManage: true, canReview: true, cohort: null, reviewers: [], flag: null, submission: null, files: [] };
 // A saved review moves the submission on the server; the fake then wakes the list, as the refresh after a write does.
 const review = vi.fn(async ({ submissionId }: { submissionId: string }) => {
-  sent = sent.map((item) => item._id === submissionId ? { ...item, reviewedAt: start + 5 * day } : item);
+  sent = sent.map((item) => item.id === submissionId ? { ...item, reviewedAt: start + 5 * day } : item);
   results.clear();
   window.dispatchEvent(new Event("test:url"));
   return null;
@@ -67,7 +67,7 @@ vi.mock("next/navigation", () => ({
 }));
 vi.mock("./rich-text-editor", async () => ({ RichTextEditor: (await import("./rich-text-editor.stub")).RichTextEditorStub }));
 
-const viewer: DashboardViewer = { id: "me" as DashboardViewer["id"], name: "Saya", email: "me@example.com", role: "member", active: true, onboarded: true, permissions: keysFor("admin"), roles: ["Admin"], memberType: null, division: null, tagConfirmed: false, campus: "", studyProgram: "", instagram: "", doorHelper: false, photo: null, photoUploaded: false };
+const viewer: DashboardViewer = { id: "me", name: "Saya", email: "me@example.com", role: "member", active: true, onboarded: true, permissions: keysFor("admin"), roles: ["Admin"], memberType: null, division: null, tagConfirmed: false, campus: "", studyProgram: "", instagram: "", doorHelper: false, photo: null, photoUploaded: false };
 const show = () => render(<ViewerContext.Provider value={viewer}><AssignmentDetail id="landing-page" /></ViewerContext.Provider>);
 const list = () => screen.getByRole("region", { name: "Kiriman" });
 const names = () => within(list()).queryAllByRole("form").map((form) => form.getAttribute("aria-label")?.replace("Penilaian untuk ", ""));
@@ -108,7 +108,7 @@ describe("a task's submissions (#685)", () => {
   });
 
   it("opens on the tab in the URL, turns pages, and says when a tab is empty", async () => {
-    sent = [...named, ...Array.from({ length: 30 }, (_, index): Sent => ({ _id: `n${index}`, name: `Member ${index + 1}`, submittedAt: start - index * 60000, reviewedAt: null, revisionRequestedAt: null, late: false }))];
+    sent = [...named, ...Array.from({ length: 30 }, (_, index): Sent => ({ id: `n${index}`, name: `Member ${index + 1}`, submittedAt: start - index * 60000, reviewedAt: null, revisionRequestedAt: null, late: false }))];
     window.history.replaceState(null, "", "/dashboard/tugas/landing-page?review=waiting");
     show();
     expect(within(tabs()).getByRole("button", { name: /Belum dinilai 31/ }).getAttribute("aria-pressed")).toBe("true");

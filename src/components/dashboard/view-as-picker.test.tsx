@@ -33,7 +33,7 @@ vi.mock("@/lib/backend/hooks", () => ({
 }));
 
 const viewer: DashboardViewer = {
-  id: "me" as DashboardViewer["id"], name: "Saya", email: "me@example.com", role: "member", active: true, onboarded: true, permissions: keysFor("member", ["impersonate.view", "members.view"]), roles: ["Dukungan"],
+  id: "me", name: "Saya", email: "me@example.com", role: "member", active: true, onboarded: true, permissions: keysFor("member", ["impersonate.view", "members.view"]), roles: ["Dukungan"],
   memberType: null, division: null, tagConfirmed: false, campus: "", studyProgram: "", instagram: "", doorHelper: false, photo: null, photoUploaded: false,
 };
 const show = (node: React.ReactNode, extra: Partial<DashboardViewer> = {}) => render(<ViewerContext.Provider value={{ ...viewer, ...extra }}>{node}</ViewerContext.Provider>);

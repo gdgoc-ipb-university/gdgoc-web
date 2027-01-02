@@ -17,8 +17,8 @@ vi.mock("next/navigation", () => ({
 
 const hour = 3_600_000;
 const documents = (counts: Partial<Record<"needed" | "accepted" | "waiting" | "again" | "missing", number>>) => ({ needed: 9, accepted: 0, waiting: 0, again: 0, missing: 0, ...counts });
-const garuda = { _id: "t1", name: "Garuda Works", code: "K7M2Q9XA", trackName: "Software Development", members: 3, documents: documents({ accepted: 3, waiting: 5, missing: 1 }), waitingSince: Date.now() - 3 * hour - 5 * 60_000, lastUploadAt: null, paid: true, registration: "paid", requests: false, state: "waiting", accepted: false };
-const rimba = { _id: "t2", name: "Rimba Kolektif", code: "R1MBA2XQ", trackName: "UI/UX Design", members: 2, documents: documents({ needed: 6, accepted: 6 }), waitingSince: null, lastUploadAt: null, paid: false, registration: "none", requests: true, state: "accepted", accepted: false };
+const garuda = { id: "t1", name: "Garuda Works", code: "K7M2Q9XA", trackName: "Software Development", members: 3, documents: documents({ accepted: 3, waiting: 5, missing: 1 }), waitingSince: Date.now() - 3 * hour - 5 * 60_000, lastUploadAt: null, paid: true, registration: "paid", requests: false, state: "waiting", accepted: false };
+const rimba = { id: "t2", name: "Rimba Kolektif", code: "R1MBA2XQ", trackName: "UI/UX Design", members: 2, documents: documents({ needed: 6, accepted: 6 }), waitingSince: null, lastUploadAt: null, paid: false, registration: "none", requests: true, state: "accepted", accepted: false };
 const counts = { waiting: 12, again: 3, missing: 40, accepted: 7, withdrawn: 1 };
 type Args = { search: string; state: string; track: string; kind: string; registration: string; level: string; requests: string; page: number; pageSize: number };
 let answer: (args: Args) => object | undefined;

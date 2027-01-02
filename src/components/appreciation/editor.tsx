@@ -41,7 +41,7 @@ export function DraftEditor({ record, viewer, onBack, actions }: { record: Appre
   const [session] = useState(() => {
     let cache: Storage | undefined;
     try { cache = window.localStorage; } catch { /* Cloud saving still works when local storage is unavailable. */ }
-    return new DraftSession(record, (values, revision) => save({ id: record._id, values, revision }), cache, `gdgoc:apresiasi:${viewer.id}:${record._id}`);
+    return new DraftSession(record, (values, revision) => save({ id: record.id, values, revision }), cache, `gdgoc:apresiasi:${viewer.id}:${record.id}`);
   });
   const draft = useSyncExternalStore(session.subscribe, session.getSnapshot, session.getSnapshot);
   const online = useSyncExternalStore(subscribeOnline, getOnline, serverOnline);
@@ -95,7 +95,7 @@ export function DraftEditor({ record, viewer, onBack, actions }: { record: Appre
     setBusy(true); setError("");
     try {
       if (!(await session.flush())) return;
-      await submit({ id: record._id, revision: session.getSnapshot().revision });
+      await submit({ id: record.id, revision: session.getSnapshot().revision });
     } catch (error) { setError(readableError(error)); }
     finally { setBusy(false); }
   }
@@ -103,7 +103,7 @@ export function DraftEditor({ record, viewer, onBack, actions }: { record: Appre
     setBusy(true); setError("");
     try {
       if (!(await session.flush())) return;
-      await remove({ id: record._id, revision: session.getSnapshot().revision });
+      await remove({ id: record.id, revision: session.getSnapshot().revision });
       onBack();
     } catch (error) { setError(readableError(error)); }
     finally { setBusy(false); }

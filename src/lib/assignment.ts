@@ -122,8 +122,8 @@ export function slugify(value: string) {
     .replace(/[^a-z0-9]+/g, "-").replace(/^-+/, "").slice(0, maxSlugLength).replace(/-+$/, "");
 }
 
-export function assignmentPath(assignment: { _id: string; slug?: string | null }) {
-  return `/dashboard/tugas/${assignment.slug ?? assignment._id}`;
+export function assignmentPath(assignment: { id: string; slug?: string | null }) {
+  return `/dashboard/tugas/${assignment.slug ?? assignment.id}`;
 }
 
 export function normalizeAssignment(values: AssignmentValues): AssignmentValues {

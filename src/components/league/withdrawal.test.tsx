@@ -6,20 +6,20 @@ import { LeagueTeamArea } from "./team";
 // Withdrawing from a registered team (#589), in the league's team area against a fake backend and a fake upload.
 const paid = { amount: 81611, price: 79000, fee: 2611, paidAt: Date.parse("2026-12-08T09:00:00+07:00"), reference: "TL23456789ABCDEFGHJK", method: "qris" };
 const team = (extra: object = {}) => ({
-  _id: "t1", name: "Tim Hujan", track: "software", trackName: "Software Development", captain: false, inviteCode: null, trackLocked: false, accepted: false, withdrawnAt: null,
+  id: "t1", name: "Tim Hujan", track: "software", trackName: "Software Development", captain: false, inviteCode: null, trackLocked: false, accepted: false, withdrawnAt: null,
   works: { submittedAt: null, changed: false }, documents: { needed: 6, accepted: 0, waiting: 6, again: 0, missing: 0, complete: false, submitted: true }, standing: "complete", size: { min: 2, max: 4 },
   lock: null, registration: null, paid,
   members: [
-    { _id: "m1", name: "Rania Putri", captain: true, you: false, joinedAt: 1, profile: true },
-    { _id: "m2", name: "Bima Sakti", captain: false, you: true, joinedAt: 2, profile: true },
+    { id: "m1", name: "Rania Putri", captain: true, you: false, joinedAt: 1, profile: true },
+    { id: "m2", name: "Bima Sakti", captain: false, you: true, joinedAt: 2, profile: true },
   ],
   ...extra,
 });
-const captainTeam = (extra: object = {}) => team({ captain: true, inviteCode: "ABCD2345", members: [{ _id: "m1", name: "Rania Putri", captain: true, you: true, joinedAt: 1, profile: true }, { _id: "m2", name: "Bima Sakti", captain: false, you: false, joinedAt: 2, profile: true }], ...extra });
+const captainTeam = (extra: object = {}) => team({ captain: true, inviteCode: "ABCD2345", members: [{ id: "m1", name: "Rania Putri", captain: true, you: true, joinedAt: 1, profile: true }, { id: "m2", name: "Bima Sakti", captain: false, you: false, joinedAt: 2, profile: true }], ...extra });
 const current = (extra: object = {}) => ({ locked: true, uploadsReady: true, captain: false, withdrawnAt: null, member: null, team: null, removals: [], ...extra });
-const waiting = (extra: object = {}) => ({ _id: "w1", state: "waiting", reason: null, askedAt: Date.parse("2026-12-20T10:00:00+07:00"), decidedAt: null, by: "Bima Sakti", own: true, file: { name: "pernyataan.pdf", size: 204_800 }, ...extra });
+const waiting = (extra: object = {}) => ({ id: "w1", state: "waiting", reason: null, askedAt: Date.parse("2026-12-20T10:00:00+07:00"), decidedAt: null, by: "Bima Sakti", own: true, file: { name: "pernyataan.pdf", size: 204_800 }, ...extra });
 // The captain's request to remove Bima (#672), as the captain sees it.
-const removal = (extra: object = {}) => ({ ...waiting({ _id: "r1", by: "Rania Putri" }), member: "Bima Sakti", memberId: "m2", captainReason: "Tidak pernah ikut mengerjakan karya.", ...extra });
+const removal = (extra: object = {}) => ({ ...waiting({ id: "r1", by: "Rania Putri" }), member: "Bima Sakti", memberId: "m2", captainReason: "Tidak pernah ikut mengerjakan karya.", ...extra });
 
 const queries: Record<string, unknown> = {};
 const calls: [string, unknown][] = [];
@@ -186,7 +186,7 @@ describe("withdrawing from a registered team", () => {
     it("shows the committee's refusal with its reason and offers Keluarkan again, and nothing about a member who has left", () => {
       show(captainTeam(), current({ captain: true, removals: [
         removal({ state: "refused", reason: "Surat belum ditandatangani." }),
-        removal({ _id: "r2", state: "refused", reason: "Sudah keluar.", member: "Citra Dewi", memberId: null }),
+        removal({ id: "r2", state: "refused", reason: "Sudah keluar.", member: "Citra Dewi", memberId: null }),
       ] }));
       expect(within(panel()).getByRole("status").textContent).toBe("Pengajuan mengeluarkan Bima Sakti ditolak panitia. Alasan: Surat belum ditandatangani. Kamu bisa mengajukan lagi.");
       expect(within(bima()).getByRole("button", { name: "Keluarkan" })).toBeTruthy();

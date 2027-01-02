@@ -28,7 +28,7 @@ const reissue = vi.fn(async () => null);
 // next/font runs at build time; in tests it only has to name the font.
 vi.mock("next/font/local", () => ({ default: () => ({ className: "font-vcr", variable: "font-vcr", style: { fontFamily: "'vcr'" } }) }));
 // The member's check-ins, newest first; the server's page (#787) is cut from them, the same object for the same arguments.
-type CheckIn = { _id: string; title: string; venue: string; startsAt: number; endsAt: number; checkedInAt: number };
+type CheckIn = { id: string; title: string; venue: string; startsAt: number; endsAt: number; checkedInAt: number };
 let checkIns: CheckIn[] | undefined;
 const checkInPages = new Map<string, unknown>();
 const asked: { page: number; pageSize: number }[] = [];
@@ -151,7 +151,7 @@ describe("member card page", () => {
 
   it("shows the check-ins a page at a time, every one reachable, and says when there are none (#787)", async () => {
     const day = Date.parse("2026-11-02T16:00:00+07:00");
-    checkIns = Array.from({ length: 12 }, (_, index) => ({ _id: `c${index}`, title: `Kumpul ${12 - index}`, venue: "Sekre", startsAt: day - index * 86_400_000, endsAt: day - index * 86_400_000 + 7_200_000, checkedInAt: day - index * 86_400_000 + 600_000 }));
+    checkIns = Array.from({ length: 12 }, (_, index) => ({ id: `c${index}`, title: `Kumpul ${12 - index}`, venue: "Sekre", startsAt: day - index * 86_400_000, endsAt: day - index * 86_400_000 + 7_200_000, checkedInAt: day - index * 86_400_000 + 600_000 }));
     window.history.replaceState(null, "", "/dashboard/kartu?size=10&page=4");
     const { unmount } = render(<MemberCardPage />);
     const history = () => screen.getByRole("region", { name: "Riwayat kehadiran" });

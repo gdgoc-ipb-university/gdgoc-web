@@ -29,7 +29,7 @@ const teams = [
   team("t4", "Arunika", "ARN5H1", { status: "none", attempts: 0, events: 2, amount: 69000, lastKind: "payByExtended" }),
 ];
 const event = (id: string, extra: object) => ({
-  _id: id, at: at("2026-12-07T15:02:00"), kind: "claimed", paymentId: "p2", team: { _id: "t1", name: "Bitwise Bogor", code: "BTW7K2" }, actor: "captain", actorName: "Rania Putri", source: "captain",
+  id, at: at("2026-12-07T15:02:00"), kind: "claimed", paymentId: "p2", team: { id: "t1", name: "Bitwise Bogor", code: "BTW7K2" }, actor: "captain", actorName: "Rania Putri", source: "captain",
   statusBefore: null, statusAfter: "claimed", amount: 74373, price: 69000, fee: 5373, amountRead: null, readStatus: null, method: "va", bank: "bni", wave: "early",
   reference: "TL004K7Q2X9MRA4HCJW", transactionId: null, requestId: null, vaNumber: null, expiresAt: null, payBy: null, payByBefore: null, reason: null, webhookOutcome: null,
   problem: null, rebuilt: true, ...extra,

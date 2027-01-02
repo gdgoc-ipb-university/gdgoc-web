@@ -10,8 +10,8 @@ import { TechSupportPage } from "./tech-support";
 // The Tech Support pages against a fake backend.
 const at = (value: string) => Date.parse(`${value}+07:00`);
 const mine = [
-  { _id: "r2", competition: "Gemastik 2026", competitionUrl: "https://gemastik.kemdikbud.go.id", deadline: "2099-11-20", participation: "team", teamName: "Tim Dino", helpKinds: ["Ideasi", "Review pitch deck"], progress: "Prototipe.", status: "matched", whatsapp: null, discord: null, mentorName: "Dika Aprilio Wibowo", submittedAt: at("2026-10-28T10:00:00"), updatedAt: 0 },
-  { _id: "r1", competition: "Hology", competitionUrl: "https://hology.ub.ac.id", deadline: "2099-12-01", participation: "solo", teamName: null, helpKinds: ["Mock judging"], progress: "Ide.", status: "new", whatsapp: null, discord: null, mentorName: null, submittedAt: at("2026-10-30T10:00:00"), updatedAt: 0 },
+  { id: "r2", competition: "Gemastik 2026", competitionUrl: "https://gemastik.kemdikbud.go.id", deadline: "2099-11-20", participation: "team", teamName: "Tim Dino", helpKinds: ["Ideasi", "Review pitch deck"], progress: "Prototipe.", status: "matched", whatsapp: null, discord: null, mentorName: "Dika Aprilio Wibowo", submittedAt: at("2026-10-28T10:00:00"), updatedAt: 0 },
+  { id: "r1", competition: "Hology", competitionUrl: "https://hology.ub.ac.id", deadline: "2099-12-01", participation: "solo", teamName: null, helpKinds: ["Mock judging"], progress: "Ide.", status: "new", whatsapp: null, discord: null, mentorName: null, submittedAt: at("2026-10-30T10:00:00"), updatedAt: 0 },
 ];
 const queries: Record<string, unknown> = { "techSupport:mine": mine };
 type Request = (typeof mine)[number] & { whatsapp: string | null; discord: string | null };
@@ -157,7 +157,7 @@ describe("Tech Support request form", () => {
   });
 
   it("holds the form while three requests are open", () => {
-    queries["techSupport:mine"] = [...mine, { ...mine[1], _id: "r0" }];
+    queries["techSupport:mine"] = [...mine, { ...mine[1], id: "r0" }];
     render(<TechSupportPage />);
     expect(screen.getByText(/sudah punya 3 permintaan yang berjalan/)).toBeTruthy();
     expect((screen.getByRole("button", { name: "Kirim permintaan" }) as HTMLButtonElement).disabled).toBe(true);
@@ -166,7 +166,7 @@ describe("Tech Support request form", () => {
   it("asks for a page of requests, and keeps the open count and the contact from all of them (#787)", async () => {
     // The newest three are still running and the sixth has a contact, all on the first page.
     queries["techSupport:mine"] = Array.from({ length: 30 }, (_, index) => ({
-      ...mine[1], _id: `q${index}`, competition: `Lomba ${index + 1}`, status: index < 3 ? "new" : "closed",
+      ...mine[1], id: `q${index}`, competition: `Lomba ${index + 1}`, status: index < 3 ? "new" : "closed",
       whatsapp: index === 5 ? "+6281234567890" : null, discord: index === 5 ? "rania.dev" : null,
     }));
     window.history.replaceState(null, "", "/dashboard/tech-support?size=10&page=7");

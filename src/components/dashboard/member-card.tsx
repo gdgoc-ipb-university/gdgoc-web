@@ -115,7 +115,7 @@ function CheckInHistory() {
   return <section ref={top} className="app-panel member-card-history dash-narrow-list" aria-labelledby="history-title">
     <h2 id="history-title">Riwayat kehadiran</h2>
     {!data.total ? <p className="app-small">Kehadiranmu di rapat dan kumpul member akan tercatat di sini setelah kartumu dipindai.</p> : <>
-      <ul aria-busy={reloading}>{data.rows.map((row) => <li key={row._id}><strong>{row.title}</strong><span className="app-small">{gatheringTimeLabel(row)} · {row.venue}</span><span className="app-small">Hadir {clockLabel(row.checkedInAt)}</span></li>)}</ul>
+      <ul aria-busy={reloading}>{data.rows.map((row) => <li key={row.id}><strong>{row.title}</strong><span className="app-small">{gatheringTimeLabel(row)} · {row.venue}</span><span className="app-small">Hadir {clockLabel(row.checkedInAt)}</span></li>)}</ul>
       <Pagination label="Halaman riwayat kehadiran" noun="kehadiran" page={data.page} pageCount={data.pageCount} pageSize={data.pageSize} total={data.total}
         onPage={(next) => list.turnPage(next, top)} onPageSize={(size) => list.go({ pageSize: size, page: 1 })} />
     </>}

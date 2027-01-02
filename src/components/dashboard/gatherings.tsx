@@ -116,7 +116,7 @@ export function GatheringsPage() {
         ? <ListEmpty title="Tidak ada kegiatan yang cocok." onReset={list.reset}>Tidak ada nama kegiatan atau tempat yang cocok dengan “{search}”{status !== "all" && ` di tab “${gatheringFilterLabels[status]}”`}.</ListEmpty>
         : <ListEmpty title={emptyTabs[status as Exclude<GatheringFilter, "all">][0]}>{emptyTabs[status as Exclude<GatheringFilter, "all">][1]}</ListEmpty>)
       : <>
-        <ul ref={top} className="dash-program-list" aria-busy={reloading}>{data.rows.map((row) => <li key={row._id}><Link className="app-panel dash-program-card" href={gatheringPath(row._id)}>
+        <ul ref={top} className="dash-program-list" aria-busy={reloading}>{data.rows.map((row) => <li key={row.id}><Link className="app-panel dash-program-card" href={gatheringPath(row.id)}>
           <span className="dash-badges"><span className="dash-role" data-status={row.status}>{gatheringStatusLabels[row.status]}</span><AudienceBadge audience={row.audience} /></span>
           <h2>{row.title}</h2>
           <p className="app-small">{gatheringTimeLabel(row)} · {row.venue}</p>
@@ -141,7 +141,7 @@ function StatusControls({ gathering }: { gathering: Detail }) {
   const [deleting, setDeleting] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  const id = gathering._id;
+  const id = gathering.id;
   async function run(action: () => Promise<unknown>) {
     setBusy(true); setError("");
     try { await action(); } catch (cause) { setError(readableError(cause)); } finally { setBusy(false); }
@@ -171,12 +171,12 @@ function DoorHelpers({ gathering }: { gathering: Detail }) {
   const setHelper = useMutation(api.gatherings.setHelper);
   const [search, setSearch] = useState("");
   const term = search.trim();
-  const found = useQuery(api.gatherings.helperOptions, term.length >= memberSearchMin ? { id: gathering._id, search: term } : "skip");
+  const found = useQuery(api.gatherings.helperOptions, term.length >= memberSearchMin ? { id: gathering.id, search: term } : "skip");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   async function remove(ownerId: string) {
     setBusy(true); setError("");
-    try { await setHelper({ id: gathering._id, ownerId, helper: false }); } catch (cause) { setError(readableError(cause)); } finally { setBusy(false); }
+    try { await setHelper({ id: gathering.id, ownerId, helper: false }); } catch (cause) { setError(readableError(cause)); } finally { setBusy(false); }
   }
   return <section className="dash-reviewers" aria-labelledby="helpers-title">
     <div className="app-section-heading"><div><p className="eyebrow">PENJAGA PINTU</p><h2 id="helpers-title">Penjaga pintu</h2></div><span className="app-small">Admin dan pemilik selalu bisa mencatat kehadiran.</span></div>
@@ -184,7 +184,7 @@ function DoorHelpers({ gathering }: { gathering: Detail }) {
     {gathering.helpers.length > 0 && <ul className="dash-reviewer-list">{gathering.helpers.map((helper) => <li key={helper.ownerId}><span>{helper.name}</span><button type="button" className="text-button text-danger" disabled={busy} onClick={() => void remove(helper.ownerId)} aria-label={`Hapus ${helper.name} dari penjaga pintu`}>Hapus</button></li>)}</ul>}
     {error && <p className="field-error" role="alert">{error}</p>}
     <MemberPicker id="helper-search" label="Tambah penjaga pintu" noun="penjaga pintu" search={search} onSearchChange={setSearch} found={found}
-      onAdd={(ownerId) => setHelper({ id: gathering._id, ownerId, helper: true })}
+      onAdd={(ownerId) => setHelper({ id: gathering.id, ownerId, helper: true })}
       emptyText="Tidak ada member aktif dengan nama itu yang bisa ditambahkan. Penjaga pintu kegiatan ini dan yang sudah bisa mencatat kehadiran lewat perannya tidak muncul." />
   </section>;
 }
@@ -197,7 +197,7 @@ function ExportCheckIns({ gathering }: { gathering: Detail }) {
   async function download() {
     setBusy(true); setError("");
     try {
-      const csv = checkInsCsv(await backend.query(api.gatherings.exportCheckIns, { id: gathering._id }));
+      const csv = checkInsCsv(await backend.query(api.gatherings.exportCheckIns, { id: gathering.id }));
       const link = Object.assign(document.createElement("a"), { href: URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8" })), download: checkInsFileName(gathering) });
       link.click();
       setTimeout(() => URL.revokeObjectURL(link.href), 1000);
@@ -213,7 +213,7 @@ function ExportCheckIns({ gathering }: { gathering: Detail }) {
 function AbsentSearch({ gathering, open, busy, onCheckIn }: { gathering: Detail; open: boolean; busy: boolean; onCheckIn: (row: { ownerId: string; name: string }) => void }) {
   const [search, setSearch] = useState("");
   const term = search.trim();
-  const found = useQuery(api.gatherings.absent, term.length >= 2 ? { id: gathering._id, search: term } : "skip");
+  const found = useQuery(api.gatherings.absent, term.length >= 2 ? { id: gathering.id, search: term } : "skip");
   return <>
     <div className="app-field"><label htmlFor="absent-search">Cari nama</label>
       <input id="absent-search" type="search" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Nama anggota" aria-describedby="absent-search-hint" autoComplete="off" />
@@ -275,14 +275,14 @@ export function GatheringDetail({ id }: { id: string }) {
             : <>
               <div ref={top} className="dash-table-wrap" tabIndex={0} role="region" aria-label="Daftar hadir"><table className="dash-table dash-table-cards" aria-busy={reloading}>
                 <thead><tr><th scope="col">Nama</th><th scope="col">Peran komunitas</th><th scope="col">Waktu</th><th scope="col">Cara</th><th scope="col">Dicatat oleh</th>{staff && open && <th scope="col"><span className="sr-only">Aksi</span></th>}</tr></thead>
-                <tbody>{rows.rows.map((row) => <tr key={row._id}>
+                <tbody>{rows.rows.map((row) => <tr key={row.id}>
                   <td className="dash-table-member"><strong>{row.name}</strong>{row.outsideAudience && <small className="app-small">Di luar sasaran</small>}</td>
                   <td data-label="Peran">{row.memberType ? memberTagLabel(row.memberType, row.division) : "—"}</td>
                   <td data-label="Waktu">{clockLabel(row.checkedInAt)}</td>
                   <td data-label="Cara">{row.method === "scan" ? "Pindai kartu" : "Manual"}</td>
                   <td data-label="Dicatat oleh">{row.by ?? "—"}</td>
                   {staff && open && <td><button type="button" className="text-button text-danger" disabled={Boolean(busy)} aria-label={`Batalkan kehadiran ${row.name}`}
-                    onClick={() => void run(row._id, async () => { await removeCheckIn({ id: row._id }); return `Kehadiran ${row.name} dibatalkan.`; })}>Batalkan</button></td>}
+                    onClick={() => void run(row.id, async () => { await removeCheckIn({ id: row.id }); return `Kehadiran ${row.name} dibatalkan.`; })}>Batalkan</button></td>}
                 </tr>)}</tbody>
               </table></div>
               {rows.total > rows.pageSize && <Pagination label="Halaman daftar hadir" noun="orang" page={rows.page} pageCount={rows.pageCount} pageSize={rows.pageSize} total={rows.total}
@@ -296,7 +296,7 @@ export function GatheringDetail({ id }: { id: string }) {
       {data.absent > 0 && <>
         <p className="app-small">{open ? "Untuk anggota yang tidak membawa HP, cari namanya lalu catat hadir dari sini." : "Cari nama untuk melihat apakah seseorang belum hadir."}</p>
         <AbsentSearch gathering={data} open={open} busy={Boolean(busy)} onCheckIn={(row) => void run(row.ownerId, async () => {
-          const result = await checkIn({ id: data._id, ownerId: row.ownerId });
+          const result = await checkIn({ id: data.id, ownerId: row.ownerId });
           return result.result === "already" ? `${result.name} sudah tercatat hadir pukul ${clockLabel(result.checkedInAt)}.` : `${row.name} tercatat hadir.`;
         })} />
       </>}

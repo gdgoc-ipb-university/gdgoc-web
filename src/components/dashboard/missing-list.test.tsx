@@ -20,7 +20,7 @@ function missing(args: { page: number; pageSize: number }) {
   return results.get(key);
 }
 const task = {
-  _id: "a1", _creationTime: 1, title: "Landing page", slug: "landing-page", description: "Langkah 1", dueAt: Date.parse("2026-11-20T23:59:00+07:00"),
+  id: "a1", creationTime: 1, title: "Landing page", slug: "landing-page", description: "Langkah 1", dueAt: Date.parse("2026-11-20T23:59:00+07:00"),
   status: "published", revision: 3, createdBy: "me", createdAt: 1, updatedAt: 1, audience: ["member"], maxScore: 100,
 };
 const detail = { assignment: task, canManage: true, canReview: true, cohort: null, reviewers: [], flag: null, submission: null, files: [] };
@@ -35,7 +35,7 @@ vi.mock("@/lib/backend/hooks", () => ({
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn(), replace: vi.fn() }), usePathname: () => "/dashboard/tugas/landing-page", useSearchParams: () => new URLSearchParams() }));
 vi.mock("./rich-text-editor", async () => ({ RichTextEditor: (await import("./rich-text-editor.stub")).RichTextEditorStub }));
 
-const viewer: DashboardViewer = { id: "me" as DashboardViewer["id"], name: "Saya", email: "me@example.com", role: "member", active: true, onboarded: true, permissions: keysFor("admin"), roles: ["Admin"], memberType: null, division: null, tagConfirmed: false, campus: "", studyProgram: "", instagram: "", doorHelper: false, photo: null, photoUploaded: false };
+const viewer: DashboardViewer = { id: "me", name: "Saya", email: "me@example.com", role: "member", active: true, onboarded: true, permissions: keysFor("admin"), roles: ["Admin"], memberType: null, division: null, tagConfirmed: false, campus: "", studyProgram: "", instagram: "", doorHelper: false, photo: null, photoUploaded: false };
 const show = () => render(<ViewerContext.Provider value={viewer}><AssignmentDetail id="landing-page" /></ViewerContext.Provider>);
 const list = () => screen.getByRole("region", { name: "Siapa yang belum" });
 const names = () => [...list().querySelectorAll(".dash-missing-list > li strong")].map((name) => name.textContent);

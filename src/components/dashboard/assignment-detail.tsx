@@ -49,7 +49,7 @@ export function AssignmentDetail({ id }: { id: string }) {
       {assignment.rubric && assignment.rubric.length > 0 && <div className="dash-rubric" aria-labelledby="rubric-title"><p className="eyebrow" id="rubric-title">RUBRIK PENILAIAN · {assignmentMaxScore(assignment)} POIN</p>
         <ol className="dash-rubric-list">{assignment.rubric.map((criterion, index) => <li key={index}><span>{criterion.name}</span><b>{criterion.max} poin</b></li>)}</ol></div>}
     </article>
-    {data.canManage && assignment.kind === "flag" ? <><StaffControls assignment={assignment} />{data.challenge && <FlagStats challenge={data.challenge} />}<FlagSummary task={assignment} flag={data.flag} tutorial={data.tutorial} /><FlagSolves id={assignment._id} /></>
+    {data.canManage && assignment.kind === "flag" ? <><StaffControls assignment={assignment} />{data.challenge && <FlagStats challenge={data.challenge} />}<FlagSummary task={assignment} flag={data.flag} tutorial={data.tutorial} /><FlagSolves id={assignment.id} /></>
       : data.canManage ? <><StaffControls assignment={assignment} /><AssignmentReviewers assignment={assignment} reviewers={data.reviewers} /><SubmissionList assignment={assignment} now={now} />{assignment.status !== "draft" && <MissingList assignment={assignment} />}</>
       : data.canReview ? <><p className="app-notice">{data.cohort ? `Kamu menilai tugas ini sebagai mentor ${data.cohort.name} atau penilai yang ditunjuk.` : "Kamu ditunjuk sebagai penilai tugas ini."} Kamu bisa menilai kiriman dan meminta revisi, tetapi tidak bisa mengubah atau menutup tugas. Email member tidak ditampilkan.</p><SubmissionList assignment={assignment} now={now} />{assignment.status !== "draft" && <MissingList assignment={assignment} />}</>
       : data.challenge ? <MemberFlagTask assignment={assignment} challenge={data.challenge} now={now} />
@@ -62,8 +62,8 @@ function MemberFlagTask({ assignment, challenge, now }: { assignment: Assignment
   const submitFlag = useMutation(api.assignments.submitFlag);
   const open = assignment.status === "published" && (assignment.dueAt === null || now <= assignment.dueAt);
   return <>
-    <MemberFlag challenge={challenge} open={open} closedText={assignment.status === "closed" ? "Tugas ini sudah ditutup." : "Tenggatnya sudah lewat."} onSubmit={(flag) => submitFlag({ assignmentId: assignment._id, flag })} />
-    {challenge.tutorial && <MemberTutorial assignmentId={assignment._id} challenge={challenge} open={open} />}
+    <MemberFlag challenge={challenge} open={open} closedText={assignment.status === "closed" ? "Tugas ini sudah ditutup." : "Tenggatnya sudah lewat."} onSubmit={(flag) => submitFlag({ assignmentId: assignment.id, flag })} />
+    {challenge.tutorial && <MemberTutorial assignmentId={assignment.id} challenge={challenge} open={open} />}
   </>;
 }
 
@@ -73,19 +73,19 @@ function MemberSubmission({ data, now }: { data: Detail; now: number }) {
   const removeFile = useMutation(api.assignments.removeFile);
   const submit = useMutation(api.assignments.submit);
   const actions: SubmissionActions = {
-    upload: (file, options) => attach({ assignmentId: assignment._id, file, ...options }),
+    upload: (file, options) => attach({ assignmentId: assignment.id, file, ...options }),
     removeFile: (fileId) => removeFile({ fileId }),
-    submit: (args) => submit({ assignmentId: assignment._id, ...args }),
+    submit: (args) => submit({ assignmentId: assignment.id, ...args }),
   };
   const result = submission?.reviewedAt ? <ReviewResult submission={submission} maxScore={assignmentMaxScore(assignment)} /> : null;
   const revising = submission?.revisionRequestedAt != null;
   if (assignment.status === "closed" && !revising) {
     return <>{result}<section className="app-form-section dash-closed" aria-labelledby="closed-title"><h2 id="closed-title">Pengumpulan sudah ditutup.</h2>
-      {submission ? <><p>Kamu mengirim pada {dateLabel(submission.submittedAt)}{submission.late ? " (terlambat)" : ""}.</p>{submission.answer && <RichTextView className="dash-answer" json={submission.answerDoc} text={submission.answer} />}<ul className="dash-file-list">{files.filter((file) => file.attached).map((file) => <li key={file._id}><FileLink file={file} /></li>)}</ul></>
+      {submission ? <><p>Kamu mengirim pada {dateLabel(submission.submittedAt)}{submission.late ? " (terlambat)" : ""}.</p>{submission.answer && <RichTextView className="dash-answer" json={submission.answerDoc} text={submission.answer} />}<ul className="dash-file-list">{files.filter((file) => file.attached).map((file) => <li key={file.id}><FileLink file={file} /></li>)}</ul></>
         : <p>Kamu belum mengirim tugas ini sebelum pengumpulan ditutup.</p>}
     </section></>;
   }
-  return <>{result}{revising && <p className="app-notice">{assignment.status === "closed" ? "Pengumpulan sudah ditutup, tetapi formulir ini dibuka kembali untukmu." : "Perbaiki kirimanmu sesuai umpan balik di atas."} Setelah kamu mengirim ulang, peninjau akan menilainya lagi.</p>}<SubmissionForm key={assignment._id} submission={submission} files={files} dueAt={assignment.dueAt} now={now} actions={actions} /></>;
+  return <>{result}{revising && <p className="app-notice">{assignment.status === "closed" ? "Pengumpulan sudah ditutup, tetapi formulir ini dibuka kembali untukmu." : "Perbaiki kirimanmu sesuai umpan balik di atas."} Setelah kamu mengirim ulang, peninjau akan menilainya lagi.</p>}<SubmissionForm key={assignment.id} submission={submission} files={files} dueAt={assignment.dueAt} now={now} actions={actions} /></>;
 }
 
 type Reviewed = { score: number | null; breakdown: RubricScore[] | null; feedback: string | null; feedbackDoc: string | null; reviewedAt: number | null; reviewerName: string | null; stale: boolean; revisionRequestedAt: number | null };
@@ -109,12 +109,12 @@ function AssignmentReviewers({ assignment, reviewers }: { assignment: Assignment
   const setReviewer = useMutation(api.assignments.setReviewer);
   const [search, setSearch] = useState("");
   const term = search.trim();
-  const found = useQuery(api.assignments.reviewerOptions, term.length >= memberSearchMin ? { id: assignment._id, search: term } : "skip");
+  const found = useQuery(api.assignments.reviewerOptions, term.length >= memberSearchMin ? { id: assignment.id, search: term } : "skip");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   async function remove(ownerId: string) {
     setBusy(true); setError("");
-    try { await setReviewer({ id: assignment._id, ownerId, reviewer: false }); }
+    try { await setReviewer({ id: assignment.id, ownerId, reviewer: false }); }
     catch (cause) { setError(readableError(cause)); }
     finally { setBusy(false); }
   }
@@ -124,7 +124,7 @@ function AssignmentReviewers({ assignment, reviewers }: { assignment: Assignment
     {reviewers.length > 0 && <ul className="dash-reviewer-list">{reviewers.map((reviewer) => <li key={reviewer.ownerId}><span>{reviewer.name}</span><button type="button" className="text-button text-danger" disabled={busy} onClick={() => void remove(reviewer.ownerId)} aria-label={`Hapus ${reviewer.name} dari penilai`}>Hapus</button></li>)}</ul>}
     {error && <p className="field-error" role="alert">{error}</p>}
     <MemberPicker id="reviewer-search" label="Tambah penilai" noun="penilai" search={search} onSearchChange={setSearch} found={found}
-      onAdd={(ownerId) => setReviewer({ id: assignment._id, ownerId, reviewer: true })}
+      onAdd={(ownerId) => setReviewer({ id: assignment.id, ownerId, reviewer: true })}
       emptyText="Tidak ada member aktif dengan nama itu yang bisa ditambahkan. Penilai tugas ini dan yang sudah bisa menilai lewat perannya tidak muncul." />
   </section>;
 }
@@ -140,7 +140,7 @@ function StaffControls({ assignment }: { assignment: Assignment }) {
     setBusy(true); setError("");
     try { await action(); } catch (cause) { setError(readableError(cause)); } finally { setBusy(false); }
   }
-  const change = (status: Assignment["status"]) => run(() => setStatus({ id: assignment._id, revision: assignment.revision, status }));
+  const change = (status: Assignment["status"]) => run(() => setStatus({ id: assignment.id, revision: assignment.revision, status }));
   const hint = assignment.kind === "flag" && assignment.status !== "draft" ? (assignment.status === "published" ? `Member dari sasaran bisa mengirim flag sampai ${assignment.dueAt === null ? "tugas ini ditutup" : "tenggat"}.` : "Member bisa melihat tugas ini, tetapi tidak bisa mengirim flag lagi.")
     : { draft: "Draft hanya terlihat oleh admin.", published: assignment.cohortId ? "Peserta aktif dari peran sasaran bisa melihat dan mengumpulkan tugas ini." : "Member aktif dari kelompok sasaran bisa melihat dan mengumpulkan tugas ini.", closed: "Member bisa melihat tugas dan kirimannya, tetapi tidak bisa mengirim lagi." }[assignment.status];
   return <section className="dash-controls" aria-label="Kelola tugas">
@@ -151,7 +151,7 @@ function StaffControls({ assignment }: { assignment: Assignment }) {
       {assignment.status === "published" && <button className="text-button" disabled={busy} onClick={() => void change("draft")}>Kembalikan ke draft</button>}
       <Link className="text-button" href={`${assignmentPath(assignment)}/ubah`}>Ubah tugas <Arrow /></Link>
       {assignment.status === "draft" && (confirmDelete
-        ? <span className="dash-confirm" role="group" aria-label="Konfirmasi hapus"><span>Hapus tugas ini?</span><button className="text-button text-danger" disabled={busy} onClick={() => void run(async () => { await remove({ id: assignment._id, revision: assignment.revision }); router.push("/dashboard/tugas"); })}>Ya, hapus</button><button className="text-button" onClick={() => setConfirmDelete(false)}>Batal</button></span>
+        ? <span className="dash-confirm" role="group" aria-label="Konfirmasi hapus"><span>Hapus tugas ini?</span><button className="text-button text-danger" disabled={busy} onClick={() => void run(async () => { await remove({ id: assignment.id, revision: assignment.revision }); router.push("/dashboard/tugas"); })}>Ya, hapus</button><button className="text-button" onClick={() => setConfirmDelete(false)}>Batal</button></span>
         : <button className="text-button text-danger" disabled={busy} onClick={() => setConfirmDelete(true)}>Hapus draft</button>)}
     </div>
     {error && <p className="app-notice" role="alert">{error}</p>}
@@ -176,13 +176,13 @@ const emptyReviewTabs: Record<Exclude<SubmissionFilter, "all">, [string, string]
 function SubmissionList({ assignment, now }: { assignment: Assignment; now: number }) {
   const list = useListParams(submissionSpec);
   const { search, filters: { review }, page, pageSize } = list.state;
-  const { data, reloading } = useKeptResult(useQuery(api.assignments.submissions, { id: assignment._id, search, review, page, pageSize }));
+  const { data, reloading } = useKeptResult(useQuery(api.assignments.submissions, { id: assignment.id, search, review, page, pageSize }));
   useServerPage(list, data && !reloading ? data.page : undefined);
   const top = useRef<HTMLUListElement>(null);
   const heading = useRef<HTMLHeadingElement>(null);
   const where = `${search}|${review}|${page}|${pageSize}`;
   const [moved, setMoved] = useState<{ id: string; message: string; where: string } | null>(null);
-  const left = moved && moved.where === where && data && !reloading && !data.rows.some((row) => row._id === moved.id) ? moved.message : "";
+  const left = moved && moved.where === where && data && !reloading && !data.rows.some((row) => row.id === moved.id) ? moved.message : "";
   useEffect(() => {
     if (left && (!document.activeElement || document.activeElement === document.body)) heading.current?.focus();
   }, [left]);
@@ -199,13 +199,13 @@ function SubmissionList({ assignment, now }: { assignment: Assignment; now: numb
         ? <ListEmpty title="Tidak ada kiriman yang cocok." onReset={list.reset}>Tidak ada nama member yang cocok dengan “{search}”{review !== "all" && ` di tab “${submissionFilterLabels[review]}”`}.</ListEmpty>
         : <ListEmpty title={emptyReviewTabs[review][0]}>{emptyReviewTabs[review][1]}</ListEmpty>)
         : <>
-          <ul ref={top} className="dash-submissions" aria-busy={reloading}>{data.rows.map((item) => <li key={item._id} className="app-panel">
+          <ul ref={top} className="dash-submissions" aria-busy={reloading}>{data.rows.map((item) => <li key={item.id} className="app-panel">
             <div className="app-record-top"><div><strong>{item.name}</strong><span className="app-small">{[item.email, item.campus].filter(Boolean).join(" · ")}</span></div><span className="app-inline-badges"><SubmissionBadge submittedAt={item.submittedAt} late={item.late} /><ScoreBadge score={item.score} maxScore={maxScore} reviewedAt={item.reviewedAt} stale={item.stale} revisionRequestedAt={item.revisionRequestedAt} /></span></div>
             <p className="app-small">Dikirim {dateLabel(item.submittedAt)}</p>
             {item.answer && <RichTextView className="dash-answer" json={item.answerDoc} text={item.answer} />}
-            {item.files.length > 0 && <ul className="dash-file-list" aria-label={`Lampiran dari ${item.name}`}>{item.files.map((file) => <li key={file._id}><FileLink file={file} /></li>)}</ul>}
-            <ReviewForm key={`${item._id}:${item.revision}`} item={item} maxScore={maxScore} rubric={assignment.rubric ?? null}
-              onDone={review === "all" ? undefined : (message) => setMoved({ id: item._id, message: `${item.name}: ${message} Kiriman ini tidak lagi di tab “${submissionFilterLabels[review]}”.`, where })} />
+            {item.files.length > 0 && <ul className="dash-file-list" aria-label={`Lampiran dari ${item.name}`}>{item.files.map((file) => <li key={file.id}><FileLink file={file} /></li>)}</ul>}
+            <ReviewForm key={`${item.id}:${item.revision}`} item={item} maxScore={maxScore} rubric={assignment.rubric ?? null}
+              onDone={review === "all" ? undefined : (message) => setMoved({ id: item.id, message: `${item.name}: ${message} Kiriman ini tidak lagi di tab “${submissionFilterLabels[review]}”.`, where })} />
           </li>)}</ul>
           <Pagination label="Halaman kiriman" noun="kiriman" page={data.page} pageCount={data.pageCount} pageSize={data.pageSize} total={data.total}
             onPage={(next) => list.turnPage(next, top)} onPageSize={(size) => list.go({ pageSize: size, page: 1 })} />
@@ -226,7 +226,7 @@ function ExportButton({ assignment }: { assignment: Assignment }) {
       let cursor: string | null = null;
       let includesEmail = false;
       for (;;) {
-        const page: Answer<typeof api.assignments.exportPage> = await backend.query(api.assignments.exportPage, { id: assignment._id, paginationOpts: { numItems: 100, cursor } });
+        const page: Answer<typeof api.assignments.exportPage> = await backend.query(api.assignments.exportPage, { id: assignment.id, paginationOpts: { numItems: 100, cursor } });
         rows.push(...page.page); includesEmail = page.includesEmail;
         if (page.isDone) break;
         cursor = page.continueCursor;
@@ -254,7 +254,7 @@ function ExportButton({ assignment }: { assignment: Assignment }) {
 function MissingList({ assignment }: { assignment: Assignment }) {
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(DEFAULT_PAGE_SIZE);
-  const { data, reloading } = useKeptResult(useQuery(api.assignments.missing, { id: assignment._id, page, pageSize }));
+  const { data, reloading } = useKeptResult(useQuery(api.assignments.missing, { id: assignment.id, page, pageSize }));
   const backend = useBackend();
   const top = useRef<HTMLUListElement>(null);
   const who = assignment.cohortId ? "peserta" : "member";
@@ -263,7 +263,7 @@ function MissingList({ assignment }: { assignment: Assignment }) {
   const [manual, setManual] = useState<string | null>(null);
   async function copy() {
     setCopied("busy"); setManual(null);
-    const text = backend.query(api.assignments.missingContacts, { id: assignment._id })
+    const text = backend.query(api.assignments.missingContacts, { id: assignment.id })
       .then((rows) => rows.map((row) => row.email ? `${row.name} — ${row.email}` : row.name).join("\n"));
     try {
       // Safari copies only during the click, so the text goes to the clipboard as a promise while it loads.
@@ -320,7 +320,7 @@ function ReviewForm({ item, maxScore, rubric, onDone }: { item: SubmissionRow; m
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [saved, setSaved] = useState<false | "review" | "revision" | "cancelled">(false);
-  const id = `review-${item._id}`;
+  const id = `review-${item.id}`;
   const filled = points.filter((value) => value.trim() !== "");
   const total = criteria && filled.length === criteria.length && points.every((value) => /^\d+$/.test(value.trim())) ? points.reduce((sum, value) => sum + Number(value), 0) : null;
   async function save(event: React.FormEvent<HTMLFormElement>) {
@@ -336,7 +336,7 @@ function ReviewForm({ item, maxScore, rubric, onDone }: { item: SubmissionRow; m
       if (trimmed) args = { score: Number(trimmed) };
     }
     setBusy(true); setError(""); setSaved(false);
-    try { await review({ submissionId: item._id, submissionRevision: item.revision, ...args, ...feedback }); setSaved("review"); onDone?.(savedMessages.review); }
+    try { await review({ submissionId: item.id, submissionRevision: item.revision, ...args, ...feedback }); setSaved("review"); onDone?.(savedMessages.review); }
     catch (cause) { setError(readableError(cause)); }
     finally { setBusy(false); }
   }
@@ -348,12 +348,12 @@ function ReviewForm({ item, maxScore, rubric, onDone }: { item: SubmissionRow; m
   }
   function askRevision() {
     if (!feedback.feedback.trim()) { setError("Tulis apa yang perlu direvisi di kolom umpan balik."); focusFeedback.current?.(); return; }
-    void run(() => requestRevision({ submissionId: item._id, submissionRevision: item.revision, note: feedback.feedback, noteDoc: feedback.feedbackDoc }), "revision");
+    void run(() => requestRevision({ submissionId: item.id, submissionRevision: item.revision, note: feedback.feedback, noteDoc: feedback.feedbackDoc }), "revision");
   }
   return <form className="dash-review-form" onSubmit={save} aria-label={`Penilaian untuk ${item.name}`}>
     <fieldset disabled={busy}><legend className="sr-only">Penilaian</legend>
       {item.stale && <p className="app-notice">Member memperbarui kiriman setelah dinilai. Periksa versi terbaru, lalu simpan penilaian lagi.</p>}
-      {item.revisionRequestedAt !== null && <p className="app-notice">Revisi diminta {dateLabel(item.revisionRequestedAt)}. Formulir member dibuka kembali sampai ia mengirim ulang, juga setelah pengumpulan ditutup. <button type="button" className="text-button" onClick={() => void run(() => cancelRevision({ submissionId: item._id }), "cancelled")}>Batalkan permintaan revisi</button></p>}
+      {item.revisionRequestedAt !== null && <p className="app-notice">Revisi diminta {dateLabel(item.revisionRequestedAt)}. Formulir member dibuka kembali sampai ia mengirim ulang, juga setelah pengumpulan ditutup. <button type="button" className="text-button" onClick={() => void run(() => cancelRevision({ submissionId: item.id }), "cancelled")}>Batalkan permintaan revisi</button></p>}
       {criteria && <div className="dash-rubric-points" role="group" aria-label="Poin per kriteria">
         {criteria.map((criterion, index) => <div className="app-field" key={index}><label htmlFor={`${id}-point-${index}`}>{criterion.name} <span className="app-small">(0–{criterion.max})</span></label><input id={`${id}-point-${index}`} type="number" inputMode="numeric" min={0} max={criterion.max} step={1} value={points[index]} onChange={(event) => setEntered(points.map((value, i) => i === index ? event.target.value : value))} placeholder="—" /></div>)}
         <p className="app-small dash-rubric-total">Total {total === null ? "—" : total} dari {maxScore}</p>

@@ -76,7 +76,7 @@ vi.mock("next/navigation", () => ({
   },
 }));
 
-const viewer = (role: TestViewer): DashboardViewer => ({ id: "me" as DashboardViewer["id"], name: "Saya", email: "me@example.com", role: roleFor(role), active: true, onboarded: true, permissions: keysFor(role), roles: role === "admin" ? ["Admin"] : [], memberType: null, division: null, tagConfirmed: false, campus: "", studyProgram: "", instagram: "", doorHelper: false, photo: null, photoUploaded: false });
+const viewer = (role: TestViewer): DashboardViewer => ({ id: "me", name: "Saya", email: "me@example.com", role: roleFor(role), active: true, onboarded: true, permissions: keysFor(role), roles: role === "admin" ? ["Admin"] : [], memberType: null, division: null, tagConfirmed: false, campus: "", studyProgram: "", instagram: "", doorHelper: false, photo: null, photoUploaded: false });
 function show(role: TestViewer = "owner") {
   return render(<ViewerContext.Provider value={viewer(role)}><MembersPage /></ViewerContext.Provider>);
 }

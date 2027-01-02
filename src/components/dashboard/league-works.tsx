@@ -43,7 +43,7 @@ export function LeagueWorks() {
         </div>
         {!shown.total ? <ListEmpty title="Tidak ada karya yang cocok." onReset={list.reset}>
           {search ? `Tidak ada nama tim atau kode yang cocok dengan “${search}”${track !== "all" ? ` di ${trackName(track)}` : ""}.` : `Belum ada tim ${trackName(track)} yang mengumpulkan.`}</ListEmpty> : <>
-          <ul ref={top} className="dash-league-works" aria-busy={reloading}>{shown.rows.map((row) => <li key={row._id}><details className="app-panel">
+          <ul ref={top} className="dash-league-works" aria-busy={reloading}>{shown.rows.map((row) => <li key={row.id}><details className="app-panel">
             <summary>
               <strong>{row.name}</strong> <span className="dash-league-code">{row.code}</span> <span>{row.trackName}</span>
               <span className="app-status dash-status" data-status="done">{row.history.length ? `Terkumpul, diubah ${row.history.length} kali` : "Terkumpul"}</span>

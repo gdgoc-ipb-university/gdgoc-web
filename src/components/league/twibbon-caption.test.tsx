@@ -18,7 +18,7 @@ vi.mock("@/lib/backend/hooks", () => ({
 }));
 
 const profile = { fullName: "Rania Putri", institutionKind: "school", campus: "SMKN 1 Bogor", studyProgram: "Rekayasa Perangkat Lunak" };
-const team = { _id: "t", name: "Tim Hujan", track: "uiux", trackName: "UI/UX Design", captain: true, inviteCode: "ABCD2345", withdrawnAt: null };
+const team = { id: "t", name: "Tim Hujan", track: "uiux", trackName: "UI/UX Design", captain: true, inviteCode: "ABCD2345", withdrawnAt: null };
 const captionText = () => document.querySelector(".twibbon-caption-text")!.textContent;
 const signedIn = { firstName: "Rania", initial: "R" };
 

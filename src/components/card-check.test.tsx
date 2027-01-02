@@ -22,7 +22,7 @@ vi.mock("@/lib/backend/hooks", () => ({
 }));
 
 afterEach(() => { cleanup(); authLoading = false; query.mockClear(); checkIn.mockReset(); });
-const door = (id: string, title: string, checkedInAt: number | null = null) => ({ _id: id, title, venue: "Javano Coffee", checkedInAt, inAudience: true });
+const door = (id: string, title: string, checkedInAt: number | null = null) => ({ id, title, venue: "Javano Coffee", checkedInAt, inAudience: true });
 const show = () => render(<CardCheck token="abcdefghijklmnopqrst_-" />);
 const accessible = async (container: HTMLElement) => {
   const result = await axe.run(container, { runOnly: { type: "tag", values: ["wcag2a", "wcag2aa", "wcag21aa", "wcag22aa"] }, rules: { "color-contrast": { enabled: false } } });

@@ -132,13 +132,13 @@ function TeamTimeline({ teamId, name }: { teamId: string; name: string }) {
   const fresh = new Map([...data.rows].reverse().map((event) => {
     const ids = [event.reference, event.transactionId, event.requestId].filter((id) => id !== null && !shown.has(`${event.paymentId}:${id}`)) as string[];
     for (const id of ids) shown.add(`${event.paymentId}:${id}`);
-    return [event._id as string, new Set(ids)];
+    return [event.id, new Set(ids)];
   }));
   return <div className="dash-log-timeline-wrap">
     <ol className="dash-log-timeline" aria-label={`Riwayat pembayaran ${name}, terbaru dulu`} aria-busy={reloading}>
-      {data.rows.map((event) => <li key={event._id}>
+      {data.rows.map((event) => <li key={event.id}>
         <time dateTime={new Date(event.at).toISOString()}>{logTimeLabel(event.at)}</time>
-        <div><EventSummary event={event} only={fresh.get(event._id)} /><EventActor event={event} /></div>
+        <div><EventSummary event={event} only={fresh.get(event.id)} /><EventActor event={event} /></div>
       </li>)}
     </ol>
     {data.total > 10 && <Pagination label={`Halaman riwayat ${name}`} noun="kejadian" page={data.page} pageCount={data.pageCount} pageSize={data.pageSize} total={data.total}
@@ -152,7 +152,7 @@ function EventTable({ rows, reloading, top }: { rows: EventRow[]; reloading: boo
     <table className="dash-table dash-table-cards dash-log-table" aria-busy={reloading}>
       <caption id="league-log-caption" className="sr-only">Semua kejadian pembayaran, terbaru dulu</caption>
       <thead><tr><th scope="col">Waktu</th><th scope="col">Tim</th><th scope="col">Kejadian</th><th scope="col">Oleh</th></tr></thead>
-      <tbody>{rows.map((event) => <tr key={event._id}>
+      <tbody>{rows.map((event) => <tr key={event.id}>
         <th scope="row"><time className="dash-log-when" dateTime={new Date(event.at).toISOString()}>{logTimeLabel(event.at)}</time></th>
         <td data-label="Tim">{event.team ? <span className="dash-table-stack">{event.team.name ?? "Tim yang sudah dihapus"}{event.team.code && <small className="dash-league-code">{event.team.code}</small>}</span>
           : <span className="app-small">Tanpa tim</span>}</td>

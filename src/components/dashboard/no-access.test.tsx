@@ -31,7 +31,7 @@ vi.mock("next/navigation", () => ({
 }));
 
 const member: DashboardViewer = {
-  id: "me" as DashboardViewer["id"], name: "Saya", email: "me@example.com", role: "member", active: true, onboarded: true, permissions: [], roles: [],
+  id: "me", name: "Saya", email: "me@example.com", role: "member", active: true, onboarded: true, permissions: [], roles: [],
   memberType: "member", division: null, tagConfirmed: false, campus: "", studyProgram: "", instagram: "", doorHelper: false, photo: null, photoUploaded: false,
 };
 afterEach(() => { cleanup(); asked.length = 0; });

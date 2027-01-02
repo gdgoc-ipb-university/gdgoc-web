@@ -67,15 +67,15 @@ export function MemberDetail({ ownerId }: { ownerId: string }) {
 
     <section aria-labelledby="member-tasks"><div className="app-section-heading"><div><p className="eyebrow">TUGAS</p><h2 id="member-tasks">Kiriman tugas</h2></div><span className="app-small">{member.submissions.length} kiriman</span></div>
       {!member.submissions.length ? <p className="app-small">Belum ada kiriman tugas.</p>
-        : <ul className="dash-member-activity">{member.submissions.map((task) => <li key={task._id}>
-          <div><Link href={assignmentPath({ _id: task.assignmentId, slug: task.slug })}>{task.title}</Link><span className="app-small">Dikirim {dateLabel(task.submittedAt)}</span></div>
+        : <ul className="dash-member-activity">{member.submissions.map((task) => <li key={task.id}>
+          <div><Link href={assignmentPath({ id: task.assignmentId, slug: task.slug })}>{task.title}</Link><span className="app-small">Dikirim {dateLabel(task.submittedAt)}</span></div>
           <span className="app-inline-badges"><AssignmentStatusBadge status={task.status} /><SubmissionBadge submittedAt={task.submittedAt} late={task.late} /><ScoreBadge score={task.score} maxScore={task.maxScore} reviewedAt={task.reviewedAt} stale={task.stale} revisionRequestedAt={task.revisionRequestedAt} /></span>
         </li>)}</ul>}
     </section>
 
     <section aria-labelledby="member-appreciations"><div className="app-section-heading"><div><p className="eyebrow">APRESIASI</p><h2 id="member-appreciations">Kiriman apresiasi</h2></div><span className="app-small">{member.appreciations.length} terkirim{member.drafts ? ` · ${member.drafts} draft pribadi` : ""}</span></div>
       {!member.appreciations.length ? <p className="app-small">Belum ada apresiasi yang dikirim.</p>
-        : <ul className="dash-member-activity">{member.appreciations.map((item) => <li key={item._id}>
+        : <ul className="dash-member-activity">{member.appreciations.map((item) => <li key={item.id}>
           <div><strong>{item.achievement}</strong><span className="app-small">{item.level} · {dateLabel(item.submittedAt)}</span></div>
           <span className="app-inline-badges"><StatusBadge status={item.status} />{item.postUrl && <a className="text-button" href={item.postUrl} target="_blank" rel="noopener noreferrer">Post <Arrow external /></a>}</span>
         </li>)}</ul>}
@@ -83,7 +83,7 @@ export function MemberDetail({ ownerId }: { ownerId: string }) {
     </section>
 
     {member.reviewing.length > 0 && <section aria-labelledby="member-reviewing"><div className="app-section-heading"><div><p className="eyebrow">PENILAI</p><h2 id="member-reviewing">Tugas yang ia nilai</h2></div></div>
-      <ul className="dash-member-activity">{member.reviewing.map((assignment) => <li key={assignment._id}><div><Link href={assignmentPath(assignment)}>{assignment.title}</Link></div><AssignmentStatusBadge status={assignment.status} /></li>)}</ul>
+      <ul className="dash-member-activity">{member.reviewing.map((assignment) => <li key={assignment.id}><div><Link href={assignmentPath(assignment)}>{assignment.title}</Link></div><AssignmentStatusBadge status={assignment.status} /></li>)}</ul>
     </section>}
 
     {can(viewer, "accessLog.view") && <section aria-labelledby="member-access-log"><div className="app-section-heading"><div><p className="eyebrow">AKSES</p><h2 id="member-access-log">Riwayat akses</h2></div><Link className="text-button" href="/dashboard/anggota/riwayat">Semua riwayat</Link></div>

@@ -90,7 +90,7 @@ function FilterForm({ initial, search, stats, onCancel, onApply }: { initial: Me
         <MultiGroup label="Peran" hint="Yang diberikan langsung. Peran otomatis mengikuti peran komunitas, divisi, dan konfirmasinya." value={draft.roles} onChange={(roles) => set({ roles })}
           options={[
             { value: OWNER_ROLE, label: roleLabels[OWNER_ROLE], count: stats?.owners },
-            ...(stats?.roles ?? []).map((role) => ({ value: role.id as string, label: role.name, count: role.members })),
+            ...(stats?.roles ?? []).map((role) => ({ value: role.id, label: role.name, count: role.members })),
             { value: NO_ROLE, label: roleLabels[NO_ROLE], count: stats && stats.members - stats.owners - stats.withRoles },
           ]} />
         <MultiGroup label="Peran komunitas" value={draft.community} onChange={(community) => set({ community: community as MemberFilters["community"] })}

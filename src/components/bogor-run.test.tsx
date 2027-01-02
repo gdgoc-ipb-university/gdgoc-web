@@ -31,13 +31,13 @@ const thisWeek = weekKey(Date.now());
 const week = (signedIn = false): Board => ({
   key: thisWeek, signedIn,
   entries: [
-    { id: "a", _id: "a", rank: 1, name: "Cici L.", score: 677, endTick: 125 * 120, you: false },
-    { id: "b", _id: "b", rank: 2, name: "Bima S.", score: 57, endTick: 14 * 120, you: signedIn },
-    { id: "c", _id: "c", rank: 2, name: "Rania P.", score: 57, endTick: null, you: false },
+    { id: "a", rank: 1, name: "Cici L.", score: 677, endTick: 125 * 120, you: false },
+    { id: "b", rank: 2, name: "Bima S.", score: 57, endTick: 14 * 120, you: signedIn },
+    { id: "c", rank: 2, name: "Rania P.", score: 57, endTick: null, you: false },
   ],
   you: signedIn ? { rank: 2, score: 57, endTick: 14 * 120, hidden: false } : null,
 });
-const allTime: Board = { key: "all", signedIn: true, entries: [{ id: "d", _id: "d", rank: 1, name: "Dimas W.", score: 4210, endTick: 3600 * 120, you: false }], you: { rank: 23, score: 1210, endTick: 95 * 120, hidden: false } };
+const allTime: Board = { key: "all", signedIn: true, entries: [{ id: "d", rank: 1, name: "Dimas W.", score: 4210, endTick: 3600 * 120, you: false }], you: { rank: 23, score: 1210, endTick: 95 * 120, hidden: false } };
 const saved: Saved = { ok: true, score: 42, week: { key: thisWeek, best: 42, rank: 3, improved: true }, all: { best: 1204, rank: 17, improved: false } };
 
 beforeEach(() => {

@@ -44,16 +44,16 @@ vi.mock("@/lib/league-upload", async (importOriginal) => {
 type States = [DocumentReview | null, DocumentReview | null, DocumentReview | null];
 const kinds = ["pelajar", "instagram", "twibbon"];
 const profile = { fullName: "Rania Putri", institutionKind: "campus", campus: "IPB University", studyProgram: "Ilmu Komputer" } as const;
-const people = [{ _id: "m1", name: "Rania Putri", captain: true }, { _id: "m2", name: "Bima Sakti", captain: false }];
+const people = [{ id: "m1", name: "Rania Putri", captain: true }, { id: "m2", name: "Bima Sakti", captain: false }];
 /** `league.mine` and `leagueDocuments.current` for one team, from each member's three review states, seen by the captain or by Bima. */
 function data(states: States[], { captain = true, paid = true, reason = "Fotonya buram.", uploadsReady = true, team = true, works = { submittedAt: null as number | null, changed: false } } = {}) {
   const you = captain ? "m1" : "m2";
   const progress = documentProgress(states);
   const members = people.map((person, index) => ({
-    ...person, you: person._id === you,
+    ...person, you: person.id === you,
     documents: states[index].map((review, at) => ({
       kind: kinds[at], review, reason: review === "again" ? reason : null, uploadedAt: review ? Date.parse("2026-12-09T08:00:00+07:00") : null,
-      file: review && (captain || person._id === you) ? { documentId: `d-${person._id}-${kinds[at]}`, name: `${kinds[at]}.jpg`, size: 734_003 } : null,
+      file: review && (captain || person.id === you) ? { documentId: `d-${person.id}-${kinds[at]}`, name: `${kinds[at]}.jpg`, size: 734_003 } : null,
     })),
   }));
   const accepted = progress.complete && paid;
@@ -61,9 +61,9 @@ function data(states: States[], { captain = true, paid = true, reason = "Fotonya
     mine: {
       eligible: true as const, openEarly: false, paymentConfigured: true, paymentTest: false, submissionsOpenEarly: false, submissionsClosesAt: Date.parse("2027-01-06T23:59:59.999+07:00"), documentsClosesAt: Date.parse("2027-01-04T23:59:59.999+07:00"), member: false, profile,
       team: team ? {
-        _id: "t1", name: "Tim Hujan", track: "software", trackName: "Software Development", captain, inviteCode: null, trackLocked: false, standing: "complete", size: { min: 2, max: 4 }, lock: null, registration: null,
+        id: "t1", name: "Tim Hujan", track: "software", trackName: "Software Development", captain, inviteCode: null, trackLocked: false, standing: "complete", size: { min: 2, max: 4 }, lock: null, registration: null,
         paid: paid ? { amount: 71281, price: 69000, fee: 2281, paidAt: 1, reference: "TL23456789ABCDEFGHJK", method: "qris" } : null, documents: progress, accepted, works,
-        members: people.map((person) => ({ ...person, you: person._id === you, joinedAt: 1, profile: true })),
+        members: people.map((person) => ({ ...person, you: person.id === you, joinedAt: 1, profile: true })),
       } : null,
     },
     current: { early: false, closesAt: Date.parse("2027-01-04T23:59:59.999+07:00"), uploadsReady, captain, progress, accepted, members },

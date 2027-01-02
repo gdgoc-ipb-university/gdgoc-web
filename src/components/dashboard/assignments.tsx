@@ -35,7 +35,7 @@ function ReviewingAssignments() {
   const reviewing = useQuery(api.assignments.reviewing, {});
   if (!reviewing?.length) return null;
   return <section aria-labelledby="reviewing-title"><div className="app-section-heading"><div><p className="eyebrow">PENILAI</p><h2 id="reviewing-title">Tugas yang kamu nilai</h2></div></div>
-    <div className="dash-card-grid">{reviewing.map((item) => <article className="app-record" key={item._id}>
+    <div className="dash-card-grid">{reviewing.map((item) => <article className="app-record" key={item.id}>
       <div className="app-record-top"><AssignmentStatusBadge status={item.status} />{item.cohort && <AudienceBadge audience={[]} cohort={item.cohort} cohortRoles={item.cohortRoles} />}<span className="app-small">{item.submissionCount} kiriman{item.waiting ? ` · ${item.waiting} menunggu dinilai` : ""}</span></div>
       <h3><Link href={assignmentPath(item)}>{item.title}</Link></h3>
       <div className="app-record-bottom"><Link className="text-button" href={assignmentPath(item)}>Nilai kiriman <Arrow /></Link></div>
@@ -48,7 +48,7 @@ function MyTeams() {
   const teams = useQuery(api.cohorts.myTeams, {});
   if (!teams?.length) return null;
   return <section aria-labelledby="my-team-title"><div className="app-section-heading"><div><p className="eyebrow">TIM</p><h2 id="my-team-title">Tim kamu</h2></div></div>
-    {teams.map((team) => <div className="app-panel dash-my-team" key={team._id}>
+    {teams.map((team) => <div className="app-panel dash-my-team" key={team.id}>
       <div className="dash-team-head"><h3>{team.name}</h3><span className="app-small">{team.cohort}</span></div>
       {team.teammates.length ? <ul className="dash-mentee-list">{team.teammates.map((mate, index) => <li key={index}>{mate.name} <span className="app-small">· {mate.role}</span></li>)}</ul>
         : <p className="app-small">Belum ada rekan setim lain.</p>}
@@ -61,7 +61,7 @@ function MentoredParticipants() {
   const mentoring = useQuery(api.cohorts.mentoring, {});
   if (!mentoring?.length) return null;
   return <section aria-labelledby="mentoring-title"><div className="app-section-heading"><div><p className="eyebrow">MENTOR</p><h2 id="mentoring-title">Peserta yang kamu dampingi</h2></div></div>
-    {mentoring.flatMap((cohort) => cohort.roles.map((role) => <details className="app-panel dash-mentees" key={`${cohort._id}-${role.key}`} open={mentoring.length === 1 && cohort.roles.length === 1}>
+    {mentoring.flatMap((cohort) => cohort.roles.map((role) => <details className="app-panel dash-mentees" key={`${cohort.id}-${role.key}`} open={mentoring.length === 1 && cohort.roles.length === 1}>
       <summary><strong>{role.name}</strong><span>{cohort.name}</span><span className="app-small">{role.participants.length} peserta aktif</span></summary>
       {role.participants.length ? <ul className="dash-mentee-list">{role.participants.map((name, index) => <li key={index}>{name}</li>)}</ul> : <p className="app-small">Belum ada peserta aktif di peran ini.</p>}
     </details>))}
@@ -94,7 +94,7 @@ function MemberAssignments() {
       <StateTabs label="Tugas yang ditampilkan" value={status} onChange={(value) => list.filter("status", value)}
         tabs={memberTaskTabs.map((value) => ({ value, label: memberTaskTabLabels[value], count: data.counts[value] }))} />
       {!data.total ? <div className="app-empty"><PixelSpark /><h3>{memberEmpty[status][0]}</h3><p>{memberEmpty[status][1]}</p></div> : <>
-        <div ref={top} className="dash-card-grid" aria-busy={reloading}>{data.rows.map((item) => <article className="app-record" key={item._id}>
+        <div ref={top} className="dash-card-grid" aria-busy={reloading}>{data.rows.map((item) => <article className="app-record" key={item.id}>
           <div className="app-record-top">{item.kind === "flag" ? <><SolveBadge points={item.points} /><FlagBadge /></> : <SubmissionBadge submittedAt={item.submittedAt} late={item.late} />}<ScoreBadge score={item.score} maxScore={item.maxScore} reviewedAt={item.reviewedAt} stale={item.stale} revisionRequestedAt={item.revisionRequestedAt} />{item.status === "closed" && <AssignmentStatusBadge status="closed" />}</div>
           <h3><Link href={assignmentPath(item)}>{item.title}</Link></h3><p className="dash-summary">{item.summary}</p>
           <div className="app-record-bottom"><DueLabel dueAt={item.dueAt} now={now} open={item.status === "published"} /><Link className="text-button" href={assignmentPath(item)}>{item.kind === "flag" ? (item.submittedAt || item.status !== "published" ? "Lihat" : "Kirim flag") : item.revisionRequestedAt !== null ? "Revisi kiriman" : item.status === "published" ? (item.submittedAt ? "Lihat & perbarui" : "Kerjakan") : "Lihat kiriman"}<Arrow /></Link></div>
@@ -137,7 +137,7 @@ function StaffAssignments({ manage }: { manage: boolean }) {
         ? <ListEmpty title="Tidak ada tugas yang cocok." onReset={list.reset}>Tidak ada judul atau slug tugas yang cocok dengan “{search}”{status !== "all" && ` di tab “${assignmentListFilterLabels[status]}”`}.</ListEmpty>
         : <ListEmpty title={emptyTabs[status][0]}>{emptyTabs[status][1]}</ListEmpty>)
         : <>
-          <div ref={top} className="dash-card-grid" aria-busy={reloading}>{data.rows.map((item) => <article className="app-record" key={item._id}>
+          <div ref={top} className="dash-card-grid" aria-busy={reloading}>{data.rows.map((item) => <article className="app-record" key={item.id}>
             <div className="app-record-top"><AssignmentStatusBadge status={item.status} /><AudienceBadge audience={assignmentAudience(item)} cohort={item.cohort} cohortRoles={item.cohortRoles} />{item.kind === "flag" && <FlagBadge />}<span className="app-small">{item.kind === "flag" ? `${item.solveCount} solve` : <>{item.submissionCount} kiriman{item.lateCount ? ` · ${item.lateCount} terlambat` : ""}{item.submissionCount ? ` · ${item.reviewedCount} dinilai` : ""}</>}</span></div>
             <h3><Link href={assignmentPath(item)}>{item.title}</Link></h3><p className="dash-summary">{item.summary}</p>
             <div className="app-record-bottom"><DueLabel dueAt={item.dueAt} now={now} open={item.status === "published"} /><span className="dash-card-actions"><CopyLinkButton path={assignmentPath(item)} /><Link className="text-button" href={assignmentPath(item)}>{manage ? "Kelola" : "Nilai"}<Arrow /></Link></span></div>
@@ -150,11 +150,6 @@ function StaffAssignments({ manage }: { manage: boolean }) {
 }
 
 type SaveAssignment = (values: AssignmentValues, publish: boolean) => Promise<void>;
-
-/** The form's values as the mutations take them: the cohort is an ID once chosen. */
-function assignmentInput(values: AssignmentValues) {
-  return { ...values, cohortId: values.cohortId as string | null | undefined };
-}
 
 export function AssignmentForm({ initial, onSave, onCancel, creating, assignmentId, solves, tutorial = true }: { initial: AssignmentValues; onSave: SaveAssignment; onCancel: () => void; creating: boolean; assignmentId?: string; solves?: number; tutorial?: boolean }) {
   const [values, setValues] = useState(initial);
@@ -210,9 +205,9 @@ export function AssignmentForm({ initial, onSave, onCancel, creating, assignment
     setErrors((current) => ({ ...current, audience: undefined }));
   }
   // A program task picks a cohort, then its roles: one, several, or all (every role starts ticked).
-  const cohort = cohorts?.find((item) => item._id === values.cohortId);
+  const cohort = cohorts?.find((item) => item.id === values.cohortId);
   function target(cohortId: string | null) {
-    const roles = cohorts?.find((item) => item._id === cohortId)?.roles ?? [];
+    const roles = cohorts?.find((item) => item.id === cohortId)?.roles ?? [];
     setValues((current) => ({ ...current, cohortId, cohortRoles: roles.map((role) => role.key) }));
     setErrors((current) => ({ ...current, audience: undefined, cohortRoles: undefined }));
   }
@@ -265,7 +260,7 @@ export function AssignmentForm({ initial, onSave, onCancel, creating, assignment
         <legend>Untuk siapa <span className="field-required" aria-hidden="true">*</span></legend>
         {cohorts && cohorts.length > 0 && <div className="dash-target-options" role="radiogroup" aria-label="Jenis sasaran">
           <label className="dash-audience-option"><input type="radio" name="target" checked={!values.cohortId} onChange={() => target(null)} />Tag komunitas</label>
-          <label className="dash-audience-option"><input type="radio" name="target" checked={Boolean(values.cohortId)} onChange={() => target(values.cohortId || cohorts[0]._id)} />Peserta program</label>
+          <label className="dash-audience-option"><input type="radio" name="target" checked={Boolean(values.cohortId)} onChange={() => target(values.cohortId || cohorts[0].id)} />Peserta program</label>
         </div>}
         {!values.cohortId ? <>
           <p className="field-hint" id="audience-hint">Hanya member dengan tag komunitas yang dicentang yang bisa melihat dan mengumpulkan tugas ini. Centang ketiganya untuk semua member. Admin dan pemilik selalu bisa melihat semua tugas.</p>
@@ -273,7 +268,7 @@ export function AssignmentForm({ initial, onSave, onCancel, creating, assignment
           {errors.audience && <p className="field-error" id="audience-error">{errors.audience}</p>}
         </> : <>
           <p className="field-hint" id="audience-hint">Hanya peserta aktif dengan peran yang dicentang, mentor peran itu, dan admin yang bisa melihat tugas ini. Centang semua peran untuk seluruh peserta. Tag komunitas tidak dipakai.</p>
-          {cohorts && cohorts.length > 1 && <Select id="cohort" label="Program" value={values.cohortId} onChange={(id) => target(id)} options={cohorts.map((item) => ({ value: item._id as string, label: item.name }))} />}
+          {cohorts && cohorts.length > 1 && <Select id="cohort" label="Program" value={values.cohortId} onChange={(id) => target(id)} options={cohorts.map((item) => ({ value: item.id, label: item.name }))} />}
           {cohort ? <div className="dash-audience-options" role="group" aria-label={`Peran di ${cohort.name}`}>{cohort.roles.map((role, index) => <label className="dash-audience-option" key={role.key}><input ref={index === 0 ? rolesField : undefined} type="checkbox" checked={(values.cohortRoles ?? []).includes(role.key)} onChange={(event) => toggleRole(cohort.roles, role.key, event.target.checked)} aria-invalid={Boolean(errors.cohortRoles)} />{role.name}</label>)}</div>
             : <p className="app-small" role="status">Memuat program…</p>}
           {errors.cohortRoles && <p className="field-error" id="cohortRoles-error">{errors.cohortRoles}</p>}
@@ -328,7 +323,7 @@ export function NewAssignmentPage() {
     <div className="dash-intro"><h1>Buat tugas.</h1><p>Tulis instruksi yang bisa dikerjakan tanpa perlu bertanya lagi, lalu tentukan tenggatnya.</p></div>
     <AssignmentForm creating initial={initial} onCancel={() => router.push("/dashboard/tugas")} onSave={async (values, publish) => {
       // The detail page swaps the ID for the saved slug.
-      const id = await create({ values: assignmentInput(values), publish });
+      const id = await create({ values, publish });
       router.push(`/dashboard/tugas/${id}`);
     }} />
   </>;
@@ -364,8 +359,8 @@ function EditAssignment({ assignment, cohortRoles, flag, tutorial, solves }: { a
     <Breadcrumbs trail={[{ label: "Kelola tugas", href: "/dashboard/tugas" }, { label: assignment.title, href: back }, { label: "Ubah tugas" }]} />
     <div className="dash-intro"><h1>Ubah tugas.</h1><p>Perubahan langsung terlihat oleh member. Mengubah tenggat juga memperbarui tanda terlambat pada kiriman. Member yang dikeluarkan dari sasaran tidak lagi melihat tugas ini, tetapi kirimannya tetap tersimpan.</p></div>
     {/* A server from before tutorials (#970) sends none and would refuse one, so its form leaves the field out. */}
-    <AssignmentForm creating={false} solves={solves} tutorial={tutorial !== undefined} assignmentId={assignment._id} initial={initial} onCancel={() => router.push(back)} onSave={async (values) => {
-      const slug = await update({ id: assignment._id, revision: assignment.revision, values: assignmentInput(values) });
+    <AssignmentForm creating={false} solves={solves} tutorial={tutorial !== undefined} assignmentId={assignment.id} initial={initial} onCancel={() => router.push(back)} onSave={async (values) => {
+      const slug = await update({ id: assignment.id, revision: assignment.revision, values });
       router.push(`/dashboard/tugas/${slug ?? values.slug}`);
     }} />
   </>;

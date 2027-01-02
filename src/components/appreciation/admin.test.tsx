@@ -10,7 +10,7 @@ import { AppreciationReview } from "./admin";
 // The reviewer's note in the rich-text editor (#288), against a fake backend. The stub types plain lines into paragraphs.
 const noteDoc = JSON.stringify({ type: "doc", content: [{ type: "paragraph", content: [{ type: "text", text: "Contoh foto", marks: [{ type: "link", attrs: { href: "https://example.com/contoh" } }] }] }] });
 const base = {
-  _id: "r1", _creationTime: 1, ownerId: "u1", ownerName: "Rania Putri", ownerEmail: "rania@example.com", clientId: "client-id-long-enough",
+  id: "r1", creationTime: 1, ownerId: "u1", ownerName: "Rania Putri", ownerEmail: "rania@example.com", clientId: "client-id-long-enough",
   values: { ...emptyAppreciation, fullName: "Rania Putri", achievement: "Juara 1 UI/UX", eventName: "Kompetisi", level: "Nasional", campus: "IPB University", story: "Cerita." },
   status: "reviewing", revision: 4, updatedAt: 1, submittedAt: 1, handlerName: null,
 };

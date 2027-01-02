@@ -16,11 +16,11 @@ const works = {
 };
 const earlier = { version: 1, receipt: "KRAAAAAAAAAA", submittedAt: at("2027-01-02T10:00:00+07:00"), submittedBy: "Rania Putri", draftRevision: 0, links: works.links, files: [file("proposal", "proposal-lama.pdf"), ...works.files.slice(1)] };
 const handed = {
-  _id: "t1", name: "Tim Hujan", code: "ABC234", track: "software", trackName: "Software Development",
+  id: "t1", name: "Tim Hujan", code: "ABC234", track: "software", trackName: "Software Development",
   final: { version: 2, receipt: "KR23456789AB", submittedAt: at("2027-01-04T21:30:00+07:00"), submittedBy: "Rania Putri", draftRevision: 0, ...works }, history: [earlier],
 };
 const once = {
-  _id: "t2", name: "Tim Pelangi", code: "XYZ789", track: "software", trackName: "Software Development",
+  id: "t2", name: "Tim Pelangi", code: "XYZ789", track: "software", trackName: "Software Development",
   final: { ...earlier, receipt: "KRCCCCCCCCCC", submittedAt: at("2026-12-22T09:00:00+07:00"), submittedBy: "Dimas Pratama" }, history: [],
 };
 type Team = Omit<typeof once, "history"> & { history: (typeof earlier)[] };
@@ -118,7 +118,7 @@ describe("Tech League works for staff", () => {
   });
 
   it("finds a team by name or code and by category in the URL, keeping the Karya tab, and clears both when nothing matches (#685)", async () => {
-    rows = [handed, once, { ...once, _id: "t3", name: "Tim Senja", code: "UIX123", track: "uiux", trackName: "UI/UX Design" }];
+    rows = [handed, once, { ...once, id: "t3", name: "Tim Senja", code: "UIX123", track: "uiux", trackName: "UI/UX Design" }];
     render(<LeagueWorks />);
     const names = () => [...document.querySelectorAll(".dash-league-works > li strong")].map((name) => name.textContent);
     fireEvent.change(screen.getByRole("searchbox", { name: "Cari nama tim atau kode" }), { target: { value: "xyz7" } });
@@ -145,7 +145,7 @@ describe("Tech League works for staff", () => {
   });
 
   it("asks the server for one page at a time, and follows it back from a page past the end (#787)", () => {
-    rows = Array.from({ length: 30 }, (_, index) => ({ ...once, _id: `t${index}`, name: `Tim ${index + 1}`, code: `KODE${index}` }));
+    rows = Array.from({ length: 30 }, (_, index) => ({ ...once, id: `t${index}`, name: `Tim ${index + 1}`, code: `KODE${index}` }));
     open("/dashboard/tech-league?tab=karya&page=9");
     const { container } = render(<LeagueWorks />);
     expect(asked[0]).toEqual({ search: "", track: "all", page: 9, pageSize: 25 });

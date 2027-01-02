@@ -12,9 +12,9 @@ type Entry = Board["entries"][number];
 type HiddenEntry = Board["hiddenEntries"][number];
 type Role = "owner" | "member";
 const entry = (id: string, rank: number, name: string, score: number, extra: Partial<Entry> = {}): Entry =>
-  ({ id, _id: id, rank, name, score, achievedAt: at, hidden: false, you: false, canHide: false, ...extra });
+  ({ id, rank, name, score, achievedAt: at, hidden: false, you: false, canHide: false, ...extra });
 const hiddenEntry = (id: string, name: string, score: number, extra: Partial<HiddenEntry> = {}): HiddenEntry => ({
-  id, _id: id, rank: null, name, score, achievedAt: at, hidden: true, you: false,
+  id, rank: null, name, score, achievedAt: at, hidden: true, you: false,
   hiddenAt: at + 3_600_000, hiddenBy: "Aldio L.", hiddenByRole: "owner", inactive: false, canRestore: true, ...extra,
 });
 const board = (entries: Entry[], extra: Partial<Board> = {}): Board =>

@@ -12,7 +12,7 @@ import { RichTextEditor } from "./rich-text-editor";
 import { FileLink } from "./shared";
 
 type FileId = string;
-export type SubmissionFile = { _id: FileId; name: string; size: number; attached: boolean; url: string | null };
+export type SubmissionFile = { id: FileId; name: string; size: number; attached: boolean; url: string | null };
 export type UploadOptions = { onProgress: (fraction: number) => void; signal: AbortSignal };
 export type SubmissionActions = {
   upload: (file: File, options: UploadOptions) => Promise<{ fileId: FileId } | { error: string }>;
@@ -37,7 +37,7 @@ export function SubmissionForm({ submission, files, dueAt, now, actions, optimiz
   // `seed` feeds the editor when it mounts; bumping its version reloads the editor content.
   const [seed, setSeed] = useState(() => ({ version: 0, doc: startingDoc(submission) }));
   const [doc, setDoc] = useState(seed.doc);
-  const [selected, setSelected] = useState<FileId[]>(() => files.map((file) => file._id));
+  const [selected, setSelected] = useState<FileId[]>(() => files.map((file) => file.id));
   const [base, setBase] = useState(submission?.revision ?? 0);
   const [uploads, setUploads] = useState<Upload[]>([]);
   const [error, setError] = useState("");
@@ -47,7 +47,7 @@ export function SubmissionForm({ submission, files, dueAt, now, actions, optimiz
   const [savings, setSavings] = useState<Record<string, number>>({});
   const focusEditor = useRef<(() => void) | null>(null);
   const uploading = uploads.some((upload) => !upload.error);
-  const shown = selected.map((id) => files.find((file) => file._id === id)).filter((file): file is SubmissionFile => Boolean(file));
+  const shown = selected.map((id) => files.find((file) => file.id === id)).filter((file): file is SubmissionFile => Boolean(file));
   const room = maxSubmissionFiles - selected.length - uploads.filter((upload) => !upload.error).length;
   const changedElsewhere = (submission?.revision ?? 0) !== base;
   const passed = dueAt != null && now > dueAt;
@@ -88,10 +88,10 @@ export function SubmissionForm({ submission, files, dueAt, now, actions, optimiz
 
   async function removeFile(file: SubmissionFile) {
     setError(""); setDone("");
-    setSelected((current) => current.filter((id) => id !== file._id));
+    setSelected((current) => current.filter((id) => id !== file.id));
     // Files already in the submission are replaced when the form is sent.
     if (!file.attached) {
-      try { await actions.removeFile(file._id); } catch (cause) { setError(readableError(cause)); }
+      try { await actions.removeFile(file.id); } catch (cause) { setError(readableError(cause)); }
     }
   }
 
@@ -114,7 +114,7 @@ export function SubmissionForm({ submission, files, dueAt, now, actions, optimiz
     const next = startingDoc(submission);
     setSeed((current) => ({ version: current.version + 1, doc: next }));
     setDoc(next);
-    setSelected(files.filter((file) => file.attached).map((file) => file._id));
+    setSelected(files.filter((file) => file.attached).map((file) => file.id));
     setBase(submission?.revision ?? 0);
     setError(""); setDone("");
   }
@@ -136,9 +136,9 @@ export function SubmissionForm({ submission, files, dueAt, now, actions, optimiz
         <FileDropzone room={room} disabled={busy} describedBy="files-hint" onFiles={(list) => void addFiles(list)} />
         <p className="field-hint" id="files-hint">PDF, PNG, JPG, WebP, TXT, ZIP, DOCX, PPTX, atau XLSX. Gambar (hingga 25 MB) otomatis dikecilkan ke WebP dan metadatanya dihapus; PDF, dokumen Office, dan ZIP sudah terkompresi sehingga diunggah apa adanya. File yang diunggah baru terkirim setelah kamu menekan {submission ? "Kirim ulang" : "Kirim tugas"}.</p>
         {(shown.length > 0 || uploads.length > 0) && <ul className="dash-file-list dash-upload-list" aria-labelledby="files-label">
-          {shown.map((file) => <li key={file._id}>
+          {shown.map((file) => <li key={file.id}>
             <PixelIcon name={fileIcon(file.name)} size={20} className="dash-file-type" />
-            <div className="dash-file-main"><FileLink file={file} />{(savings[file._id] || !file.attached) && <span className="dash-file-notes">{savings[file._id] && <small className="dash-file-saved">WebP · hemat {Math.round((1 - file.size / savings[file._id]) * 100)}% dari {fileSizeLabel(savings[file._id])}</small>}{!file.attached && <small className="dash-file-pending">Belum dikirim</small>}</span>}</div>
+            <div className="dash-file-main"><FileLink file={file} />{(savings[file.id] || !file.attached) && <span className="dash-file-notes">{savings[file.id] && <small className="dash-file-saved">WebP · hemat {Math.round((1 - file.size / savings[file.id]) * 100)}% dari {fileSizeLabel(savings[file.id])}</small>}{!file.attached && <small className="dash-file-pending">Belum dikirim</small>}</span>}</div>
             <button type="button" className="dash-icon-button" onClick={() => void removeFile(file)} aria-label={`Hapus ${file.name}`} title="Hapus"><PixelIcon name="trash" size={18} /></button>
           </li>)}
           {uploads.map((upload) => {

@@ -11,7 +11,7 @@ import { keysFor } from "./viewer.testing";
 // Task instructions, review feedback and revision notes in the rich-text editor (#288), against a fake backend. The stub
 // types plain lines into paragraphs.
 const plainTask = {
-  _id: "a1", _creationTime: 1, title: "Landing page", slug: "landing-page", description: "Langkah 1\nLangkah 2", dueAt: Date.parse("2026-11-20T23:59:00+07:00"),
+  id: "a1", creationTime: 1, title: "Landing page", slug: "landing-page", description: "Langkah 1\nLangkah 2", dueAt: Date.parse("2026-11-20T23:59:00+07:00"),
   status: "published", revision: 3, createdBy: "me", createdAt: 1, updatedAt: 1, audience: ["member"], maxScore: 100,
 };
 const richDoc = { type: "doc", content: [
@@ -43,7 +43,7 @@ vi.mock("@/lib/backend/hooks", () => ({
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn(), replace: vi.fn() }), usePathname: () => "/dashboard/tugas/landing-page", useSearchParams: () => new URLSearchParams() }));
 vi.mock("./rich-text-editor", async () => ({ RichTextEditor: (await import("./rich-text-editor.stub")).RichTextEditorStub }));
 
-const viewer: DashboardViewer = { id: "me" as DashboardViewer["id"], name: "Saya", email: "me@example.com", role: "member", active: true, onboarded: true, permissions: keysFor("admin"), roles: ["Admin"], memberType: null, division: null, tagConfirmed: false, campus: "", studyProgram: "", instagram: "", doorHelper: false, photo: null, photoUploaded: false };
+const viewer: DashboardViewer = { id: "me", name: "Saya", email: "me@example.com", role: "member", active: true, onboarded: true, permissions: keysFor("admin"), roles: ["Admin"], memberType: null, division: null, tagConfirmed: false, campus: "", studyProgram: "", instagram: "", doorHelper: false, photo: null, photoUploaded: false };
 const show = (page: React.ReactNode) => render(<ViewerContext.Provider value={viewer}>{page}</ViewerContext.Provider>);
 const instructions = () => screen.getByRole("textbox", { name: /Instruksi/ }) as HTMLTextAreaElement;
 const sent = (mock: typeof create | typeof update) => (mock.mock.calls[0] as unknown as [{ values: Record<string, string | undefined> }])[0].values;
@@ -127,7 +127,7 @@ describe("the task's reviewers (#683)", () => {
 
 describe("review feedback and revision notes (#288)", () => {
   const reviewed = { score: 80, breakdown: null, reviewedAt: Date.parse("2026-11-12T10:00:00+07:00"), reviewerName: "Aldi Pratama", stale: false, revisionRequestedAt: null };
-  const row = (fields: object) => ({ _id: "s1", name: "Rania Putri", email: "rania@example.com", campus: "IPB University", submittedAt: Date.parse("2026-11-11T10:00:00+07:00"), late: false, revision: 1, answer: "Selesai", answerDoc: null, files: [], ...reviewed, ...fields });
+  const row = (fields: object) => ({ id: "s1", name: "Rania Putri", email: "rania@example.com", campus: "IPB University", submittedAt: Date.parse("2026-11-11T10:00:00+07:00"), late: false, revision: 1, answer: "Selesai", answerDoc: null, files: [], ...reviewed, ...fields });
   const feedback = () => screen.getByRole("textbox", { name: "Umpan balik untuk member" }) as HTMLTextAreaElement;
   const linkDoc = JSON.stringify({ type: "doc", content: [{ type: "paragraph", content: [{ type: "text", text: "Lihat contoh", marks: [{ type: "link", attrs: { href: "https://example.com/contoh" } }] }] }] });
 
@@ -163,7 +163,7 @@ describe("review feedback and revision notes (#288)", () => {
   });
 
   it("shows the member rich feedback with clickable links, and older feedback exactly as before", () => {
-    const member = (fields: object) => ({ ...staffDetail(plainTask), canManage: false, canReview: false, submission: { _id: "s1", answer: "Selesai", answerDoc: null, revision: 1, submittedAt: Date.parse("2026-11-11T10:00:00+07:00"), late: false, ...reviewed, ...fields } });
+    const member = (fields: object) => ({ ...staffDetail(plainTask), canManage: false, canReview: false, submission: { id: "s1", answer: "Selesai", answerDoc: null, revision: 1, submittedAt: Date.parse("2026-11-11T10:00:00+07:00"), late: false, ...reviewed, ...fields } });
     detail = member({ feedback: "Lihat contoh", feedbackDoc: linkDoc });
     const { container } = show(<AssignmentDetail id="landing-page" />);
     expect(container.querySelector(".dash-feedback")?.className).toBe("rich-text dash-feedback");

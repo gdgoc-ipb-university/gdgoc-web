@@ -5,7 +5,8 @@
  * paper or ink.
  */
 .card-stage-frame { container: card-stage / inline-size; }
-.card-stage { --card-h: clamp(340px, 100svh - 480px, 520px); --strap: 124px; --dock: 88px;
+/* `--strap`, from the top edge to the card, follows the card so the strap always shows its whole "GDGOC IPB". */
+.card-stage { --card-h: clamp(340px, 100svh - 504px, 520px); --strap: calc(var(--card-h) * .49); --dock: 88px;
   display: grid; grid-template: "intro" auto "stage" auto / minmax(0, 1fr); }
 .card-stage .dash-intro { grid-area: intro; margin-bottom: 24px; }
 .card-stage-backdrop { grid-area: stage; position: relative; overflow: hidden; border: 1px solid var(--ink); background-color: var(--google-blue);
@@ -39,12 +40,12 @@
 .card-stage[data-blocked="true"] .card-stage-dock { position: static; }
 
 @container card-stage (min-width: 560px) {
-  .card-stage { --card-h: clamp(400px, 100svh - 580px, 560px); --strap: 172px; --dock: 104px; }
+  .card-stage { --card-h: clamp(400px, 100svh - 604px, 540px); --dock: 104px; }
   .card-stage[data-blocked="true"] { --dock: 220px; }
 }
 /* Wide: one scene, the heading and the actions at the left and the card hanging right of the middle. */
 @container card-stage (min-width: 860px) {
-  .card-stage, .card-stage[data-blocked="true"] { --card-h: clamp(440px, 100svh - 380px, 540px); --strap: 226px; --dock: 54px; min-height: calc(var(--strap) + var(--card-h) + var(--dock)); grid-template: "intro stage" 1fr "dock stage" 1fr / minmax(0, 5fr) minmax(0, 6fr); }
+  .card-stage, .card-stage[data-blocked="true"] { --card-h: clamp(440px, 100svh - 400px, 540px); --dock: 54px; min-height: calc(var(--strap) + var(--card-h) + var(--dock)); grid-template: "intro stage" 1fr "dock stage" 1fr / minmax(0, 5fr) minmax(0, 6fr); }
   .card-stage-backdrop { grid-area: 1 / 1 / -1 / -1; }
   .card-stage .dash-intro { z-index: 1; align-self: end; margin: 0; padding-left: 48px; }
   .card-stage .dash-intro .eyebrow { display: table; padding: 4px 9px; color: #fff; background: var(--ink); }

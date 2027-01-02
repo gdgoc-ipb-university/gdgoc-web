@@ -8,7 +8,7 @@ import { pageOf } from "@/lib/list-params";
 import { parseRichDoc } from "@/lib/rich-text";
 import { TechSupportPage } from "./tech-support";
 
-// The Tech Support pages against a fake Convex.
+// The Tech Support pages against a fake backend.
 const at = (value: string) => Date.parse(`${value}+07:00`);
 const mine = [
   { _id: "r2", competition: "Gemastik 2026", competitionUrl: "https://gemastik.kemdikbud.go.id", deadline: "2099-11-20", participation: "team", teamName: "Tim Dino", helpKinds: ["Ideasi", "Review pitch deck"], progress: "Prototipe.", status: "matched", whatsapp: null, discord: null, mentorName: "Dika Aprilio Wibowo", submittedAt: at("2026-10-28T10:00:00"), updatedAt: 0 },
@@ -17,7 +17,7 @@ const mine = [
 const queries: Record<string, unknown> = { "techSupport:mine": mine };
 type Request = (typeof mine)[number] & { whatsapp: string | null; discord: string | null };
 // `techSupport:mine` is the member's requests, newest first; the server's page (#787) is cut from them, with the open
-// count and the newest contact. Each set of arguments gives the same object, as Convex does.
+// count and the newest contact. Each set of arguments gives the same object, as the query cache does.
 const pages = new WeakMap<object, Map<string, unknown>>();
 const asked: { page: number; pageSize: number }[] = [];
 function minePage(list: Request[], args: (typeof asked)[number]) {
@@ -34,7 +34,7 @@ function minePage(list: Request[], args: (typeof asked)[number]) {
   return cache.get(key);
 }
 const mutations: Record<string, ReturnType<typeof vi.fn>> = { "techSupport:submit": vi.fn(async () => "r3") };
-vi.mock("convex/react", () => ({
+vi.mock("@/lib/backend/hooks", () => ({
   useQuery: (ref: FunctionReference<"query">, args: "skip" | (typeof asked)[number]) => {
     if (args === "skip") return undefined;
     const name = getFunctionName(ref), result = queries[name];

@@ -9,7 +9,7 @@ import { TechSupportQueue } from "./tech-support-queue";
 import { ViewerContext, type DashboardViewer } from "./viewer";
 import { keysFor } from "./viewer.testing";
 
-// The handlers' queue against a fake Convex, on Thursday 5 Nov 2026 at 10.00 WIB.
+// The handlers' queue against a fake backend, on Thursday 5 Nov 2026 at 10.00 WIB.
 const at = (value: string) => Date.parse(`${value}+07:00`);
 const now = at("2026-11-05T10:00:00");
 const member = { name: "Rania Putri", email: "rania@example.com", campus: "IPB University", memberType: "member", division: null };
@@ -28,7 +28,7 @@ const requests = [
 ];
 const kpis = { facilitated: 1, teams: 1, byStatus: { new: 2, matched: 1, inProgress: 0, closed: 1 } };
 
-// A fake queue that pages as the server does; the same arguments give the same object, as Convex's cache does.
+// A fake queue that pages as the server does; the same arguments give the same object, as the query cache does.
 const results = new Map<string, unknown>();
 function queue(args: Record<string, unknown>) {
   const key = JSON.stringify(args);
@@ -47,7 +47,7 @@ function queue(args: Record<string, unknown>) {
   return results.get(key);
 }
 const mutations: Record<string, ReturnType<typeof vi.fn>> = { "techSupport:handle": vi.fn(async () => null) };
-vi.mock("convex/react", () => ({
+vi.mock("@/lib/backend/hooks", () => ({
   useQuery: (ref: FunctionReference<"query">, args: Record<string, unknown> | "skip") => args === "skip" ? undefined : getFunctionName(ref) === "techSupport:queue" ? queue(args) : undefined,
   useMutation: (ref: FunctionReference<"mutation">) => mutations[getFunctionName(ref)] ?? vi.fn(async () => null),
 }));

@@ -25,7 +25,7 @@ const row = (item: Sent) => ({
   score: item.reviewedAt ? 80 : null, breakdown: null, feedback: item.reviewedAt ? "Rapi." : null, feedbackDoc: null, reviewerName: item.reviewedAt ? "Aldi" : null,
   stale: false,
 });
-// The same arguments give the same object, as Convex's cache does.
+// The same arguments give the same object, as the query cache does.
 const results = new Map<string, unknown>();
 function submissions(args: { search: string; review: SubmissionFilter; page: number; pageSize: number }) {
   const key = JSON.stringify(args);
@@ -43,18 +43,18 @@ const task = {
   status: "published", revision: 3, createdBy: "me", createdAt: 1, updatedAt: 1, audience: ["member"], maxScore: 100,
 };
 const detail = { assignment: task, canManage: true, canReview: true, cohort: null, reviewers: [], flag: null, submission: null, files: [] };
-// A saved review moves the submission on the server; the fake then wakes the list, as a Convex subscription would.
+// A saved review moves the submission on the server; the fake then wakes the list, as the refresh after a write does.
 const review = vi.fn(async ({ submissionId }: { submissionId: string }) => {
   sent = sent.map((item) => item._id === submissionId ? { ...item, reviewedAt: start + 5 * day } : item);
   results.clear();
   window.dispatchEvent(new Event("test:url"));
   return null;
 });
-vi.mock("convex/react", () => ({
+vi.mock("@/lib/backend/hooks", () => ({
   useQuery: (ref: FunctionReference<"query">, args: Parameters<typeof submissions>[0] | "skip") => args === "skip" ? undefined
     : getFunctionName(ref) === "assignments:get" ? detail : getFunctionName(ref) === "assignments:submissions" ? submissions(args) : undefined,
   useMutation: (ref: FunctionReference<"mutation">) => getFunctionName(ref) === "assignments:review" ? review : vi.fn(async () => null),
-  useConvex: () => ({}),
+  useBackend: () => ({}),
 }));
 // Next updates `useSearchParams` after pushState and replaceState; the fake does the same with an event.
 vi.mock("next/navigation", () => ({

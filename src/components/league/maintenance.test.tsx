@@ -5,7 +5,7 @@ import { getFunctionName, type FunctionReference } from "convex/server";
 import { LeagueMaintenance, LeagueMaintenanceNotice } from "./maintenance";
 
 const queries: Record<string, unknown> = {};
-vi.mock("convex/react", () => ({ useQuery: (ref: FunctionReference<"query">) => queries[getFunctionName(ref)] }));
+vi.mock("@/lib/backend/hooks", () => ({ useQuery: (ref: FunctionReference<"query">) => queries[getFunctionName(ref)] }));
 
 const until = Date.parse("2026-12-08T03:00:00+07:00");
 

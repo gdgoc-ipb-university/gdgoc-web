@@ -10,7 +10,7 @@ import { ProgramRoster, ProgramsPage } from "./program";
 import { ViewerContext, type DashboardViewer } from "./viewer";
 import { keysFor, roleFor, type TestViewer } from "./viewer.testing";
 
-// The roster and its import against a fake Convex that serves one Catalyst cohort, its participants a page at a time.
+// The roster and its import against a fake backend that serves one Catalyst cohort, its participants a page at a time.
 const cohort = { _id: "c1", slug: "catalyst-2026", name: "GDGoC Catalyst 2026/27", status: "setup", roles: catalystCohort.roles };
 const row = (id: string, email: string, name: string, role: string, extra: object = {}) =>
   ({ _id: id, email, name, role, status: "active", ownerId: null, claimedAt: null, teamId: null, importedAt: Date.UTC(2026, 10, 27), fullName: null, campus: null, ...extra });
@@ -40,7 +40,7 @@ function teamList(args: { page: number; pageSize: number }) {
   }
   return results.get(key);
 }
-// The same arguments give the same object, as Convex's cache does.
+// The same arguments give the same object, as the query cache does.
 const results = new Map<string, unknown>();
 function participants(args: Record<string, unknown>) {
   const key = JSON.stringify(args);
@@ -66,14 +66,14 @@ const importEnrolments = vi.fn(async (args: { rows: unknown[] }) => ({ added: ar
 const setMentor = vi.fn(async () => null);
 const setTeam = vi.fn(async () => null);
 const deleteTeam = vi.fn(async () => null);
-vi.mock("convex/react", () => ({
+vi.mock("@/lib/backend/hooks", () => ({
   useQuery: (ref: FunctionReference<"query">, args: Record<string, unknown> | "skip") => args === "skip" ? undefined
     : getFunctionName(ref) === "cohorts:participants" ? participants(args)
     : getFunctionName(ref) === "cohorts:teamList" ? teamList(args as { page: number; pageSize: number })
     : getFunctionName(ref) === "cohorts:mentorOptions" ? mentorOptions[String(args.role)]
     : ({ "cohorts:roster": roster, "cohorts:importRoster": importRoster, "cohorts:list": programs } as Record<string, unknown>)[getFunctionName(ref)],
   useMutation: (ref: FunctionReference<"mutation">) => ({ "cohorts:importEnrolments": importEnrolments, "cohorts:setMentor": setMentor, "cohorts:setTeam": setTeam, "cohorts:deleteTeam": deleteTeam } as Record<string, unknown>)[getFunctionName(ref)] ?? vi.fn(async () => null),
-  useConvex: () => ({ query: exportBevy }),
+  useBackend: () => ({ query: exportBevy }),
 }));
 const exportBevy = vi.fn(async () => [{ email: "budi@gmail.com", name: "Budi Santoso" }, { email: "citra@gmail.com", name: "Citra" }]);
 // Next updates `useSearchParams` after pushState and replaceState; the fake does the same with an event.

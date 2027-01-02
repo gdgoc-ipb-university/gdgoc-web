@@ -7,14 +7,14 @@ import { pesertaHref, pesertaSectionAt } from "@/lib/league-peserta";
 import { techLeague } from "@/lib/tech-league";
 import { PesertaRegistration, PesertaShell, PesertaStatus } from "./peserta";
 
-// Dashboard Peserta's shell (#512) against a fake Convex and router, on 7 December 2026.
+// Dashboard Peserta's shell (#512) against a fake backend and router, on 7 December 2026.
 let signedIn = true;
 let pathname = "/league/peserta";
 const router = { replace: vi.fn(), push: vi.fn() };
 const queries: Record<string, unknown> = {};
 vi.mock("next/navigation", () => ({ usePathname: () => pathname, useRouter: () => router }));
-vi.mock("convex/react", () => ({
-  useConvexAuth: () => ({ isLoading: false, isAuthenticated: signedIn }),
+vi.mock("@/lib/backend/hooks", () => ({
+  useBackendAuth: () => ({ isLoading: false, isAuthenticated: signedIn }),
   useQuery: (ref: FunctionReference<"query">, args: unknown) => args === "skip" ? undefined : queries[getFunctionName(ref)],
   useMutation: () => vi.fn(async () => null),
 }));

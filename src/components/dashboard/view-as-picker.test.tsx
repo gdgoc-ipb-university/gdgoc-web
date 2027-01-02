@@ -2,13 +2,13 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import axe from "axe-core";
-import { ConvexError } from "convex/values";
+import { apiError } from "@/lib/backend/api-error.stub";
 import { getFunctionName, type FunctionReference } from "convex/server";
 import { ViewAsButton, ViewAsDialog } from "./view-as-picker";
 import { ViewerContext, type DashboardViewer } from "./viewer";
 import { keysFor } from "./viewer.testing";
 
-// Starting "Lihat sebagai" (#805) against a fake Convex: the picker, the member's and role's buttons, and the reason.
+// Starting "Lihat sebagai" (#805) against a fake backend: the picker, the member's and role's buttons, and the reason.
 const rania = { ownerId: "u1", name: "Rania Putri", email: "rania@example.com", kind: "member", refusal: null };
 const bima = { ownerId: "u2", name: "Bima Siswa", email: "bima@example.com", kind: "participant", refusal: null };
 const admin = { ownerId: "u3", name: "Raka Admin", email: "raka@example.com", kind: "member", refusal: "Kamu tidak bisa melihat sebagai Raka Admin: ia memegang izin yang tidak kamu pegang: “Kelola anggota”." };
@@ -18,11 +18,11 @@ const roles = [
   { roleId: "r2", name: "Humas Tech League", keys: 2, refusal: null },
 ];
 const mocks = vi.hoisted(() => ({ searched: [] as string[], results: new Map<string, unknown>(), start: vi.fn(), view: null as unknown }));
-vi.mock("convex/react", () => ({
+vi.mock("@/lib/backend/hooks", () => ({
   useQuery: (ref: FunctionReference<"query">, args: unknown) => {
     if (args === "skip") return undefined;
     const name = getFunctionName(ref);
-    // The same result for the same search, as Convex gives it.
+    // The same result for the same search, as the query cache gives it.
     if (name === "viewAs:targets") {
       const { search } = args as { search: string };
       if (!mocks.results.has(search)) { mocks.searched.push(search); mocks.results.set(search, [rania, bima, admin].filter((row) => row.name.toLowerCase().includes(search.toLowerCase()))); }
@@ -116,7 +116,7 @@ describe("the picker (#805)", () => {
     ]);
     await user.click(within(options).getByRole("button", { name: /Humas Tech League/ }));
     within(dialog()).getByText(/persis seperti pemegang peran Humas Tech League/);
-    mocks.start = vi.fn(async () => { throw new ConvexError({ code: "FORBIDDEN", message: "Peran ini baru saja diubah." }); });
+    mocks.start = vi.fn(async () => { throw apiError({ code: "FORBIDDEN", message: "Peran ini baru saja diubah." }); });
     await user.type(within(dialog()).getByRole("textbox", { name: "Alasan" }), "Cek menu Tech League untuk humas");
     await user.click(within(dialog()).getByRole("button", { name: "Mulai melihat" }));
     expect((await within(dialog()).findByRole("alert")).textContent).toBe("Peran ini baru saja diubah.");

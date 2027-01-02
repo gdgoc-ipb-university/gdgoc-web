@@ -2,16 +2,16 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import axe from "axe-core";
-import { ConvexError } from "convex/values";
+import { apiError } from "@/lib/backend/api-error.stub";
 import { getFunctionName, type FunctionReference } from "convex/server";
 import { LeagueRegistration } from "./daftar";
 import { ParticipantProfileForm } from "./profile";
 
-// The participant profile (#458) and the Daftar states around it, against a fake Convex.
+// The participant profile (#458) and the Daftar states around it, against a fake backend.
 const saveProfile = vi.fn<(values: unknown) => Promise<null>>(async () => null);
 const queries: Record<string, unknown> = {};
-vi.mock("convex/react", () => ({
-  useConvexAuth: () => ({ isLoading: false, isAuthenticated: true }),
+vi.mock("@/lib/backend/hooks", () => ({
+  useBackendAuth: () => ({ isLoading: false, isAuthenticated: true }),
   useQuery: (ref: FunctionReference<"query">, args: unknown) => args === "skip" ? undefined : queries[getFunctionName(ref)],
   useMutation: (ref: FunctionReference<"mutation">) => getFunctionName(ref) === "league:saveProfile" ? saveProfile : vi.fn(async () => null),
 }));
@@ -62,7 +62,7 @@ describe("participant profile form", () => {
   });
 
   it("marks the fields the server refused", async () => {
-    saveProfile.mockRejectedValueOnce(new ConvexError({ code: "VALIDATION", message: "Periksa isian yang ditandai, lalu simpan lagi.", fields: { fullName: "Maksimal 120 karakter." } }));
+    saveProfile.mockRejectedValueOnce(apiError({ code: "VALIDATION", message: "Periksa isian yang ditandai, lalu simpan lagi.", fields: { fullName: "Maksimal 120 karakter." } }));
     render(<ParticipantProfileForm initial={member} submitLabel="Simpan profil" />);
     await userEvent.click(screen.getByRole("button", { name: "Simpan profil" }));
     expect(screen.getByRole("alert").textContent).toContain("Periksa isian yang ditandai");

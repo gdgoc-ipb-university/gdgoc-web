@@ -6,7 +6,7 @@ import { documentProgress, type DocumentReview } from "@/lib/league-document";
 import { PesertaShell, PesertaStatus } from "./peserta";
 import { PesertaDocuments } from "./peserta-sections";
 
-// Dokumen on Dashboard Peserta (#520) against a fake Convex: every state of the section, for the captain and a teammate.
+// Dokumen on Dashboard Peserta (#520) against a fake backend: every state of the section, for the captain and a teammate.
 const queries: Record<string, unknown> = {};
 const calls: [string, unknown][] = [];
 const answers: Record<string, (args: never) => unknown> = {};
@@ -17,8 +17,8 @@ const call = (ref: FunctionReference<"mutation" | "action">) => async (args: unk
 };
 let pathname = "/league/peserta/dokumen";
 vi.mock("next/navigation", () => ({ usePathname: () => pathname, useRouter: () => ({ replace: vi.fn(), push: vi.fn() }) }));
-vi.mock("convex/react", () => ({
-  useConvexAuth: () => ({ isLoading: false, isAuthenticated: true }),
+vi.mock("@/lib/backend/hooks", () => ({
+  useBackendAuth: () => ({ isLoading: false, isAuthenticated: true }),
   useQuery: (ref: FunctionReference<"query">, args: unknown) => args === "skip" ? undefined : queries[getFunctionName(ref)],
   useMutation: (ref: FunctionReference<"mutation">) => call(ref),
   useAction: (ref: FunctionReference<"action">) => call(ref),

@@ -10,8 +10,8 @@ import { PesertaFrame } from "./league/peserta-frame";
 
 /** "Lihat sebagai" in the browser (#804): the bar, the dimmed write controls, and the notice when a view ends. */
 const mocks = vi.hoisted(() => ({ view: null as unknown, stop: vi.fn(), linkSocial: vi.fn() }));
-vi.mock("convex/react", () => ({
-  useConvexAuth: () => ({ isLoading: false, isAuthenticated: true }),
+vi.mock("@/lib/backend/hooks", () => ({
+  useBackendAuth: () => ({ isLoading: false, isAuthenticated: true }),
   useQuery: (query: FunctionReference<"query">, args: unknown) => args === "skip" ? undefined
     : ({ "viewAs:current": mocks.view, "discord:mine": { configured: true, serverUrl: null, link: null }, "auth:viewer": { email: "rania@example.com" } })[getFunctionName(query)],
   useMutation: () => (...args: unknown[]) => mocks.stop(...args),
@@ -193,7 +193,7 @@ describe("write controls during a view (#804)", () => {
     expect(screen.getByRole("status").textContent).toBe("Selesai melihat sebagai Rania Putri karena waktunya habis. Ini akunmu lagi.");
   });
 
-  it("include linking Discord, which goes around Convex and would link the viewer's own account", async () => {
+  it("include linking Discord, which goes around the backend hooks and would link the viewer's own account", async () => {
     const user = userEvent.setup();
     mocks.view = member;
     render(<ViewAsLayer><DiscordPanel /></ViewAsLayer>);

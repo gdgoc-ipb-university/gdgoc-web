@@ -19,7 +19,7 @@ const member: Member = {
   discordRoleSync: { configured: true, problem: null },
 };
 const mocks = vi.hoisted(() => ({ member: null as unknown, correct: vi.fn(), resync: vi.fn() }));
-vi.mock("convex/react", () => ({
+vi.mock("@/lib/backend/hooks", () => ({
   useQuery: (query: FunctionReference<"query">) => getFunctionName(query) === "dashboard:member" ? mocks.member : undefined,
   useMutation: (mutation: FunctionReference<"mutation">) => ({ "dashboard:correctProfile": mocks.correct, "discordRoles:resync": mocks.resync })[getFunctionName(mutation)] ?? vi.fn(async () => null),
   usePaginatedQuery: () => ({ status: "Exhausted", results: [], loadMore: vi.fn() }),

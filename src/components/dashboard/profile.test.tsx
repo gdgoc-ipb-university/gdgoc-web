@@ -13,7 +13,7 @@ const profile: Doc<"memberProfiles"> = {
   institutionKind: "campus", instagram: "rania.putri", nextStep: 6, revision: 6, updatedAt: 1, completedAt: 1, memberType: "member",
 };
 const mocks = vi.hoisted(() => ({ profile: null as unknown, updateProfile: vi.fn() }));
-vi.mock("convex/react", () => ({
+vi.mock("@/lib/backend/hooks", () => ({
   useQuery: (query: FunctionReference<"query">) => getFunctionName(query) === "members:profile" ? mocks.profile : [],
   useMutation: (mutation: FunctionReference<"mutation">) => getFunctionName(mutation) === "members:updateProfile" ? mocks.updateProfile : vi.fn(async () => null),
 }));

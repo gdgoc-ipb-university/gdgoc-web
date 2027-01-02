@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import axe from "axe-core";
-import { ConvexError } from "convex/values";
+import { apiError } from "@/lib/backend/api-error.stub";
 import { MemberPicker } from "./member-picker";
 
 // The one member picker (#683) against a fake answer from one of the `*Options` queries.
@@ -51,7 +51,7 @@ describe("MemberPicker", () => {
   });
 
   it("keeps the pick and shows the server's refusal on the field", async () => {
-    const onAdd = vi.fn(async () => { throw new ConvexError("Maksimal 10 penilai per tugas."); });
+    const onAdd = vi.fn(async () => { throw apiError({ code: "VALIDATION", message: "Maksimal 10 penilai per tugas." }); });
     const user = userEvent.setup();
     render(<Picker onAdd={onAdd} />);
     const input = screen.getByRole("combobox", { name: "Tambah penilai" });

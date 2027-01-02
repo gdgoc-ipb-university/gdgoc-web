@@ -219,7 +219,7 @@ describe("Bogor Run leaderboard page", () => {
   it("restores a player and moves focus when the board has caught up before the mutation resolves", async () => {
     const person = userEvent.setup();
     let update: (next: Board) => void = () => {};
-    // Convex can deliver the new board before the mutation's promise settles, unmounting the row mid-await.
+    // The new board can arrive before the mutation's promise settles, unmounting the row mid-await.
     const onSetHidden = vi.fn<SetHidden>(async () => { update({ ...ownerBoard, hiddenEntries: [wati, eko] }); return null; });
     update = show({ role: "owner", boards: { week: ownerBoard, all: allBoard }, onSetHidden }).update;
     await person.click(screen.getByRole("button", { name: "Tampilkan lagi Joko C." }));

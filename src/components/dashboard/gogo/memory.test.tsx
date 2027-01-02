@@ -22,7 +22,7 @@ type Row = (typeof facts)[number];
 let memory: Row[] = facts;
 let results: Record<string, unknown> = {};
 // Ingatan a page at a time, by tab and search, as \`gogo.facts\` serves it; the same arguments give the same object, as
-// Convex's cache does.
+// the query cache does.
 const pages = new Map<string, unknown>();
 function factsPage(args: { search: string; filter: FactFilter; page: number; pageSize: number }) {
   const key = JSON.stringify(args);
@@ -39,7 +39,7 @@ function factsPage(args: { search: string; filter: FactFilter; page: number; pag
 const mutations: Record<string, ReturnType<typeof vi.fn>> = {
   "gogo:addFact": vi.fn(async () => "f4"), "gogo:editFact": vi.fn(async () => null), "gogo:pinFact": vi.fn(async () => null), "gogo:removeFact": vi.fn(async () => null),
 };
-vi.mock("convex/react", () => ({
+vi.mock("@/lib/backend/hooks", () => ({
   useQuery: (ref: FunctionReference<"query">, args: Parameters<typeof factsPage>[0]) => getFunctionName(ref) === "gogo:facts" ? factsPage(args) : results[getFunctionName(ref)],
   useMutation: (ref: FunctionReference<"mutation">) => mutations[getFunctionName(ref)] ?? vi.fn(async () => null),
 }));

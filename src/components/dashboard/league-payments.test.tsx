@@ -12,7 +12,7 @@ import { TechLeagueTeams } from "./tech-league";
 import { ViewerContext, type DashboardViewer } from "./viewer";
 import { keysFor } from "./viewer.testing";
 
-// Tech League payments for staff (#461), against a fake Convex, on the staff page's Pembayaran tab and "Tandai lunas" on its Tim tab.
+// Tech League payments for staff (#461), against a fake backend, on the staff page's Pembayaran tab and "Tandai lunas" on its Tim tab.
 vi.mock("next/navigation", () => ({
   usePathname: () => "/dashboard/tech-league",
   useSearchParams: () => {
@@ -47,7 +47,7 @@ type Attempt = ReturnType<typeof attempt>;
 type Args = { search: string; status: PaymentFilter; page: number; pageSize: number };
 let attempts: Attempt[] = payments.attempts;
 // The server's page (#787) for the arguments, as `leaguePayments.staffPayments` cuts it from `attempts`, newest first as
-// given. The same attempts and arguments give the same object, as Convex does, so the kept result settles.
+// given. The same attempts and arguments give the same object, as the query cache does, so the kept result settles.
 const asked: Args[] = [];
 const served = new WeakMap<Attempt[], Map<string, unknown>>();
 function staffPayments(args: Args) {
@@ -82,9 +82,9 @@ const extendPayBy = vi.fn(async () => at("2099-12-16T23:59:59.999+07:00"));
 const extendPayByAll = vi.fn(async ({ teamIds }: { teamIds: string[]; days: number; reason: string }) => ({ extended: teamIds.filter((id) => id !== "e7").length, skipped: teamIds.includes("e7") ? 1 : 0 }));
 const client = { query: async (ref: FunctionReference<"query">) => getFunctionName(ref) === "leaguePayments:exportAttempts" ? exportAttempts()
   : getFunctionName(ref) === "leaguePayments:payByExtendable" ? payByExtendable() : [] };
-vi.mock("convex/react", () => ({
-  // One client for every render, as Convex's provider gives.
-  useConvex: () => client,
+vi.mock("@/lib/backend/hooks", () => ({
+  // One client for every render, as the provider gives.
+  useBackend: () => client,
   useQuery: (ref: FunctionReference<"query">, args: Args) => getFunctionName(ref) === "leaguePayments:staffPayments" ? staffPayments(args)
     : ({ "leagueStaff:summary": summary, "leagueStaff:teams": teams } as Record<string, unknown>)[getFunctionName(ref)],
   useMutation: (ref: FunctionReference<"mutation">) => ({
@@ -94,7 +94,7 @@ vi.mock("convex/react", () => ({
 // The page's lists load once (#471); here they read the same fake as `useQuery`, and `reloaded` records each reload.
 const { reloaded } = vi.hoisted(() => ({ reloaded: vi.fn() }));
 vi.mock("./loaded-query", async (importOriginal) => {
-  const { useQuery } = await import("convex/react");
+  const { useQuery } = await import("@/lib/backend/hooks");
   return { ...await importOriginal<typeof import("./loaded-query")>(), useLoadedQuery: useQuery, useReloadLoaded: () => reloaded };
 });
 

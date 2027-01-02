@@ -8,8 +8,8 @@ import { keysFor } from "./viewer.testing";
 // An owner with every Kelola permission, the longest sidebar there is.
 const viewer: DashboardViewer = { id: "me" as DashboardViewer["id"], name: "Saya", email: "me@example.com", role: "owner", active: true, onboarded: true, permissions: keysFor("owner"), roles: [], memberType: "core", division: "Technical", tagConfirmed: false, campus: "", studyProgram: "", instagram: "", doorHelper: true, photo: null, photoUploaded: false };
 
-vi.mock("convex/react", () => ({
-  useConvexAuth: () => ({ isLoading: false, isAuthenticated: true }),
+vi.mock("@/lib/backend/hooks", () => ({
+  useBackendAuth: () => ({ isLoading: false, isAuthenticated: true }),
   useQuery: () => current,
   useMutation: () => vi.fn(async () => null),
 }));
@@ -41,9 +41,9 @@ describe("dashboard sidebar", () => {
   });
 
   it("shows the member's photo in the account block, and the initial without one", () => {
-    current = { ...viewer, photo: "https://example.convex.cloud/api/storage/photo", photoUploaded: true };
+    current = { ...viewer, photo: "https://files.example.com/photo", photoUploaded: true };
     const { container, unmount } = render(<DashboardShell><h1>Profil</h1></DashboardShell>);
-    expect(container.querySelector(".dash-account-identity img.account-avatar")?.getAttribute("src")).toBe("https://example.convex.cloud/api/storage/photo");
+    expect(container.querySelector(".dash-account-identity img.account-avatar")?.getAttribute("src")).toBe("https://files.example.com/photo");
     unmount();
     current = viewer;
     const again = render(<DashboardShell><h1>Profil</h1></DashboardShell>);

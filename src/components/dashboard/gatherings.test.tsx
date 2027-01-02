@@ -9,7 +9,7 @@ import { GatheringDetail, GatheringsPage } from "./gatherings";
 import { ViewerContext, type DashboardViewer } from "./viewer";
 import { keysFor } from "./viewer.testing";
 
-// The gathering pages against a fake Convex that serves three gatherings, one of them open, a page at a time.
+// The gathering pages against a fake backend that serves three gatherings, one of them open, a page at a time.
 const at = (value: string) => Date.parse(`${value}+07:00`);
 const gathering = {
   _id: "g1", title: "Kumpul member November", startsAt: at("2026-11-21T09:00:00"), endsAt: at("2026-11-21T13:00:00"), venue: "Javano Coffee, Private Room 2",
@@ -28,7 +28,7 @@ const gatherings = [
   card("g3", "Kumpul member Desember", "draft", "2026-12-12T09:00:00"),
 ];
 
-// The same arguments give the same object, as Convex's cache does.
+// The same arguments give the same object, as the query cache does.
 const results = new Map<string, unknown>();
 function serve(name: string, args: Record<string, unknown>) {
   const key = `${name}:${JSON.stringify(args)}`;
@@ -59,10 +59,10 @@ const mutations: Record<string, ReturnType<typeof vi.fn>> = {
   "gatherings:setStatus": vi.fn(async () => null),
   "gatherings:setHelper": vi.fn(async () => null),
 };
-vi.mock("convex/react", () => ({
+vi.mock("@/lib/backend/hooks", () => ({
   useQuery: (ref: FunctionReference<"query">, args: Record<string, unknown> | "skip") => args === "skip" ? undefined : serve(getFunctionName(ref), args),
   useMutation: (ref: FunctionReference<"mutation">) => mutations[getFunctionName(ref)] ?? vi.fn(async () => null),
-  useConvex: () => ({ query: vi.fn(async () => []) }),
+  useBackend: () => ({ query: vi.fn(async () => []) }),
 }));
 // Next updates `useSearchParams` after pushState and replaceState; the fake does the same with an event.
 vi.mock("next/navigation", () => ({

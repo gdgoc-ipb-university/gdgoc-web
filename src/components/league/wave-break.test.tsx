@@ -8,7 +8,7 @@ import { LeagueWaveBreak, LeagueWaveEnds } from "./wave-break";
 // The break between waves (#825) on the browser's clock: the popup from 00.00 to 10.00 WIB on 10 December, and the
 // banner on the early wave's last day.
 const queries: Record<string, unknown> = {};
-vi.mock("convex/react", () => ({ useQuery: (ref: FunctionReference<"query">) => queries[getFunctionName(ref)] }));
+vi.mock("@/lib/backend/hooks", () => ({ useQuery: (ref: FunctionReference<"query">) => queries[getFunctionName(ref)] }));
 
 const at = (wib: string) => Date.parse(`${wib}+07:00`);
 

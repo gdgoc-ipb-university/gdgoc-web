@@ -8,7 +8,7 @@ import { TechLeagueTeams } from "./tech-league";
 import { ViewerContext, type DashboardViewer } from "./viewer";
 import { keysFor } from "./viewer.testing";
 
-// The Tech League payment log for staff (#838), against a fake Convex, on the staff page's Log pembayaran tab.
+// The Tech League payment log for staff (#838), against a fake backend, on the staff page's Log pembayaran tab.
 vi.mock("next/navigation", () => ({
   usePathname: () => "/dashboard/tech-league",
   useSearchParams: () => {
@@ -55,7 +55,7 @@ const statuses = ["all", "paid", "waiting", "expired", "failed", "none"];
 type Args = Record<string, string | number>;
 const asked: { name: string; args: Args }[] = [];
 let empty = false;
-// The same arguments give the same object, as Convex does, so the kept result settles.
+// The same arguments give the same object, as the query cache does, so the kept result settles.
 const served = new Map<string, unknown>();
 function answer(name: string, args: Args) {
   asked.push({ name, args });
@@ -78,13 +78,13 @@ function build(name: string, args: Args) {
   const rows = empty || search === "zzz" ? [] : search === "tx-lost" ? [unmatched] : [timeline[0], unmatched, timeline[2]];
   return { ...base, ...page(rows) };
 }
-vi.mock("convex/react", () => ({
-  useConvex: () => ({ query: async () => [] }),
+vi.mock("@/lib/backend/hooks", () => ({
+  useBackend: () => ({ query: async () => [] }),
   useQuery: (ref: FunctionReference<"query">, args: Args | "skip") => args === "skip" ? undefined : answer(getFunctionName(ref), args),
   useMutation: () => vi.fn(async () => null),
 }));
 vi.mock("./loaded-query", async (importOriginal) => {
-  const { useQuery } = await import("convex/react");
+  const { useQuery } = await import("@/lib/backend/hooks");
   return { ...await importOriginal<typeof import("./loaded-query")>(), useLoadedQuery: useQuery, useReloadLoaded: () => () => {} };
 });
 

@@ -7,14 +7,14 @@ import { OnboardingPage } from "./flow";
 import { authClient } from "@/lib/auth-client";
 import { oprecClosed } from "@/lib/member-oprec";
 
-// Onboarding while the member oprec is closed (#464), against a fake Convex and router.
+// Onboarding while the member oprec is closed (#464), against a fake backend and router.
 type Status = { open: boolean; message: string | null; leagueOpenEarly: boolean };
 let status: Status;
 let owner = false;
 let params = new URLSearchParams();
 const saveStep = vi.fn(async (args: { step: number; revision: number; values: object }) => ({ ...args.values, _id: "p", nextStep: 2, revision: args.revision + 1 }));
-vi.mock("convex/react", () => ({
-  useConvexAuth: () => ({ isLoading: false, isAuthenticated: true }),
+vi.mock("@/lib/backend/hooks", () => ({
+  useBackendAuth: () => ({ isLoading: false, isAuthenticated: true }),
   useQuery: (ref: FunctionReference<"query">) => ({
     "auth:viewer": { id: "u1", name: "Teman Baru", email: "baru@example.com", memberType: null, isAdmin: false, owner },
     "members:profile": null, "cohorts:myInvitation": null, "memberOprec:status": status,

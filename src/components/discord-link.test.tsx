@@ -7,7 +7,7 @@ import { DiscordOnboardingCard } from "./discord-link";
 import { DiscordPanel } from "./dashboard/discord-panel";
 
 const mocks = vi.hoisted(() => ({ state: undefined as unknown, unlink: vi.fn(), retry: vi.fn(), linkSocial: vi.fn() }));
-vi.mock("convex/react", () => ({
+vi.mock("@/lib/backend/hooks", () => ({
   useQuery: (query: FunctionReference<"query">) => getFunctionName(query) === "discord:mine" ? mocks.state : undefined,
   // Read at call time, so a test can change what the next press does.
   useMutation: (mutation: FunctionReference<"mutation">) => (...args: unknown[]) => (getFunctionName(mutation) === "discord:unlink" ? mocks.unlink : mocks.retry)(...args),
@@ -203,7 +203,7 @@ describe("The notice after connecting follows the join status (#261)", () => {
 
   it("after Coba lagi, says it is trying, then where the join ended", async () => {
     set({ configured: true, serverUrl, link: link({ joinStatus: "failed", lastSyncedAt: null, lastError: noPermission }) });
-    // Convex shows the mutation's write before its promise resolves.
+    // The page can show the write before its promise resolves.
     mocks.retry = vi.fn(async () => { set({ configured: true, serverUrl, link: link({ joinStatus: "pending", lastSyncedAt: null }) }); return null; });
     const user = userEvent.setup();
     const { rerender } = render(<DiscordPanel />);

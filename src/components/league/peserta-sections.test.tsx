@@ -6,13 +6,13 @@ import { techLeague } from "@/lib/tech-league";
 import { PesertaShell } from "./peserta";
 import { PesertaHelp } from "./peserta-sections";
 
-// Dashboard Peserta's section that is not built yet (#512), against a fake Convex on 7 December 2026: it says what it
+// Dashboard Peserta's section that is not built yet (#512), against a fake backend on 7 December 2026: it says what it
 // will hold, and offers nothing that does nothing. Karya is `works.test.tsx` and Dokumen `documents.test.tsx`.
 let pathname = "/league/peserta/bantuan";
 const queries: Record<string, unknown> = {};
 vi.mock("next/navigation", () => ({ usePathname: () => pathname, useRouter: () => ({ replace: vi.fn(), push: vi.fn() }) }));
-vi.mock("convex/react", () => ({
-  useConvexAuth: () => ({ isLoading: false, isAuthenticated: true }),
+vi.mock("@/lib/backend/hooks", () => ({
+  useBackendAuth: () => ({ isLoading: false, isAuthenticated: true }),
   useQuery: (ref: FunctionReference<"query">, args: unknown) => args === "skip" ? undefined : queries[getFunctionName(ref)],
   useMutation: () => vi.fn(async () => null),
 }));

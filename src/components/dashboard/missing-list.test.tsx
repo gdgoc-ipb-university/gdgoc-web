@@ -27,11 +27,11 @@ const task = {
 const detail = { assignment: task, canManage: true, canReview: true, cohort: null, reviewers: [], flag: null, submission: null, files: [] };
 const noSubmissions = { rows: [], total: 0, page: 1, pageSize: 25, pageCount: 1, counts: { all: 0, waiting: 0, reviewed: 0, revision: 0 }, submitted: 0, late: 0 };
 const contacts = vi.fn(async () => people.map(({ name, email }) => ({ name, email })));
-vi.mock("convex/react", () => ({
+vi.mock("@/lib/backend/hooks", () => ({
   useQuery: (ref: FunctionReference<"query">, args: { page: number; pageSize: number } | "skip") => args === "skip" ? undefined
     : ({ "assignments:get": detail, "assignments:submissions": noSubmissions } as Record<string, unknown>)[getFunctionName(ref)] ?? (getFunctionName(ref) === "assignments:missing" ? missing(args) : undefined),
   useMutation: () => vi.fn(async () => null),
-  useConvex: () => ({ query: (ref: FunctionReference<"query">) => getFunctionName(ref) === "assignments:missingContacts" ? contacts() : Promise.reject(new Error("tidak ada")) }),
+  useBackend: () => ({ query: (ref: FunctionReference<"query">) => getFunctionName(ref) === "assignments:missingContacts" ? contacts() : Promise.reject(new Error("tidak ada")) }),
 }));
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn(), replace: vi.fn() }), usePathname: () => "/dashboard/tugas/landing-page", useSearchParams: () => new URLSearchParams() }));
 vi.mock("./rich-text-editor", async () => ({ RichTextEditor: (await import("./rich-text-editor.stub")).RichTextEditorStub }));

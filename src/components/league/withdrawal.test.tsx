@@ -4,7 +4,7 @@ import axe from "axe-core";
 import { getFunctionName, type FunctionReference } from "convex/server";
 import { LeagueTeamArea } from "./team";
 
-// Withdrawing from a registered team (#589), in the league's team area against a fake Convex and a fake upload.
+// Withdrawing from a registered team (#589), in the league's team area against a fake backend and a fake upload.
 const paid = { amount: 81611, price: 79000, fee: 2611, paidAt: Date.parse("2026-12-08T09:00:00+07:00"), reference: "TL23456789ABCDEFGHJK", method: "qris" };
 const team = (extra: object = {}) => ({
   _id: "t1", name: "Tim Hujan", track: "software", trackName: "Software Development", captain: false, inviteCode: null, trackLocked: false, accepted: false, withdrawnAt: null,
@@ -26,7 +26,7 @@ const queries: Record<string, unknown> = {};
 const calls: [string, unknown][] = [];
 const results: Record<string, unknown> = { "leagueWithdrawals:request": { withdrawalId: "w1", url: "https://bucket.example/put" }, "leagueWithdrawals:confirm": {}, "leagueWithdrawals:download": "https://bucket.example/get" };
 const call = (ref: FunctionReference<"mutation" | "action">) => async (args: unknown) => { calls.push([getFunctionName(ref), args]); return results[getFunctionName(ref)] ?? null; };
-vi.mock("convex/react", () => ({
+vi.mock("@/lib/backend/hooks", () => ({
   useQuery: (ref: FunctionReference<"query">, args: unknown) => args === "skip" ? undefined : queries[getFunctionName(ref)],
   useMutation: (ref: FunctionReference<"mutation">) => call(ref),
   useAction: (ref: FunctionReference<"action">) => call(ref),

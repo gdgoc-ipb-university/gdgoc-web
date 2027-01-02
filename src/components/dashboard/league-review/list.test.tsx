@@ -5,7 +5,7 @@ import userEvent from "@testing-library/user-event";
 import axe from "axe-core";
 import { LeagueReviewList } from "./list";
 
-// The season's teams for a document reviewer (#681), against a fake Convex and a URL kept in the test's window.
+// The season's teams for a document reviewer (#681), against a fake backend and a URL kept in the test's window.
 vi.mock("next/navigation", () => ({
   usePathname: () => "/dashboard/tech-league/dokumen",
   useSearchParams: () => {

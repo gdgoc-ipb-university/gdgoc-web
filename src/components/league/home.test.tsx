@@ -6,11 +6,11 @@ import { getFunctionName, type FunctionReference } from "convex/server";
 import { techLeague } from "@/lib/tech-league";
 import { LeagueTeamHome } from "./home";
 
-// The team's steps in Dashboard Peserta (#459, #512) against a fake Convex, on a fixed clock: Status Tim and Pendaftaran
+// The team's steps in Dashboard Peserta (#459, #512) against a fake backend, on a fixed clock: Status Tim and Pendaftaran
 // are rendered together, each in its own wrapper, as the two pages the menu opens.
 const register = vi.fn(async () => null);
 const queries: Record<string, unknown> = {};
-vi.mock("convex/react", () => ({
+vi.mock("@/lib/backend/hooks", () => ({
   useQuery: (ref: FunctionReference<"query">, args: unknown) => args === "skip" ? undefined : queries[getFunctionName(ref)],
   useMutation: (ref: FunctionReference<"mutation">) => getFunctionName(ref) === "league:register" ? register : vi.fn(async () => null),
 }));

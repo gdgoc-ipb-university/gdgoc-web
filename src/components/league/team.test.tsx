@@ -5,7 +5,7 @@ import axe from "axe-core";
 import { getFunctionName, type FunctionReference } from "convex/server";
 import { LeagueTeamArea } from "./team";
 
-// The league's team area against a fake Convex.
+// The league's team area against a fake backend.
 const code = "ABCD2345";
 const team = {
   _id: "t1", name: "Tim Hujan", track: "software", trackName: "Software Development", captain: true, inviteCode: code,
@@ -22,7 +22,7 @@ const mutations: Record<string, ReturnType<typeof vi.fn>> = {
   "league:create": vi.fn(async () => "t2"), "league:join": vi.fn(async () => "t1"), "league:handOver": vi.fn(async () => null), "league:leave": vi.fn(async () => null),
   "league:rotateInvite": vi.fn(async () => "WXYZ6789"), "league:removeMember": vi.fn(async () => null),
 };
-vi.mock("convex/react", () => ({
+vi.mock("@/lib/backend/hooks", () => ({
   useQuery: (ref: FunctionReference<"query">, args: unknown) => { asked[getFunctionName(ref)] = args; return args === "skip" ? undefined : queries[getFunctionName(ref)]; },
   useMutation: (ref: FunctionReference<"mutation">) => mutations[getFunctionName(ref)] ?? vi.fn(async () => null),
 }));

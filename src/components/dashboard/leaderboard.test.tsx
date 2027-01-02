@@ -2,7 +2,6 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import axe from "axe-core";
-import type { Id } from "../../../convex/_generated/dataModel";
 import { Leaderboard, type Board, type ChallengeBoardData, type SetHidden } from "./leaderboard";
 
 vi.mock("@/lib/auth-client", () => ({ authClient: { signOut: vi.fn() } }));
@@ -13,9 +12,9 @@ type Entry = Board["entries"][number];
 type HiddenEntry = Board["hiddenEntries"][number];
 type Role = "owner" | "member";
 const entry = (id: string, rank: number, name: string, score: number, extra: Partial<Entry> = {}): Entry =>
-  ({ id: id as Id<"gameBests">, rank, name, score, achievedAt: at, hidden: false, you: false, canHide: false, ...extra });
+  ({ id, _id: id, rank, name, score, achievedAt: at, hidden: false, you: false, canHide: false, ...extra });
 const hiddenEntry = (id: string, name: string, score: number, extra: Partial<HiddenEntry> = {}): HiddenEntry => ({
-  id: id as Id<"gameBests">, rank: null, name, score, achievedAt: at, hidden: true, you: false,
+  id, _id: id, rank: null, name, score, achievedAt: at, hidden: true, you: false,
   hiddenAt: at + 3_600_000, hiddenBy: "Aldio L.", hiddenByRole: "owner", inactive: false, canRestore: true, ...extra,
 });
 const board = (entries: Entry[], extra: Partial<Board> = {}): Board =>

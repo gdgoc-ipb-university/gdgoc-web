@@ -4,14 +4,12 @@ import Link from "next/link";
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { useQuery } from "@/lib/backend/hooks";
 import { api, type Answer } from "@/lib/backend/api";
-import type { Id } from "../../../convex/_generated/dataModel";
 import { readableError } from "@/lib/draft-session";
 import type { ListSpec } from "@/lib/list-params";
 import { LoadingPanel, dateLabel } from "../appreciation/shared";
 import { Pagination, useKeptResult } from "./data-table";
 import { ListEmpty, ListSearch, useListParams, useServerPage } from "./list-tools";
 import { Arrow } from "../icons";
-import type { FlagTutorial } from "@/lib/backend/flag-tutorial";
 import { RichTextView } from "../rich-text-view";
 import { flagLimits, flagPointsFor, flagPointsOf, flagPreview, floorPlace, parseFlagPoints, validateFlag, type FlagErrors, type FlagInput, type FlagPoints } from "@/lib/flag-task";
 
@@ -77,7 +75,7 @@ export function FlagFields({ value, errors, editing, solves = 0, children, onCha
 }
 
 /** What staff see of a flag task's setup on its page; the solves are listed below it. */
-export function FlagSummary({ task, flag, tutorial }: { task: { maxPoints?: number; minPoints?: number; decrement?: number }; flag: string | null; tutorial?: FlagTutorial | null }) {
+export function FlagSummary({ task, flag, tutorial }: { task: Parameters<typeof flagPointsOf>[0]; flag: string | null; tutorial?: FlagTutorial | null }) {
   return <section className="dash-flag-summary" aria-labelledby="flag-summary-title">
     <div className="app-section-heading"><div><p className="eyebrow">KHUSUS ADMIN</p><h2 id="flag-summary-title">Flag dan poin</h2></div></div>
     <dl className="dash-flag-facts">
@@ -95,12 +93,9 @@ export function SolveBadge({ points }: { points: number | null }) {
     : <span className="app-status dash-status" data-status="scored">Terpecahkan · {number.format(points)} poin</span>;
 }
 
-type Summary = NonNullable<NonNullable<Answer<typeof api.assignments.get>>["challenge"]>;
-/** The tutorial fields (#970) come from gdgoc-api; a server from before them sends none, as for a task without a tutorial. */
-export type Challenge = Omit<Summary, "mine"> & {
-  mine: (NonNullable<Summary["mine"]> & { withTutorial?: boolean }) | null;
-  tutorial?: { cost: number; opened: boolean; text: string | null; doc: string | null } | null;
-};
+export type Challenge = NonNullable<NonNullable<Answer<typeof api.assignments.get>>["challenge"]>;
+/** A flag task's tutorial as its reader gets it (#970): the plain text and the rich-text JSON. */
+export type FlagTutorial = Answer<typeof api.assignments.openTutorial>;
 export type SubmitFlag = (flag: string) => Promise<Answer<typeof api.assignments.submitFlag>>;
 type Feedback = { tone: "error" | "status"; text: string } | null;
 
@@ -208,7 +203,7 @@ const noFilters: ListSpec<Record<never, string>> = {};
  * Staff: who solved the task, when and for how many points, with the wrong tries per solver and in all. A page of solves
  * at a time in order, searchable by name, with the search and page in the URL (#685).
  */
-export function FlagSolves({ id }: { id: Id<"assignments"> }) {
+export function FlagSolves({ id }: { id: string }) {
   const list = useListParams(noFilters);
   const { search, page, pageSize } = list.state;
   const { data, reloading } = useKeptResult(useQuery(api.flags.solves, { id, search, page, pageSize }));

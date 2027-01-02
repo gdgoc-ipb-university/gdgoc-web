@@ -84,8 +84,8 @@ describe("Riwayat", () => {
   it.each([
     { who: "the account that made a change", change: {}, actor: "Nadia" },
     { who: "a deleted account", change: { actor: null }, actor: "Akun yang sudah dihapus" },
-    { who: "someone in Discord", change: { via: "discord", discord: { id: "123456789012345678", name: "Raka" } }, actor: "Raka di Discord" },
-    { who: "someone in Discord by id when the name is unknown", change: { via: "discord", discord: { id: "123456789012345678", name: null } }, actor: "ID Discord 123456789012345678 di Discord" },
+    { who: "someone in Discord", change: { via: "discord", discord: { id: "123456789012345678", _id: "", name: "Raka" } }, actor: "Raka di Discord" },
+    { who: "someone in Discord by id when the name is unknown", change: { via: "discord", discord: { id: "123456789012345678", _id: "", name: null } }, actor: "ID Discord 123456789012345678 di Discord" },
     { who: "no one for a learned fact", change: { via: "chat" }, actor: "Gogo, dari obrolan" },
   ] as const)("names $who", ({ change, actor }) => {
     expect(auditActor({ ...entry, ...change })).toBe(actor);

@@ -1,14 +1,20 @@
-import type { FunctionArgs, FunctionReference, FunctionReturnType } from "convex/server";
-import type { api as generated } from "../../../convex/_generated/api";
+import type { eden } from "./eden";
 
+type Client = ReturnType<typeof eden>;
+type Route = { post(...args: never[]): Promise<unknown> };
 declare const types: unique symbol;
 
 /** A gdgoc-api function by its name, such as "league:mine", typed with what its route takes and answers. */
 export type Endpoint<Args = never, Answer = unknown> = string & { readonly [types]?: { args(args: Args): void; answer: Answer } };
 
-// The types still come from convex/; the next step of #850 reads them from gdgoc-api's `App`.
-type EndpointOf<F> = F extends FunctionReference<"query" | "mutation" | "action"> ? Endpoint<FunctionArgs<F>, FunctionReturnType<F>> : never;
-type Api = { [M in keyof typeof generated]: { [F in keyof (typeof generated)[M]]: EndpointOf<(typeof generated)[M][F]> } };
+/** Pages still read a row's `id` as `_id`; the end of #850's stack removes this. */
+type WithId<T> = T extends readonly (infer Row)[] ? WithId<Row>[] : T extends object ? { [K in keyof T]: WithId<T[K]> } & (T extends { id: string } ? { _id: string } : unknown) : T;
+
+type EndpointOf<R> = R extends { post(body: infer Body, ...rest: never[]): Promise<infer Reply> }
+  ? Endpoint<Exclude<Body, undefined>, Extract<Reply, { error: null }> extends { data: infer Data } ? WithId<Data> : never> : never;
+
+/** Every function gdgoc-api serves as `POST /<module>/<name>`, read from its exported `App`, so nothing is listed here. */
+type Api = { [M in keyof Client]: { [F in keyof Client[M] as Client[M][F] extends Route ? F : never]: EndpointOf<Client[M][F]> } };
 
 export type Args<E> = E extends Endpoint<infer A, unknown> ? A : never;
 export type Answer<E> = E extends Endpoint<never, infer R> ? R : never;

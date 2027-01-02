@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, type FormEvent, type ReactNode } from "react";
-import type { MemberOption } from "../../../convex/memberOptions";
+import type { Answer, api } from "@/lib/backend/api";
 import { readableError } from "@/lib/draft-session";
 import { SearchableSelect, type SearchOption } from "../searchable-select";
 
@@ -17,7 +17,7 @@ type Props = {
   search: string;
   onSearchChange: (search: string) => void;
   /** That query's answer for `search`, `undefined` while it searches. */
-  found: readonly MemberOption[] | undefined;
+  found: Answer<typeof api.assignments.reviewerOptions> | undefined;
   onAdd: (ownerId: string) => Promise<unknown>;
   /** Shown when nothing matches: say who the list leaves out. */
   emptyText: string;

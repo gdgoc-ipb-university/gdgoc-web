@@ -4,11 +4,10 @@ import userEvent from "@testing-library/user-event";
 import axe from "axe-core";
 import { ProfilePage } from "./profile";
 import { ViewerContext, type DashboardViewer } from "./viewer";
-import type { Doc, Id } from "../../../convex/_generated/dataModel";
 import { keysFor } from "./viewer.testing";
 
-const profile: Doc<"memberProfiles"> = {
-  _id: "profile-test" as Id<"memberProfiles">, _creationTime: 1, ownerId: "me", fullName: "Rania Putri", campus: "IPB University", studyProgram: "Ilmu Komputer",
+const profile = {
+  ownerId: "me", fullName: "Rania Putri", campus: "IPB University", studyProgram: "Ilmu Komputer",
   institutionKind: "campus", instagram: "rania.putri", nextStep: 6, revision: 6, updatedAt: 1, completedAt: 1, memberType: "member",
 };
 const mocks = vi.hoisted(() => ({ profile: null as unknown, updateProfile: vi.fn() }));

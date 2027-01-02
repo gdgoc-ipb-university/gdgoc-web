@@ -3,15 +3,14 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import axe from "axe-core";
-import { OnboardingFlow } from "./flow";
+import { OnboardingFlow, type Profile } from "./flow";
 import { EducationCombobox } from "./education-combobox";
 import { campusOptions } from "@/lib/education-options";
 import { onboardingDestination, stepAfter, techSupportRequestPath, type OnboardingStep, type OnboardingValues } from "@/lib/onboarding";
-import type { Doc, Id } from "../../../convex/_generated/dataModel";
 
 vi.mock("@/lib/auth-client", () => ({ authClient: { signOut: vi.fn() } }));
 const viewer = { name: "Nama Google", email: "onboarding@example.com" };
-const base: Doc<"memberProfiles"> = { _id: "member-test" as Id<"memberProfiles">, _creationTime: 1, ownerId: "test-user", fullName: "Nama Baru", campus: "IPB University", studyProgram: "Ilmu Komputer", instagram: "teman.uji", nextStep: 2, revision: 1, updatedAt: 1 };
+const base: Profile = { fullName: "Nama Baru", campus: "IPB University", studyProgram: "Ilmu Komputer", instagram: "teman.uji", institutionKind: null, completedAt: null, nextStep: 2, revision: 1 };
 function gateway() {
   return vi.fn(async ({ step, revision, values }: { step: OnboardingStep; revision: number; values: OnboardingValues }) => ({
     ...base, ...values, nextStep: stepAfter(step), revision: revision + 1, ...(step === 6 ? { completedAt: 100, memberType: "member" as const } : {}),
@@ -164,7 +163,7 @@ describe("accessible member onboarding", () => {
 
   it("sends a profile past screen 3 without Instagram back to it, and reads a pasted profile link", async () => {
     const save = gateway(); const user = userEvent.setup();
-    render(<OnboardingFlow viewer={viewer} profile={{ ...base, instagram: undefined, nextStep: 5, revision: 4 }} save={save} onComplete={vi.fn()} />);
+    render(<OnboardingFlow viewer={viewer} profile={{ ...base, instagram: null, nextStep: 5, revision: 4 }} save={save} onComplete={vi.fn()} />);
     expect(screen.getByText(/LANGKAH 03 DARI 06/)).toBeTruthy();
     const username = screen.getByRole("textbox", { name: /Username Instagram/ });
     await user.type(username, "nama kamu");

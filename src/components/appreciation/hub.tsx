@@ -4,7 +4,6 @@ import type { MemberType } from "@/lib/onboarding";
 import { useRef, useState } from "react";
 import { useMutation, usePaginatedQuery } from "@/lib/backend/hooks";
 import { api } from "@/lib/backend/api";
-import type { Id } from "../../../convex/_generated/dataModel";
 import { Arrow, PixelSpark } from "../icons";
 import { PixelIcon } from "../pixel-icons";
 import { RichTextView } from "../rich-text-view";
@@ -16,14 +15,14 @@ type Viewer = { id: string; name: string; email: string; isAdmin: boolean; membe
 
 /** The member's appreciation drafts and submissions, rendered inside the dashboard. */
 export function AppreciationWorkspace({ viewer }: { viewer: Viewer }) {
-  const [activeId, setActiveId] = useState<Id<"appreciations"> | null>(null);
+  const [activeId, setActiveId] = useState<string | null>(null);
   return <>
     <AppreciationIntro compact />
     {activeId ? <AppreciationEditor key={activeId} id={activeId} viewer={viewer} onBack={() => setActiveId(null)} /> : <DraftList onOpen={setActiveId} />}
   </>;
 }
 
-function DraftList({ onOpen }: { onOpen: (id: Id<"appreciations">) => void }) {
+function DraftList({ onOpen }: { onOpen: (id: string) => void }) {
   const { results, status, loadMore } = usePaginatedQuery(api.appreciations.mine, {}, { initialNumItems: 12 });
   const create = useMutation(api.appreciations.create);
   const attempt = useRef<string | null>(null);

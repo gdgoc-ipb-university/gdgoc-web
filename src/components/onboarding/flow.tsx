@@ -5,8 +5,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { useBackendAuth, useMutation, useQuery } from "@/lib/backend/hooks";
 import { I18nProvider } from "react-aria-components/I18nProvider";
-import { api } from "@/lib/backend/api";
-import type { Doc } from "../../../convex/_generated/dataModel";
+import { api, type Answer } from "@/lib/backend/api";
 import { authClient } from "@/lib/auth-client";
 import { forgetNavViewer } from "@/lib/nav-viewer";
 import { communityLinks, whatsappGroupOpen } from "@/lib/community";
@@ -27,7 +26,9 @@ import { DiscordOnboardingCard } from "../discord-link";
 import { MotionSwitch } from "../motion-switch";
 import { useNow } from "../dashboard/shared";
 
-type SaveStep = (args: { step: OnboardingStep; revision: number; values: OnboardingValues }) => Promise<Doc<"memberProfiles">>;
+/** What the screens read of a saved profile. */
+export type Profile = Pick<Answer<typeof api.members.saveStep>, "fullName" | "institutionKind" | "campus" | "studyProgram" | "instagram" | "nextStep" | "revision" | "completedAt">;
+type SaveStep = (args: { step: OnboardingStep; revision: number; values: OnboardingValues }) => Promise<Profile>;
 // Per screen, in the order of `onboardingSteps`. Membership is open to SMA and SMK students too, so screen 2 asks for either.
 const stepLabels = ["Kenalan", "Sekolah/kampus", "Instagram", "Komunitas", "Jadi member", "Tech Support"];
 const headings = ["Kenalan dulu, yuk.", "Dari sekolah atau\nkampus mana?", "Follow & pasang\ntwibbon.", "Gabung ke\nkomunitas.", "Jadi member\nGDGoC IPB.", "Punya target\nlomba?"];
@@ -141,10 +142,10 @@ export function OnboardingFlow({ viewer, profile, save, onComplete, invitation =
   /** Set for an accepted program participant (cohorts.myInvitation): their program and role, shown on the first screen. */
   invitation?: { cohort: string; role: string } | null;
   /** Called once the last screen is saved; `target` is set when the member chose to request Tech Support. */
-  viewer: { name: string; email: string }; profile: Doc<"memberProfiles"> | null; save: SaveStep; onComplete: (target?: string) => void;
+  viewer: { name: string; email: string }; profile: Profile | null; save: SaveStep; onComplete: (target?: string) => void;
 }) {
   const [step, setStep] = useState<OnboardingStep>(() => {
-    const saved = resumeStep(profile?.nextStep, profile?.instagram);
+    const saved = resumeStep(profile?.nextStep, profile?.instagram ?? undefined);
     return startOnCommunity && saved > communityStep ? communityStep : saved;
   });
   // A profile saved before the kind was asked had a campus; a new one chooses.

@@ -4,7 +4,7 @@ import { createContext, useContext } from "react";
 import type { Answer, api } from "@/lib/backend/api";
 import type { Permission } from "@/lib/permissions";
 
-export type DashboardViewer = NonNullable<Answer<typeof api.dashboard.viewer>>;
+export type DashboardViewer = Omit<NonNullable<Answer<typeof api.dashboard.viewer>>, "_id">;
 export const ViewerContext = createContext<DashboardViewer | null>(null);
 
 export function useDashboardViewer() {

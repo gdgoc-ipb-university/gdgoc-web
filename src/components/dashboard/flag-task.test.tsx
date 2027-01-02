@@ -142,7 +142,7 @@ describe("flag tasks in Kelola tugas", () => {
 });
 
 describe("a task without a deadline (#276)", () => {
-  const undated = { ...task, dueAt: undefined };
+  const undated = { ...task, dueAt: null };
   const due = () => screen.getByLabelText(/Tenggat \(WIB\)/) as HTMLInputElement;
   const noDue = () => screen.getByRole("checkbox", { name: "Tanpa tenggat" }) as HTMLInputElement;
   const sent = (mock: typeof create | typeof update) => (mock.mock.calls[0] as unknown as [{ values: Record<string, unknown> }])[0].values;
@@ -203,7 +203,7 @@ describe("a task without a deadline (#276)", () => {
     expect(sent(update)).toMatchObject({ noDue: true });
   });
 
-  const challenge: Challenge = { maxPoints: 100, minPoints: 20, decrement: 10, pointsNow: 100, solves: 0, firstBlood: null, mine: null, nextTryAt: null };
+  const challenge: Challenge = { maxPoints: 100, minPoints: 20, decrement: 10, pointsNow: 100, solves: 0, firstBlood: null, mine: null, nextTryAt: null, tutorial: null };
 
   it("tells staff it takes flags until it is closed, and still takes a member's flag long after", () => {
     vi.useFakeTimers({ now: Date.parse("2027-03-01T10:00:00+07:00") });
@@ -220,7 +220,7 @@ describe("a task without a deadline (#276)", () => {
 });
 
 describe("a flag task for members", () => {
-  const fresh: Challenge = { maxPoints: 100, minPoints: 20, decrement: 10, pointsNow: 100, solves: 0, firstBlood: null, mine: null, nextTryAt: null };
+  const fresh: Challenge = { maxPoints: 100, minPoints: 20, decrement: 10, pointsNow: 100, solves: 0, firstBlood: null, mine: null, nextTryAt: null, tutorial: null };
   const member = (challenge: Challenge, onSubmit: SubmitFlag = vi.fn(), open = true) => render(<MemberFlag challenge={challenge} open={open} closedText="Tenggatnya sudah lewat." onSubmit={onSubmit} />);
   const stat = (name: string) => screen.getByText(name).parentElement!.textContent;
 
@@ -255,7 +255,7 @@ describe("a flag task for members", () => {
     const { rerender } = member(fresh, onSubmit);
     await userEvent.type(screen.getByRole("textbox", { name: "Flag" }), "GDGOC{{join-discord}");
     await userEvent.click(screen.getByRole("button", { name: "Kirim flag" }));
-    const solved: Challenge = { ...fresh, pointsNow: 90, solves: 1, firstBlood: { name: "Saya S.", you: true }, mine: { points: 100, order: 1, solvedAt: Date.parse("2026-11-11T10:42:00+07:00") } };
+    const solved: Challenge = { ...fresh, pointsNow: 90, solves: 1, firstBlood: { name: "Saya S.", you: true }, mine: { withTutorial: false, points: 100, order: 1, solvedAt: Date.parse("2026-11-11T10:42:00+07:00") } };
     rerender(<MemberFlag challenge={solved} open closedText="" onSubmit={onSubmit} />);
     expect(document.activeElement).toBe(screen.getByRole("heading", { name: "Flag-mu tepat!" }));
     const result = screen.getByRole("region", { name: "Flag-mu tepat!" });
@@ -321,7 +321,7 @@ describe("a flag task's tutorial (#970)", () => {
   });
 
   it("is free for a solver, without the dialog, also once the task is closed", async () => {
-    const { onOpen } = page(at(1, { mine: { points: 100, order: 1, solvedAt: 1 } }), undefined, false);
+    const { onOpen } = page(at(1, { mine: { withTutorial: false, points: 100, order: 1, solvedAt: 1 } }), undefined, false);
     expect(block()!.textContent).toContain("gratis");
     await userEvent.click(screen.getByRole("button", { name: "Baca tutorial" }));
     expect(onOpen).toHaveBeenCalledTimes(1);

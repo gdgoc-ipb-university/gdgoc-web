@@ -2,7 +2,6 @@
 
 import { Fragment, useRef, useState, type RefObject } from "react";
 import { api, type Answer } from "@/lib/backend/api";
-import type { Id } from "../../../convex/_generated/dataModel";
 import {
   logActorLabels, logDays, logEventText, logKindLabels, logKinds, logMethods, logProblemFilters, logProblemLabels, logSourceLabels, logStatusLabels, logStatuses,
   logTimeLabel, logTracks, logViewLabels, logViews, logWaveLabel, logWaves, type LogFilters, type LogStatus, type LogView,
@@ -123,7 +122,7 @@ function TeamTable({ rows, reloading, top }: { rows: TeamRow[]; reloading: boole
 }
 
 /** One team's events, newest first, ten at a time unless staff pick more. */
-function TeamTimeline({ teamId, name }: { teamId: Id<"leagueTeams">; name: string }) {
+function TeamTimeline({ teamId, name }: { teamId: string; name: string }) {
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(10);
   const { data, reloading } = useKeptResult(useLoadedQuery(api.leaguePaymentLog.timeline, { teamId, page, pageSize }, { everyMs: STAFF_RELOAD_MS }));

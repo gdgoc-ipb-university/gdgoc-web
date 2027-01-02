@@ -3,7 +3,6 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { useMutation, useQuery } from "@/lib/backend/hooks";
 import { api, type Answer } from "@/lib/backend/api";
-import type { Id } from "../../../convex/_generated/dataModel";
 import { Arrow } from "@/components/icons";
 import { readableError } from "@/lib/draft-session";
 import { acceptOf, declaredType, fileProblem, fileRule, megabytes } from "@/lib/league-submission";
@@ -14,7 +13,7 @@ import { putFile } from "@/lib/upload";
 export type Current = NonNullable<Answer<typeof api.leagueWithdrawals.current>>;
 type Request = NonNullable<Current["member"]>;
 /** The member a captain is asking to remove (#672). */
-export type Removing = { id: Id<"leagueTeamMembers">; name: string };
+export type Removing = { id: string; name: string };
 
 /**
  * Withdrawing from a registered team (#589), at the bottom of the team area in place of "Keluar dari tim": a member who
@@ -101,7 +100,7 @@ function Waiting({ kind, request, member, captainReason }: { kind: WithdrawalKin
 }
 
 /** Opens the statement through a signed link that lasts five minutes. */
-export function StatementDownload({ withdrawalId, label = "surat pernyataan" }: { withdrawalId: Id<"leagueWithdrawals">; label?: string }) {
+export function StatementDownload({ withdrawalId, label = "surat pernyataan" }: { withdrawalId: string; label?: string }) {
   const download = useMutation(api.leagueWithdrawals.download);
   const [error, setError] = useState("");
   async function open() {

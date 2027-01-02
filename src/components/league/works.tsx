@@ -5,7 +5,6 @@ import { record } from "@/lib/visits";
 import Link from "next/link";
 import { useMutation } from "@/lib/backend/hooks";
 import { api, type Answer } from "@/lib/backend/api";
-import type { Id } from "../../../convex/_generated/dataModel";
 import { Arrow } from "@/components/icons";
 import { readableError } from "@/lib/draft-session";
 import {
@@ -40,7 +39,7 @@ function Download({ file, label }: { file: StoredFile; label: string }) {
   const [error, setError] = useState("");
   async function open() {
     setError("");
-    try { window.location.assign(await download({ uploadId: file.uploadId as Id<"leagueUploads"> })); } catch (cause) { setError(readableError(cause)); }
+    try { window.location.assign(await download({ uploadId: file.uploadId as string })); } catch (cause) { setError(readableError(cause)); }
   }
   return <><button type="button" className="text-button" aria-label={`Unduh ${label}`} onClick={() => void open()}>Unduh</button>{error && <span className="field-error" role="alert">{error}</span>}</>;
 }
@@ -145,7 +144,7 @@ export function WorksForm({ track, submission, verification, onSaved, onCancel }
     if (!accepted) { setError(`Centang pernyataan di atas tombol ${action}.`); return; }
     setBusy(true);
     try {
-      await save({ base, accepted, links: links.map((field) => ({ field: field.key, url: value(field) })), files: chosen.map((file) => ({ field: file.field, uploadId: file.uploadId as Id<"leagueUploads"> })) });
+      await save({ base, accepted, links: links.map((field) => ({ field: field.key, url: value(field) })), files: chosen.map((file) => ({ field: file.field, uploadId: file.uploadId as string })) });
       record("kumpulkan_submitted");
       onSaved?.();
     } catch (cause) {
@@ -215,7 +214,7 @@ function FileItem({ field, file, ready, disabled, sameAs, onChange, onBusy }: { 
   // Reconfirm reads the verdict of the same private copy. Never let a late reply replace a new selection.
   const pendingId = file?.checking ? file.uploadId : null;
   const verdict = useEffectEvent(async (uploadId: string, signal: AbortSignal) => {
-    const result: Verdict = await confirm({ uploadId: uploadId as Id<"leagueUploads"> });
+    const result: Verdict = await confirm({ uploadId: uploadId as string });
     if (signal.aborted || result.checking) return;
     onChange(result.file);
     if (!result.file) setError(result.error ?? "Berkas ini ditolak. Unggah ulang.");
@@ -240,7 +239,7 @@ function FileItem({ field, file, ready, disabled, sameAs, onChange, onBusy }: { 
     return () => { controller.abort(); clearTimeout(timer); };
   }, [pendingId, busy, disabled]);
 
-  async function upload(input: HTMLInputElement, sent?: Id<"leagueUploads">, requestId = crypto.randomUUID()) {
+  async function upload(input: HTMLInputElement, sent?: string, requestId = crypto.randomUUID()) {
     const chosen = input.files?.[0];
     if (!chosen || active.current) return;
     setRetry(null);

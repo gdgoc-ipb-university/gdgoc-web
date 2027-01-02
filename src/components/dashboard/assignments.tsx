@@ -4,8 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, type FormEvent, type RefObject } from "react";
 import { useMutation, useQuery } from "@/lib/backend/hooks";
-import { api } from "@/lib/backend/api";
-import type { Doc, Id } from "../../../convex/_generated/dataModel";
+import { api, type Answer } from "@/lib/backend/api";
 import { assignmentAudience, assignmentLimits, assignmentListFilterLabels, assignmentListFilters, assignmentMaxScore, assignmentPath, audienceGroups, audienceLabels, defaultAudience, defaultMaxScore, maxSlugLength, memberTaskTabLabels, memberTaskTabs, normalizeAssignment, rubricTotal, slugify, toJakartaInput, validateAssignment, type AssignmentListFilter, type AssignmentErrors, type AssignmentValues, type AudienceGroup, type RubricInput } from "@/lib/assignment";
 import { readableError } from "@/lib/draft-session";
 import { editorDoc, richText, type RichDoc } from "@/lib/rich-text";
@@ -154,10 +153,10 @@ type SaveAssignment = (values: AssignmentValues, publish: boolean) => Promise<vo
 
 /** The form's values as the mutations take them: the cohort is an ID once chosen. */
 function assignmentInput(values: AssignmentValues) {
-  return { ...values, cohortId: values.cohortId as Id<"cohorts"> | null | undefined };
+  return { ...values, cohortId: values.cohortId as string | null | undefined };
 }
 
-export function AssignmentForm({ initial, onSave, onCancel, creating, assignmentId, solves, tutorial = true }: { initial: AssignmentValues; onSave: SaveAssignment; onCancel: () => void; creating: boolean; assignmentId?: Id<"assignments">; solves?: number; tutorial?: boolean }) {
+export function AssignmentForm({ initial, onSave, onCancel, creating, assignmentId, solves, tutorial = true }: { initial: AssignmentValues; onSave: SaveAssignment; onCancel: () => void; creating: boolean; assignmentId?: string; solves?: number; tutorial?: boolean }) {
   const [values, setValues] = useState(initial);
   // The slug follows the title until someone edits it by hand.
   const [slugEdited, setSlugEdited] = useState(!creating);
@@ -338,7 +337,7 @@ export function NewAssignmentPage() {
 export function EditAssignmentPage({ id }: { id: string }) {
   const viewer = useDashboardViewer();
   const router = useRouter();
-  const data: Detail | null | undefined = useQuery(api.assignments.get, can(viewer, "assignments.manage") ? { id } : "skip");
+  const data = useQuery(api.assignments.get, can(viewer, "assignments.manage") ? { id } : "skip");
   const slug = data?.assignment.slug;
   useEffect(() => { if (slug && slug !== id) router.replace(`/dashboard/tugas/${slug}/ubah`); }, [slug, id, router]);
   if (!can(viewer, "assignments.manage")) return <NoAccess permission="assignments.manage" />;
@@ -347,13 +346,13 @@ export function EditAssignmentPage({ id }: { id: string }) {
   return <EditAssignment assignment={data.assignment} cohortRoles={data.cohort?.roles ?? []} flag={data.flag} tutorial={data.tutorial} solves={data.challenge?.solves} />;
 }
 
-function EditAssignment({ assignment, cohortRoles, flag, tutorial, solves }: { assignment: Doc<"assignments">; cohortRoles: CohortRole[]; flag: string | null; tutorial: Detail["tutorial"]; solves?: number }) {
+function EditAssignment({ assignment, cohortRoles, flag, tutorial, solves }: { assignment: Detail["assignment"]; cohortRoles: CohortRole[]; flag: string | null; tutorial: Detail["tutorial"]; solves?: number }) {
   const router = useRouter();
   const update = useMutation(api.assignments.update);
   const [initial] = useState<AssignmentValues>(() => ({
-    title: assignment.title, slug: assignment.slug ?? slugify(assignment.title), description: assignment.description, descriptionDoc: assignment.descriptionDoc,
+    title: assignment.title, slug: assignment.slug ?? slugify(assignment.title), description: assignment.description, descriptionDoc: assignment.descriptionDoc ?? undefined,
     // A task without a deadline (#276) opens with "Tanpa tenggat" ticked and next week in the date, ready if it is unticked.
-    dueAt: toJakartaInput(assignment.dueAt ?? defaultDue()), noDue: assignment.dueAt === undefined,
+    dueAt: toJakartaInput(assignment.dueAt ?? defaultDue()), noDue: assignment.dueAt === null,
     maxScore: String(assignmentMaxScore(assignment)), rubric: (assignment.rubric ?? []).map((criterion) => ({ name: criterion.name, max: String(criterion.max) })),
     audience: assignmentAudience(assignment),
     // Stored without roles means every role, which the form shows ticked.

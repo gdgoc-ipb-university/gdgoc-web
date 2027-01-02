@@ -1,7 +1,6 @@
 "use client";
 
 import { useRef, useState, type FormEvent } from "react";
-import type { Id } from "../../../convex/_generated/dataModel";
 import { assignmentLimits, fileProblem, fileSizeLabel, maxSubmissionFiles } from "@/lib/assignment";
 import { readableError } from "@/lib/draft-session";
 import { isOptimizableImage, maxImageInputBytes, optimizeImage } from "@/lib/image-optimize";
@@ -12,7 +11,7 @@ import { FileDropzone } from "./file-dropzone";
 import { RichTextEditor } from "./rich-text-editor";
 import { FileLink } from "./shared";
 
-type FileId = Id<"submissionFiles">;
+type FileId = string;
 export type SubmissionFile = { _id: FileId; name: string; size: number; attached: boolean; url: string | null };
 export type UploadOptions = { onProgress: (fraction: number) => void; signal: AbortSignal };
 export type SubmissionActions = {

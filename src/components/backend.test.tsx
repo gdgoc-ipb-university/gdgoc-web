@@ -128,7 +128,7 @@ it("uses the signed PUT requirements and returns action results", async () => {
   const opts = { file, signal: new AbortController().signal, onProgress: vi.fn() };
   await act(async () => {
     await result.current.photo(opts);
-    expect(await result.current.attach({ ...opts, assignmentId: "task" as import("../../convex/_generated/dataModel").Id<"assignments"> })).toEqual({ fileId: "saved" });
+    expect(await result.current.attach({ ...opts, assignmentId: "task" })).toEqual({ fileId: "saved" });
   });
   expect(requests.find(({ path }) => path === "/photos/set")?.body).toEqual({ key: "photo" });
   expect(requests.find(({ path }) => path === "/assignments/generateUploadUrl")?.body).toEqual({ assignmentId: "task", size: 4, contentType: file.type });
